@@ -2,16 +2,21 @@
 
 import datetime as dt
 import hashlib
+import json
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from core import timeutils
 from core.feries import ferie
-from core.models import AContacter, FeuillePointage, Inscription, Participant, Seance
+from core.models import AContacter, EnvoiHorsConnexion, FeuillePointage, Inscription, Participant, Seance
+from core.services import hors_connexion as hors_ligne
 from core.services import inscriptions as regles
 from core.services import pointage as services
 
@@ -191,6 +196,80 @@ def ajouter(request, uuid):
     })
 
 
+# --- Hors connexion (section 10) ----------------------------------------------------------------------
+
+
+def hors_connexion(request):
+    """Page de pointage hors connexion : elle s'affiche à partir des données gardées sur l'appareil.
+
+    Le service worker la garde en mémoire ; sans réseau, elle remplace toute page demandée.
+    """
+    request.section = "accueil"
+    return render(request, "accueil/hors_connexion.html")
+
+
+def donnees_hors_connexion(request):
+    """Séances du jour et noms des inscrits (jamais de coordonnées), à garder sur l'appareil."""
+    reponse = JsonResponse(hors_ligne.donnees_du_jour(request.droits))
+    reponse["Cache-Control"] = "no-store"
+    return reponse
+
+
+def jeton(request):
+    """Jeton CSRF frais pour l'envoi différé (et vérification que la session est encore ouverte)."""
+    return JsonResponse({"jeton": get_token(request), "agent": str(request.user.uuid)})
+
+
+@require_POST
+def envoyer(request):
+    try:
+        corps = json.loads(request.body.decode("utf-8"))
+        envoi = hors_ligne.recevoir(request.user, request.droits, corps)
+    except (ValueError, hors_ligne.EnvoiInvalide):
+        return JsonResponse({"issue": "refuse", "message": "Envoi refusé."}, status=400)
+    messages_issue = {
+        EnvoiHorsConnexion.Issue.APPLIQUE: "Pointage enregistré.",
+        EnvoiHorsConnexion.Issue.IDENTIQUE: "Ce pointage était déjà enregistré, à l’identique.",
+        EnvoiHorsConnexion.Issue.CONFLIT: "Ce pointage avait déjà été validé sur un autre appareil, avec des "
+        "différences : choisissez la version à garder.",
+        EnvoiHorsConnexion.Issue.REFUSE: "Ce pointage n’a pas pu être enregistré (séance pas encore commencée).",
+    }
+    return JsonResponse({
+        "issue": envoi.issue,
+        "message": messages_issue.get(envoi.issue, "Déjà traité."),
+        "ecart": reverse("accueil:ecart", args=[envoi.uuid]) if envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT
+        else "",
+    })
+
+
+def _ecarts_visibles(request):
+    envois = EnvoiHorsConnexion.objects.select_related("seance__activite", "agent").order_by("-recu_le")
+    return [e for e in envois if request.droits.peut_pointer(e.seance)]
+
+
 def ecarts(request):
-    """Écarts entre un pointage fait hors connexion et un pointage déjà validé (complété au lot 8)."""
-    raise PermissionDenied
+    request.section = "accueil"
+    tous = _ecarts_visibles(request)
+    return render(request, "accueil/ecarts.html", {
+        "a_regler": [e for e in tous if e.issue == EnvoiHorsConnexion.Issue.CONFLIT],
+        "regles": [e for e in tous if e.issue in (EnvoiHorsConnexion.Issue.RETENU, EnvoiHorsConnexion.Issue.ECARTE)][
+            :20
+        ],
+    })
+
+
+def ecart(request, uuid):
+    request.section = "accueil"
+    envoi = get_object_or_404(EnvoiHorsConnexion.objects.select_related("seance__activite", "agent"), uuid=uuid)
+    if not request.droits.peut_pointer(envoi.seance):
+        raise PermissionDenied
+    if request.method == "POST" and envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT:
+        retenir = request.POST.get("choix") == "appareil"
+        hors_ligne.resoudre(request.user, envoi, retenir)
+        messages.success(request, "Version de cet appareil retenue." if retenir else "Pointage déjà validé conservé.")
+        return redirect("accueil:ecarts")
+    ids = [e[0] for e in envoi.donnees.get("ecart", [])]
+    participants = {p.pk: p for p in Participant.objects.filter(pk__in=ids)}
+    lignes = [(participants.get(pid), avant, appareil) for pid, avant, appareil in envoi.donnees.get("ecart", [])]
+    feuille = services.feuille_de(envoi.seance)
+    return render(request, "accueil/ecart.html", {"envoi": envoi, "lignes": lignes, "feuille": feuille})

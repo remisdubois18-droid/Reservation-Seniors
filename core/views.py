@@ -1,10 +1,14 @@
 """Pages transverses : erreurs, santé du service, refus CSRF."""
 
+import json
+
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
+from django.urls import reverse
 
 
 def sante(request):
@@ -77,11 +81,30 @@ def manifeste(request):
     return response
 
 
+FICHIERS_HORS_CONNEXION = (
+    "core/seniors.css",
+    "core/seniors.js",
+    "core/icone.svg",
+    "core/icone-192.png",
+    "accueil/pointage.js",
+    "accueil/hors-connexion.js",
+)
+
+
 def service_worker(request):
-    """Service worker servi à la racine (portée « / »), voir core/static/core/sw.js."""
-    chemin = finders.find("core/sw.js")
-    with open(chemin, encoding="utf-8") as fichier:
+    """Service worker servi à la racine (portée « / ») : voir core/static/core/sw.js.
+
+    La liste des fichiers à garder pour le mode hors connexion est calculée ici, avec les noms définitifs des
+    fichiers statiques (empreintes en production), et la version du logiciel sert de nom au cache.
+    """
+    with open(finders.find("core/sw.js"), encoding="utf-8") as fichier:
         contenu = fichier.read()
+    config = {
+        "version": settings.SENIORS_VERSION,
+        "fichiers": [static(f) for f in FICHIERS_HORS_CONNEXION],
+        "page": reverse("accueil:hors_connexion"),
+    }
+    contenu = contenu.replace("/*__CONFIG__*/{}", json.dumps(config))
     response = HttpResponse(contenu, content_type="application/javascript; charset=utf-8")
     response["Cache-Control"] = "no-cache"
     response["Service-Worker-Allowed"] = "/"

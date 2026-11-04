@@ -74,3 +74,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 - Donner un accès « pointage seul » à un intervenant (compte relié à l'intervenant).
 - Régler les paramètres ; modifier les textes des e-mails ; journal filtrable (dates, agent, type) et paginé.
 - Données personnelles d'une fiche : export (droit d'accès) et anonymisation avec confirmation (droit à l'effacement).
+
+### Lot 8 — Hors connexion du pointage et installation sur tablette
+- Application installable (manifeste web, icônes, service worker) ; le service worker garde les fichiers de
+  l'application et la page de pointage hors connexion, jamais de donnée de participant.
+- En ligne, la tablette garde les séances du jour et les prénoms et noms des inscrits (jamais les coordonnées).
+- Hors connexion : pointage et validation sur l'appareil, bandeau « Hors connexion — X pointage(s) en attente
+  d'envoi », envoi automatique au retour de la connexion (identifiant d'envoi : jamais traité deux fois).
+- Pointage validé entre-temps sur un autre appareil : les deux versions sont gardées (journal), l'écart est montré à
+  l'agent qui choisit la version à retenir (correction tracée).
+- Données de l'appareil effacées après envoi et à la déconnexion (avertissement s'il reste des envois).
+- Test de bout en bout `e2e/hors_connexion.js` (Playwright).

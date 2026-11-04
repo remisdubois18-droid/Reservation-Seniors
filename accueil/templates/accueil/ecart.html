@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block titre %}Écart de pointage{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'accueil:ecarts' %}">{% ic 'arrowL' %}Écarts de pointage</a>
+<div class="row mb20">{% aico envoi.seance.activite 'lg' %}<div><div class="eyebrow">Écart de pointage</div><h1>{{ envoi.seance.activite.nom }}</h1><div class="lead mt8">{{ envoi.seance.date|date_longue }} · {{ envoi.seance.heure_debut|heure }}</div></div></div>
+<div class="grid g2 mb20">
+  <div class="card pad"><div class="card-title">{% ic 'check' %}Déjà validé</div><p>{% if feuille %}Le {{ feuille.valide_le|date_heure }} par {{ feuille.valide_par|default:"—" }}{% endif %}</p></div>
+  <div class="card pad"><div class="card-title">{% ic 'tablet' %}Cet appareil (hors connexion)</div><p>Validé le {{ envoi.valide_sur_appareil_le|date_heure }} par {{ envoi.agent|default:"—" }}</p></div>
+</div>
+<div class="card pad"><div class="card-title">Différences</div><div class="hist">
+  {% for participant, avant, appareil in lignes %}<div class="hist-item"><div class="grow"><b>{% if participant %}{{ participant.nom_affiche }}{% else %}Personne inconnue{% endif %}</b></div>
+    <span class="pill {% if avant %}pill-green{% elif avant == False %}pill-red{% else %}pill-grey{% endif %}">Validé : {% if avant %}présent{% elif avant == False %}absent{% else %}pas sur la feuille{% endif %}</span>
+    <span class="pill {% if appareil %}pill-green{% elif appareil == False %}pill-red{% else %}pill-grey{% endif %}">Appareil : {% if appareil %}présent{% elif appareil == False %}absent{% else %}pas sur la liste{% endif %}</span></div>{% endfor %}
+</div></div>
+{% if envoi.issue == 'conflit' %}
+<form method="post" class="form-foot">{% csrf_token %}
+  <button class="btn btn-secondary btn-lg" type="submit" name="choix" value="valide">{% ic 'check' %}Garder le pointage déjà validé</button>
+  <button class="btn btn-green btn-lg" type="submit" name="choix" value="appareil">{% ic 'tablet' %}Retenir la version de cet appareil</button>
+</form>
+{% else %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Écart réglé : {{ envoi.get_issue_display|lower }}.</div></div>{% endif %}
+{% endblock %}

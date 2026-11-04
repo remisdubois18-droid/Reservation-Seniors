@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="{% static 'core/icone-192.png' %}">
 <link rel="stylesheet" href="{% static 'core/seniors.css' %}">
 <script src="{% static 'core/seniors.js' %}" defer></script>
+{% if user.is_authenticated %}<script src="{% static 'accueil/hors-connexion.js' %}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </head>
 <body{% if user.is_authenticated %} data-agent="{{ user.uuid }}" data-sw="/sw.js"{% endif %}>
