@@ -7,7 +7,7 @@
 #     sudo ./deploy/install.sh --server-name seniors.exemple.fr
 #
 # Ce que fait le script (relançable sans danger : ce qui existe déjà est conservé) :
-#   1. installe les paquets Debian : python3, python3-venv, postgresql, nginx, curl ;
+#   1. installe les paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl ;
 #   2. crée l'utilisateur système « seniors » (sans shell) et les dossiers ;
 #   3. crée le rôle et la base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
 #   4. crée /etc/seniors/seniors.env avec des clés générées (s'il n'existe pas) ;
@@ -47,7 +47,7 @@ exiger_root
 info "1. Paquets Debian"
 if [[ "${SENIORS_SANS_APT:-0}" != "1" ]]; then
     apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv postgresql nginx curl >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv postgresql libpq5 nginx curl >/dev/null
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)' \
     || echec "Python 3.13 ou plus récent est nécessaire (Debian 13)."

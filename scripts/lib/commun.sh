@@ -82,6 +82,9 @@ installer_version() {
     local source="$1" version cible
     version="$(version_de "$source")"
     cible="$SENIORS_VERSIONS/$version"
+    # Le pilote PostgreSQL (psycopg, en pur Python) charge la bibliothèque libpq5 de Debian.
+    ldconfig -p 2>/dev/null | grep 'libpq\.so\.5 ' >/dev/null \
+        || echec "Bibliothèque PostgreSQL absente : installer le paquet Debian libpq5 (apt-get install libpq5)."
     if [[ -d "$cible" ]]; then
         attention "La version $version est déjà installée dans $cible : elle est réutilisée."
     else

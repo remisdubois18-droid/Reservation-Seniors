@@ -8,7 +8,7 @@
 # dont le test de bout en bout e2e/ ; sans l'intégration continue .github/ ni le prototype de l'auteur
 # docs/maquette/), les bibliothèques Python (« roues ») téléchargées et vérifiées par leurs
 # empreintes (installation sans Internet sur le serveur), et dist/SHA256SUMS. Plateforme préférée : manylinux2014
-# (celle de l'inventaire de THIRD-PARTY-NOTICES.md, §6.1) ; manylinux_2_26/2_28 pour les paquets publiés seulement ainsi.
+# (celle de l'inventaire de THIRD-PARTY-NOTICES.md) ; manylinux_2_26/2_28 pour les paquets publiés seulement ainsi.
 # Refuse de construire si l'arbre git a des modifications non validées.
 # =============================================================================
 set -Eeuo pipefail

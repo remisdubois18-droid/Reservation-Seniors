@@ -38,7 +38,7 @@ Ces textes sont des projets, **à faire relire par le service juridique avant si
 
 ## Démarrage rapide (développeur)
 
-Prérequis : Python 3.13, PostgreSQL 16 ou 17, git.
+Prérequis : Python 3.13, PostgreSQL 16 ou 17 (avec sa bibliothèque cliente libpq5), git.
 
 ```bash
 python3.13 -m venv .venv
