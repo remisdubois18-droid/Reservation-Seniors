@@ -45,3 +45,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
   mémorisés sur l'appareil ; ajout sur place (fiche existante, s'il reste de la place) ; création rapide de fiche
   (paramètre, désactivée par défaut) ; corrections sans limite de durée, tracées (avant, après, qui, quand) ;
   avertissement si la séance est ouverte sur un autre appareil.
+
+### Lot 5 — Absences répétées et renouvellement
+- RG-21 à RG-23 : compte des absences injustifiées (pointage et retraits tardifs non justifiés), seuil et période
+  paramétrables, liste simple avec « Voir le détail », inscriptions « à confirmer » (sans place réservée par défaut,
+  sans e-mail) à confirmer ou refuser par un agent ; visible de tous les agents sauf le profil intervenant.
+- RG-25 : écran « Préparer le renouvellement » (case à cocher par personne, récapitulatif), ouvert à partir du
+  15 décembre ; renouvellement individuel depuis la fiche.
+- RG-26 : bascule du 1er janvier (désactivation des fiches non renouvelées, inscriptions futures annulées, liste
+  d'attente qui avance, rapport au journal), rattrapée si le serveur était arrêté, jamais le jour de l'installation.
+- RG-27 : purge / anonymisation selon les durées de conservation, inactive tant qu'elles ne sont pas réglées ;
+  export et anonymisation d'une fiche (droits des personnes).
+- Commandes `taches_quotidiennes`, `bascule_annuelle`, `purger_donnees`.

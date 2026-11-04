@@ -13,6 +13,7 @@ urlpatterns = [
     path("fiche/<uuid:uuid>/reactiver/", views.reactiver, name="reactiver"),
     path("absences-repetees/", views.absences_repetees, name="absences"),
     path("absences-repetees/<uuid:uuid>/", views.absence_detail, name="absence_detail"),
+    path("renouvellement/", views.preparer_renouvellement, name="renouvellement"),
     path("a-contacter/", views.a_contacter, name="a_contacter"),
     path("a-contacter/<uuid:uuid>/prevenu/", views.marquer_prevenu, name="marquer_prevenu"),
 ]

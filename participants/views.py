@@ -302,3 +302,52 @@ def marquer_prevenu(request, uuid):
                   participant=ligne.participant, seance=ligne.seance)
     messages.success(request, f"{ligne.participant.nom_affiche} : noté(e) comme prévenu(e).")
     return redirect("participants:a_contacter")
+
+
+# --- Préparer le renouvellement de fin d'année (RG-25) -----------------------------------------------------
+
+
+@exige(lambda d: d.peut_preparer_renouvellement())
+def preparer_renouvellement(request):
+    """Liste des fiches actives, une case à cocher par personne : « renouvelée pour l'année suivante »."""
+    request.section = "administration"
+    annee = services.annee_courante()
+    suivante = annee + 1
+    personnes = list(
+        Participant.objects.filter(actif=True, anonymise_le__isnull=True)
+        .prefetch_related(
+            Prefetch("adhesions", queryset=Adhesion.objects.filter(annee__in=[annee, suivante])
+                     .prefetch_related("formules"), to_attr="adhesions_utiles")
+        )
+        .order_by("nom", "prenom")
+    )
+    for p in personnes:
+        p.adh_actuelle = next((a for a in p.adhesions_utiles if a.annee == annee), None)
+        p.adh_suivante = next((a for a in p.adhesions_utiles if a.annee == suivante), None)
+    ouvert = services.renouvellement_ouvert()
+    if request.method == "POST" and ouvert:
+        coches = set(request.POST.getlist("renouveler"))
+        a_renouveler = [p for p in personnes if str(p.uuid) in coches and p.adh_suivante is None]
+        a_annuler = [p for p in personnes if str(p.uuid) not in coches and p.adh_suivante is not None]
+        sans_formule = [p for p in a_renouveler if p.adh_actuelle is None or not p.adh_actuelle.formules.all()]
+        if request.POST.get("confirme") == "1":
+            for p in a_renouveler:
+                if p not in sans_formule:
+                    services.renouveler(request.user, p, list(p.adh_actuelle.formules.all()), suivante)
+            for p in a_annuler:
+                services.annuler_renouvellement(request.user, p, suivante)
+            messages.success(request, f"{len(a_renouveler) - len(sans_formule)} fiche(s) renouvelée(s), "
+                                      f"{len(a_annuler)} renouvellement(s) annulé(s).")
+            return redirect("participants:renouvellement")
+        return render(request, "participants/renouvellement_recap.html", {
+            "a_renouveler": a_renouveler, "a_annuler": a_annuler, "sans_formule": sans_formule,
+            "coches": coches, "suivante": suivante,
+        })
+    return render(request, "participants/renouvellement.html", {
+        "personnes": personnes,
+        "annee": annee,
+        "suivante": suivante,
+        "ouvert": ouvert,
+        "ouverture": services.date_ouverture_renouvellement(),
+        "nb_renouvelees": sum(1 for p in personnes if p.adh_suivante),
+    })

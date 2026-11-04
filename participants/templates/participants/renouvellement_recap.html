@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block titre %}Confirmer le renouvellement{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico a">{% ic 'refresh' %}</div>
+  <h1>Enregistrer ces changements ?</h1>
+  <div class="bign"><div class="g"><b>{{ a_renouveler|length }}</b><span>à renouveler pour {{ suivante }}</span></div><div class="r"><b>{{ a_annuler|length }}</b><span>renouvellement(s) annulé(s)</span></div></div>
+</div>
+{% if a_renouveler %}<h2 class="h2 mt24">Renouvelées pour {{ suivante }}</h2><div class="card pad"><div class="recap-liste">{% for p in a_renouveler %}<div class="ligne">{% ic 'check' %}<span class="grow">{{ p.nom_affiche }}</span>{% if p in sans_formule %}<span class="pill pill-red">Sans formule : à faire depuis la fiche</span>{% endif %}</div>{% endfor %}</div></div>{% endif %}
+{% if a_annuler %}<h2 class="h2 mt24">Renouvellement annulé</h2><div class="card pad"><div class="recap-liste">{% for p in a_annuler %}<div class="ligne">{% ic 'x' %}<span class="grow">{{ p.nom_affiche }}</span></div>{% endfor %}</div></div>{% endif %}
+<form method="post" class="form-foot">{% csrf_token %}
+  {% for u in coches %}<input type="hidden" name="renouveler" value="{{ u }}">{% endfor %}
+  <a class="btn btn-quiet btn-lg" href="{% url 'participants:renouvellement' %}">{% ic 'arrowL' %}Revenir</a>
+  <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer</button>
+</form>
+{% endblock %}
