@@ -38,6 +38,14 @@ def date_longue(valeur, annee=False):
 
 
 @register.filter
+def date_texte(valeur, annee=False):
+    """Date longue en minuscules, pour le milieu d'une phrase : « mardi 10 novembre »."""
+    if isinstance(valeur, dt.datetime):
+        valeur = valeur.astimezone(timeutils.PARIS).date()
+    return timeutils.date_longue(valeur, bool(annee)) if valeur else ""
+
+
+@register.filter
 def date_relative(valeur):
     """« Aujourd'hui », « Demain », « Hier » ou la date longue."""
     aujourd_hui = timeutils.today()

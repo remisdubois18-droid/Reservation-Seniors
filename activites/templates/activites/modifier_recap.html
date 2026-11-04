@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block titre %}Confirmer les changements{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico a">{% ic 'edit' %}</div>
+  <h1>Enregistrer ces changements ?</h1>
+  {% include "core/_seance_recap.html" %}
+  <div class="card pad mt20"><div class="recap-liste">{% for l in lignes %}<div class="ligne">{% ic 'arrowR' %}<span class="grow">{{ l }}</span></div>{% endfor %}</div></div>
+  {% if a_prevenir and nb_inscrits %}<div class="notice p mt20">{% ic 'mail' %}<div class="grow">Les {{ nb_inscrits }} {{ nb_inscrits|pluriel:"inscrit sera prévenu,inscrits seront prévenus" }} (e-mail, ou liste « À contacter » pour les personnes sans e-mail).</div></div>{% endif %}
+  <form method="post" class="done-actions">{% csrf_token %}
+    {% for champ in form %}<input type="hidden" name="{{ champ.name }}" value="{{ champ.value|default_if_none:'' }}">{% endfor %}
+    <a class="btn btn-quiet btn-lg" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'arrowL' %}Non, revenir</a>
+    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer</button>
+  </form>
+</div>
+{% endblock %}

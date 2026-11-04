@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block titre %}Inscrire chaque semaine{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><div class="eyebrow">Vérifiez avant de confirmer</div><h1>{{ participant.nom_affiche }} chaque semaine</h1><div class="sub">{{ seance.activite.nom }}, chaque {{ seance.date|date:"l" }} à {{ seance.heure_debut|heure }}, jusqu’au {{ date_fin|date:"d/m/Y" }}</div></div></div>
+<div class="card pad mb20"><div class="recap-liste">
+  {% for l in lignes %}<div class="ligne">{% ic 'calendar' %}<span class="grow">{{ l.seance.date|date_longue }}</span>
+    {% if l.issue == 'inscrit' %}<span class="pill pill-green">{% ic 'check' %}Inscrit(e)</span>
+    {% elif l.issue == 'en_attente' %}<span class="pill pill-amber">{% ic 'hourglass' %}Liste d’attente</span>
+    {% elif l.issue == 'a_confirmer' %}<span class="pill pill-amber">À confirmer</span>
+    {% elif l.issue == 'conflit' %}<span class="pill pill-red">Conflit d’horaire</span>
+    {% elif l.issue == 'deja' %}<span class="pill pill-grey">Déjà inscrit(e)</span>
+    {% else %}<span class="pill pill-red">Impossible</span>{% endif %}
+    {% if l.message %}<span class="muted small">{{ l.message }}</span>{% endif %}</div>
+  {% empty %}<p class="muted">Aucune séance à venir pour cette activité, ce jour et cette heure.</p>{% endfor %}
+</div></div>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="chaque_semaine" value="on"><input type="hidden" name="jusqu_au" value="{{ date_fin|date:'Y-m-d' }}">
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:inscrire_personne' seance.uuid participant.uuid %}">{% ic 'arrowL' %}Revenir</a>
+    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, confirmer</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,1 @@
+<div class="card recap">{% aico seance.activite 'lg' %}<div><div class="t1">{{ seance.activite.nom }}</div><div class="t2">{{ seance.date|date_longue }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}</div>{% if seance.lieu %}<div class="t2">{{ seance.lieu }}</div>{% endif %}</div></div>

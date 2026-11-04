@@ -1,6 +1,466 @@
-from django.shortcuts import render
+"""Écran « Activités » : calendrier de la semaine (7.3), gestion d'une séance en onglets (7.4), inscriptions.
+
+C'est l'agent qui inscrit les usagers (il n'y a pas d'espace usager). Parcours : l'agent touche une séance →
+« Inscrire une personne » → il tape le nom ou le prénom → la fiche apparaît (formule, adhésion, autres
+inscriptions) → confirmation.
+"""
+
+import datetime as dt
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+
+from activites.forms import (
+    AnnulerSeanceForm,
+    InscriptionForm,
+    ModifierSeanceForm,
+    RetraitForm,
+    SeanceForm,
+    SeancesRepeteesForm,
+)
+from core import timeutils
+from core.decorators import exige
+from core.feries import ferie
+from core.models import Activite, Adhesion, Inscription, Parametres, Participant, Seance
+from core.services import inscriptions as regles
+from core.services import seances as services_seances
+
+Statut = Inscription.Statut
 
 
-def semaine(request):
+def _section(request):
     request.section = "activites"
-    return render(request, "core/erreur.html", {"titre": "En construction", "texte": ""})
+
+
+def _seance_visible(request, uuid):
+    seance = get_object_or_404(Seance.objects.select_related("activite", "lieu", "intervenant"), uuid=uuid)
+    if not request.droits.peut_voir_seance(seance) or request.droits.restreint:
+        raise PermissionDenied
+    return seance
+
+
+def _seance_geree(request, uuid):
+    seance = _seance_visible(request, uuid)
+    if not request.droits.peut_gerer_seance(seance):
+        raise PermissionDenied
+    return seance
+
+
+def _lundi(request):
+    try:
+        jour = dt.date.fromisoformat(request.GET.get("semaine", ""))
+    except ValueError:
+        jour = timeutils.today()
+    return timeutils.lundi_de(jour)
+
+
+def _avec_comptes(queryset):
+    return queryset.annotate(
+        nb_inscrits=Count("inscriptions", filter=Q(inscriptions__statut=Statut.INSCRIT)),
+        nb_attente=Count("inscriptions", filter=Q(inscriptions__statut=Statut.EN_ATTENTE)),
+        nb_a_confirmer=Count("inscriptions", filter=Q(inscriptions__statut=Statut.A_CONFIRMER)),
+    )
+
+
+def places_affichees(seance, a_confirmer_reserve):
+    occupees = seance.nb_inscrits + (seance.nb_a_confirmer if a_confirmer_reserve else 0)
+    return max(0, seance.capacite - occupees)
+
+
+# --- Calendrier de la semaine (7.3) ------------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_voir_activites())
+def semaine(request):
+    _section(request)
+    lundi = _lundi(request)
+    dimanche = lundi + dt.timedelta(days=6)
+    seances = list(
+        _avec_comptes(
+            request.droits.filtrer_seances(
+                Seance.objects.filter(date__gte=lundi, date__lte=dimanche).select_related("activite", "lieu")
+            )
+        ).order_by("date", "heure_debut")
+    )
+    reserve = Parametres.charger().a_confirmer_reserve_place
+    maintenant = timeutils.now()
+    for seance in seances:
+        seance.places = places_affichees(seance, reserve)
+        seance.passee = seance.fin <= maintenant
+    jours_affiches = 5
+    if any(s.date.weekday() == 6 for s in seances):
+        jours_affiches = 7
+    elif any(s.date.weekday() == 5 for s in seances):
+        jours_affiches = 6
+    jours = []
+    for i in range(jours_affiches):
+        jour = lundi + dt.timedelta(days=i)
+        jours.append({"date": jour, "ferie": ferie(jour), "seances": [s for s in seances if s.date == jour]})
+    return render(
+        request,
+        "activites/semaine.html",
+        {
+            "jours": jours,
+            "lundi": lundi,
+            "vendredi": lundi + dt.timedelta(days=jours_affiches - 1),
+            "precedente": lundi - dt.timedelta(weeks=1),
+            "suivante": lundi + dt.timedelta(weeks=1),
+            "cette_semaine": timeutils.lundi_de(timeutils.today()),
+            "aujourd_hui": timeutils.today(),
+            "peut_creer": request.droits.peut_creer_seances(),
+            "nb_colonnes": jours_affiches,
+        },
+    )
+
+
+# --- Gestion d'une séance (7.4) -----------------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_voir_activites())
+def seance(request, uuid):
+    _section(request)
+    seance = _seance_visible(request, uuid)
+    onglet = request.GET.get("onglet", "inscrits")
+    if onglet not in ("inscrits", "attente", "seance"):
+        onglet = "inscrits"
+    inscrits = list(
+        seance.inscriptions.filter(statut=Statut.INSCRIT).select_related("participant").order_by("cree_le", "id")
+    )
+    attente = list(regles.liste_attente(seance).select_related("participant"))
+    a_confirmer = list(seance.inscriptions.filter(statut=Statut.A_CONFIRMER).select_related("participant"))
+    occupees = regles.places_occupees(seance)
+    libres = max(0, seance.capacite - occupees)
+    gere = request.droits.peut_gerer_seance(seance)
+    commencee = seance.est_commencee()
+    return render(
+        request,
+        "activites/seance.html",
+        {
+            "seance": seance,
+            "onglet": onglet,
+            "inscrits": inscrits,
+            "attente": attente,
+            "a_confirmer": a_confirmer,
+            "occupees": occupees,
+            "libres": libres,
+            "remplissage": min(100, round(100 * occupees / seance.capacite) // 5 * 5) if seance.capacite else 0,
+            "peut_gerer": gere and not seance.annulee,
+            "peut_inscrire": gere and not seance.annulee and not commencee,
+            "peut_pointer": request.droits.peut_pointer(seance) and commencee and not seance.annulee,
+            "commencee": commencee,
+            "ferie": ferie(seance.date),
+        },
+    )
+
+
+# --- Création de séances ------------------------------------------------------------------------------
+
+
+def _activites_modifiables(request):
+    return Activite.objects.filter(actif=True, id__in=request.droits.activites_modifiables).select_related("ensemble")
+
+
+@exige(lambda d: d.peut_creer_seances())
+def choisir_activite(request):
+    _section(request)
+    repetees = request.GET.get("repetees") == "1"
+    return render(
+        request,
+        "activites/choisir_activite.html",
+        {"activites": _activites_modifiables(request), "repetees": repetees, "semaine": request.GET.get("semaine", "")},
+    )
+
+
+def _activite_modifiable(request, uuid):
+    activite = get_object_or_404(Activite, uuid=uuid, actif=True)
+    if not request.droits.peut_modifier_activite(activite) or request.droits.restreint:
+        raise PermissionDenied
+    return activite
+
+
+def _valeurs_par_defaut(activite, jour=None):
+    return {
+        "date": jour or timeutils.today(),
+        "premier_jour": jour or timeutils.today(),
+        "heure_debut": dt.time(10, 0),
+        "heure_fin": dt.time(11, 0),
+        "lieu": activite.lieu_defaut,
+        "intervenant": activite.intervenant_defaut,
+        "capacite": activite.capacite_defaut,
+        "sauter_feries": True,
+    }
+
+
+@exige(lambda d: d.peut_creer_seances())
+def nouvelle_seance(request, uuid):
+    _section(request)
+    activite = _activite_modifiable(request, uuid)
+    form = SeanceForm(request.POST or None, initial=_valeurs_par_defaut(activite))
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        seance = services_seances.creer(
+            request.user, activite, d["date"], d["heure_debut"], d["heure_fin"], d["lieu"], d["intervenant"],
+            d["capacite"],
+        )
+        messages.success(request, "Séance créée.")
+        return redirect("activites:seance", uuid=seance.uuid)
+    return render(request, "activites/seance_form.html", {"form": form, "activite": activite, "repetees": False})
+
+
+@exige(lambda d: d.peut_creer_seances())
+def seances_repetees(request, uuid):
+    _section(request)
+    activite = _activite_modifiable(request, uuid)
+    initial = _valeurs_par_defaut(activite)
+    initial["dernier_jour"] = dt.date(timeutils.today().year, 12, 31)
+    form = SeancesRepeteesForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        dates, sautees = services_seances.dates_repetees(d["premier_jour"], d["dernier_jour"], d["sauter_feries"])
+        if request.POST.get("confirme") == "1":
+            try:
+                creees = services_seances.creer_repetees(
+                    request.user, activite, d["premier_jour"], d["dernier_jour"], d["heure_debut"], d["heure_fin"],
+                    d["lieu"], d["intervenant"], d["capacite"], d["sauter_feries"],
+                )
+            except services_seances.ErreurSeance as erreur:
+                form.add_error(None, erreur.message)
+            else:
+                messages.success(request, f"{len(creees)} séances créées.")
+                return redirect(reverse("activites:semaine") + f"?semaine={creees[0].date.isoformat()}")
+        else:
+            return render(
+                request,
+                "activites/repetees_recap.html",
+                {"form": form, "activite": activite, "dates": dates, "sautees": sautees, "donnees": d},
+            )
+    return render(request, "activites/seance_form.html", {"form": form, "activite": activite, "repetees": True})
+
+
+# --- Modifier / annuler une séance --------------------------------------------------------------------
+
+
+def modifier_seance(request, uuid):
+    _section(request)
+    seance = _seance_geree(request, uuid)
+    if seance.annulee:
+        raise PermissionDenied
+    minimum = services_seances.capacite_minimale(seance)
+    initial = {
+        "heure_debut": seance.heure_debut,
+        "heure_fin": seance.heure_fin,
+        "lieu": seance.lieu,
+        "intervenant": seance.intervenant,
+        "capacite": seance.capacite,
+    }
+    form = ModifierSeanceForm(request.POST or None, initial=initial, minimum=minimum)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        lignes = services_seances.changements(
+            seance, d["heure_debut"], d["heure_fin"], d["lieu"], d["intervenant"], d["capacite"]
+        )
+        if not lignes:
+            messages.info(request, "Rien n’a changé.")
+            return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
+        if request.POST.get("confirme") == "1":
+            try:
+                lignes, prevenus = services_seances.modifier(
+                    request.user, seance, d["heure_debut"], d["heure_fin"], d["lieu"], d["intervenant"], d["capacite"]
+                )
+            except services_seances.ErreurSeance as erreur:
+                form.add_error(None, erreur.message)
+            else:
+                texte = "Séance modifiée."
+                if prevenus:
+                    texte += f" {prevenus} inscrit(s) prévenu(s)."
+                messages.success(request, texte)
+                return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
+        else:
+            a_prevenir = any(not ligne.startswith("Places") for ligne in lignes)
+            return render(
+                request,
+                "activites/modifier_recap.html",
+                {"seance": seance, "form": form, "lignes": lignes, "a_prevenir": a_prevenir,
+                 "nb_inscrits": seance.inscriptions.filter(statut=Statut.INSCRIT).count()},
+            )
+    return render(request, "activites/modifier_seance.html", {"seance": seance, "form": form, "minimum": minimum})
+
+
+def annuler_seance(request, uuid):
+    _section(request)
+    seance = _seance_geree(request, uuid)
+    if seance.annulee:
+        raise PermissionDenied
+    form = AnnulerSeanceForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        prevenus = services_seances.annuler(request.user, seance, form.cleaned_data["motif"])
+        messages.success(request, f"Séance annulée. {prevenus} inscrit(s) prévenu(s).")
+        return redirect(reverse("activites:semaine") + f"?semaine={seance.date.isoformat()}")
+    return render(
+        request,
+        "activites/annuler_seance.html",
+        {"seance": seance, "form": form, "nb_inscrits": seance.inscriptions.filter(statut=Statut.INSCRIT).count()},
+    )
+
+
+# --- Inscrire une personne (7.3, 8.1, 8.2) --------------------------------------------------------------
+
+
+def inscrire_recherche(request, uuid):
+    """Liste des fiches actives, filtrée en direct par le nom ou le prénom (aucun nom dans l'adresse)."""
+    _section(request)
+    seance = _seance_geree(request, uuid)
+    if seance.annulee or seance.est_commencee():
+        raise PermissionDenied
+    deja = set(seance.inscriptions.exclude(statut=Statut.RETIRE).values_list("participant_id", flat=True))
+    participants = Participant.objects.filter(actif=True).order_by("nom", "prenom")
+    return render(
+        request,
+        "activites/inscrire_recherche.html",
+        {"seance": seance, "participants": participants, "deja": deja},
+    )
+
+
+def _resume_participant(participant, seance):
+    adhesion = (
+        Adhesion.objects.filter(participant=participant, annee=seance.date.year).prefetch_related("formules").first()
+    )
+    a_venir = (
+        participant.inscriptions.exclude(statut=Statut.RETIRE)
+        .filter(seance__date__gte=timeutils.today())
+        .select_related("seance__activite")
+        .order_by("seance__date", "seance__heure_debut")[:6]
+    )
+    return {"adhesion": adhesion, "a_venir": a_venir}
+
+
+def inscrire_personne(request, uuid, participant_uuid):
+    _section(request)
+    seance = _seance_geree(request, uuid)
+    participant = get_object_or_404(Participant, uuid=participant_uuid)
+    contexte = {"seance": seance, "participant": participant, **_resume_participant(participant, seance)}
+    try:
+        regles.verifier_inscription_possible(participant, seance)
+    except regles.Refus as refus:
+        contexte["refus"] = refus.message
+        return render(request, "activites/inscrire_personne.html", contexte)
+    statut = regles.statut_previsible(participant, seance)
+    position = regles.liste_attente(seance).count() + 1 if statut == Statut.EN_ATTENTE else None
+    form = InscriptionForm(request.POST or None, initial={"jusqu_au": regles.date_fin_par_defaut(seance)})
+    contexte.update({"statut": statut, "position": position, "form": form})
+    if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["chaque_semaine"]:
+            date_fin = form.cleaned_data["jusqu_au"] or regles.date_fin_par_defaut(seance)
+            if request.POST.get("confirme") == "1":
+                _serie, lignes = regles.inscrire_serie(request.user, participant, seance, date_fin)
+                nb = sum(1 for ligne in lignes if ligne.possible)
+                messages.success(request, f"{participant.nom_affiche} : {nb} séance(s) enregistrée(s).")
+                return redirect("activites:seance", uuid=seance.uuid)
+            lignes = regles.prevoir_serie(participant, seance, date_fin)
+            contexte.update({"lignes": lignes, "date_fin": date_fin})
+            return render(request, "activites/inscrire_serie_recap.html", contexte)
+        try:
+            inscription = regles.inscrire(request.user, participant, seance)
+        except regles.Refus as refus:
+            contexte["refus"] = refus.message
+            return render(request, "activites/inscrire_personne.html", contexte)
+        texte = {
+            Statut.INSCRIT: f"{participant.nom_affiche} est inscrit(e).",
+            Statut.EN_ATTENTE: (
+                f"{participant.nom_affiche} est sur la liste d’attente (position {inscription.position})."
+            ),
+            Statut.A_CONFIRMER: f"{participant.nom_affiche} : inscription à confirmer (absences répétées).",
+        }[inscription.statut]
+        messages.success(request, texte)
+        onglet = "attente" if inscription.statut == Statut.EN_ATTENTE else "inscrits"
+        return redirect(reverse("activites:seance", args=[seance.uuid]) + f"?onglet={onglet}")
+    return render(request, "activites/inscrire_personne.html", contexte)
+
+
+# --- Retrait, justification, confirmation -----------------------------------------------------------------
+
+
+def _inscription_geree(request, uuid):
+    inscription = get_object_or_404(
+        Inscription.objects.select_related("seance__activite", "seance__lieu", "participant", "serie"), uuid=uuid
+    )
+    if not request.droits.peut_gerer_seance(inscription.seance):
+        raise PermissionDenied
+    return inscription
+
+
+def retirer(request, uuid):
+    _section(request)
+    inscription = _inscription_geree(request, uuid)
+    seance = inscription.seance
+    retour = reverse("activites:seance", args=[seance.uuid]) + (
+        "?onglet=attente" if inscription.statut == Statut.EN_ATTENTE else ""
+    )
+    if inscription.statut == Statut.RETIRE or seance.est_commencee():
+        messages.info(request, "Ce retrait n’est plus possible.")
+        return redirect(retour)
+    requise = regles.justification_requise(inscription)
+    serie = regles.inscriptions_restantes_de_la_serie(inscription)
+    form = RetraitForm(request.POST or None, justification_requise=requise)
+    if request.method == "POST" and form.is_valid():
+        try:
+            if form.cleaned_data["toute_la_serie"] and len(serie) > 1:
+                retirees = regles.retirer_serie(
+                    request.user, inscription, justifie=form.justifie, motif=form.cleaned_data["motif"]
+                )
+                messages.success(request, f"{len(retirees)} séance(s) retirée(s).")
+            else:
+                regles.retirer(request.user, inscription, justifie=form.justifie, motif=form.cleaned_data["motif"])
+                messages.success(request, f"{inscription.participant.nom_affiche} est retiré(e).")
+        except regles.Refus as refus:
+            form.add_error(None, refus.message)
+        else:
+            return redirect(retour)
+    return render(
+        request,
+        "activites/retirer.html",
+        {"inscription": inscription, "seance": seance, "form": form, "requise": requise, "serie": serie,
+         "retour": retour, "delai": Parametres.charger().delai_retrait_heures},
+    )
+
+
+def justification(request, uuid):
+    """RG-09 : modifier ensuite le choix « Justifié / Non justifié » d'un retrait tardif."""
+    inscription = _inscription_geree(request, uuid)
+    if not inscription.retrait_tardif:
+        raise PermissionDenied
+    retour = request.POST.get("retour") or reverse("participants:fiche", args=[inscription.participant.uuid])
+    if not retour.startswith("/"):
+        retour = "/"
+    if request.method == "POST":
+        nouveau = request.POST.get("justifie") == "oui"
+        regles.modifier_justification(request.user, inscription, nouveau)
+        messages.success(request, "Retrait désormais " + ("justifié." if nouveau else "non justifié."))
+        return redirect(retour)
+    return redirect(retour)
+
+
+def confirmer(request, uuid):
+    """RG-22 : confirmer une inscription « à confirmer » (ou la refuser)."""
+    inscription = _inscription_geree(request, uuid)
+    retour = request.POST.get("retour") or reverse("activites:seance", args=[inscription.seance.uuid])
+    if not retour.startswith("/"):
+        retour = "/"
+    if request.method == "POST":
+        try:
+            if request.POST.get("decision") == "refuser":
+                regles.retirer(request.user, inscription, motif="Inscription non confirmée")
+                messages.success(request, "Inscription non confirmée : la personne n’est pas inscrite.")
+            else:
+                inscription = regles.confirmer(request.user, inscription)
+                messages.success(
+                    request,
+                    "Inscription confirmée." if inscription.statut == Statut.INSCRIT
+                    else f"Séance complète : liste d’attente (position {inscription.position}).",
+                )
+        except regles.Refus as refus:
+            messages.error(request, refus.message)
+    return redirect(retour)

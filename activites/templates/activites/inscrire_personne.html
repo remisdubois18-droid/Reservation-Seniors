@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block titre %}Inscrire {{ participant.nom_affiche }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'activites:inscrire' seance.uuid %}">{% ic 'arrowL' %}Choisir une autre personne</a>
+{% include "activites/_fiche_resume.html" %}
+<div class="mt20">{% include "core/_seance_recap.html" %}</div>
+{% if refus %}
+  <div class="notice r mt20" role="alert">{% ic 'alert' %}<div class="grow"><b>Inscription impossible.</b> {{ refus }}</div></div>
+  <div class="done-actions"><a class="btn btn-primary btn-lg" href="{% url 'activites:seance' seance.uuid %}">{% ic 'arrowL' %}Retour à la séance</a></div>
+{% else %}
+  {% if statut == 'en_attente' %}<div class="notice a mt20">{% ic 'hourglass' %}<div class="grow">La séance est complète : la personne sera placée sur la liste d’attente, en position <b>{{ position }}</b>.</div></div>
+  {% elif statut == 'a_confirmer' %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Cette personne a atteint le seuil d’absences répétées : l’inscription sera <b>à confirmer</b> par un agent. Sans confirmation, elle ne sera pas inscrite.</div></div>{% endif %}
+  <form method="post" class="card pad mt20" novalidate>{% csrf_token %}
+    {% include "core/_champ.html" with champ=form.chaque_semaine %}
+    <p class="muted small mb12">Inscrit la personne à toutes les séances suivantes de {{ seance.activite.nom }}, le même jour à la même heure. Un récapitulatif s’affiche avant de confirmer.</p>
+    {% include "core/_champ.html" with champ=form.jusqu_au %}
+    <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seance' seance.uuid %}">Annuler</a>
+      <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}{% if statut == 'en_attente' %}Oui, liste d’attente{% else %}Oui, inscrire{% endif %}</button></div>
+  </form>
+{% endif %}
+{% endblock %}

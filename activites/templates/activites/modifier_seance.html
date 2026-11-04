@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block titre %}Modifier la séance{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'activites:seance' seance.uuid %}?onglet=seance">{% ic 'arrowL' %}Retour à la séance</a>
+<div class="row mb20">{% aico seance.activite 'lg' %}<div><div class="eyebrow">Modifier la séance</div><h1>{{ seance.activite.nom }}</h1><div class="lead mt8">{{ seance.date|date_longue }} {{ seance.date.year }}</div></div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  <div class="grid g2">{% include "core/_champ.html" with champ=form.heure_debut %}{% include "core/_champ.html" with champ=form.heure_fin %}</div>
+  {% include "core/_choix.html" with champ=form.lieu %}
+  {% include "core/_choix.html" with champ=form.intervenant %}
+  {% include "core/_champ.html" with champ=form.capacite %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seance' seance.uuid %}?onglet=seance">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'arrowR' %}Continuer</button></div>
+</form>
+{% endblock %}

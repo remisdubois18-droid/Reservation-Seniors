@@ -1,0 +1,11 @@
+<div class="row wrap mb20">
+  {% aico seance.activite %}
+  <div class="spacer"><div class="eyebrow">Gestion d’une séance</div><h1>{{ seance.activite.nom }}</h1>
+    <div class="lead mt8">{{ seance.date|date_longue }} {{ seance.date.year }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}{% if seance.lieu %} · {{ seance.lieu }}{% endif %}</div></div>
+  <div class="center">
+    <div class="capbig"><b>{{ occupees }} / {{ seance.capacite }}</b></div>
+    {% if seance.annulee %}<span class="pill pill-grey">Séance annulée</span>
+    {% elif libres == 0 %}<span class="pill pill-grey">Complet</span>
+    {% else %}<span class="pill pill-green">{{ libres }} {{ libres|pluriel:"place disponible,places disponibles" }}</span>{% endif %}
+  </div>
+</div>

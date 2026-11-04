@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if repetees %}Séances répétées{% else %}Nouvelle séance{% endif %} — {{ activite.nom }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'activites:choisir_activite' %}{% if repetees %}?repetees=1{% endif %}">{% ic 'arrowL' %}Choisir une autre activité</a>
+<div class="row mb20">{% aico activite 'lg' %}<div><div class="eyebrow">{% if repetees %}Créer des séances répétées{% else %}Créer une séance{% endif %}</div><h1>{{ activite.nom }}</h1></div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% if repetees %}
+    <p class="lead mb20">Une séance chaque semaine, le même jour et à la même heure, jusqu’à la date choisie.</p>
+    <div class="grid g2">{% include "core/_champ.html" with champ=form.premier_jour %}{% include "core/_champ.html" with champ=form.dernier_jour %}</div>
+  {% else %}
+    {% include "core/_champ.html" with champ=form.date %}
+  {% endif %}
+  <div class="grid g2">{% include "core/_champ.html" with champ=form.heure_debut %}{% include "core/_champ.html" with champ=form.heure_fin %}</div>
+  {% include "core/_choix.html" with champ=form.lieu %}
+  {% include "core/_choix.html" with champ=form.intervenant %}
+  {% include "core/_champ.html" with champ=form.capacite %}
+  {% if repetees %}{% include "core/_champ.html" with champ=form.sauter_feries %}{% endif %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:semaine' %}">Annuler</a>
+    <button class="btn btn-primary btn-lg" type="submit">{% if repetees %}{% ic 'arrowR' %}Voir les dates{% else %}{% ic 'check' %}Créer la séance{% endif %}</button></div>
+</form>
+{% endblock %}

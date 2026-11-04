@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block titre %}{{ ref.titre }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:referentiel' ref.code %}">{% ic 'arrowL' %}{{ ref.titre }}</a>
+<h1 class="mb20">{% if instance %}Modifier « {{ instance }} »{% else %}Ajouter : {{ ref.singulier }}{% endif %}</h1>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% for champ in form %}
+    {% if champ.field.widget.input_type == 'radio' %}{% include "core/_choix.html" %}{% else %}{% include "core/_champ.html" %}{% endif %}
+  {% endfor %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:referentiel' ref.code %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% endblock %}

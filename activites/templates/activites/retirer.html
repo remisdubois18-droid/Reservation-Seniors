@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block titre %}Retirer {{ inscription.participant.nom_affiche }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico r">{% ic 'userMinus' %}</div>
+  <h1>Retirer {{ inscription.participant.nom_affiche }} ?</h1>
+  <p class="lead">{% if inscription.statut == 'en_attente' %}La personne quitte la liste d’attente.{% else %}La place sera proposée à la première personne de la liste d’attente.{% endif %}</p>
+  {% include "core/_seance_recap.html" %}
+</div>
+<form method="post" class="card pad-lg mt20" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% if requise %}
+  <div class="notice a mb20">{% ic 'clock' %}<div class="grow">La séance commence dans moins de {{ delai }} heures. Indiquez si le retrait est justifié. Un retrait <b>non justifié</b> compte comme une absence.</div></div>
+  {% include "core/_choix.html" with champ=form.justification classe="justif rouge" %}
+  {% endif %}
+  {% include "core/_champ.html" with champ=form.motif %}
+  {% if serie|length > 1 %}{% include "core/_champ.html" with champ=form.toute_la_serie %}<p class="muted small">{{ serie|length }} séances de la série à partir de celle-ci.</p>{% endif %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Non, revenir</a>
+    <button class="btn btn-red btn-lg" type="submit">{% ic 'userMinus' %}Oui, retirer</button></div>
+</form>
+{% endblock %}

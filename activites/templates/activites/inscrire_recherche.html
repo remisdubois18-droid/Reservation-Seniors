@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}
+{% block titre %}Inscrire une personne{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'activites:seance' seance.uuid %}">{% ic 'arrowL' %}Retour à la séance</a>
+<div class="page-head"><div><h1>Qui voulez-vous inscrire ?</h1><div class="sub">{{ seance.activite.nom }} · {{ seance.date|date_longue }} · {{ seance.heure_debut|heure }}</div></div></div>
+<div class="card pad">
+  <div class="search mb12"><label class="sr" for="recherche">Nom ou prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Tapez un nom ou un prénom…" autocomplete="off" data-filtre="#liste-personnes" data-filtre-vide="#aucune" autofocus></div>
+  <div class="rows md-liste-scroll" id="liste-personnes">
+    {% for p in participants %}
+    {% if p.id in deja %}
+    <div class="lrow" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><span class="avatar grey">{{ p.initiales }}</span><div class="grow"><div class="t1">{{ p.nom }} {{ p.prenom }}</div><div class="t2">Déjà inscrit(e) ou en attente</div></div></div>
+    {% else %}
+    <a class="lrow" href="{% url 'activites:inscrire_personne' seance.uuid p.uuid %}" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><span class="avatar">{{ p.initiales }}</span><div class="grow"><div class="t1">{{ p.nom }} {{ p.prenom }}</div></div>{% ic 'chevR' 'chev' %}</a>
+    {% endif %}
+    {% endfor %}
+  </div>
+  <p class="muted mt12" id="aucune" hidden>Aucune personne trouvée.{% if request.droits.peut_modifier_participants %} <a href="{% url 'participants:creer' %}">Créer une fiche</a>{% endif %}</p>
+</div>
+{% endblock %}

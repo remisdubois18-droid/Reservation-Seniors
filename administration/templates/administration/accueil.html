@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block titre %}Administration{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><h1>Je veux…</h1><div class="sub">Touchez ce que vous voulez faire.</div></div></div>
+<div class="grid g2">
+  {% if request.droits.peut_gerer_referentiels %}
+  <a class="bigact" href="{% url 'administration:activites' %}"><span class="ico">{% ic 'calendar' %}</span><span><b>Créer ou modifier une activité</b></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'formules' %}"><span class="ico">{% ic 'card' %}</span><span><b>Gérer les formules</b></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'lieux' %}"><span class="ico">{% ic 'pin' %}</span><span><b>Gérer les lieux</b></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'ensembles' %}"><span class="ico">{% ic 'building' %}</span><span><b>Gérer les ensembles</b></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'intervenants' %}"><span class="ico">{% ic 'user' %}</span><span><b>Gérer les intervenants</b></span></a>
+  {% endif %}
+</div>
+{% endblock %}

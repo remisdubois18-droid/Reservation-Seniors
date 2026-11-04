@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}
+{% block titre %}Activités de la semaine{% endblock %}
+{% block contenu %}
+<div class="page-head">
+  <div><h1>Les activités de la semaine</h1><div class="sub">Du {{ lundi|date_texte }} au {{ vendredi|date_texte }} {{ lundi.year }}. Touchez une séance pour l’ouvrir.</div></div>
+  {% if peut_creer %}<div class="btns">
+    <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}">{% ic 'plus' %}Créer une séance</a>
+    <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}?repetees=1">{% ic 'repeat' %}Créer des séances répétées</a>
+  </div>{% endif %}
+</div>
+<nav class="row wrap mb20" aria-label="Changer de semaine">
+  <a class="btn btn-quiet" href="?semaine={{ precedente|date:'Y-m-d' }}">{% ic 'chevL' %}Semaine précédente</a>
+  {% if lundi != cette_semaine %}<a class="btn btn-quiet" href="?semaine={{ cette_semaine|date:'Y-m-d' }}">Cette semaine</a>{% endif %}
+  <span class="spacer"></span>
+  <a class="btn btn-quiet" href="?semaine={{ suivante|date:'Y-m-d' }}">Semaine suivante{% ic 'chevR' %}</a>
+</nav>
+<div class="cal{% if nb_colonnes == 6 %} j6{% elif nb_colonnes == 7 %} j7{% endif %}">
+  {% for jour in jours %}
+  <section class="cal-day" aria-label="{{ jour.date|date_longue }}">
+    <div class="cal-head{% if jour.date == aujourd_hui %} today{% endif %}"><b>{{ jour.date|jour_court }} {{ jour.date.day }}</b><span>{% if jour.date == aujourd_hui %}Aujourd’hui{% else %}{{ jour.date|mois }}{% endif %}</span></div>
+    {% if jour.ferie %}<div class="cal-ferie">{% ic 'star' %} Jour férié : {{ jour.ferie }}</div>{% endif %}
+    {% for s in jour.seances %}
+    <a class="cal-item c-{{ s.activite.couleur }}{% if s.passee %} past{% endif %}{% if s.annulee %} annulee{% endif %}" href="{% url 'activites:seance' s.uuid %}">
+      <b>{{ s.activite.nom }}</b>
+      <span class="tm">{% ic 'clock' %}{{ s.heure_debut|heure }} – {{ s.heure_fin|heure }}</span>
+      {% if s.annulee %}<span class="pill pill-grey">Annulée</span>
+      {% elif s.passee %}<span class="pill pill-grey">Terminée</span>
+      {% elif s.places == 0 %}<span class="pill pill-grey">Complet{% if s.nb_attente %} · {{ s.nb_attente }} en attente{% endif %}</span>
+      {% elif s.places <= 2 %}<span class="pill pill-amber">{{ s.places }} {{ s.places|pluriel:"place,places" }}</span>
+      {% else %}<span class="pill pill-green">{{ s.places }} places</span>{% endif %}
+    </a>
+    {% empty %}
+    {% if not jour.ferie %}<div class="cal-empty">Pas d’activité</div>{% endif %}
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

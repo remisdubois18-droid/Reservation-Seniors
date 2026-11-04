@@ -13,3 +13,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
   (OpenID Connect), désactivées par défaut.
 - Module unique de droits (`core/permissions.py`) : secteurs, niveaux, coordonnées, profils préréglés.
 - Journal des actions sensibles, gabarit de base et charte du prototype, commande `seed_demo`.
+
+### Lot 2 — Activités et séances
+- Calendrier de la semaine (5 colonnes, samedi et dimanche s'il y a des séances), semaines précédente et suivante,
+  places restantes ou « Complet », jours fériés signalés (calcul local, sans service extérieur).
+- Gestion d'une séance en trois onglets (Inscrits, Liste d'attente, La séance) ; modification (horaire, lieu,
+  intervenant, capacité jamais sous le nombre d'inscrits) et annulation avec récapitulatif et prévenance des inscrits.
+- Création d'une séance et de séances répétées (même jour, même heure, chaque semaine, jours fériés sautés au choix)
+  avec récapitulatif avant confirmation.
+- Administration des activités (formules autorisées, pictogramme, couleur), formules, lieux, ensembles, intervenants.
+- File d'e-mails avec nouvelles tentatives (commande `envoyer_emails`), textes modifiables, copie à l'adresse du
+  service, liste « À contacter » pour les personnes sans e-mail.

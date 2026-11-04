@@ -1,0 +1,24 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if instance %}{{ instance.nom }}{% else %}Créer une activité{% endif %}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:activites' %}">{% ic 'arrowL' %}Activités</a>
+<h1 class="mb20">{% if instance %}Modifier « {{ instance.nom }} »{% else %}Créer une activité{% endif %}</h1>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "core/_champ.html" with champ=form.nom %}
+  {% include "core/_choix.html" with champ=form.ensemble %}
+  {% include "core/_champ.html" with champ=form.description %}
+  {% include "core/_choix.html" with champ=form.lieu_defaut %}
+  {% include "core/_choix.html" with champ=form.intervenant_defaut %}
+  {% include "core/_champ.html" with champ=form.capacite_defaut %}
+  <fieldset class="field"><legend>Pictogramme</legend>
+    <div class="choix">{% for option in form.pictogramme %}<label>{{ option.tag }}<span class="aico sm c-ardoise">{% ic option.data.value %}</span><span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+    {% for e in form.pictogramme.errors %}<span class="erreur">{{ e }}</span>{% endfor %}</fieldset>
+  <fieldset class="field"><legend>Couleur</legend>
+    <div class="choix">{% for option in form.couleur %}<label>{{ option.tag }}<span class="aico sm c-{{ option.data.value }}">{% ic 'star' %}</span><span>{{ option.choice_label }}</span></label>{% endfor %}</div></fieldset>
+  {% include "core/_choix.html" with champ=form.formules %}
+  {% include "core/_champ.html" with champ=form.actif %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:activites' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% endblock %}

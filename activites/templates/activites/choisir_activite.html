@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}Choisir l’activité{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'activites:semaine' %}">{% ic 'arrowL' %}Retour à la semaine</a>
+<div class="page-head"><div><h1>{% if repetees %}Créer des séances répétées{% else %}Créer une séance{% endif %}</h1><div class="sub">Pour quelle activité ?</div></div></div>
+<div class="grid g2">
+  {% for a in activites %}
+  <a class="bigact" href="{% if repetees %}{% url 'activites:seances_repetees' a.uuid %}{% else %}{% url 'activites:nouvelle_seance' a.uuid %}{% endif %}">{% aico a %}<span><b>{{ a.nom }}</b><span class="d">{{ a.ensemble }}</span></span></a>
+  {% empty %}<div class="card pad muted">Aucune activité. Créez-en une dans l’administration.</div>
+  {% endfor %}
+</div>
+{% endblock %}

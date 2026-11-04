@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block titre %}Activités{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Activités</h1><div class="sub">Touchez une activité pour la modifier.</div></div>
+  <a class="btn btn-primary" href="{% url 'administration:activite_creer' %}">{% ic 'plus' %}Créer une activité</a></div>
+<div class="rows">
+  {% for a in activites %}
+  <a class="lrow" href="{% url 'administration:activite' a.uuid %}">{% aico a %}<div class="grow"><div class="t1">{{ a.nom }}</div><div class="t2">{{ a.ensemble }} · {{ a.capacite_defaut }} places · Formules : {% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</div></div>
+    {% if not a.actif %}<span class="pill pill-grey">Désactivée</span>{% endif %}{% ic 'chevR' 'chev' %}</a>
+  {% empty %}<div class="card pad muted">Aucune activité pour le moment.</div>{% endfor %}
+</div>
+{% endblock %}

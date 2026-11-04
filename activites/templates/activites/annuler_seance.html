@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}
+{% block titre %}Annuler la séance{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico r">{% ic 'x' %}</div>
+  <h1>Annuler cette séance ?</h1>
+  <p class="lead">Toutes les inscriptions seront retirées, sans compter d’absence.{% if nb_inscrits %} Les {{ nb_inscrits }} {{ nb_inscrits|pluriel:"inscrit sera prévenu,inscrits seront prévenus" }}.{% endif %}</p>
+  {% include "core/_seance_recap.html" %}
+  <form method="post" class="mt20" novalidate>{% csrf_token %}
+    <div class="card pad">{% include "core/_champ.html" with champ=form.motif %}</div>
+    <div class="done-actions"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seance' seance.uuid %}?onglet=seance">{% ic 'arrowL' %}Non, revenir</a>
+      <button class="btn btn-red btn-lg" type="submit">{% ic 'x' %}Oui, annuler la séance</button></div>
+  </form>
+</div>
+{% endblock %}

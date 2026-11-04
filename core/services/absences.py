@@ -1,0 +1,115 @@
+"""Absences répétées (RG-21 à RG-23).
+
+Comptent comme absences injustifiées, toutes activités confondues, sur la période de calcul (paramètre, année
+civile par défaut) :
+- les absences au pointage ;
+- les retraits à moins du délai (24 h par défaut) marqués « Non justifié » (RG-09).
+Ne comptent jamais : les retraits faits au moins 24 h avant (RG-08) et les retraits tardifs marqués « Justifié ».
+
+Aucune action automatique envers la personne (RG-22) : une fois le seuil atteint, ses nouvelles inscriptions
+prennent le statut « à confirmer » (core/services/inscriptions.py).
+"""
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+from django.db.models import Count
+
+from core import timeutils
+from core.models import Inscription, LignePointage, Parametres, Participant
+
+
+def periode(reference=None):
+    """(premier jour, dernier jour) de la période de calcul contenant `reference` (aujourd'hui par défaut)."""
+    reference = reference or timeutils.today()
+    if Parametres.charger().periode_absences == Parametres.Periode.DOUZE_MOIS:
+        return reference - dt.timedelta(days=364), reference
+    return dt.date(reference.year, 1, 1), dt.date(reference.year, 12, 31)
+
+
+def _pointages_absents(debut, fin):
+    return LignePointage.objects.filter(
+        present=False, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
+    )
+
+
+def _retraits_non_justifies(debut, fin):
+    return Inscription.objects.filter(
+        statut=Inscription.Statut.RETIRE,
+        statut_avant_retrait=Inscription.Statut.INSCRIT,
+        retrait_tardif=True,
+        retrait_justifie=False,
+        seance__date__gte=debut,
+        seance__date__lte=fin,
+    )
+
+
+def nombre_absences(participant, reference=None):
+    debut, fin = periode(reference)
+    return (
+        _pointages_absents(debut, fin).filter(participant=participant).count()
+        + _retraits_non_justifies(debut, fin).filter(participant=participant).count()
+    )
+
+
+def seuil_atteint(participant, reference=None):
+    return nombre_absences(participant, reference) >= Parametres.charger().seuil_absences
+
+
+@dataclass
+class Absence:
+    seance: object
+    nature: str  # « Absent au pointage » ou « Retrait tardif non justifié »
+
+
+@dataclass
+class PersonneAuSeuil:
+    participant: Participant
+    nombre: int
+    a_confirmer: list = field(default_factory=list)
+
+
+def personnes_au_seuil(reference=None):
+    """Liste simple (7.5) : personnes ayant atteint le seuil, avec leur nombre d'absences, décroissant."""
+    debut, fin = periode(reference)
+    seuil = Parametres.charger().seuil_absences
+    compte = {}
+    for ligne in _pointages_absents(debut, fin).values("participant").annotate(n=Count("id")):
+        compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]
+    for ligne in _retraits_non_justifies(debut, fin).values("participant").annotate(n=Count("id")):
+        compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]
+    ids = [pk for pk, n in compte.items() if n >= seuil]
+    participants = {p.pk: p for p in Participant.objects.filter(pk__in=ids)}
+    a_confirmer = {}
+    for inscription in (
+        Inscription.objects.filter(statut=Inscription.Statut.A_CONFIRMER)
+        .select_related("seance__activite", "participant")
+        .order_by("seance__date", "seance__heure_debut")
+    ):
+        a_confirmer.setdefault(inscription.participant_id, []).append(inscription)
+    resultat = [PersonneAuSeuil(participants[pk], compte[pk], a_confirmer.get(pk, [])) for pk in ids]
+    # Personnes avec des inscriptions « à confirmer » mais repassées sous le seuil (paramètre modifié…).
+    for pk, liste in a_confirmer.items():
+        if pk not in participants:
+            resultat.append(PersonneAuSeuil(liste[0].participant, compte.get(pk, 0), liste))
+    resultat.sort(key=lambda p: (-p.nombre, p.participant.nom, p.participant.prenom))
+    return resultat
+
+
+def detail(participant, reference=None):
+    """Dates et activités des absences comptées (bouton « Voir le détail »)."""
+    debut, fin = periode(reference)
+    absences = [
+        Absence(ligne.feuille.seance, "Absent(e) au pointage")
+        for ligne in _pointages_absents(debut, fin)
+        .filter(participant=participant)
+        .select_related("feuille__seance__activite")
+    ]
+    absences += [
+        Absence(inscription.seance, "Retrait tardif non justifié")
+        for inscription in _retraits_non_justifies(debut, fin)
+        .filter(participant=participant)
+        .select_related("seance__activite")
+    ]
+    absences.sort(key=lambda a: (a.seance.date, a.seance.heure_debut), reverse=True)
+    return absences

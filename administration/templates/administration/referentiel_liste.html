@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block titre %}{{ ref.titre }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>{{ ref.titre }}</h1><div class="sub">{{ ref.aide }}</div></div>
+  <a class="btn btn-primary" href="{% url 'administration:referentiel_creer' ref.code %}">{% ic 'plus' %}Ajouter</a></div>
+<div class="rows">
+  {% for o in objets %}
+  <a class="lrow" href="{% url 'administration:referentiel_objet' ref.code o.uuid %}"><div class="grow"><div class="t1">{{ o }}</div>{% if o.exterieur %}<div class="t2">Intervenant extérieur{% if o.compte %} · compte : {{ o.compte }}{% endif %}</div>{% elif o.compte %}<div class="t2">Compte : {{ o.compte }}</div>{% endif %}</div>
+    {% if not o.actif %}<span class="pill pill-grey">Désactivé</span>{% endif %}{% ic 'edit' 'chev' %}</a>
+  {% empty %}<div class="card pad muted">Rien pour le moment.</div>{% endfor %}
+</div>
+{% endblock %}

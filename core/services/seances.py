@@ -1,0 +1,163 @@
+"""Création, modification et annulation des séances (sections 7.3 et 7.4).
+
+- Capacité fixe, jamais en dessous du nombre d'inscrits (RG-03).
+- Une capacité augmentée libère des places : la liste d'attente avance (RG-11).
+- Toute modification (horaire, lieu, intervenant) ou annulation prévient les inscrits (section 11).
+"""
+
+import datetime as dt
+
+from django.db import transaction
+
+from core import journal, timeutils
+from core.feries import ferie
+from core.journal import C, libelle_seance
+from core.models import Inscription, ModeleEmail, Seance
+from core.services import emails
+from core.services import inscriptions as regles
+
+
+class ErreurSeance(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+def _verifier_horaire(debut, fin):
+    if fin <= debut:
+        raise ErreurSeance("L’heure de fin doit être après l’heure de début.")
+
+
+@transaction.atomic
+def creer(agent, activite, date, debut, fin, lieu, intervenant, capacite):
+    _verifier_horaire(debut, fin)
+    seance = Seance.objects.create(
+        activite=activite, date=date, heure_debut=debut, heure_fin=fin, lieu=lieu, intervenant=intervenant,
+        capacite=capacite, cree_par=agent,
+    )
+    journal.noter(agent, C.SEANCE, "seance_creee", f"Séance créée — {libelle_seance(seance)}", seance=seance)
+    return seance
+
+
+def dates_repetees(premier_jour, dernier_jour, sauter_feries=True):
+    """Même jour de la semaine, chaque semaine : (dates retenues, [(date, nom du jour férié)] sautées)."""
+    dates, sautees = [], []
+    jour = premier_jour
+    while jour <= dernier_jour:
+        nom = ferie(jour)
+        if nom and sauter_feries:
+            sautees.append((jour, nom))
+        else:
+            dates.append(jour)
+        jour += dt.timedelta(weeks=1)
+    return dates, sautees
+
+
+@transaction.atomic
+def creer_repetees(agent, activite, premier_jour, dernier_jour, debut, fin, lieu, intervenant, capacite,
+                   sauter_feries=True):
+    _verifier_horaire(debut, fin)
+    dates, _ = dates_repetees(premier_jour, dernier_jour, sauter_feries)
+    if not dates:
+        raise ErreurSeance("Aucune date entre ces deux jours.")
+    if len(dates) > 60:
+        raise ErreurSeance("Plus de 60 séances d’un coup : choisissez une date de fin plus proche.")
+    seances = [
+        Seance.objects.create(
+            activite=activite, date=d, heure_debut=debut, heure_fin=fin, lieu=lieu, intervenant=intervenant,
+            capacite=capacite, cree_par=agent,
+        )
+        for d in dates
+    ]
+    journal.noter(agent, C.SEANCE, "seances_repetees_creees",
+                  f"{len(seances)} séances créées — {activite.nom}, chaque {timeutils.JOURS[premier_jour.weekday()]} "
+                  f"du {dates[0]:%d/%m/%Y} au {dates[-1]:%d/%m/%Y}")
+    return seances
+
+
+def capacite_minimale(seance):
+    return regles.places_occupees(seance)
+
+
+def changements(seance, debut, fin, lieu, intervenant, capacite):
+    """Liste lisible des changements (vide si rien ne change)."""
+    lignes = []
+    if (debut, fin) != (seance.heure_debut, seance.heure_fin):
+        lignes.append(
+            f"Horaire : {timeutils.heure_courte(seance.heure_debut)} – {timeutils.heure_courte(seance.heure_fin)} "
+            f"→ {timeutils.heure_courte(debut)} – {timeutils.heure_courte(fin)}"
+        )
+    if lieu != seance.lieu:
+        lignes.append(f"Lieu : {seance.lieu or '—'} → {lieu or '—'}")
+    if intervenant != seance.intervenant:
+        lignes.append(f"Intervenant : {seance.intervenant or '—'} → {intervenant or '—'}")
+    if capacite != seance.capacite:
+        lignes.append(f"Places : {seance.capacite} → {capacite}")
+    return lignes
+
+
+@transaction.atomic
+def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
+    """Modifie la séance ; renvoie (changements, nombre de personnes prévenues)."""
+    seance = (
+        Seance.objects.select_for_update(of=("self",))
+        .select_related("activite", "lieu", "intervenant")
+        .get(pk=seance.pk)
+    )
+    _verifier_horaire(debut, fin)
+    if seance.annulee:
+        raise ErreurSeance("Cette séance est annulée.")
+    minimum = capacite_minimale(seance)
+    if capacite < minimum:
+        raise ErreurSeance(
+            f"Il y a déjà {minimum} personnes inscrites : le nombre de places ne peut pas être plus petit."
+        )
+    lignes = changements(seance, debut, fin, lieu, intervenant, capacite)
+    if not lignes:
+        return [], 0
+    pour_les_participants = [ligne for ligne in lignes if not ligne.startswith("Places")]
+    seance.heure_debut, seance.heure_fin, seance.lieu, seance.intervenant, seance.capacite = (
+        debut, fin, lieu, intervenant, capacite,
+    )
+    seance.save()
+    journal.noter(agent, C.SEANCE, "seance_modifiee", f"Séance modifiée — {libelle_seance(seance)}", seance=seance,
+                  details={"changements": lignes})
+    prevenus = 0
+    if pour_les_participants:
+        for inscription in seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).select_related("participant"):
+            emails.prevenir(inscription.participant, seance, ModeleEmail.Code.SEANCE_MODIFIEE,
+                            detail="; ".join(pour_les_participants), changements="\n".join(pour_les_participants))
+            prevenus += 1
+    regles.promouvoir(seance, agent)  # places en plus : la liste d'attente avance
+    return lignes, prevenus
+
+
+@transaction.atomic
+def annuler(agent, seance, motif=""):
+    """Annule la séance, retire toutes les inscriptions (sans absence) et prévient les inscrits."""
+    seance = Seance.objects.select_for_update(of=("self",)).select_related("activite", "lieu").get(pk=seance.pk)
+    if seance.annulee:
+        raise ErreurSeance("Cette séance est déjà annulée.")
+    seance.statut = Seance.Statut.ANNULEE
+    seance.motif_annulation = (motif or "")[:250]
+    seance.save()
+    prevenus = 0
+    for inscription in seance.inscriptions.exclude(statut=Inscription.Statut.RETIRE).select_related("participant"):
+        avant = inscription.statut
+        inscription.statut_avant_retrait = avant
+        inscription.statut = Inscription.Statut.RETIRE
+        inscription.position = None
+        inscription.retire_le = timeutils.now()
+        inscription.retire_par = agent
+        inscription.motif_retrait = "Séance annulée"
+        inscription.retrait_tardif = False
+        inscription.retrait_justifie = True
+        inscription.save()
+        if avant == Inscription.Statut.INSCRIT:
+            emails.prevenir(inscription.participant, seance, ModeleEmail.Code.SEANCE_ANNULEE,
+                            detail=f"Séance annulée : {libelle_seance(seance)}",
+                            motif=f"Motif : {motif}" if motif else "")
+            prevenus += 1
+    journal.noter(agent, C.SEANCE, "seance_annulee", f"Séance annulée — {libelle_seance(seance)}", seance=seance,
+                  details={"motif": seance.motif_annulation, "prevenus": prevenus})
+    return prevenus

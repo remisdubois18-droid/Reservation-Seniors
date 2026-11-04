@@ -1,0 +1,11 @@
+<div class="card pad-lg">
+  <div class="pid"><span class="avatar xl">{{ participant.initiales }}</span><div><h1>{{ participant.nom_affiche }}</h1>
+    <div class="pills">
+      {% if adhesion and adhesion.valide %}<span class="pill pill-green pill-lg">{% ic 'card' %}Adhésion {{ adhesion.annee }} : {% for f in adhesion.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% empty %}aucune formule{% endfor %}</span>
+      {% else %}<span class="pill pill-red pill-lg">{% ic 'card' %}Pas d’adhésion active pour {{ seance.date.year }}</span>{% endif %}
+      {% if not participant.actif %}<span class="pill pill-grey pill-lg">Fiche désactivée</span>{% endif %}
+    </div></div></div>
+  <div class="mt24"><div class="card-title">{% ic 'calendar' %}Ses autres inscriptions à venir</div>
+    {% if a_venir %}<div class="upc">{% for i in a_venir %}<div class="upc-item">{% aico i.seance.activite 'sm' %}<div><b>{{ i.seance.activite.nom }}</b><span>{{ i.seance.date|date_relative }} · {{ i.seance.heure_debut|heure }} · {{ i.get_statut_display }}</span></div></div>{% endfor %}</div>
+    {% else %}<p class="muted">Rien de prévu.</p>{% endif %}</div>
+</div>

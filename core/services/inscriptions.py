@@ -1,0 +1,440 @@
+"""Règles d'inscription, de retrait et de liste d'attente (RG-01 à RG-11, RG-17 à RG-20, RG-22).
+
+Toutes les écritures sur les inscriptions d'une séance verrouillent d'abord la ligne de la séance
+(SELECT … FOR UPDATE) : deux agents qui inscrivent en même temps sur la dernière place ne peuvent pas dépasser la
+capacité (RG-03). Chaque action est journalisée.
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+
+from django.db import transaction
+from django.db.models import Max
+
+from core import journal, timeutils
+from core.journal import C, libelle_seance
+from core.models import Adhesion, Inscription, ModeleEmail, Parametres, Seance, SerieInscriptions
+from core.services import absences, emails
+
+Statut = Inscription.Statut
+
+
+class Refus(Exception):
+    """Inscription ou retrait impossible ; `message` est affiché tel quel à l'agent."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+MESSAGES = {
+    "seance_annulee": "Cette séance est annulée.",
+    "seance_commencee": "Cette séance a déjà commencé : les inscriptions sont closes.",
+    "fiche_desactivee": "Cette fiche est désactivée : la personne ne peut plus être inscrite.",
+    "adhesion": "Pas d’adhésion active pour {annee} : renouvelez d’abord l’adhésion de cette personne.",
+    "formule": "La formule de cette personne ({formules}) ne donne pas accès à cette activité.",
+    "deja_inscrit": "Cette personne est déjà {statut} pour cette séance.",
+    "conflit": "Cette personne est déjà inscrite à « {activite} » sur le même créneau ({horaire}).",
+}
+
+
+def refus(code, **valeurs):
+    return Refus(code, MESSAGES[code].format(**valeurs))
+
+
+# --- Comptes de places ------------------------------------------------------------------------------
+
+
+def statuts_occupant_une_place():
+    """RG-22 (point ouvert) : par défaut, une inscription « à confirmer » ne réserve pas de place."""
+    if Parametres.charger().a_confirmer_reserve_place:
+        return [Statut.INSCRIT, Statut.A_CONFIRMER]
+    return [Statut.INSCRIT]
+
+
+def places_occupees(seance):
+    return seance.inscriptions.filter(statut__in=statuts_occupant_une_place()).count()
+
+
+def places_libres(seance):
+    return max(0, seance.capacite - places_occupees(seance))
+
+
+def liste_attente(seance):
+    return seance.inscriptions.filter(statut=Statut.EN_ATTENTE).order_by("position", "attente_depuis", "id")
+
+
+def renumeroter(seance):
+    for rang, inscription in enumerate(liste_attente(seance), start=1):
+        if inscription.position != rang:
+            Inscription.objects.filter(pk=inscription.pk).update(position=rang)
+
+
+def _verrouiller(seance):
+    return Seance.objects.select_for_update(of=("self",)).select_related("activite").get(pk=seance.pk)
+
+
+# --- Conditions (RG-01, RG-02, RG-04) ---------------------------------------------------------------
+
+
+def adhesion_valide(participant, annee):
+    if not participant.actif:
+        return None
+    return (
+        Adhesion.objects.filter(participant=participant, annee=annee)
+        .exclude(statut=Adhesion.Statut.DESACTIVEE)
+        .prefetch_related("formules")
+        .first()
+    )
+
+
+def conflit_horaire(participant, seance):
+    """Autre séance (le même jour, qui chevauche) où la personne est inscrite, ou None (RG-04)."""
+    candidates = (
+        Inscription.objects.filter(
+            participant=participant,
+            statut=Statut.INSCRIT,
+            seance__date=seance.date,
+            seance__statut=Seance.Statut.PREVUE,
+            seance__heure_debut__lt=seance.heure_fin,
+            seance__heure_fin__gt=seance.heure_debut,
+        )
+        .exclude(seance=seance)
+        .select_related("seance__activite")
+    )
+    premiere = candidates.first()
+    return premiere.seance if premiere else None
+
+
+def motif_inegibilite(participant, seance, *, pour_promotion=False):
+    """Refus (sans le lever) si la personne ne peut pas occuper une place de cette séance, sinon None."""
+    if not participant.actif:
+        return refus("fiche_desactivee")
+    adhesion = adhesion_valide(participant, seance.date.year)
+    if adhesion is None:
+        return refus("adhesion", annee=seance.date.year)
+    autorisees = set(seance.activite.formules.values_list("id", flat=True))
+    siennes = list(adhesion.formules.all())
+    if not autorisees.intersection(f.id for f in siennes):
+        return refus("formule", formules=", ".join(f.nom for f in siennes) or "aucune formule")
+    autre = conflit_horaire(participant, seance)
+    if autre is not None:
+        horaire = f"{autre.date:%d/%m} {timeutils.heure_courte(autre.heure_debut)}"
+        return refus("conflit", activite=autre.activite.nom, horaire=horaire)
+    return None
+
+
+def verifier_inscription_possible(participant, seance):
+    if seance.annulee:
+        raise refus("seance_annulee")
+    if seance.est_commencee():
+        raise refus("seance_commencee")
+    existante = seance.inscriptions.exclude(statut=Statut.RETIRE).filter(participant=participant).first()
+    if existante is not None:
+        raise refus("deja_inscrit", statut=existante.get_statut_display().lower())
+    probleme = motif_inegibilite(participant, seance)
+    if probleme is not None:
+        raise probleme
+
+
+# --- Inscription (RG-01 à RG-05, RG-22) --------------------------------------------------------------
+
+
+def statut_previsible(participant, seance):
+    """Statut que prendrait une inscription maintenant (pour l'écran de confirmation)."""
+    if absences.seuil_atteint(participant):
+        return Statut.A_CONFIRMER
+    return Statut.INSCRIT if places_libres(seance) > 0 else Statut.EN_ATTENTE
+
+
+def _creer(agent, participant, seance, *, serie=None, ajoute_sur_place=False, forcer_statut=None):
+    statut = forcer_statut or statut_previsible(participant, seance)
+    inscription = Inscription(
+        participant=participant, seance=seance, statut=statut, cree_par=agent, serie=serie,
+        ajoute_sur_place=ajoute_sur_place,
+    )
+    if statut == Statut.EN_ATTENTE:
+        dernier = liste_attente(seance).aggregate(m=Max("position"))["m"] or 0
+        inscription.position = dernier + 1
+        inscription.attente_depuis = timeutils.now()
+    inscription.save()
+    actions = {
+        Statut.INSCRIT: ("inscription", "Inscription"),
+        Statut.EN_ATTENTE: ("liste_attente", f"Liste d’attente (position {inscription.position})"),
+        Statut.A_CONFIRMER: ("inscription_a_confirmer", "Inscription à confirmer (absences répétées)"),
+    }
+    action, texte = actions[statut]
+    if ajoute_sur_place:
+        action, texte = "ajout_sur_place", "Ajout sur place au pointage"
+    journal.noter(agent, C.INSCRIPTION, action, f"{texte} — {libelle_seance(seance)}", participant=participant,
+                  seance=seance, details={"serie": str(serie.uuid) if serie else None})
+    return inscription
+
+
+@transaction.atomic
+def inscrire(agent, participant, seance, *, serie=None):
+    """Inscrit (ou met en liste d'attente, ou « à confirmer ») ; lève Refus si c'est impossible."""
+    seance = _verrouiller(seance)
+    verifier_inscription_possible(participant, seance)
+    return _creer(agent, participant, seance, serie=serie)
+
+
+# --- Inscription répétée (RG-06, RG-07) -------------------------------------------------------------
+
+
+@dataclass
+class LignePrevision:
+    seance: Seance
+    issue: str  # inscrit, en_attente, a_confirmer, conflit, impossible, deja
+    message: str = ""
+
+    @property
+    def possible(self):
+        return self.issue in (Statut.INSCRIT, Statut.EN_ATTENTE, Statut.A_CONFIRMER)
+
+
+def seances_de_la_serie(seance, date_fin):
+    """Séances futures de la même activité, même jour de la semaine et même heure, jusqu'à `date_fin`."""
+    return [
+        s
+        for s in Seance.objects.filter(
+            activite=seance.activite,
+            statut=Seance.Statut.PREVUE,
+            heure_debut=seance.heure_debut,
+            date__gte=seance.date,
+            date__lte=date_fin,
+        ).select_related("activite", "lieu")
+        if s.date.weekday() == seance.date.weekday() and not s.est_commencee()
+    ]
+
+
+def date_fin_par_defaut(seance):
+    return dt.date(seance.date.year, 12, 31)
+
+
+def prevoir_serie(participant, seance, date_fin):
+    """Récapitulatif avant confirmation : inscrit / en attente / à confirmer / conflit d'horaire."""
+    a_confirmer = absences.seuil_atteint(participant)
+    lignes = []
+    for s in seances_de_la_serie(seance, date_fin):
+        try:
+            verifier_inscription_possible(participant, s)
+        except Refus as erreur:
+            issue = {"conflit": "conflit", "deja_inscrit": "deja"}.get(erreur.code, "impossible")
+            lignes.append(LignePrevision(s, issue, erreur.message))
+            continue
+        if a_confirmer:
+            lignes.append(LignePrevision(s, Statut.A_CONFIRMER))
+        else:
+            lignes.append(LignePrevision(s, Statut.INSCRIT if places_libres(s) > 0 else Statut.EN_ATTENTE))
+    return lignes
+
+
+@transaction.atomic
+def inscrire_serie(agent, participant, seance, date_fin):
+    """Crée la série et une inscription par séance possible ; renvoie (série, lignes du récapitulatif)."""
+    serie = SerieInscriptions.objects.create(
+        participant=participant, activite=seance.activite, date_fin=date_fin, cree_par=agent
+    )
+    lignes = []
+    for s in seances_de_la_serie(seance, date_fin):
+        try:
+            inscription = inscrire(agent, participant, s, serie=serie)
+        except Refus as erreur:
+            issue = {"conflit": "conflit", "deja_inscrit": "deja"}.get(erreur.code, "impossible")
+            lignes.append(LignePrevision(s, issue, erreur.message))
+        else:
+            lignes.append(LignePrevision(s, inscription.statut))
+    journal.noter(agent, C.INSCRIPTION, "serie_creee",
+                  f"Inscription chaque semaine — {seance.activite.nom} jusqu’au {date_fin:%d/%m/%Y}",
+                  participant=participant, seance=seance, details={"serie": str(serie.uuid)})
+    return serie, lignes
+
+
+# --- Retrait (RG-07 à RG-11) ---------------------------------------------------------------------------
+
+
+def est_tardif(seance, maintenant=None):
+    """RG-08 / RG-09 : retrait à moins du délai (24 h par défaut) avant le début de la séance."""
+    delai = dt.timedelta(hours=Parametres.charger().delai_retrait_heures)
+    return seance.debut - (maintenant or timeutils.now()) < delai
+
+
+def justification_requise(inscription):
+    return inscription.statut == Statut.INSCRIT and est_tardif(inscription.seance)
+
+
+@transaction.atomic
+def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=True):
+    """Retire une inscription. Retrait tardif d'un inscrit : `justifie` (True/False) est obligatoire (RG-09)."""
+    seance = _verrouiller(inscription.seance)
+    inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
+    if inscription.statut == Statut.RETIRE:
+        raise Refus("deja_retire", "Cette inscription est déjà retirée.")
+    if seance.est_commencee():
+        raise Refus("seance_commencee", "La séance a commencé : notez plutôt l’absence au pointage.")
+    tardif = inscription.statut == Statut.INSCRIT and est_tardif(seance)
+    if tardif and justifie is None:
+        raise Refus("justification_requise", "Choisissez « Justifié » ou « Non justifié ».")
+    avant = inscription.statut
+    inscription.statut_avant_retrait = avant
+    inscription.statut = Statut.RETIRE
+    inscription.position = None
+    inscription.retire_le = timeutils.now()
+    inscription.retire_par = agent
+    inscription.motif_retrait = (motif or "")[:250]
+    inscription.retrait_tardif = tardif
+    inscription.retrait_justifie = bool(justifie) if tardif else True
+    inscription.save()
+    if tardif:
+        texte = "Retrait tardif " + ("justifié" if justifie else "NON justifié (compte comme absence)")
+    elif avant == Statut.EN_ATTENTE:
+        texte = "Retrait de la liste d’attente"
+    else:
+        texte = "Retrait"
+    journal.noter(agent, C.INSCRIPTION, "retrait", f"{texte} — {libelle_seance(seance)}",
+                  participant=inscription.participant, seance=seance,
+                  details={"avant": avant, "tardif": tardif, "justifie": inscription.retrait_justifie,
+                           "motif": inscription.motif_retrait})
+    if avant == Statut.EN_ATTENTE:
+        renumeroter(seance)
+    elif avant in statuts_occupant_une_place() and promouvoir_apres:
+        promouvoir(seance, agent)  # RG-11 : la place libérée est proposée à la liste d'attente
+    return inscription
+
+
+@transaction.atomic
+def modifier_justification(agent, inscription, justifie):
+    """RG-09 : le choix « Justifié / Non justifié » d'un retrait tardif reste modifiable, et est journalisé."""
+    inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
+    if not inscription.retrait_tardif or inscription.statut != Statut.RETIRE:
+        raise Refus("pas_tardif", "Seul un retrait tardif se justifie.")
+    avant = inscription.retrait_justifie
+    inscription.retrait_justifie = bool(justifie)
+    inscription.save(update_fields=["retrait_justifie"])
+    journal.noter(agent, C.INSCRIPTION, "justification_modifiee",
+                  f"Retrait tardif désormais {'justifié' if justifie else 'non justifié'} — "
+                  f"{libelle_seance(inscription.seance)}",
+                  participant=inscription.participant, seance=inscription.seance,
+                  details={"avant": avant, "apres": inscription.retrait_justifie})
+    return inscription
+
+
+def inscriptions_restantes_de_la_serie(inscription):
+    """Inscriptions de la même série, à partir de cette séance, pas encore retirées ni commencées (RG-07)."""
+    if inscription.serie_id is None:
+        return []
+    return [
+        i
+        for i in inscription.serie.inscriptions.exclude(statut=Statut.RETIRE)
+        .filter(seance__date__gte=inscription.seance.date)
+        .select_related("seance__activite")
+        .order_by("seance__date")
+        if not i.seance.est_commencee()
+    ]
+
+
+def retirer_serie(agent, inscription, *, justifie=None, motif=""):
+    """Retire cette séance et toutes les suivantes de la série. `justifie` vaut pour les retraits tardifs."""
+    retirees = []
+    for i in inscriptions_restantes_de_la_serie(inscription):
+        retirees.append(retirer(agent, i, justifie=justifie if justification_requise(i) else None, motif=motif))
+    return retirees
+
+
+# --- Passage automatique depuis la liste d'attente (RG-11, RG-17 à RG-20) ----------------------------
+
+
+def promouvoir(seance, acteur=None):
+    """Tant qu'il reste des places, inscrit la première personne en attente qui peut l'être (RG-18).
+
+    Une personne qui a entre-temps un conflit d'horaire, une adhésion inactive ou une formule non autorisée est
+    passée (elle reste sur la liste) et la suivante est prise. La personne inscrite est prévenue par e-mail
+    (adresse du service en copie) ou ajoutée à la liste « À contacter » si elle n'a pas d'e-mail (RG-19, RG-20).
+    """
+    seance = _verrouiller(seance)
+    if seance.annulee or seance.est_commencee():
+        return []
+    promues = []
+    passees = set()
+    while places_libres(seance) > 0:
+        candidate = None
+        for inscription in liste_attente(seance).select_related("participant"):
+            if inscription.pk in passees:
+                continue
+            probleme = motif_inegibilite(inscription.participant, seance, pour_promotion=True)
+            if probleme is None:
+                candidate = inscription
+                break
+            passees.add(inscription.pk)
+            journal.noter(acteur, C.INSCRIPTION, "attente_passee",
+                          f"Passée sur la liste d’attente ({probleme.code}) — {libelle_seance(seance)}",
+                          participant=inscription.participant, seance=seance)
+        if candidate is None:
+            break
+        candidate.statut = Statut.INSCRIT
+        candidate.position = None
+        candidate.depuis_liste_attente = True
+        candidate.save(update_fields=["statut", "position", "depuis_liste_attente"])
+        journal.noter(acteur, C.INSCRIPTION, "inscription_depuis_attente",
+                      f"Inscription automatique depuis la liste d’attente — {libelle_seance(seance)}",
+                      participant=candidate.participant, seance=seance)
+        emails.prevenir(candidate.participant, seance, ModeleEmail.Code.INSCRIT_DEPUIS_ATTENTE,
+                        detail=f"Inscrit(e) depuis la liste d’attente : {libelle_seance(seance)}")
+        promues.append(candidate)
+    renumeroter(seance)
+    return promues
+
+
+# --- Inscriptions « à confirmer » (RG-22) ---------------------------------------------------------------
+
+
+@transaction.atomic
+def confirmer(agent, inscription):
+    """L'agent confirme : la personne est inscrite (ou mise en liste d'attente si c'est complet)."""
+    seance = _verrouiller(inscription.seance)
+    inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
+    if inscription.statut != Statut.A_CONFIRMER:
+        raise Refus("pas_a_confirmer", "Cette inscription n’est pas à confirmer.")
+    if seance.est_commencee() or seance.annulee:
+        raise refus("seance_commencee" if not seance.annulee else "seance_annulee")
+    probleme = motif_inegibilite(inscription.participant, seance)
+    if probleme is not None:
+        raise probleme
+    if Parametres.charger().a_confirmer_reserve_place or places_libres(seance) > 0:
+        inscription.statut = Statut.INSCRIT
+    else:
+        inscription.statut = Statut.EN_ATTENTE
+        inscription.position = (liste_attente(seance).aggregate(m=Max("position"))["m"] or 0) + 1
+        inscription.attente_depuis = timeutils.now()
+    inscription.confirme_le = timeutils.now()
+    inscription.confirme_par = agent
+    inscription.save()
+    journal.noter(agent, C.INSCRIPTION, "inscription_confirmee",
+                  f"Inscription confirmée ({inscription.get_statut_display().lower()}) — {libelle_seance(seance)}",
+                  participant=inscription.participant, seance=seance)
+    return inscription
+
+
+# --- Séances passées (RG-17) ----------------------------------------------------------------------------
+
+
+@transaction.atomic
+def cloturer_seances_passees():
+    """Vide les listes d'attente (et les inscriptions jamais confirmées) des séances passées, en journalisant."""
+    maintenant = timeutils.now()
+    restantes = Inscription.objects.filter(
+        statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER], seance__date__lte=timeutils.today()
+    ).select_related("seance__activite", "participant")
+    nombre = 0
+    for inscription in restantes:
+        if inscription.seance.fin > maintenant:
+            continue
+        journal.noter(None, C.SYSTEME, "attente_videe",
+                      f"Séance passée : {inscription.get_statut_display().lower()} retiré(e) — "
+                      f"{libelle_seance(inscription.seance)}",
+                      participant=inscription.participant, seance=inscription.seance)
+        inscription.delete()
+        nombre += 1
+    return nombre
