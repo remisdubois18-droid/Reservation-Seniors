@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}Nouveaux codes de secours{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'accounts:mon_compte' %}">{% ic 'arrowL' %}Mon compte</a>
+<div class="card pad-lg"><h1 class="mb8">Nouveaux codes de secours</h1>
+<p class="lead mb20">Les anciens codes ne marcheront plus. Pour confirmer, tapez le code affiché par votre application d’authentification.</p>
+{% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  {% include "core/_champ.html" with champ=form.code %}
+  <button class="btn btn-primary btn-lg" type="submit">{% ic 'refresh' %}Créer les nouveaux codes</button>
+</form></div>
+{% endblock %}

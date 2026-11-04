@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block titre %}Activer la double authentification{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="card pad-lg">
+  <div class="eyebrow">{% ic 'shield' %}Première connexion</div>
+  <h1 class="mb8">Protéger votre compte</h1>
+  <p class="lead mb20">À chaque connexion, un code donné par votre téléphone vous sera demandé. C’est obligatoire : l’application contient des données personnelles.</p>
+  <ol class="lead">
+    <li>Installez sur votre téléphone une application d’authentification (par exemple Microsoft Authenticator, FreeOTP ou Aegis).</li>
+    <li>Dans cette application, choisissez « Ajouter un compte », puis scannez ce code :</li>
+  </ol>
+  <img class="qr" src="{{ qr }}" alt="Code QR à scanner avec l’application d’authentification">
+  <p class="muted small center">Impossible de scanner ? Tapez cette clé dans l’application :</p>
+  <p class="secret center">{{ secret }}</p>
+  <ol class="lead mt20" start="3"><li>Tapez ici le code à 6 chiffres que l’application affiche :</li></ol>
+  {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "core/_champ.html" with champ=form.code %}
+    <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Activer</button>
+  </form>
+</div>
+{% endblock %}

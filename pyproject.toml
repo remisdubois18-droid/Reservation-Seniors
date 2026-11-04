@@ -1,0 +1,51 @@
+# Configuration des outils de développement d'Activités Seniors.
+#
+# Pas de section [project] : le dépôt n'est pas un paquet à installer avec pip. Dépendances d'exécution :
+# requirements.in / requirements.txt ; de développement : requirements-dev.txt.
+#
+# Licence du code : PROPRIÉTAIRE, avec droit d'utilisation gratuit concédé à la collectivité (ni libre, ni
+# cédé). Texte : LICENSE ; convention : docs/juridique/. L'identifiant SPDX est déclaré dans une table libre.
+
+[tool.seniors.licence]
+spdx = "LicenseRef-ActivitesSeniors-Usage-Collectivite"
+fichier = "LICENSE"
+tiers = "THIRD-PARTY-NOTICES.md"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["var", "static_collected", "dist", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "DTZ", "S", "DJ", "T20"]
+ignore = [
+    "DJ001",  # champs texte « null=True » : jugés au cas par cas
+    "DJ008",  # __str__ : l'interface d'administration de Django n'est pas utilisée
+    "S105",   # faux positifs sur des constantes nommées *PASSWORD*, *SECRET*
+    "S106",
+    "S311",   # random non cryptographique : le code sensible utilise « secrets »
+    "S308",   # mark_safe : seulement sur des constantes (pictogrammes)
+    "UP031",
+    "B905",
+    "C408",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S106", "S108", "E501", "DTZ001", "DTZ005", "DTZ011", "B007", "C416", "E731"]
+"**/migrations/*.py" = ["E501", "I001", "UP"]
+"core/charte.py" = ["E501"]
+"core/management/commands/seed_demo.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["accounts", "accueil", "activites", "administration", "core", "participants", "seniors", "statistiques"]
+known-third-party = ["segno", "ldap3"]
+
+[tool.coverage.run]
+branch = true
+source = ["core", "accounts", "accueil", "activites", "participants", "statistiques", "administration"]
+omit = ["*/migrations/*", "*/tests/*", "*/management/commands/seed_demo.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]

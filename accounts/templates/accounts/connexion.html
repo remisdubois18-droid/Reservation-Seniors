@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block titre %}Connexion{% endblock %}
+{% block contenu %}
+<div class="login">
+  {% include "accounts/_marque.html" %}
+  <div class="card pad-lg">
+    <h1 class="mb8">Connexion</h1>
+    <p class="lead mb20">Réservé aux agents du Service Seniors.</p>
+    {% if expiree %}<div class="notice a mb20" role="status">{% ic 'clock' %}<div class="grow">Vous avez été déconnecté(e) après une période sans activité. Reconnectez-vous.</div></div>{% endif %}
+    {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}
+      <input type="hidden" name="suite" value="{{ suite }}">
+      {% include "core/_champ.html" with champ=form.email %}
+      {% include "core/_champ.html" with champ=form.mot_de_passe %}
+      {% if ldap %}<p class="muted small mb16">Si votre compte est relié à l’annuaire de la collectivité, utilisez le mot de passe de votre session Windows.</p>{% endif %}
+      <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'arrowR' %}Se connecter</button>
+    </form>
+    {% if microsoft %}<div class="mt20"><a class="btn btn-secondary btn-lg btn-block" href="{% url 'accounts:oidc_depart' %}">{% ic 'building' %}Se connecter avec le compte Microsoft</a></div>{% endif %}
+    <p class="mt20"><a href="{% url 'accounts:mot_de_passe_oublie' %}">Mot de passe oublié ?</a></p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}Mon compte{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><h1>Mon compte</h1><div class="sub">{{ user.nom_complet }} · {{ user.email }}</div></div></div>
+<div class="card pad">
+  <div class="param"><div class="grow"><b>Profil</b><span class="d">{{ user.libelle_profil }}</span></div></div>
+  <div class="param"><div class="grow"><b>Connexion</b><span class="d">{{ user.get_mode_connexion_display }}</span></div>
+    {% if local %}<a class="btn btn-secondary" href="{% url 'accounts:changer_mot_de_passe' %}">{% ic 'edit' %}Changer mon mot de passe</a>{% endif %}</div>
+  <div class="param"><div class="grow"><b>Codes de secours</b><span class="d">Il vous en reste {{ restants }}.</span></div>
+    <a class="btn btn-secondary" href="{% url 'accounts:nouveaux_codes' %}">{% ic 'refresh' %}Créer de nouveaux codes</a></div>
+</div>
+{% endblock %}

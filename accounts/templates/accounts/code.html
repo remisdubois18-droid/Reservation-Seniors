@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block titre %}Code de sécurité{% endblock %}
+{% block contenu %}
+<div class="login">
+  {% include "accounts/_marque.html" %}
+  <div class="card pad-lg">
+    <h1 class="mb8">Code de sécurité</h1>
+    <p class="lead mb20">Ouvrez l’application d’authentification de votre téléphone et tapez le code affiché pour « Activités Seniors ».</p>
+    {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}
+      {% include "core/_champ.html" with champ=form.code %}
+      <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'check' %}Valider</button>
+    </form>
+    <p class="mt20 muted small">Téléphone perdu ? Tapez l’un de vos codes de secours (format ABCDE-FGHJK). Sinon, demandez à l’administrateur de réinitialiser votre double authentification.</p>
+  </div>
+</div>
+{% endblock %}

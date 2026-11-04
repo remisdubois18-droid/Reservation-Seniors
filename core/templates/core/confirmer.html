@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% comment %}Page de confirmation générique : une question, un récapitulatif, deux grands boutons.{% endcomment %}
+{% block titre %}{{ question }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico {{ couleur|default:'a' }}">{% ic icone|default:'help' %}</div>
+  <h1>{{ question }}</h1>
+  {% if texte %}<p class="lead">{{ texte }}</p>{% endif %}
+  {% if seance %}<div class="card recap">{% aico seance.activite 'lg' %}<div><div class="t1">{{ seance.activite.nom }}</div><div class="t2">{{ seance.date|date_longue }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}</div>{% if seance.lieu %}<div class="t2">{{ seance.lieu }}</div>{% endif %}</div></div>{% endif %}
+  <form method="post" class="done-actions">{% csrf_token %}
+    {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    <a class="btn btn-quiet btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Non, revenir</a>
+    <button class="btn {{ classe_bouton|default:'btn-green' }} btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{{ bouton }}</button>
+  </form>
+</div>
+{% endblock %}

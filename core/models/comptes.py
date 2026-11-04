@@ -1,0 +1,244 @@
+"""Comptes des agents, modèles de droits (profils) et droits par secteur (section 9 des exigences).
+
+Le métier veut au départ que tout le monde voie tout et ait les mêmes droits ; le système de droits existe
+cependant et se règle dans l'administration sans nouveau développement. Toute décision « qui voit quoi »
+passe par core/permissions.py.
+"""
+
+import uuid
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.db import models
+from django.db.models import Q
+
+from core.chiffrement import ChampSecretChiffre
+
+
+class Niveau(models.TextChoices):
+    AUCUN = "aucun", "Aucun accès"
+    LECTURE = "lecture", "Lecture"
+    MODIFICATION = "modification", "Modification"
+
+
+ORDRE_NIVEAU = {Niveau.AUCUN: 0, Niveau.LECTURE: 1, Niveau.MODIFICATION: 2}
+
+
+class AccesCoordonnees(models.TextChoices):
+    AUCUNE = "aucune", "Aucune"
+    SECTEURS = "secteurs", "Celles de ses secteurs"
+    TOUTES = "toutes", "Toutes"
+
+
+class ModeConnexion(models.TextChoices):
+    LOCAL = "local", "Compte local (mot de passe de l'application)"
+    LDAP = "ldap", "Annuaire de la collectivité"
+    OIDC = "oidc", "Compte Microsoft de la collectivité"
+
+
+# Champs de droits communs aux modèles de droits et aux comptes : appliquer un modèle les recopie.
+CHAMPS_DROITS = (
+    "niveau_general",
+    "acces_coordonnees",
+    "participants",
+    "peut_pointer",
+    "seulement_ses_seances",
+    "statistiques",
+    "referentiels",
+    "parametres",
+    "journal",
+    "comptes",
+    "donnees_personnelles",
+)
+
+
+class Droits(models.Model):
+    """Droits d'un compte (ou d'un modèle de droits)."""
+
+    niveau_general = models.CharField(
+        "niveau sur les secteurs",
+        max_length=12,
+        choices=Niveau.choices,
+        default=Niveau.MODIFICATION,
+        help_text="S'applique à toutes les activités, sauf exception réglée secteur par secteur.",
+    )
+    acces_coordonnees = models.CharField(
+        "accès aux coordonnées des participants",
+        max_length=10,
+        choices=AccesCoordonnees.choices,
+        default=AccesCoordonnees.TOUTES,
+    )
+    participants = models.CharField(
+        "fiches des participants", max_length=12, choices=Niveau.choices, default=Niveau.MODIFICATION
+    )
+    peut_pointer = models.BooleanField("faire le pointage", default=True)
+    seulement_ses_seances = models.BooleanField(
+        "pointage seul, sur ses propres séances",
+        default=False,
+        help_text="Intervenant : ne voit que les séances qu'il anime et ne peut que pointer.",
+    )
+    statistiques = models.BooleanField("statistiques et export", default=True)
+    referentiels = models.BooleanField("activités, formules, lieux et ensembles", default=True)
+    parametres = models.BooleanField("paramètres et textes des e-mails", default=True)
+    journal = models.BooleanField("journal (qui a modifié quoi)", default=True)
+    comptes = models.BooleanField("comptes et droits des collègues", default=True)
+    donnees_personnelles = models.BooleanField(
+        "données personnelles (export, anonymisation)", default=True
+    )
+
+    class Meta:
+        abstract = True
+
+    def droits_dict(self):
+        return {champ: getattr(self, champ) for champ in CHAMPS_DROITS}
+
+
+class ModeleDroits(Droits):
+    """Profil préréglé : modèle de droits qu'on applique à un compte, puis qu'on ajuste."""
+
+    code = models.SlugField("code", max_length=30, unique=True)
+    nom = models.CharField("nom", max_length=60)
+    description = models.CharField("description", max_length=250, blank=True)
+    ordre = models.PositiveSmallIntegerField("ordre", default=0)
+
+    class Meta:
+        ordering = ["ordre", "nom"]
+        verbose_name = "modèle de droits"
+
+    def __str__(self):
+        return self.nom
+
+
+class AgentManager(BaseUserManager):
+    use_in_migrations = True
+
+    def create_user(self, email, password=None, **extra):
+        if not email:
+            raise ValueError("L'adresse e-mail est obligatoire.")
+        agent = self.model(email=self.normalize_email(email).lower(), **extra)
+        if password:
+            agent.set_password(password)
+        else:
+            agent.set_unusable_password()
+        agent.save(using=self._db)
+        return agent
+
+    def get_by_natural_key(self, username):
+        return self.get(email__iexact=username)
+
+
+class Agent(AbstractBaseUser, Droits):
+    """Compte d'un agent du service (ou d'un intervenant avec accès « pointage seul »)."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    email = models.EmailField("e-mail", unique=True)
+    nom_complet = models.CharField("nom complet", max_length=150)
+    is_active = models.BooleanField("actif", default=True)
+    profil = models.ForeignKey(
+        ModeleDroits,
+        verbose_name="profil appliqué",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    profil_ajuste = models.BooleanField("droits ajustés après application du profil", default=False)
+    mode_connexion = models.CharField(
+        "mode de connexion", max_length=8, choices=ModeConnexion.choices, default=ModeConnexion.LOCAL
+    )
+    # Identifiant épinglé dans l'annuaire (objectGUID / entryUUID) ou chez Microsoft (« oid »).
+    identifiant_externe = models.CharField("identifiant externe", max_length=200, blank=True)
+
+    totp_secret = ChampSecretChiffre(max_length=300, blank=True, editable=False)
+    totp_confirme_le = models.DateTimeField(null=True, blank=True, editable=False)
+    totp_dernier_pas = models.BigIntegerField(default=0, editable=False)
+    echecs_connexion = models.PositiveIntegerField(default=0, editable=False)
+    verrouille_jusqua = models.DateTimeField(null=True, blank=True, editable=False)
+    mot_de_passe_change_le = models.DateTimeField(null=True, blank=True, editable=False)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    objects = AgentManager()
+
+    USERNAME_FIELD = "email"
+    EMAIL_FIELD = "email"
+    REQUIRED_FIELDS = ["nom_complet"]
+
+    class Meta:
+        ordering = ["nom_complet"]
+        verbose_name = "agent"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(mode_connexion="local") | ~Q(identifiant_externe=""),
+                name="agent_externe_identifiant",
+            )
+        ]
+
+    def __str__(self):
+        return self.nom_complet or self.email
+
+    @property
+    def a_double_authentification(self):
+        return bool(self.totp_secret) and self.totp_confirme_le is not None
+
+    @property
+    def initiales(self):
+        parties = [p for p in self.nom_complet.replace("-", " ").split() if p]
+        return "".join(p[0] for p in parties[:2]).upper() or "?"
+
+    def appliquer_modele(self, modele):
+        for champ, valeur in modele.droits_dict().items():
+            setattr(self, champ, valeur)
+        self.profil = modele
+        self.profil_ajuste = False
+
+    @property
+    def libelle_profil(self):
+        if self.profil is None:
+            return "Droits personnalisés"
+        return f"{self.profil.nom} (ajusté)" if self.profil_ajuste else self.profil.nom
+
+
+class DroitSecteur(models.Model):
+    """Exception au niveau général d'un compte, pour un ensemble ou une activité.
+
+    Ordre de priorité : droit sur l'activité, sinon droit sur son ensemble, sinon niveau général du compte.
+    """
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="droits_secteurs")
+    ensemble = models.ForeignKey("core.Ensemble", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    activite = models.ForeignKey("core.Activite", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    niveau = models.CharField("niveau", max_length=12, choices=Niveau.choices)
+
+    class Meta:
+        verbose_name = "droit par secteur"
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(ensemble__isnull=False) & Q(activite__isnull=True))
+                | (Q(ensemble__isnull=True) & Q(activite__isnull=False)),
+                name="droit_secteur_un_seul",
+            ),
+            models.UniqueConstraint(fields=["agent", "ensemble"], name="droit_secteur_ensemble_unique"),
+            models.UniqueConstraint(fields=["agent", "activite"], name="droit_secteur_activite_unique"),
+        ]
+
+    @property
+    def secteur(self):
+        return self.activite or self.ensemble
+
+
+class CodeSecours(models.Model):
+    """Code de secours de la double authentification (seule son empreinte est en base)."""
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="codes_secours")
+    empreinte = models.CharField(max_length=64)
+    utilise_le = models.DateTimeField(null=True, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+
+class TentativeConnexion(models.Model):
+    """Échecs de connexion par adresse IP, pour limiter les essais (en plus du verrouillage du compte)."""
+
+    ip = models.GenericIPAddressField()
+    le = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["ip", "le"])]

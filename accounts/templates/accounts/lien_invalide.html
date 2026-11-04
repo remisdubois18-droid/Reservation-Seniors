@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}
+{% block titre %}Lien expiré{% endblock %}
+{% block contenu %}
+<div class="done"><div class="done-ico grey">{% ic 'clock' %}</div><h1>Ce lien ne fonctionne plus</h1>
+<p class="lead">Il a déjà servi ou il a expiré. Demandez un nouveau lien.</p>
+<div class="done-actions"><a class="btn btn-primary btn-lg" href="{% url 'accounts:mot_de_passe_oublie' %}">{% ic 'mail' %}Recevoir un nouveau lien</a></div></div>
+{% endblock %}

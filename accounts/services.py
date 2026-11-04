@@ -1,0 +1,175 @@
+"""Étapes de la connexion d'un agent : mot de passe, verrouillage, double authentification.
+
+Déroulé :
+1. L'agent saisit son e-mail et son mot de passe (local ou annuaire). S'ils sont corrects, la session ne contient
+   que l'identifiant du compte et l'heure (5 minutes pour la suite) : il n'est PAS encore connecté.
+2. Il saisit le code de son application d'authentification ou un code de secours (ou, la première fois, il
+   active la double authentification en scannant un code QR).
+3. Seulement alors : `login()` de Django, nouvelle clé de session et drapeau `mfa_verifie` (contrôlé par
+   core.middleware.LoginRequiredMiddleware sur toutes les pages).
+
+Verrouillage progressif du compte : tous les 5 échecs consécutifs (mot de passe ou code), suspension de 1, 5,
+15 puis 60 minutes. Compte rattaché à l'annuaire : 3 échecs suffisent pour une suspension de 30 minutes, pour ne
+jamais faire verrouiller le compte de l'agent dans l'annuaire de la collectivité. En plus, limite par adresse IP
+(core/security.py).
+"""
+
+import datetime as dt
+
+from django.contrib.auth import login
+from django.contrib.auth.hashers import check_password, make_password
+from django.db import transaction
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from accounts import codes_secours, directory, totp
+from core import journal, timeutils
+from core.journal import C
+from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA
+from core.models import Agent, ModeConnexion
+from core.security import noter_echec_ip
+
+SESSION_AGENT = "pre_mfa_agent"
+SESSION_DEBUT = "pre_mfa_debut"
+SESSION_SUITE = "pre_mfa_suite"
+SESSION_SECRET = "pre_mfa_secret"
+SESSION_MFA_EXTERNE = "pre_mfa_externe"
+DUREE_ETAPE = 5 * 60
+
+ECHECS_PAR_PALIER = 5
+PALIERS_MINUTES = (1, 5, 15, 60)
+ECHECS_ANNUAIRE = 3
+SUSPENSION_ANNUAIRE_MINUTES = 30
+
+_HASH_FACTICE = make_password("mot-de-passe-factice-pour-egaliser-les-durees")
+
+# Issues d'une tentative avec mot de passe
+OK = "ok"
+REFUSE = "refuse"
+SUSPENDU = "suspendu"
+ANNUAIRE_INDISPONIBLE = "annuaire_indisponible"
+UTILISER_MICROSOFT = "utiliser_microsoft"
+
+
+def suite_sure(request, valeur):
+    if valeur and url_has_allowed_host_and_scheme(valeur, allowed_hosts={request.get_host()}, require_https=False):
+        if valeur.startswith("/") and not valeur.startswith("//") and not valeur.startswith("/connexion/"):
+            return valeur
+    return None
+
+
+def est_suspendu(agent):
+    return agent.verrouille_jusqua is not None and agent.verrouille_jusqua > timeutils.now()
+
+
+def noter_echec(agent, request, motif):
+    """Compte un échec (mot de passe ou code) et suspend le compte si besoin."""
+    with transaction.atomic():
+        agent = Agent.objects.select_for_update().get(pk=agent.pk)
+        agent.echecs_connexion += 1
+        if agent.mode_connexion == ModeConnexion.LDAP and motif == "mot_de_passe":
+            if agent.echecs_connexion % ECHECS_ANNUAIRE == 0:
+                agent.verrouille_jusqua = timeutils.now() + dt.timedelta(minutes=SUSPENSION_ANNUAIRE_MINUTES)
+        elif agent.echecs_connexion % ECHECS_PAR_PALIER == 0:
+            palier = min(agent.echecs_connexion // ECHECS_PAR_PALIER, len(PALIERS_MINUTES)) - 1
+            agent.verrouille_jusqua = timeutils.now() + dt.timedelta(minutes=PALIERS_MINUTES[palier])
+        agent.save(update_fields=["echecs_connexion", "verrouille_jusqua"])
+    noter_echec_ip(request.client_ip)
+    journal.noter(None, C.CONNEXION, "connexion_echec", f"Échec de connexion ({motif})", cible_agent=agent,
+                  details={"ip": request.client_ip})
+    return agent
+
+
+def verifier_mot_de_passe(request, email, mot_de_passe):
+    """(issue, agent). L'agent n'est renvoyé qu'en cas de succès."""
+    agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
+    if agent is None:
+        check_password(mot_de_passe or "", _HASH_FACTICE)  # durée comparable à un vrai essai
+        noter_echec_ip(request.client_ip)
+        return REFUSE, None
+    if agent.mode_connexion == ModeConnexion.OIDC:
+        return UTILISER_MICROSOFT, None
+    if est_suspendu(agent):
+        return SUSPENDU, None
+    if agent.mode_connexion == ModeConnexion.LDAP:
+        resultat = directory.authentifier(agent.email, mot_de_passe, agent.identifiant_externe)
+        if resultat.statut == directory.OK:
+            return OK, agent
+        if resultat.statut in (directory.INDISPONIBLE, directory.MAL_CONFIGURE):
+            journal.noter(None, C.CONNEXION, "annuaire_indisponible", f"Annuaire : {resultat.statut}",
+                          cible_agent=agent)
+            return ANNUAIRE_INDISPONIBLE, None
+        noter_echec(agent, request, "mot_de_passe")
+        return REFUSE, None
+    if agent.check_password(mot_de_passe or ""):
+        return OK, agent
+    noter_echec(agent, request, "mot_de_passe")
+    return REFUSE, None
+
+
+def demarrer_etape_code(request, agent, suite=None, mfa_externe=False):
+    request.session.cycle_key()
+    request.session[SESSION_AGENT] = agent.pk
+    request.session[SESSION_DEBUT] = int(timeutils.now().timestamp())
+    request.session[SESSION_MFA_EXTERNE] = bool(mfa_externe)
+    if suite:
+        request.session[SESSION_SUITE] = suite
+
+
+def agent_en_attente(request):
+    """Agent dont le mot de passe vient d'être vérifié (étape « code »), ou None si l'étape a expiré."""
+    pk = request.session.get(SESSION_AGENT)
+    debut = request.session.get(SESSION_DEBUT, 0)
+    if not pk or int(timeutils.now().timestamp()) - debut > DUREE_ETAPE:
+        return None
+    return Agent.objects.filter(pk=pk, is_active=True).first()
+
+
+def verifier_code(request, agent, code):
+    """Code TOTP ou code de secours. Renvoie True si accepté (et l'enregistre : anti-rejeu)."""
+    if est_suspendu(agent):
+        return False
+    texte = (code or "").strip()
+    if codes_secours.normaliser(texte):
+        if codes_secours.consommer(agent, texte):
+            journal.noter(None, C.CONNEXION, "code_secours_utilise", "Code de secours utilisé", cible_agent=agent)
+            return True
+    else:
+        pas = totp.verify(agent.totp_secret, texte, last_step=agent.totp_dernier_pas)
+        if pas is not None:
+            updated = Agent.objects.filter(pk=agent.pk, totp_dernier_pas__lt=pas).update(totp_dernier_pas=pas)
+            if updated:
+                return True
+    noter_echec(agent, request, "code")
+    return False
+
+
+def terminer_connexion(request, agent):
+    """Seul appelant de login() : la double authentification est faite."""
+    suite = request.session.get(SESSION_SUITE)
+    for cle in (SESSION_AGENT, SESSION_DEBUT, SESSION_SUITE, SESSION_SECRET, SESSION_MFA_EXTERNE):
+        request.session.pop(cle, None)
+    Agent.objects.filter(pk=agent.pk).update(echecs_connexion=0, verrouille_jusqua=None)
+    login(request, agent, backend="django.contrib.auth.backends.ModelBackend")
+    maintenant = int(timeutils.now().timestamp())
+    request.session[SESSION_MFA] = True
+    request.session[SESSION_CONNEXION_LE] = maintenant
+    request.session[SESSION_ACTIVITE] = maintenant
+    journal.noter(request, C.CONNEXION, "connexion", "Connexion", cible_agent=agent)
+    return suite
+
+
+def activer_double_authentification(agent, secret):
+    agent.totp_secret = secret
+    agent.totp_confirme_le = timeutils.now()
+    agent.totp_dernier_pas = totp.time_step()
+    agent.save(update_fields=["totp_secret", "totp_confirme_le", "totp_dernier_pas"])
+    return codes_secours.generer(agent)
+
+
+def reinitialiser_double_authentification(agent, par=None):
+    agent.totp_secret = ""
+    agent.totp_confirme_le = None
+    agent.totp_dernier_pas = 0
+    agent.save(update_fields=["totp_secret", "totp_confirme_le", "totp_dernier_pas"])
+    agent.codes_secours.all().delete()
+    journal.noter(par, C.COMPTE, "mfa_reinitialisee", "Double authentification réinitialisée", cible_agent=agent)

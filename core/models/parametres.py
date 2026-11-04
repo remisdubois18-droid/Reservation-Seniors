@@ -1,0 +1,125 @@
+"""Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
+
+import uuid
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+
+class Parametres(models.Model):
+    """Paramètres du service (une seule ligne, pk = 1)."""
+
+    class Periode(models.TextChoices):
+        ANNEE_CIVILE = "annee_civile", "Année civile (1er janvier – 31 décembre)"
+        DOUZE_MOIS = "douze_mois", "Les 12 derniers mois"
+
+    nom_service = models.CharField("nom du service", max_length=120, default="Service Seniors")
+    delai_retrait_heures = models.PositiveSmallIntegerField(
+        "délai de retrait justifié (heures)", default=24, validators=[MaxValueValidator(720)]
+    )
+    seuil_absences = models.PositiveSmallIntegerField(
+        "seuil d'absences répétées", default=3, validators=[MinValueValidator(1), MaxValueValidator(50)]
+    )
+    periode_absences = models.CharField(
+        "période de calcul des absences", max_length=12, choices=Periode.choices, default=Periode.ANNEE_CIVILE
+    )
+    adresse_service = models.EmailField("adresse générique du service (copie des e-mails)", blank=True)
+    creation_rapide_pointage = models.BooleanField(
+        "création rapide d'une fiche depuis le pointage", default=False
+    )
+    a_confirmer_reserve_place = models.BooleanField(
+        "une inscription « à confirmer » réserve une place", default=False
+    )
+    inactivite_minutes = models.PositiveSmallIntegerField(
+        "déconnexion après inactivité (minutes)",
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(480)],
+    )
+    # RG-27 : vides tant que les durées ne sont pas fixées avec le délégué à la protection des données ;
+    # la commande de suppression / anonymisation reste alors inactive.
+    conservation_fiches_mois = models.PositiveSmallIntegerField(
+        "conservation des fiches désactivées (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    conservation_journal_mois = models.PositiveSmallIntegerField(
+        "conservation du journal (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
+    derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "paramètres"
+
+    @classmethod
+    def charger(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class ModeleEmail(models.Model):
+    """Texte d'un e-mail envoyé aux participants, modifiable dans l'administration."""
+
+    class Code(models.TextChoices):
+        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d'attente"
+        SEANCE_MODIFIEE = "seance_modifiee", "Modification de séance"
+        SEANCE_ANNULEE = "seance_annulee", "Annulation de séance"
+
+    code = models.CharField(max_length=30, choices=Code.choices, unique=True)
+    sujet = models.CharField("objet", max_length=200)
+    corps = models.TextField("texte", max_length=4000)
+    modifie_le = models.DateTimeField(auto_now=True)
+    modifie_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "modèle d'e-mail"
+
+
+class EmailEnFile(models.Model):
+    """File d'envoi des e-mails, avec nouvelles tentatives (commande envoyer_emails, timer systemd)."""
+
+    class Statut(models.TextChoices):
+        A_ENVOYER = "a_envoyer", "À envoyer"
+        ENVOYE = "envoye", "Envoyé"
+        ECHEC = "echec", "Échec définitif"
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    code = models.CharField(max_length=30, blank=True)
+    destinataire = models.EmailField()
+    copie = models.EmailField(blank=True)
+    sujet = models.CharField(max_length=250)
+    corps = models.TextField()
+    participant = models.ForeignKey(
+        "core.Participant", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
+    tentatives = models.PositiveSmallIntegerField(default=0)
+    prochaine_tentative = models.DateTimeField(db_index=True)
+    derniere_erreur = models.CharField(max_length=250, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    envoye_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["cree_le"]
+
+
+class AContacter(models.Model):
+    """Personne sans e-mail à prévenir par téléphone ou de vive voix (RG-20, section 11)."""
+
+    class Raison(models.TextChoices):
+        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscrite depuis la liste d'attente"
+        SEANCE_MODIFIEE = "seance_modifiee", "Séance modifiée"
+        SEANCE_ANNULEE = "seance_annulee", "Séance annulée"
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    participant = models.ForeignKey("core.Participant", on_delete=models.CASCADE, related_name="a_contacter")
+    seance = models.ForeignKey("core.Seance", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    raison = models.CharField(max_length=30, choices=Raison.choices)
+    detail = models.CharField(max_length=250, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    prevenu_le = models.DateTimeField(null=True, blank=True)
+    prevenu_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["cree_le"]
+        verbose_name = "personne à contacter"

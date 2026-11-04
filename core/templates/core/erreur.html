@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block contenu %}
+<div class="noaccess">
+  <div class="big">{% ic icone|default:'info' %}</div>
+  <h1>{{ titre }}</h1>
+  <p class="lead">{{ texte }}</p>
+  <div class="done-actions"><a class="btn btn-primary btn-lg" href="/">{% ic 'home' %}Retour à l’accueil</a></div>
+</div>
+{% endblock %}

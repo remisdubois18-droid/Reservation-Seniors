@@ -1,0 +1,15 @@
+# Dépendances d'exécution du Service Seniors : le strict minimum.
+# Bornes de versions ici ; requirements.txt (généré par pip-compile --generate-hashes)
+# les épingle toutes avec leurs empreintes SHA-256.
+Django>=5.2.18,<5.3
+psycopg[binary]>=3.2,<3.3
+argon2-cffi>=25.1,<26
+gunicorn>=23,<24
+# Code QR de l'activation de la double authentification (pur Python).
+segno>=1.6,<2
+
+# Connexion facultative des agents par l'annuaire LDAP / Active Directory (pur Python).
+# Seul accounts/directory.py l'importe, et seulement si SENIORS_LDAP_URI est renseignée.
+ldap3>=2.9.1,<3
+# Dépendance de ldap3 : 0.6.4 au minimum (failles corrigées), pas de 0.7 (alias retirés).
+pyasn1>=0.6.4,<0.7

@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}
+{% block titre %}Lien envoyé{% endblock %}
+{% block contenu %}
+<div class="done"><div class="done-ico">{% ic 'mail' %}</div><h1>Regardez votre messagerie</h1>
+<p class="lead">Si cette adresse correspond à un compte, un e-mail vient de partir avec un lien valable 3 jours.</p>
+<div class="done-actions"><a class="btn btn-primary btn-lg" href="{% url 'accounts:login' %}">{% ic 'arrowL' %}Retour à la connexion</a></div></div>
+{% endblock %}

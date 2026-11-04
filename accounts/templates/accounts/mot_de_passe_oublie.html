@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block titre %}Mot de passe oublié{% endblock %}
+{% block contenu %}
+<div class="login">
+  {% include "accounts/_marque.html" %}
+  <div class="card pad-lg">
+    <a class="back" href="{% url 'accounts:login' %}">{% ic 'arrowL' %}Retour</a>
+    <h1 class="mb8">Mot de passe oublié</h1>
+    <p class="lead mb20">Tapez votre adresse e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+    <form method="post" novalidate>{% csrf_token %}
+      {% include "core/_champ.html" with champ=form.email %}
+      <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'mail' %}Recevoir le lien</button>
+    </form>
+    <p class="mt20 muted small">Compte relié à l’annuaire ou au compte Microsoft : le mot de passe se change comme celui de votre session Windows.</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block titre %}Codes de secours{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="card pad-lg">
+  <div class="eyebrow">{% ic 'lock' %}À garder en lieu sûr</div>
+  <h1 class="mb8">Vos codes de secours</h1>
+  <p class="lead">Si vous perdez votre téléphone, chacun de ces codes permet de vous connecter <b>une seule fois</b>. Notez-les sur papier ou imprimez cette page, et rangez-la. Ils ne seront plus jamais affichés.</p>
+  <ul class="codes">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ul>
+  <div class="btns no-print"><button class="btn btn-secondary btn-lg" type="button" data-imprimer>{% ic 'note' %}Imprimer</button><a class="btn btn-primary btn-lg" href="{{ suite }}">{% ic 'check' %}J’ai noté mes codes, continuer</a></div>
+</div>
+{% endblock %}

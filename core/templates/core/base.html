@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block titre %}Activités Seniors{% endblock %} · Activités Seniors</title>
+<meta name="theme-color" content="#542d45">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="{% static 'core/icone.svg' %}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{% static 'core/icone-192.png' %}">
+<link rel="stylesheet" href="{% static 'core/seniors.css' %}">
+<script src="{% static 'core/seniors.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</head>
+<body{% if user.is_authenticated %} data-agent="{{ user.uuid }}" data-sw="/sw.js"{% endif %}>
+<a class="sr" href="#contenu">Aller au contenu</a>
+{% if user.is_authenticated and menu %}
+<header class="app-header">
+  <a class="brand" href="{% url 'accueil:jour' %}" aria-label="Accueil">
+    <span class="brand-mark">{% ic 'sun' %}</span>
+    <span class="brand-txt"><strong>Activités Seniors</strong><small>SERVICE SENIORS</small></span>
+  </a>
+  <nav class="app-nav" aria-label="Menu principal">
+    {% for code, libelle, icone, adresse in menu %}<a href="{% url adresse %}"{% if code == section %} class="on" aria-current="page"{% endif %}>{% ic icone %}<span>{{ libelle }}</span></a>{% endfor %}
+  </nav>
+  <div class="app-right">
+    <a class="who" href="{% url 'accounts:mon_compte' %}" title="Mon compte">
+      <span class="avatar">{{ user.initiales }}</span>
+      <span class="who-txt"><b>{{ user.nom_complet }}</b><small>{{ user.libelle_profil }}</small></span>
+    </a>
+    <form method="post" action="{% url 'accounts:logout' %}" class="inline js-deconnexion">{% csrf_token %}
+      <button class="btn btn-quiet btn-sm" type="submit">{% ic 'logout' %}<span class="hide-sm">Quitter</span></button>
+    </form>
+  </div>
+</header>
+{% if donnees_demo %}<div class="role-strip">{% ic 'info' %}Données de démonstration : toutes les personnes sont fictives.</div>{% endif %}
+<div class="offline-strip" id="bandeau-hors-connexion" hidden role="status">{% ic 'wifiOff' %}<span id="bandeau-hors-connexion-texte">Hors connexion</span></div>
+{% endif %}
+<main class="main {% block main_class %}{% endblock %}" id="contenu">
+{% block contenu %}{% endblock %}
+</main>
+<footer class="pied">Usage interne · Activités Seniors {{ version }}</footer>
+<div id="toasts" aria-live="polite">{% for message in messages %}<div class="toast {{ message.tags }}">{% if message.level_tag == 'success' %}{% ic 'check' %}{% else %}{% ic 'info' %}{% endif %}<span>{{ message }}</span></div>{% endfor %}</div>
+<dialog class="modal" id="confirmation" aria-labelledby="confirmation-titre">
+  <div class="modal-head"><h2 id="confirmation-titre"></h2></div>
+  <div class="modal-body" id="confirmation-texte"></div>
+  <div class="modal-actions"><button type="button" class="btn btn-quiet" data-fermer>Non, revenir</button><button type="button" class="btn btn-green" id="confirmation-oui">{% ic 'check' %}<span>Oui</span></button></div>
+</dialog>
+</body>
+</html>
