@@ -64,3 +64,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
   activité (présents, absents, remplissage, personnes différentes, total des présences), limité aux secteurs lisibles.
 - « Exporter pour Excel » : fichier .xlsx écrit avec la bibliothèque standard (onglet de synthèse et un onglet de
   détail par activité), sans formule ni macro, lisible par Excel 2019, ONLYOFFICE et LibreOffice ; export journalisé.
+
+### Lot 7 — Administration « Je veux… »
+- Page d'accueil de l'administration en tâches écrites en langage courant, affichées selon les droits.
+- Ajouter un collègue (identité, mode de connexion, rôle, récapitulatif, e-mail d'accès) ; changer les droits d'une
+  personne (profil préréglé à appliquer puis ajuster, niveau général, exceptions par ensemble et par activité,
+  coordonnées, fonctions) avec journal avant / après et garde-fou du dernier gestionnaire des comptes ; désactiver,
+  réactiver, renvoyer l'accès, réinitialiser la double authentification ; profils préréglés modifiables.
+- Donner un accès « pointage seul » à un intervenant (compte relié à l'intervenant).
+- Régler les paramètres ; modifier les textes des e-mails ; journal filtrable (dates, agent, type) et paginé.
+- Données personnelles d'une fiche : export (droit d'accès) et anonymisation avec confirmation (droit à l'effacement).

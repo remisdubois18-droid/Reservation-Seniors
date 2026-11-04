@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}
+{% block titre %}Profils préréglés{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:comptes' %}">{% ic 'arrowL' %}Collègues et droits</a>
+<div class="page-head"><div><h1>Profils préréglés</h1><div class="sub">Modèles de droits qu’on applique à un compte, puis qu’on ajuste. Modifier un profil ne change pas les comptes existants.</div></div></div>
+<div class="rows">{% for m in modeles %}
+  <a class="lrow" href="{% url 'administration:modele' m.code %}"><div class="grow"><div class="t1">{{ m.nom }}</div><div class="t2">{{ m.description }}</div></div>{% ic 'edit' 'chev' %}</a>
+{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}{{ agent.nom_complet }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:compte' agent.uuid %}">{% ic 'arrowL' %}{{ agent.nom_complet }}</a>
+<h1 class="mb20">E-mail et connexion</h1>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "administration/_identite_champs.html" %}
+  <p class="muted small">Changer le mode de connexion envoie un nouvel e-mail d’accès.</p>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:compte' agent.uuid %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% endblock %}

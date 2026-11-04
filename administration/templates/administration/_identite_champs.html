@@ -1,0 +1,4 @@
+{% include "core/_champ.html" with champ=form.nom_complet %}
+{% include "core/_champ.html" with champ=form.email %}
+{% if form.mode_connexion.field.widget.input_type == 'radio' %}{% include "core/_choix.html" with champ=form.mode_connexion classe="grandes" %}{% else %}{{ form.mode_connexion }}{% endif %}
+{% if form.identifiant_microsoft %}{% include "core/_champ.html" with champ=form.identifiant_microsoft %}{% endif %}

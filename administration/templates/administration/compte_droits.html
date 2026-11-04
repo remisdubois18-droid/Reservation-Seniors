@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block titre %}Droits de {{ agent.nom_complet }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:compte' agent.uuid %}">{% ic 'arrowL' %}{{ agent.nom_complet }}</a>
+<div class="page-head"><div><h1>Changer les droits</h1><div class="sub">{{ agent.nom_complet }} · {{ agent.libelle_profil }}</div></div></div>
+<div class="card pad mb20"><div class="card-title">{% ic 'sliders' %}Partir d’un profil préréglé</div>
+  <p class="muted small mb12">Remplace tous les réglages ci-dessous (et les exceptions par secteur) par ceux du profil. Vous pourrez ensuite ajuster.</p>
+  <div class="btns">{% for m in modeles %}<form method="post" class="inline" data-confirmer="Appliquer le profil « {{ m.nom }} » ?" data-confirmer-texte="{{ m.description }}" data-confirmer-bouton="Oui, appliquer">{% csrf_token %}<input type="hidden" name="modele" value="{{ m.code }}"><button class="btn {% if agent.profil == m %}btn-primary{% else %}btn-secondary{% endif %} btn-sm" type="submit">{{ m.nom }}</button></form>{% endfor %}</div>
+</div>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "administration/_droits_champs.html" %}
+  <div class="card pad-lg mb20"><h2 class="h2">Exceptions par secteur</h2>
+    <p class="muted mb16">Par défaut, le niveau général s’applique partout. Ici, on peut le changer pour un ensemble entier, ou pour une seule activité (l’activité l’emporte sur l’ensemble).</p>
+    <div class="secteurs">
+      {% for champ in form.champs_ensembles %}<div class="secteur"><div class="nm">{{ champ.label }}<small>Ensemble</small></div><div class="choix">{% for option in champ %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div></div>{% endfor %}
+      {% for activite, champ in form.champs_activites %}<div class="secteur"><div class="nm">{{ champ.label }}<small>{{ activite.ensemble }}</small></div><div class="choix">{% for option in champ %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div></div>{% endfor %}
+    </div>
+  </div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:compte' agent.uuid %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer les droits</button></div>
+</form>
+{% endblock %}

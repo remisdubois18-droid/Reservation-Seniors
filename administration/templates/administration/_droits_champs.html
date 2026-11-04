@@ -1,0 +1,18 @@
+<div class="card pad-lg mb20"><h2 class="h2">Activités et séances</h2>
+  {% include "core/_choix.html" with champ=form.niveau_general %}
+  <p class="muted small">« Lecture » : voir les séances et leurs inscrits. « Modification » : inscrire, retirer, créer et modifier les séances.</p>
+  {% include "core/_champ.html" with champ=form.peut_pointer %}
+  {% include "core/_champ.html" with champ=form.seulement_ses_seances %}
+</div>
+<div class="card pad-lg mb20"><h2 class="h2">Participants</h2>
+  {% include "core/_choix.html" with champ=form.participants %}
+  {% include "core/_choix.html" with champ=form.acces_coordonnees %}
+</div>
+<div class="card pad-lg mb20"><h2 class="h2">Autres fonctions</h2>
+  {% include "core/_champ.html" with champ=form.statistiques %}
+  {% include "core/_champ.html" with champ=form.referentiels %}
+  {% include "core/_champ.html" with champ=form.parametres %}
+  {% include "core/_champ.html" with champ=form.journal %}
+  {% include "core/_champ.html" with champ=form.comptes %}
+  {% include "core/_champ.html" with champ=form.donnees_personnelles %}
+</div>

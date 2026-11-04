@@ -1,0 +1,8 @@
+{% extends "core/base.html" %}
+{% block titre %}Textes des e-mails{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Textes des e-mails</h1><div class="sub">Messages envoyés aux participants. L’adresse générique du service est mise en copie.</div></div></div>
+<div class="rows">{% for m in modeles %}<a class="lrow" href="{% url 'administration:email' m.code %}"><span class="aico sm c-prune">{% ic 'mail' %}</span><div class="grow"><div class="t1">{{ m.get_code_display }}</div><div class="t2">{{ m.sujet }}</div></div>{% ic 'edit' 'chev' %}</a>{% endfor %}</div>
+{% endblock %}

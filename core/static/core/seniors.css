@@ -447,3 +447,5 @@ fieldset.field legend{font-size:17px;font-weight:650;padding:0;margin-bottom:8px
 a.upc-item{color:inherit;text-decoration:none}a.upc-item:hover b{color:var(--plum)}
 .pt-row:has(.pt-btn.a input:checked){border-color:var(--red-line);background:#fffafa}
 .lrow input.case{width:30px;height:30px;accent-color:var(--plum);flex:none}label.lrow{cursor:pointer}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:16px}
+.lrow input[type=radio]{width:28px;height:28px;accent-color:var(--plum);flex:none}label.lrow:has(input:checked){border-color:var(--plum);background:var(--plum-wash)}

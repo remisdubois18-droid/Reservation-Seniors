@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block titre %}Lieux et ensembles{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Lieux, ensembles et intervenants</h1></div></div>
+<div class="grid g2">
+  <a class="bigact" href="{% url 'administration:referentiel' 'lieux' %}"><span class="ico">{% ic 'pin' %}</span><span><b>Les lieux</b><span class="d">Salles et lieux de rendez-vous</span></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'ensembles' %}"><span class="ico">{% ic 'building' %}</span><span><b>Les ensembles</b><span class="d">Maison des Aînés, Université du Temps de Vivre…</span></span></a>
+  <a class="bigact" href="{% url 'administration:referentiel' 'intervenants' %}"><span class="ico">{% ic 'user' %}</span><span><b>Les intervenants</b><span class="d">Personnes qui animent les séances</span></span></a>
+</div>
+{% endblock %}

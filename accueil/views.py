@@ -189,3 +189,8 @@ def ajouter(request, uuid):
         "rapide": services.creation_rapide_autorisee(),
         "retour": url_pointage,
     })
+
+
+def ecarts(request):
+    """Écarts entre un pointage fait hors connexion et un pointage déjà validé (complété au lot 8)."""
+    raise PermissionDenied

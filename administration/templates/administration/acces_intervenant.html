@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block titre %}Accès « pointage seul »{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Donner un accès « pointage seul » à un intervenant</h1><div class="sub">Il verra uniquement les séances qu’il anime et pourra seulement faire le pointage : aucune fiche, aucune coordonnée, aucune statistique.</div></div></div>
+{% if intervenants %}
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "core/_choix.html" with champ=form.intervenant classe="grandes" %}
+  {% include "core/_champ.html" with champ=form.email %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Créer l’accès</button></div>
+</form>
+{% else %}
+<div class="card pad lead">Tous les intervenants ont déjà un accès, ou aucun intervenant n’est enregistré. <a href="{% url 'administration:referentiel' 'intervenants' %}">Gérer les intervenants</a></div>
+{% endif %}
+{% endblock %}

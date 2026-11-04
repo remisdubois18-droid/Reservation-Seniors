@@ -1,0 +1,207 @@
+"""Lot 7 — Administration « Je veux… » (7.7), comptes et droits par secteur (section 9), paramètres, journal."""
+
+from django.core import mail
+from django.test import Client
+
+from core.models import Agent, DroitSecteur, Evenement, Intervenant, ModeleDroits, ModeleEmail, Parametres
+from core.permissions import Droits
+from core.services import comptes
+from core.tests.fabriques import (
+    TestAvecHeure,
+    connecter,
+    creer_activite,
+    creer_agent,
+    creer_intervenant,
+    creer_participant,
+    creer_seance,
+    ensemble,
+)
+
+
+class JeVeux(TestAvecHeure):
+    def test_taches_en_langage_courant_selon_les_droits(self):
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        reponse = client.get("/administration/")
+        for tache in ("Ajouter un collègue", "Changer les droits d’une personne",
+                      "Donner un accès « pointage seul » à un intervenant", "Créer ou modifier une activité",
+                      "Gérer les formules", "Gérer les lieux et les ensembles",
+                      "Voir les personnes à contacter (sans e-mail)", "Préparer le renouvellement de fin d’année",
+                      "Régler les paramètres", "Voir qui a modifié quoi (journal)"):
+            self.assertContains(reponse, tache)
+
+    def test_on_ne_montre_que_ce_qui_est_autorise(self):
+        client = Client()
+        connecter(client, creer_agent("gestionnaire"))
+        reponse = client.get("/administration/")
+        self.assertNotContains(reponse, "Ajouter un collègue")
+        self.assertNotContains(reponse, "Régler les paramètres")
+        self.assertContains(reponse, "Préparer le renouvellement")
+        for adresse in ("/administration/collegues/", "/administration/parametres/", "/administration/journal/",
+                        "/administration/acces-intervenant/", "/administration/textes-des-emails/"):
+            self.assertEqual(client.get(adresse).status_code, 403, adresse)
+
+    def test_animateur_et_intervenant_sans_administration(self):
+        for profil in ("animateur", "intervenant"):
+            client = Client()
+            connecter(client, creer_agent(profil))
+            self.assertEqual(client.get("/administration/").status_code, 403, profil)
+
+
+class Collegues(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.admin = creer_agent("administrateur")
+        self.client = Client()
+        connecter(self.client, self.admin)
+
+    def test_ajouter_un_collegue_recapitulatif_puis_invitation(self):
+        donnees = {"nom_complet": "Inès Morin", "email": "ines@exemple.fr", "mode_connexion": "local",
+                   "profil": ModeleDroits.objects.get(code="agent").pk}
+        recap = self.client.post("/administration/collegues/ajouter/", donnees)
+        self.assertContains(recap, "Vérifiez avant de créer le compte")
+        self.assertFalse(Agent.objects.filter(email="ines@exemple.fr").exists())
+        reponse = self.client.post("/administration/collegues/ajouter/", {**donnees, "confirme": "1"})
+        self.assertContains(reponse, "Le compte est créé")
+        agent = Agent.objects.get(email="ines@exemple.fr")
+        self.assertEqual(agent.profil.code, "agent")
+        self.assertTrue(agent.comptes)  # profil Agent : tout comme l'administrateur, par défaut
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("/connexion/mot-de-passe/", mail.outbox[0].body)
+        self.assertTrue(Evenement.objects.filter(action="compte_cree", cible_agent=agent).exists())
+
+    def test_adresse_deja_prise(self):
+        reponse = self.client.post("/administration/collegues/ajouter/", {
+            "nom_complet": "X", "email": self.admin.email, "mode_connexion": "local",
+            "profil": ModeleDroits.objects.get(code="agent").pk,
+        })
+        self.assertContains(reponse, "Un compte existe déjà")
+
+    def test_droits_par_secteur_et_coordonnees(self):
+        agent = creer_agent("agent")
+        mda = ensemble("Maison des Aînés")
+        gym = creer_activite("Gym douce", ens=mda)
+        num = creer_activite("Atelier numérique", ens=ensemble("Université du Temps de Vivre"))
+        page = self.client.get(f"/administration/collegues/{agent.uuid}/droits/")
+        self.assertContains(page, "Exceptions par secteur")
+        self.assertContains(page, "Gym douce")
+        self.client.post(f"/administration/collegues/{agent.uuid}/droits/", {
+            "niveau_general": "aucun", "acces_coordonnees": "secteurs", "participants": "lecture",
+            "peut_pointer": "on", f"ens_{mda.id}": "lecture", f"act_{gym.id}": "modification",
+            f"act_{num.id}": "",
+        })
+        agent.refresh_from_db()
+        d = Droits(agent)
+        self.assertEqual(d.niveau_activite(gym), "modification")
+        self.assertEqual(d.niveau_activite(num), "aucun")
+        self.assertEqual(agent.acces_coordonnees, "secteurs")
+        self.assertFalse(agent.statistiques)
+        self.assertTrue(agent.profil_ajuste)
+        self.assertEqual(DroitSecteur.objects.filter(agent=agent).count(), 2)
+        evenement = Evenement.objects.get(action="droits_modifies")
+        self.assertEqual(evenement.details["niveau_general"], {"avant": "modification", "apres": "aucun"})
+
+    def test_appliquer_un_profil_prereglé(self):
+        agent = creer_agent("agent")
+        DroitSecteur.objects.create(agent=agent, ensemble=ensemble(), niveau="lecture")
+        self.client.post(f"/administration/collegues/{agent.uuid}/droits/", {"modele": "animateur"})
+        agent.refresh_from_db()
+        self.assertEqual(agent.profil.code, "animateur")
+        self.assertEqual(agent.niveau_general, "lecture")
+        self.assertFalse(agent.droits_secteurs.exists())
+
+    def test_garde_fou_dernier_gestionnaire_des_comptes(self):
+        Agent.objects.exclude(pk=self.admin.pk).update(comptes=False)
+        with self.assertRaises(comptes.ErreurCompte):
+            comptes.regler_droits(self.admin, self.admin, {"comptes": False}, {})
+        with self.assertRaises(comptes.ErreurCompte):
+            comptes.activer(self.admin, self.admin, False)
+
+    def test_desactiver_et_reinitialiser(self):
+        agent = creer_agent()
+        agent.totp_secret = "JBSWY3DPEHPK3PXP"
+        agent.totp_confirme_le = self.maintenant
+        agent.save()
+        self.assertContains(self.client.get(f"/administration/collegues/{agent.uuid}/desactiver/"),
+                            "Désactiver ce compte ?")
+        self.client.post(f"/administration/collegues/{agent.uuid}/desactiver/")
+        self.client.post(f"/administration/collegues/{agent.uuid}/reinitialiser/")
+        agent.refresh_from_db()
+        self.assertFalse(agent.is_active)
+        self.assertFalse(agent.a_double_authentification)
+        self.client.post(f"/administration/collegues/{agent.uuid}/reactiver/")
+        agent.refresh_from_db()
+        self.assertTrue(agent.is_active)
+
+    def test_acces_pointage_seul_pour_un_intervenant(self):
+        interv = creer_intervenant("Sophie Lambert")
+        reponse = self.client.post("/administration/acces-intervenant/", {
+            "intervenant": str(interv.uuid), "email": "sophie@exemple.fr",
+        })
+        self.assertContains(reponse, "pourra seulement pointer")
+        agent = Agent.objects.get(email="sophie@exemple.fr")
+        self.assertTrue(agent.seulement_ses_seances)
+        self.assertEqual(Intervenant.objects.get(pk=interv.pk).compte, agent)
+        sienne = creer_seance(creer_activite(), intervenant=interv)
+        self.assertTrue(Droits(agent).peut_pointer(sienne))
+
+    def test_modifier_un_profil_prereglé(self):
+        self.client.post("/administration/profils/agent/", {
+            "niveau_general": "modification", "acces_coordonnees": "toutes", "participants": "modification",
+            "peut_pointer": "on", "statistiques": "on", "referentiels": "on", "parametres": "on", "journal": "on",
+            "donnees_personnelles": "on",  # « comptes » décoché : l'administration l'a décidé
+        })
+        self.assertFalse(ModeleDroits.objects.get(code="agent").comptes)
+
+    def test_modifier_identite(self):
+        agent = creer_agent()
+        self.client.post(f"/administration/collegues/{agent.uuid}/identite/", {
+            "nom_complet": "Nouveau Nom", "email": "nouveau@exemple.fr", "mode_connexion": "local",
+        })
+        agent.refresh_from_db()
+        self.assertEqual((agent.nom_complet, agent.email), ("Nouveau Nom", "nouveau@exemple.fr"))
+
+
+class ParametresEtJournal(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        connecter(self.client, creer_agent("administrateur", nom="Hélène Admin"))
+
+    def test_regler_les_parametres(self):
+        page = self.client.get("/administration/parametres/")
+        self.assertContains(page, "À fixer avec le délégué à la protection des données")
+        self.client.post("/administration/parametres/", {
+            "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
+            "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",
+            "creation_rapide_pointage": "on",
+        })
+        p = Parametres.charger()
+        self.assertEqual((p.delai_retrait_heures, p.seuil_absences, p.inactivite_minutes), (48, 4, 90))
+        self.assertTrue(p.creation_rapide_pointage)
+        self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
+
+    def test_textes_des_emails_modifiables(self):
+        self.client.post("/administration/textes-des-emails/seance_annulee/", {
+            "sujet": "Annulation : {activite}", "corps": "Bonjour {prenom}, c'est annulé.",
+        })
+        self.assertEqual(ModeleEmail.objects.get(code="seance_annulee").sujet, "Annulation : {activite}")
+
+    def test_journal_filtres(self):
+        Evenement.objects.create(categorie="fiche", action="x", resume="Fiche créée", agent_libelle="Claire")
+        Evenement.objects.create(categorie="pointage", action="y", resume="Pointage validé", agent_libelle="Julien")
+        reponse = self.client.get("/administration/journal/?categorie=pointage")
+        self.assertContains(reponse, "Pointage validé")
+        self.assertNotContains(reponse, "Fiche créée")
+        self.assertEqual(self.client.get("/administration/journal/?debut=2026-11-01&fin=2026-11-30").status_code, 200)
+
+    def test_donnees_personnelles_export_et_anonymisation(self):
+        p = creer_participant(nom="Dupont", prenom="Bernard")
+        export = self.client.get(f"/administration/donnees-personnelles/{p.uuid}/?action=exporter")
+        self.assertEqual(export["Content-Type"], "application/json; charset=utf-8")
+        self.assertIn("Dupont", export.content.decode())
+        confirmation = self.client.get(f"/administration/donnees-personnelles/{p.uuid}/?action=anonymiser")
+        self.assertContains(confirmation, "ne peut pas être annulée")
+        self.client.post(f"/administration/donnees-personnelles/{p.uuid}/", {"action": "anonymiser", "confirme": "1"})
+        p.refresh_from_db()
+        self.assertEqual(p.nom, "Anonyme")

@@ -1,18 +1,363 @@
-"""Administration : page d'accueil « Je veux… » (7.7), complétée au lot 7."""
+"""Administration « Je veux… » (7.7) : des tâches écrites en langage courant, chacune sur un écran simple et guidé.
 
-from django.shortcuts import render
+Chaque tâche n'apparaît que si l'agent en a le droit (core/permissions.py) ; une adresse directe vers une tâche
+interdite renvoie un refus propre (403).
+"""
 
+import datetime as dt
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+
+from accounts.services import reinitialiser_double_authentification
+from administration.forms import (
+    AccesIntervenantForm,
+    DroitsForm,
+    IdentiteForm,
+    JournalFiltreForm,
+    ModeleEmailForm,
+    NouveauCompteForm,
+    ParametresForm,
+)
+from core import journal, timeutils
 from core.decorators import exige
+from core.journal import C
+from core.models import (
+    CHAMPS_DROITS,
+    AContacter,
+    Agent,
+    EnvoiHorsConnexion,
+    Evenement,
+    Intervenant,
+    ModeleDroits,
+    ModeleEmail,
+    Parametres,
+    Participant,
+)
+from core.services import comptes, rgpd
+from core.services.emails import REPERES
+
+
+def _section(request):
+    request.section = "administration"
 
 
 @exige(lambda d: d.peut_administrer())
 def accueil(request):
-    request.section = "administration"
-    return render(request, "administration/accueil.html", {})
+    _section(request)
+    d = request.droits
+    taches = []
+    if d.peut_gerer_comptes():
+        taches += [
+            ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"), ""),
+            ("shield", "Changer les droits d’une personne", reverse("administration:comptes"), ""),
+            ("tablet", "Donner un accès « pointage seul » à un intervenant",
+             reverse("administration:acces_intervenant"), ""),
+        ]
+    if d.peut_gerer_referentiels():
+        taches += [
+            ("calendar", "Créer ou modifier une activité", reverse("administration:activites"), ""),
+            ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]), ""),
+            ("pin", "Gérer les lieux et les ensembles", reverse("administration:lieux_ensembles"), ""),
+        ]
+    if d.peut_voir_a_contacter():
+        nb = AContacter.objects.filter(prevenu_le__isnull=True).count()
+        taches.append(("phone", "Voir les personnes à contacter (sans e-mail)", reverse("participants:a_contacter"),
+                       f"{nb} à contacter" if nb else ""))
+    if d.peut_preparer_renouvellement():
+        taches.append(("refresh", "Préparer le renouvellement de fin d’année", reverse("participants:renouvellement"),
+                       ""))
+    if d.peut_gerer_parametres():
+        taches += [
+            ("sliders", "Régler les paramètres", reverse("administration:parametres"), ""),
+            ("mail", "Modifier les textes des e-mails", reverse("administration:emails"), ""),
+        ]
+    if d.peut_voir_journal():
+        taches.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"), ""))
+        conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
+        if conflits:
+            taches.append(("wifiOff", "Régler les écarts de pointage hors connexion",
+                           reverse("accueil:ecarts"), f"{conflits} à régler"))
+    return render(request, "administration/accueil.html", {"taches": taches})
+
+
+@exige(lambda d: d.peut_gerer_referentiels())
+def lieux_ensembles(request):
+    _section(request)
+    return render(request, "administration/lieux_ensembles.html")
+
+
+# --- Comptes et droits ------------------------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def comptes_liste(request):
+    _section(request)
+    agents = Agent.objects.select_related("profil").order_by("-is_active", "nom_complet")
+    return render(request, "administration/comptes.html", {"agents": agents})
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def ajouter_collegue(request):
+    _section(request)
+    defaut = ModeleDroits.objects.filter(code="agent").first()
+    form = NouveauCompteForm(request.POST or None, initial={"profil": defaut})
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        if request.POST.get("confirme") != "1":
+            return render(request, "administration/collegue_recap.html", {"form": form, "d": d})
+        try:
+            agent = comptes.creer(request.user, d["email"], d["nom_complet"], d["profil"], d["mode_connexion"],
+                                  form.identifiant_externe)
+        except comptes.ErreurCompte as erreur:
+            form.add_error(None, erreur.message)
+        else:
+            comptes.envoyer_acces(agent)
+            return render(request, "administration/collegue_cree.html", {"agent": agent})
+    return render(request, "administration/collegue_form.html", {"form": form})
+
+
+def _agent(uuid):
+    return get_object_or_404(Agent.objects.select_related("profil"), uuid=uuid)
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def compte(request, uuid):
+    _section(request)
+    agent = _agent(uuid)
+    return render(request, "administration/compte.html", {
+        "agent": agent,
+        "secteurs": agent.droits_secteurs.select_related("ensemble", "activite"),
+        "intervenant": Intervenant.objects.filter(compte=agent).first(),
+        "est_moi": agent.pk == request.user.pk,
+    })
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def compte_droits(request, uuid):
+    _section(request)
+    agent = _agent(uuid)
+    if request.method == "POST" and request.POST.get("modele"):
+        modele = get_object_or_404(ModeleDroits, code=request.POST["modele"])
+        try:
+            comptes.appliquer_modele(request.user, agent, modele)
+        except comptes.ErreurCompte as erreur:
+            messages.error(request, erreur.message)
+        else:
+            messages.success(request, f"Profil « {modele.nom} » appliqué. Vous pouvez maintenant l’ajuster.")
+        return redirect("administration:compte_droits", uuid=agent.uuid)
+    initial = {c: getattr(agent, c) for c in CHAMPS_DROITS}
+    form = DroitsForm(request.POST or None, initial=initial, avec_secteurs=True, agent=agent)
+    if request.method == "POST" and form.is_valid():
+        try:
+            changements = comptes.regler_droits(request.user, agent, form.champs_droits(), form.secteurs())
+        except comptes.ErreurCompte as erreur:
+            form.add_error(None, erreur.message)
+        else:
+            messages.success(request, "Droits enregistrés." if changements else "Rien n’a changé.")
+            return redirect("administration:compte", uuid=agent.uuid)
+    return render(request, "administration/compte_droits.html", {
+        "agent": agent, "form": form, "modeles": ModeleDroits.objects.all(),
+    })
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def compte_identite(request, uuid):
+    _section(request)
+    agent = _agent(uuid)
+    initial = {"nom_complet": agent.nom_complet, "email": agent.email, "mode_connexion": agent.mode_connexion}
+    form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        meme_mode = d["mode_connexion"] == agent.mode_connexion
+        identifiant = form.identifiant_externe or (agent.identifiant_externe if meme_mode else "")
+        try:
+            changements = comptes.modifier_identite(request.user, agent, d["nom_complet"], d["email"],
+                                                    d["mode_connexion"], identifiant)
+        except comptes.ErreurCompte as erreur:
+            form.add_error(None, erreur.message)
+        else:
+            if "mode_connexion" in changements:
+                comptes.envoyer_acces(agent)
+            messages.success(request, "Enregistré.")
+            return redirect("administration:compte", uuid=agent.uuid)
+    return render(request, "administration/compte_identite.html", {"agent": agent, "form": form})
+
+
+ACTIONS_COMPTE = {
+    "renvoyer": ("Renvoyer le lien d’accès ?", "Un e-mail part vers l’adresse du compte.", "Oui, renvoyer", "mail"),
+    "reinitialiser": ("Réinitialiser la double authentification ?",
+                      "À la prochaine connexion, la personne devra réinstaller l’application sur son téléphone. "
+                      "À faire si elle a perdu son téléphone et ses codes de secours.", "Oui, réinitialiser",
+                      "refresh"),
+    "desactiver": ("Désactiver ce compte ?", "La personne ne pourra plus se connecter. Rien n’est effacé.",
+                   "Oui, désactiver", "lock"),
+    "reactiver": ("Réactiver ce compte ?", "La personne pourra de nouveau se connecter.", "Oui, réactiver", "check"),
+}
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def compte_action(request, uuid, action):
+    _section(request)
+    agent = _agent(uuid)
+    if action not in ACTIONS_COMPTE:
+        raise PermissionDenied
+    question, texte, bouton, icone = ACTIONS_COMPTE[action]
+    retour = reverse("administration:compte", args=[agent.uuid])
+    if request.method == "POST":
+        try:
+            if action == "renvoyer":
+                comptes.envoyer_acces(agent)
+                journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+                messages.success(request, "E-mail envoyé.")
+            elif action == "reinitialiser":
+                reinitialiser_double_authentification(agent, par=request)
+                messages.success(request, "Double authentification réinitialisée.")
+            else:
+                comptes.activer(request.user, agent, action == "reactiver")
+                messages.success(request, "Compte réactivé." if action == "reactiver" else "Compte désactivé.")
+        except comptes.ErreurCompte as erreur:
+            messages.error(request, erreur.message)
+        return redirect(retour)
+    return render(request, "core/confirmer.html", {
+        "question": question, "texte": f"{agent.nom_complet} — {texte}", "bouton": bouton, "icone": icone,
+        "retour": retour, "classe_bouton": "btn-red" if action == "desactiver" else "btn-green",
+    })
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def acces_intervenant(request):
+    """Donner un accès « pointage seul » à un intervenant : il ne voit que ses séances et ne peut que pointer."""
+    _section(request)
+    intervenants = list(comptes.intervenants_sans_compte())
+    form = AccesIntervenantForm(request.POST or None, intervenants=intervenants)
+    if request.method == "POST" and form.is_valid():
+        intervenant = get_object_or_404(Intervenant, uuid=form.cleaned_data["intervenant"])
+        try:
+            agent = comptes.creer_acces_intervenant(request.user, intervenant, form.cleaned_data["email"])
+        except comptes.ErreurCompte as erreur:
+            form.add_error(None, erreur.message)
+        else:
+            comptes.envoyer_acces(agent)
+            return render(request, "administration/collegue_cree.html", {"agent": agent, "intervenant": intervenant})
+    return render(request, "administration/acces_intervenant.html", {"form": form, "intervenants": intervenants})
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def modeles(request):
+    _section(request)
+    return render(request, "administration/modeles.html", {"modeles": ModeleDroits.objects.all()})
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def modele(request, code):
+    _section(request)
+    instance = get_object_or_404(ModeleDroits, code=code)
+    form = DroitsForm(request.POST or None, initial=instance.droits_dict())
+    if request.method == "POST" and form.is_valid():
+        changements = comptes.modifier_modele(request.user, instance, form.champs_droits())
+        messages.success(request, "Profil enregistré. Il s’appliquera aux prochains comptes."
+                         if changements else "Rien n’a changé.")
+        return redirect("administration:modeles")
+    return render(request, "administration/modele.html", {"modele": instance, "form": form})
+
+
+# --- Paramètres, e-mails, journal --------------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_gerer_parametres())
+def parametres(request):
+    _section(request)
+    instance = Parametres.charger()
+    form = ParametresForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
+        form.save()
+        if changes:
+            journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés", details=changes)
+        messages.success(request, "Paramètres enregistrés.")
+        return redirect("administration:parametres")
+    return render(request, "administration/parametres.html", {"form": form})
+
+
+@exige(lambda d: d.peut_gerer_parametres())
+def emails(request):
+    _section(request)
+    return render(request, "administration/emails.html", {"modeles": ModeleEmail.objects.all()})
+
+
+@exige(lambda d: d.peut_gerer_parametres())
+def email(request, code):
+    _section(request)
+    instance = get_object_or_404(ModeleEmail, code=code)
+    form = ModeleEmailForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        objet = form.save(commit=False)
+        objet.modifie_par = request.user
+        objet.save()
+        journal.noter(request, C.PARAMETRES, "texte_email_modifie",
+                      f"Texte de l’e-mail « {instance.get_code_display()} » modifié")
+        messages.success(request, "Texte enregistré.")
+        return redirect("administration:emails")
+    return render(request, "administration/email.html", {"modele": instance, "form": form, "reperes": REPERES})
+
+
+@exige(lambda d: d.peut_voir_journal())
+def journal_liste(request):
+    _section(request)
+    form = JournalFiltreForm(request.GET or None)
+    evenements = Evenement.objects.select_related("participant", "seance__activite", "cible_agent")
+    if form.is_valid():
+        d = form.cleaned_data
+        if d.get("debut"):
+            evenements = evenements.filter(le__gte=timeutils.aware(_debut_du_jour(d["debut"])))
+        if d.get("fin"):
+            evenements = evenements.filter(le__lt=timeutils.aware(_debut_du_jour(d["fin"], 1)))
+        if d.get("categorie"):
+            evenements = evenements.filter(categorie=d["categorie"])
+        if d.get("agent"):
+            evenements = evenements.filter(agent__uuid=d["agent"])
+    page = Paginator(evenements, 50).get_page(request.GET.get("page"))
+    parametres_page = request.GET.copy()
+    parametres_page.pop("page", None)
+    return render(request, "administration/journal.html", {
+        "form": form, "page": page, "requete": parametres_page.urlencode(),
+    })
+
+
+def _debut_du_jour(jour, decalage=0):
+    return dt.datetime.combine(jour + dt.timedelta(days=decalage), dt.time(0, 0))
+
+
+# --- Données personnelles (section 12) ----------------------------------------------------------------
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())
 def rgpd_fiche(request, uuid):
-    from django.http import Http404
-
-    raise Http404
+    _section(request)
+    participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    action = request.POST.get("action") if request.method == "POST" else request.GET.get("action")
+    if action == "exporter":
+        journal.noter(request, C.RGPD, "fiche_exportee", "Export des données de la fiche (droit d’accès)",
+                      participant=participant)
+        reponse = HttpResponse(rgpd.exporter_json(participant), content_type="application/json; charset=utf-8")
+        reponse["Content-Disposition"] = f'attachment; filename="donnees-{participant.uuid}.json"'
+        return reponse
+    if action == "anonymiser":
+        if request.method == "POST" and request.POST.get("confirme") == "1":
+            rgpd.anonymiser(request.user, participant)
+            messages.success(request, "Fiche anonymisée.")
+            return redirect("participants:liste")
+        return render(request, "core/confirmer.html", {
+            "question": f"Anonymiser la fiche de {participant.nom_affiche} ?",
+            "texte": "Le nom, le prénom, l’e-mail, le téléphone et la note seront effacés définitivement. Les "
+                     "statistiques sont conservées. Cette action ne peut pas être annulée.",
+            "bouton": "Oui, anonymiser", "icone": "trash", "couleur": "r", "classe_bouton": "btn-red",
+            "retour": reverse("administration:rgpd_fiche", args=[participant.uuid]),
+            "champs": [("action", "anonymiser")],
+        })
+    return render(request, "administration/rgpd_fiche.html", {"participant": participant})
