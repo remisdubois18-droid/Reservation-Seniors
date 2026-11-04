@@ -6,19 +6,25 @@
 #
 # dist/seniors-<version>.tar.gz contient : le code de la version validée (git archive de HEAD, sans les tests de
 # bout en bout ni l'intégration continue), les bibliothèques Python (« roues ») téléchargées et vérifiées par leurs
-# empreintes (installation sans Internet sur le serveur), et dist/SHA256SUMS.
+# empreintes (installation sans Internet sur le serveur), et dist/SHA256SUMS. Plateforme préférée : manylinux2014
+# (celle de l'inventaire de THIRD-PARTY-NOTICES.md, §6.1) ; manylinux_2_26/2_28 pour les paquets publiés seulement ainsi.
 # Refuse de construire si l'arbre git a des modifications non validées.
 # =============================================================================
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [[ -z "$(git status --porcelain)" ]] || { echo "Modifications non validées : faites « git commit » d'abord." >&2; exit 1; }
+# Les textes juridiques font partie de la livraison : pas d'archive sans eux.
+for obligatoire in LICENSE THIRD-PARTY-NOTICES.md docs/juridique/convention-mise-a-disposition.md; do
+    git cat-file -e "HEAD:$obligatoire" 2>/dev/null || { echo "$obligatoire manque dans la version validée." >&2; exit 1; }
+done
 VERSION="$(tr -d '[:space:]' < VERSION)"
 NOM="seniors-$VERSION"
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "${TRAVAIL:?}"' EXIT
 git archive --format=tar --prefix="$NOM/" HEAD -- . ':!e2e' ':!.github' | tar -x -C "$TRAVAIL"
 python3 -m pip download --quiet --require-hashes --only-binary=:all: --no-deps \
-    --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux_2_28_x86_64 \
+    --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
+    --platform manylinux_2_26_x86_64 --platform manylinux_2_28_x86_64 \
     --python-version 3.13 --implementation cp --dest "$TRAVAIL/$NOM/wheels" -r requirements.txt
 mkdir -p dist
 tar -C "$TRAVAIL" -czf "dist/$NOM.tar.gz" "$NOM"
