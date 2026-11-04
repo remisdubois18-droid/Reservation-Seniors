@@ -1,0 +1,53 @@
+{% extends "core/base.html" %}
+{% block titre %}Statistiques{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><h1>Statistiques</h1><div class="sub">Du {{ debut|date:"d/m/Y" }} au {{ fin|date:"d/m/Y" }}{% if ensemble %} · {{ ensemble }}{% else %} · les deux ensembles{% endif %}</div></div>
+  <a class="btn btn-primary" href="{% url 'statistiques:exporter' %}?{{ requete }}">{% ic 'download' %}Exporter pour Excel</a></div>
+
+<form method="get" class="card pad mb24">
+  <div class="row wrap mb16">
+    <div class="seg" role="group" aria-label="Période">
+      <a href="?periode=mois{% if ensemble %}&ensemble={{ ensemble.uuid }}{% endif %}"{% if raccourci == 'mois' %} class="on"{% endif %}>Ce mois</a>
+      <a href="?periode=mois_dernier{% if ensemble %}&ensemble={{ ensemble.uuid }}{% endif %}"{% if raccourci == 'mois_dernier' %} class="on"{% endif %}>Mois dernier</a>
+      <a href="?periode=annee{% if ensemble %}&ensemble={{ ensemble.uuid }}{% endif %}"{% if raccourci == 'annee' %} class="on"{% endif %}>Cette année</a>
+    </div>
+  </div>
+  <div class="row wrap">
+    <div class="field"><label for="debut">Du</label><input id="debut" name="debut" type="date" value="{{ debut|date:'Y-m-d' }}"></div>
+    <div class="field"><label for="fin">Au</label><input id="fin" name="fin" type="date" value="{{ fin|date:'Y-m-d' }}"></div>
+    {% if ensemble %}<input type="hidden" name="ensemble" value="{{ ensemble.uuid }}">{% endif %}
+    <button class="btn btn-secondary" type="submit">{% ic 'calendar' %}Voir ces dates</button>
+  </div>
+  <div class="seg mt8" role="group" aria-label="Ensemble">
+    <a href="?debut={{ debut|date:'Y-m-d' }}&fin={{ fin|date:'Y-m-d' }}"{% if not ensemble %} class="on"{% endif %}>Les deux ensembles</a>
+    {% for e in ensembles %}<a href="?debut={{ debut|date:'Y-m-d' }}&fin={{ fin|date:'Y-m-d' }}&ensemble={{ e.uuid }}"{% if e == ensemble %} class="on"{% endif %}>{{ e.nom }}</a>{% endfor %}
+  </div>
+</form>
+
+<div class="grid g3">
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de présences sur la période ?</span></div><div class="a">{{ stats.presents }}</div><div class="x">sur {{ stats.nb_seances }} {{ stats.nb_seances|pluriel:"séance,séances" }}</div></div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de personnes différentes sont venues ?</span></div><div class="a">{{ stats.personnes }}</div><div class="x">{{ stats.personnes|pluriel:"personne,personnes" }}</div></div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Les personnes inscrites viennent-elles ?</span></div><div class="a">{{ stats.taux_presence|pourcent }}</div><div class="x">de présence ({{ stats.absents }} {{ stats.absents|pluriel:"absence,absences" }} au pointage)</div></div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Quelle activité attire le plus de monde ?</span></div>{% if stats.plus_suivie %}<div class="a long">{{ stats.plus_suivie.activite.nom }}</div><div class="x">{{ stats.plus_suivie.presents }} présences</div>{% else %}<div class="a">—</div>{% endif %}</div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Les activités sont-elles remplies ?</span></div><div class="a">{{ stats.remplissage|pourcent }}</div><div class="x">des places occupées</div></div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de personnes attendent une place ?</span></div><div class="a">{{ stats.en_attente }}</div><div class="x">sur les listes d’attente des séances à venir</div></div>
+</div>
+
+<h2 class="h2 mt32">Chaque activité</h2>
+<div class="grid g3">
+  {% for a in stats.activites %}
+  <div class="card pad">
+    <div class="row mb16">{% aico a.activite 'sm' %}<b class="h3">{{ a.activite.nom }}</b></div>
+    <div class="chiffres">
+      <div class="g"><b>{{ a.presents }}</b><span>présents</span></div>
+      <div class="r"><b>{{ a.absents }}</b><span>absents</span></div>
+      <div><b>{{ a.remplissage|pourcent }}</b><span>remplissage</span></div>
+      <div><b>{{ a.personnes }}</b><span>personnes différentes</span></div>
+    </div>
+    <div class="meter mt16 {{ a.remplissage_classe }}"><i></i></div>
+    <p class="muted small mt8">{{ a.nb_seances }} {{ a.nb_seances|pluriel:"séance,séances" }} · {{ a.presents }} présences au total</p>
+  </div>
+  {% empty %}<div class="card pad muted">Aucune activité sur cette période.</div>{% endfor %}
+</div>
+<p class="muted small mt20">Remplissage : places occupées par des inscrits ÷ places proposées. Présence : présents ÷ personnes pointées. Séances annulées exclues.</p>
+{% endblock %}

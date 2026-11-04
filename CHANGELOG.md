@@ -57,3 +57,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 - RG-27 : purge / anonymisation selon les durées de conservation, inactive tant qu'elles ne sont pas réglées ;
   export et anonymisation d'une fiche (droits des personnes).
 - Commandes `taches_quotidiennes`, `bascule_annuelle`, `purger_donnees`.
+
+### Lot 6 — Statistiques et export Excel
+- Écran « Statistiques » : période par dates libres (raccourcis ce mois, mois dernier, cette année), filtre « les
+  deux ensembles » ou chacun séparément, six chiffres présentés comme des réponses à des questions, une carte par
+  activité (présents, absents, remplissage, personnes différentes, total des présences), limité aux secteurs lisibles.
+- « Exporter pour Excel » : fichier .xlsx écrit avec la bibliothèque standard (onglet de synthèse et un onglet de
+  détail par activité), sans formule ni macro, lisible par Excel 2019, ONLYOFFICE et LibreOffice ; export journalisé.
