@@ -4,7 +4,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [0.1.0] — 2026-11-04
 
-Première version : les neuf lots du cahier des charges.
+Première version.
 
 ### Lot 1 — Socle
 - Projet Django 5.2 (Python 3.13, PostgreSQL), configuration par variables d'environnement ; production par défaut
@@ -14,7 +14,7 @@ Première version : les neuf lots du cahier des charges.
   adresse IP, déconnexion après inactivité ; connexion facultative par l'annuaire (LDAP) et par le compte Microsoft
   (OpenID Connect), désactivées par défaut.
 - Module unique de droits (`core/permissions.py`) : secteurs, niveaux, coordonnées, profils préréglés.
-- Journal des actions sensibles, gabarit de base et charte du prototype, commande `seed_demo`.
+- Journal des actions sensibles, gabarit de base et charte graphique, commande `seed_demo`.
 
 ### Lot 2 — Activités et séances
 - Calendrier de la semaine (5 colonnes, samedi et dimanche s'il y a des séances), semaines précédente et suivante,
@@ -120,9 +120,9 @@ Première version : les neuf lots du cahier des charges.
   scripts passés par le fichier de configuration (chargé par systemd) ; retour arrière qui relance les minuteries ;
   restauration qui arrête les services ponctuels ; installation qui garde une configuration nginx existante.
 - Textes juridiques (licence 1.1 et convention) : logiciel présenté comme issu de Rendevo ; propriété de l'auteur
-  renforcée (aucune revendication de la collectivité, y compris au titre de l'article L113-9 du code de la propriété
-  intellectuelle ; aucune demande d'effacement possible) ; usage réservé à la collectivité, code source confidentiel
-  (plus de communication aux candidats d'une mise en concurrence, pas de remise du dépôt ni de son historique) ;
-  auteur libre de proposer le logiciel à d'autres organismes ; déclaration de l'auteur retirée.
+  renforcée (aucune revendication de la collectivité ; aucune demande d'effacement possible) ; usage réservé à la
+  collectivité, code source confidentiel (prestataires, hébergeurs et auditeurs tenus par écrit, pas de remise du dépôt
+  ni de son historique) ; auteur libre de proposer le logiciel à d'autres organismes.
+- Archive de livraison : le test de bout en bout y figure désormais ; le prototype de l'auteur n'y figure plus.
 - Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,
   séances passées lisibles ; licence, mentions tierces et convention mises en cohérence.

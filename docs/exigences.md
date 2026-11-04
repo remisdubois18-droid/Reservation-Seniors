@@ -1,7 +1,6 @@
 # Exigences et règles de gestion
 
-Ce document reprend les choix validés par le métier en réunion à partir du prototype
-(`docs/maquette/Prototype_Application_Service_Seniors.html`). Chaque règle **RG-xx** et chaque règle de droits
+Ce document décrit les écrans et les règles de gestion de cette version. Chaque règle **RG-xx** et chaque règle de droits
 **DROIT-xx** est prouvée par au moins un test automatique portant son identifiant dans son nom
 (`test_rg09_…`, `test_droit_04_…`). Les règles encore ouvertes sont dans [`points-ouverts.md`](points-ouverts.md).
 
@@ -9,7 +8,7 @@ Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py tes
 
 ## 1. Écrans retenus
 
-| Écran | Proposition retenue | Où |
+| Écran | Choix d'interface | Où |
 |---|---|---|
 | 7.1 Accueil « Activités du jour » | Avec le choix du jour (bandeau des jours de la semaine) | `accueil/views.py` (`jour`) |
 | 7.2 Pointage | Présent par défaut, deux boutons par ligne, barre fixe, confirmation | `accueil/views.py` (`pointage`), `accueil/static/accueil/pointage.js` |

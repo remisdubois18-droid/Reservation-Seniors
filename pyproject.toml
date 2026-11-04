@@ -46,7 +46,7 @@ source = ["core", "accounts", "accueil", "activites", "participants", "statistiq
 omit = ["*/migrations/*", "*/tests/*", "*/management/commands/seed_demo.py"]
 
 [tool.coverage.report]
-# Couverture minimale exigée (section 13 du cahier des charges) : « coverage report » échoue en dessous.
+# Couverture minimale exigée : « coverage report » échoue en dessous.
 fail_under = 85
 show_missing = true
 skip_covered = true

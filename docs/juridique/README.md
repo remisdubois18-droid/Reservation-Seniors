@@ -45,8 +45,9 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 2. **Le service juridique** relit la licence et la convention, recueille l'avis du DPO, de la DSI et du RSSI, complète
    les champs de la collectivité et retire les notes.
 3. **La collectivité** accomplit ses formalités internes : délibération ou décision autorisant la signature.
-4. **L'auteur signe** la convention et paraphe la licence (annexe 1), puis **l'autorité habilitée de la collectivité
-   signe** à son tour. La date de cette dernière signature est la date d'entrée en vigueur.
+4. **L'auteur signe** la convention et la licence (annexe 1, paraphée à chaque page), puis **l'autorité habilitée de la
+   collectivité signe et paraphe** les deux à son tour. La date de la dernière signature de la convention est la date
+   d'entrée en vigueur (article 15.1 de la licence).
 5. **Remise de la version** à la DSI, consignée par le bordereau (annexe 2), puis mise en production après
    l'homologation de sécurité. Avant la signature, la DSI peut seulement installer le logiciel **en recette, avec des
    données fictives** (article 10.2 de la convention).
@@ -59,7 +60,7 @@ figure à l'annexe B de la licence et à la fin de la convention. Le nom de l'au
 
 ## Après la signature
 
-- Conserver un exemplaire signé de la convention et de la licence paraphée avec le dossier du logiciel.
+- Conserver un exemplaire original signé de la convention et de la licence avec le dossier du logiciel.
 - À chaque nouvelle version : bordereau de remise, archive et empreintes déposées dans le dépôt de la collectivité,
   `THIRD-PARTY-NOTICES.md` à jour.
 - Toute modification de ces textes passe par un avenant signé des deux parties.

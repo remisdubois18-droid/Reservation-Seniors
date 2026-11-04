@@ -58,6 +58,15 @@ migration, `participants/forms.py` (`FicheForm`), `core/services/participants.py
 
 ## Livrer une version
 
+L'archive de livraison n'est pas un dépôt git (le dépôt de l'auteur n'est pas remis). Pour reprendre le code à partir
+d'une archive, créer d'abord un dépôt git privé, sans les roues, dans un espace à accès restreint de la collectivité,
+jamais public (article 5.3 de la licence) :
+
+```bash
+tar xzf seniors-<version>.tar.gz && cd seniors-<version>
+rm -rf wheels && git init && git add -A && git commit -m "Version <version> remise par l'auteur"
+```
+
 1. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
 2. `scripts/build_release.sh` → `dist/seniors-<version>.tar.gz` (code, roues vérifiées, `SHA256SUMS`).
 3. Sur le serveur : `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).

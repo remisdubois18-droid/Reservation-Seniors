@@ -8,3 +8,4 @@ var/
 /dist/
 .coverage
 htmlcov/
+/wheels/

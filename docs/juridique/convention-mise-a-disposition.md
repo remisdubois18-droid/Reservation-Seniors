@@ -45,10 +45,10 @@ convention prévaut (article 16 de la licence).
 
 2.2. La Collectivité **reconnaît que l'Auteur est et reste seul titulaire de tous les droits** de propriété
 intellectuelle sur le Logiciel et sa Documentation. Elle ne revendique et ne revendiquera aucun droit sur le Logiciel,
-à quelque titre que ce soit, notamment au titre de l'article L113-9 du code de la propriété intellectuelle ; pour
-autant que de besoin, le présent article vaut stipulation contraire au sens de cet article.[^2] Les besoins exprimés
-par le Service Seniors, ses avis sur le prototype et ses demandes d'évolution ne lui donnent aucun droit sur le
-Logiciel.
+à quelque titre et sur quelque fondement que ce soit, légal, réglementaire ou contractuel ; pour autant que de besoin,
+le présent article vaut renonciation et stipulation contraire à toute disposition qui lui attribuerait de tels
+droits.[^2] Aucun échange entre les parties, passé ou à venir (suggestions, avis, demandes d'évolution), ne lui donne
+de droit sur le Logiciel.
 
 2.3. **Aucune demande d'effacement.** La Collectivité ne peut exiger de l'Auteur, à aucun moment ni pour aucune cause,
 y compris après la fin de la convention ou de la licence, qu'il détruise, efface, rende, retire ou cesse d'exploiter le
@@ -160,7 +160,8 @@ l'objet d'un audit indépendant à la date de signature ; un audit ou un test d'
 est recommandé.
 
 7.6. **Vulnérabilités.** L'Auteur informe la DSI dès qu'il a connaissance d'une vulnérabilité et propose une
-correction, au mieux. La DSI informe l'Auteur, de façon confidentielle, d'une vulnérabilité du code original. La
+correction, au mieux. La DSI peut informer l'Auteur, de façon confidentielle, d'une vulnérabilité du code original ; elle
+n'y est pas tenue. La
 Collectivité décide seule des mesures à prendre, y compris la coupure temporaire de l'accès depuis Internet.
 
 ## Article 8 - Continuité et reprise par un tiers
@@ -169,8 +170,8 @@ Collectivité décide seule des mesures à prendre, y compris la coupure tempora
 prestataire de son choix, notamment si l'Auteur n'est plus disponible, sans avoir à demander son accord (article 4 de
 la licence).
 
-8.2. L'archive de livraison contient la Documentation (exigences, architecture, développement, exploitation), les tests automatisés
-et une commande de données fictives, qui permettent à un développeur de reprendre le Logiciel.
+8.2. L'archive de livraison contient la Documentation (exigences, architecture, développement, exploitation), les
+tests automatisés et une commande de données fictives, qui permettent à un développeur de reprendre le Logiciel.
 
 8.3. L'indisponibilité, le changement de situation ou le décès de l'Auteur ne mettent pas fin aux droits de la
 Collectivité ; ses héritiers sont tenus de respecter la licence.
@@ -210,7 +211,7 @@ propres règles (durée légale de protection, résiliation par l'Auteur pour ma
 transition de six mois, export des Données : articles 15.2 et 15.4 de la licence). Les engagements « au mieux » de
 l'Auteur (articles 4.4, 5.3, 7.6 et 8.4) cessent avec la convention.
 
-11.3. Restent applicables après la fin : les articles 2, 6, 9 et 12.
+11.3. Restent applicables après la fin : les articles 2, 3.3, 6, 9 et 12.
 
 ## Article 12 - Droit applicable et différends
 
@@ -232,8 +233,8 @@ Fait à [LIEU DE SIGNATURE], le [DATE], en deux exemplaires originaux.
 
 ## Annexe 1 - Licence d'utilisation
 
-Le texte de la licence est le fichier [`LICENSE`](../../LICENSE) à la racine du dépôt, dans sa version
-[NUMÉRO DE VERSION DE LA LICENCE], paraphé et joint à la présente convention.
+Le texte de la licence est celui du fichier [`LICENSE`](../../LICENSE) placé à la racine de l'archive de livraison,
+dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et joint à la présente convention.
 
 ## Annexe 2 - Bordereau de remise d'une version
 
@@ -265,8 +266,8 @@ Le texte de la licence est le fichier [`LICENSE`](../../LICENSE) à la racine du
 
 ## Notes à l'attention du service juridique (à retirer du texte signé)
 
-Les articles de loi cités n'ont pas pu être vérifiés sur Légifrance pendant la rédaction : merci de les contrôler sur la
-version en vigueur.
+Références contrôlées le 4 novembre 2026 par recherche documentaire (reproductions et commentaires ; Légifrance n'a pas
+pu être consulté directement) : merci de les confirmer sur la version en vigueur.
 
 [^1]: Identifier la personne publique qui exploite le Service Seniors : commune, centre communal d'action sociale
     (établissement public distinct, avec son conseil d'administration), intercommunalité ou centre intercommunal. Si
@@ -274,13 +275,11 @@ version en vigueur.
     licence gratuite assortie de conditions ne relève probablement pas des dons « ni grevés de conditions ni de
     charges » que le maire peut accepter par délégation (article L2122-22, 9°, du code général des collectivités
     territoriales) : une délibération est vraisemblablement nécessaire.
-[^2]: L'article L113-9 du code de la propriété intellectuelle attribue à l'employeur les droits patrimoniaux sur un
-    logiciel créé par un employé « dans l'exercice de ses fonctions ou d'après les instructions de son employeur »,
-    sauf dispositions statutaires ou stipulations contraires. L'article 2.2 écarte toute revendication à ce titre,
-    quelle que soit la situation de l'Auteur. Par ailleurs, la protection par le droit d'auteur d'un code produit avec
-    l'aide d'une IA est incertaine (la licence, article 2.4, donne aux restrictions une valeur contractuelle).
+[^2]: La protection par le droit d'auteur d'un code produit avec l'aide d'une IA est incertaine (la licence, article 2.4,
+    donne aux restrictions une valeur contractuelle).
 [^3]: L'absence de toute contrepartie (ni rémunération, ni retour obligatoire des Modifications, ni exclusivité) vise
-    à éviter la requalification de la convention en marché public à titre onéreux (voir la note 5 de la licence).
+    à éviter la requalification de la convention en marché public à titre onéreux (voir, dans la licence, la note de
+    l'article 6.2).
 [^4]: Les lignes directrices européennes sur l'analyse d'impact citent les personnes âgées parmi les personnes
     vulnérables ; combiné à un autre critère, cela peut rendre l'analyse d'impact obligatoire (article 35 du RGPD) : à
     apprécier par le DPO. Des intervenants extérieurs (vacataires, bénévoles) peuvent recevoir un accès « pointage
