@@ -18,11 +18,13 @@ et
 
 ## Préambule
 
-L'Auteur a conçu et développé à titre personnel, avec l'aide d'outils d'intelligence artificielle, le logiciel
-Activités Seniors : une application web de gestion des activités du Service Seniors (activités, séances,
-inscriptions, listes d'attente, pointage des présences sur tablette, statistiques), à partir d'un prototype réalisé
-pour ce projet. La Collectivité souhaite l'utiliser pour son Service Seniors (Maison des Aînés, Université du Temps
-de Vivre). L'Auteur accepte qu'elle l'utilise **gratuitement et durablement**, sans lui en transférer la propriété.
+L'Auteur est l'auteur de Rendevo, application web de réservation qu'il a développée à titre personnel. Le logiciel
+Activités Seniors en est une adaptation, réalisée avec l'aide d'outils d'intelligence artificielle : il en reprend
+l'architecture, le modèle de sécurité et les modules de connexion et d'exploitation, et les applique à la gestion des
+activités d'un service destiné aux personnes âgées (activités, séances, inscriptions, listes d'attente, pointage des
+présences sur tablette, statistiques). L'Auteur l'a personnalisé pour répondre aux besoins du Service Seniors de la
+Collectivité ([STRUCTURES DU SERVICE SENIORS]) et le destine aussi à d'autres organismes. Il accepte que la
+Collectivité l'utilise **gratuitement et durablement**, sans lui en transférer la propriété.
 
 La présente convention fixe ce cadre : propriété, gratuité, hébergement, code source, données, sécurité, continuité et
 fin. La licence d'utilisation (fichier `LICENSE`, annexe 1) fixe le détail des droits d'utilisation.
@@ -31,41 +33,48 @@ fin. La licence d'utilisation (fichier `LICENSE`, annexe 1) fixe le détail des 
 
 1.1. La convention organise la mise à disposition gratuite du logiciel Activités Seniors à la Collectivité.
 
-1.2. Elle comprend : la présente convention ; l'annexe 1, licence d'utilisation ; l'annexe 2, déclaration de l'Auteur
-sur les conditions de création ; l'annexe 3, modèle de bordereau de remise d'une version. Les mots définis dans la
-licence (Logiciel, Version, Données, Bénéficiaires, Utilisateurs, Modification…) ont le même sens ici.
+1.2. Elle comprend : la présente convention ; l'annexe 1, licence d'utilisation ; l'annexe 2, modèle de bordereau de
+remise d'une version. Les mots définis dans la licence (Logiciel, Version, Données, Bénéficiaires, Utilisateurs, Modification…) ont le même sens ici.
 
 1.3. Pour l'étendue des droits d'utilisation, la licence prévaut ; pour l'hébergement, les données et la sécurité, la
 convention prévaut (article 16 de la licence).
 
 ## Article 2 - Propriété du Logiciel
 
-2.1. L'Auteur déclare avoir développé le Logiciel de sa propre initiative, sur son temps personnel et avec ses moyens
-propres, sans instruction ni financement de la Collectivité (annexe 2).
+2.1. Le Logiciel est une création de l'Auteur, issue de Rendevo. La Collectivité ne l'a ni commandé ni financé.
 
-2.2. La Collectivité **reconnaît que l'Auteur est et reste titulaire de tous les droits** de propriété intellectuelle
-sur le Logiciel et sa Documentation. Si l'Auteur est ou a été agent de la Collectivité, celle-ci convient, pour autant
-que de besoin, que ces droits ne lui sont pas dévolus (« stipulation contraire » au sens de l'article L113-9 du code de
-la propriété intellectuelle).[^2]
+2.2. La Collectivité **reconnaît que l'Auteur est et reste seul titulaire de tous les droits** de propriété
+intellectuelle sur le Logiciel et sa Documentation. Elle ne revendique et ne revendiquera aucun droit sur le Logiciel,
+à quelque titre que ce soit, notamment au titre de l'article L113-9 du code de la propriété intellectuelle ; pour
+autant que de besoin, le présent article vaut stipulation contraire au sens de cet article.[^2] Les besoins exprimés
+par le Service Seniors, ses avis sur le prototype et ses demandes d'évolution ne lui donnent aucun droit sur le
+Logiciel.
 
-2.3. **Aucun droit n'est cédé.** La Collectivité ne reçoit que les droits d'utilisation prévus par la licence. Les
+2.3. **Aucune demande d'effacement.** La Collectivité ne peut exiger de l'Auteur, à aucun moment ni pour aucune cause,
+y compris après la fin de la convention ou de la licence, qu'il détruise, efface, rende, retire ou cesse d'exploiter le
+Logiciel, son code source, ses Versions ou leurs copies, ni qu'il cesse de le faire évoluer ou de le mettre à la
+disposition d'autres organismes (article 2.3 de la licence).
+
+2.4. **Aucun droit n'est cédé.** La Collectivité ne reçoit que les droits d'utilisation prévus par la licence. Les
 documents qu'elle établit elle-même (registre des traitements, analyse d'impact, homologation, procédures, supports de
 formation) lui appartiennent.
 
-2.4. Les Données ne font pas partie du Logiciel : elles appartiennent à la Collectivité (article 6).
+2.5. Les Données ne font pas partie du Logiciel : elles appartiennent à la Collectivité (article 6).
 
 ## Article 3 - Licence et gratuité
 
-3.1. L'Auteur concède à la Collectivité la licence jointe en annexe 1 : droit d'utilisation **gratuit, durable et non
-exclusif** pour les besoins du Service Seniors, avec le droit de faire héberger le Logiciel par la DSI et de le faire
+3.1. L'Auteur concède à la Collectivité la licence jointe en annexe 1 : droit d'utilisation **gratuit, durable, non
+exclusif et réservé à la Collectivité** pour les besoins du Service Seniors, avec le droit de faire héberger le Logiciel par la DSI et de le faire
 modifier et maintenir par la DSI ou par un prestataire.
 
 3.2. La convention et la licence sont conclues **sans aucune contrepartie financière**, dans un sens comme dans
 l'autre. L'Auteur ne reçoit ni rémunération, ni indemnité, ni remboursement de frais au titre du Logiciel. La
 Collectivité n'est tenue à aucun retour de ses Modifications et reste libre, à tout moment, de choisir un autre outil.[^3]
 
-3.3. **Pas de revente ni de redistribution.** La Collectivité ne vend, ne donne, ne prête ni ne publie le Logiciel, et
-ne le met pas à la disposition d'un autre organisme sans l'accord écrit de l'Auteur (articles 7 et 8 de la licence).
+3.3. **Usage réservé à la Collectivité.** La Collectivité ne vend, ne donne, ne prête ni ne publie le Logiciel, n'en
+communique pas le code source hors des cas prévus par la licence et ne le met pas à la disposition d'un autre organisme
+sans l'accord écrit de l'Auteur (articles 5.3, 7 et 8 de la licence). L'Auteur reste libre de le proposer à d'autres
+organismes (article 9 de la licence).
 
 ## Article 4 - Hébergement et exploitation
 
@@ -89,12 +98,12 @@ de délai ni de service** (article 13 de la licence). La Collectivité décide s
 5.1. À chaque Version, l'Auteur remet à la DSI : l'archive de livraison `seniors-<version>.tar.gz`, qui contient le
 **code source complet** et les bibliothèques nécessaires vérifiées par leurs empreintes ; le fichier `SHA256SUMS`,
 transmis aussi par un second canal (courriel distinct, par exemple) ; la Documentation à jour ; le journal des
-versions (`CHANGELOG.md`) ; les fichiers `LICENSE` et `THIRD-PARTY-NOTICES.md`. Sur demande, il remet aussi une copie
-complète du dépôt de code, avec son historique et les tests de bout en bout que l'archive ne contient pas.
+versions (`CHANGELOG.md`) ; les fichiers `LICENSE` et `THIRD-PARTY-NOTICES.md`. Le dépôt de code de l'Auteur et son historique ne
+sont pas remis.
 
-5.2. La Collectivité conserve une copie de référence de chaque Version dans un dépôt qu'elle contrôle
-([DÉPÔT DE LA COLLECTIVITÉ]). Chaque remise est consignée par un bordereau (modèle en annexe 3), signé à réception par
-la DSI.
+5.2. La Collectivité conserve une copie de référence de chaque Version dans un espace à accès restreint qu'elle
+contrôle, jamais public ([DÉPÔT DE LA COLLECTIVITÉ]). Chaque remise est consignée par un bordereau (modèle en
+annexe 2), signé à réception par la DSI.
 
 5.3. Avant chaque remise, l'Auteur fait passer, au mieux, les tests automatisés et le contrôle des failles connues des
 dépendances (`pip-audit`), et en reporte le résultat sur le bordereau.
@@ -116,8 +125,8 @@ diagnostic : les essais se font avec les données fictives fournies (`seed_demo`
 ferait l'objet d'un avenant conforme à l'article 28 du RGPD, après avis du délégué à la protection des données (DPO)
 et du RSSI.
 
-6.4. À la fin de la convention, les Données restent à la Collectivité ; l'Auteur restitue ou détruit tout ce qu'il
-aurait pu recevoir.
+6.4. À la fin de la convention, les Données restent à la Collectivité ; l'Auteur restitue ou détruit les Données qu'il
+aurait pu recevoir. Cette obligation ne porte jamais sur le Logiciel (article 2.3).
 
 ## Article 7 - Sécurité et protection des données personnelles
 
@@ -160,7 +169,7 @@ Collectivité décide seule des mesures à prendre, y compris la coupure tempora
 prestataire de son choix, notamment si l'Auteur n'est plus disponible, sans avoir à demander son accord (article 4 de
 la licence).
 
-8.2. Le dépôt contient la Documentation (exigences, architecture, développement, exploitation), les tests automatisés
+8.2. L'archive de livraison contient la Documentation (exigences, architecture, développement, exploitation), les tests automatisés
 et une commande de données fictives, qui permettent à un développeur de reprendre le Logiciel.
 
 8.3. L'indisponibilité, le changement de situation ou le décès de l'Auteur ne mettent pas fin aux droits de la
@@ -226,22 +235,7 @@ Fait à [LIEU DE SIGNATURE], le [DATE], en deux exemplaires originaux.
 Le texte de la licence est le fichier [`LICENSE`](../../LICENSE) à la racine du dépôt, dans sa version
 [NUMÉRO DE VERSION DE LA LICENCE], paraphé et joint à la présente convention.
 
-## Annexe 2 - Déclaration de l'Auteur
-
-Je soussigné Rémis Dubois, [SITUATION DE L'AUTEUR À L'ÉGARD DE LA COLLECTIVITÉ], déclare sur l'honneur que le logiciel
-Activités Seniors a été développé :
-
-- à titre personnel et de ma propre initiative ;
-- sur mon temps personnel, en dehors de tout temps de service ;
-- avec mes moyens propres (ordinateur et abonnements personnels, y compris aux outils d'IA) ;
-- sans instruction, commande ni financement de la Collectivité, et en dehors des missions de tout poste que j'y
-  occupe ou ai occupé ;
-- à partir d'un prototype que j'ai réalisé pour ce projet ; certains modules reprennent la conception d'un autre
-  logiciel dont je suis l'auteur (Rendevo), sans élément appartenant à un tiers à ma connaissance.
-
-Fait à [LIEU DE SIGNATURE], le [DATE]. Signature :
-
-## Annexe 3 - Bordereau de remise d'une version
+## Annexe 2 - Bordereau de remise d'une version
 
 | Rubrique | Valeur |
 |---|---|
@@ -260,8 +254,8 @@ Fait à [LIEU DE SIGNATURE], le [DATE]. Signature :
 
 | Champ | Par qui |
 |---|---|
-| [ADRESSE DE L'AUTEUR], [SITUATION DE L'AUTEUR À L'ÉGARD DE LA COLLECTIVITÉ] (par exemple « sans lien d'emploi » ou l'intitulé de son poste) | L'Auteur |
-| [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ] | La Collectivité (voir note 1) |
+| [ADRESSE DE L'AUTEUR] | L'Auteur |
+| [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [STRUCTURES DU SERVICE SENIORS] (par exemple « Maison des Aînés, Université du Temps de Vivre ») | La Collectivité (voir note 1) |
 | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité |
 | [LIEU D'HÉBERGEMENT], [DÉPÔT DE LA COLLECTIVITÉ], [NOM, DSI] | La DSI |
 | [PLAFOND DE RESPONSABILITÉ] | Les deux parties, avec le service juridique |
@@ -281,11 +275,10 @@ version en vigueur.
     charges » que le maire peut accepter par délégation (article L2122-22, 9°, du code général des collectivités
     territoriales) : une délibération est vraisemblablement nécessaire.
 [^2]: L'article L113-9 du code de la propriété intellectuelle attribue à l'employeur les droits patrimoniaux sur un
-    logiciel créé par un agent « dans l'exercice de ses fonctions ou d'après les instructions de son employeur », sauf
-    stipulation contraire. La situation de l'Auteur à l'égard de la Collectivité n'est pas connue à la date de
-    rédaction : si aucun lien d'emploi n'existe, l'article 2.2 et l'annexe 2 se simplifient. Par ailleurs, la protection
-    par le droit d'auteur d'un code produit avec l'aide d'une IA est incertaine (la licence, article 2.2, donne aux
-    restrictions une valeur contractuelle).
+    logiciel créé par un employé « dans l'exercice de ses fonctions ou d'après les instructions de son employeur »,
+    sauf dispositions statutaires ou stipulations contraires. L'article 2.2 écarte toute revendication à ce titre,
+    quelle que soit la situation de l'Auteur. Par ailleurs, la protection par le droit d'auteur d'un code produit avec
+    l'aide d'une IA est incertaine (la licence, article 2.4, donne aux restrictions une valeur contractuelle).
 [^3]: L'absence de toute contrepartie (ni rémunération, ni retour obligatoire des Modifications, ni exclusivité) vise
     à éviter la requalification de la convention en marché public à titre onéreux (voir la note 5 de la licence).
 [^4]: Les lignes directrices européennes sur l'analyse d'impact citent les personnes âgées parmi les personnes

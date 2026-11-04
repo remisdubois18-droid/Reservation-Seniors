@@ -6,8 +6,8 @@ absences répétées, renouvellement annuel, statistiques et administration.
 
 Pensée pour des agents peu à l'aise avec l'informatique, sur **tablette 10 pouces** en paysage (et sur PC) : un écran
 pour un objectif, gros boutons, texte de 18 px, confirmation de chaque action importante. Les écrans reprennent les
-propositions retenues par le métier sur le prototype (`docs/maquette/`). Architecture, sécurité et style de code
-inspirés de Rendevo, du même auteur (projet séparé, sans dépendance).
+propositions retenues par le métier sur le prototype (`docs/maquette/`). Issue de Rendevo, du même auteur, dont elle
+reprend l'architecture, la sécurité et le style de code (sans dépendance technique).
 
 Version : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CHANGELOG.md) ·
 Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
@@ -24,10 +24,12 @@ Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
 
 ## Licence et propriété du code
 
-**Activités Seniors appartient à son auteur, Rémis Dubois. Ce n'est pas un logiciel libre**, et il n'est pas cédé :
-tous droits réservés, sauf la licence d'utilisation **gratuite et durable** accordée à la collectivité (hébergement
-par la DSI, modification et maintenance par la DSI ou un prestataire, réception du code source), sans droit de revente
-ni de redistribution. Les données appartiennent à la collectivité.
+**Activités Seniors appartient à son auteur, Rémis Dubois. Ce n'est pas un logiciel libre**, il n'est pas publié et
+il n'est pas cédé : tous droits réservés, sauf la licence d'utilisation **gratuite, durable et réservée à la
+collectivité** (hébergement par la DSI, modification et maintenance par la DSI ou un prestataire, réception du code
+source, qui reste confidentiel), sans droit de revente, de redistribution ni de partage avec un autre organisme. La
+collectivité ne peut pas demander à l'auteur d'effacer le logiciel ; l'auteur reste libre de le proposer à d'autres
+organismes. Les données appartiennent à la collectivité.
 
 - Licence : [`LICENSE`](LICENSE) (`LicenseRef-ActivitesSeniors-Usage-Collectivite`)
 - Convention de mise à disposition : [`docs/juridique/`](docs/juridique/)

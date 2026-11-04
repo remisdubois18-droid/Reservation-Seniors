@@ -6,35 +6,36 @@
 
 Copyright © 2026 Rémis Dubois. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
 
-Version 1.0, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridique/convention-mise-a-disposition.md`) : **aucun droit n'est concédé avant l'entrée en vigueur de la Convention** (article 15.1), sauf l'installation d'évaluation en recette, avec des données fictives, prévue à l'article 10.2 de la Convention.
+Version 1.1, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridique/convention-mise-a-disposition.md`) : **aucun droit n'est concédé avant l'entrée en vigueur de la Convention** (article 15.1), sauf l'installation d'évaluation en recette, avec des données fictives, prévue à l'article 10.2 de la Convention.
 
 > Rédigé avec l'aide d'un outil d'IA ; ce n'est pas un avis juridique. Les éléments entre crochets en majuscules sont à remplir (annexe B). Les notes finales sont à retirer du texte signé. Guide : `docs/juridique/README.md`.
 
 ---
 
-## Résumé en 8 lignes (sans valeur juridique propre)
+## Résumé (sans valeur juridique propre)
 
-1. Activités Seniors appartient à son auteur, Rémis Dubois : il n'est ni cédé, ni « libre ».
-2. [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] peut l'utiliser **gratuitement** et durablement pour son Service Seniors.
-3. Elle l'installe chez sa DSI, fait les copies utiles et reçoit le **code source à chaque version**.
-4. Elle peut le **modifier** ou le faire maintenir par sa DSI ou un prestataire, même si l'Auteur n'est plus disponible.
-5. Elle ne peut ni le vendre, ni le donner, ni le publier ; le partage avec **un autre organisme** exige l'accord écrit de l'Auteur.
-6. Les **données** appartiennent à la Collectivité, qui peut toujours les **exporter**.
-7. Le logiciel est fourni **en l'état, sans garantie ni support**, dans les limites de la loi.
-8. Les composants tiers (Django et autres) gardent **leur propre licence**.
+1. Activités Seniors appartient à son auteur, Rémis Dubois. Issu de Rendevo, autre logiciel de l'Auteur, il n'est ni cédé, ni « libre », ni publié.
+2. [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] peut l'utiliser **gratuitement** et durablement pour son Service Seniors, et **elle seule** : la licence est personnelle.
+3. Elle l'installe chez sa DSI, fait les copies utiles et reçoit le **code source à chaque version**. Ce code reste **confidentiel** : il ne sort pas de la Collectivité et de ses prestataires.
+4. Elle peut le **modifier** ou le faire maintenir par sa DSI ou un prestataire, même si l'Auteur n'est plus disponible. Même modifié, le Logiciel reste à l'Auteur.
+5. Elle ne peut ni le vendre, ni le donner, ni le publier, ni le partager avec **un autre organisme**. L'Auteur reste libre de le proposer à d'autres organismes.
+6. La Collectivité ne peut **jamais demander à l'Auteur d'effacer, de rendre ou de cesser d'exploiter** le Logiciel, ni pendant la licence ni après.
+7. Les **données** appartiennent à la Collectivité, qui peut toujours les **exporter**.
+8. Le logiciel est fourni **en l'état, sans garantie ni support**, dans les limites de la loi.
+9. Les composants tiers (Django et autres) gardent **leur propre licence**.
 
 ---
 
 ## Préambule
 
-Rémis Dubois a développé, à titre personnel et avec l'aide d'outils d'intelligence artificielle, Activités Seniors, application web de gestion des activités d'un service destiné aux personnes âgées. Il en permet à la Collectivité l'usage gratuit et durable, **sans transfert de propriété**.
+Rémis Dubois est l'auteur de Rendevo, application web de réservation qu'il a développée à titre personnel. Activités Seniors en est une adaptation, réalisée avec l'aide d'outils d'intelligence artificielle : elle reprend l'architecture, le modèle de sécurité et les modules de connexion et d'exploitation de Rendevo, et les applique à la gestion des activités d'un service destiné aux personnes âgées. L'Auteur l'a personnalisée pour les besoins du Service Seniors et la destine aussi à d'autres organismes. Il en permet à la Collectivité l'usage gratuit et durable, **sans transfert de propriété**.
 
 ## Article 1 - Définitions
 
 - **Auteur** : Rémis Dubois, [ADRESSE DE L'AUTEUR], agissant à titre personnel.
 - **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], et, si le Service Seniors est géré par un établissement public rattaché (centre communal d'action sociale, par exemple), cet établissement, partie à la Convention.[^1] Le mot inclut le successeur de l'article 15.5.
-- **Service Seniors** : le service de la Collectivité qui organise les activités destinées aux personnes âgées (Maison des Aînés, Université du Temps de Vivre), quels que soient son nom et ses lieux d'activité.
-- **Logiciel** : l'application Activités Seniors (nom, dépôt de code, numéros de Version) et tout ce qui a été écrit pour elle : code, gabarits, styles, scripts, charte et pictogrammes, scripts d'exploitation, tests, schéma de données, textes de l'interface et des e-mails, ainsi que la **Documentation** remise avec elle. Sont exclus les Composants tiers et les contenus saisis par la Collectivité.
+- **Service Seniors** : le service de la Collectivité qui organise les activités destinées aux personnes âgées ([STRUCTURES DU SERVICE SENIORS]), quels que soient son nom et ses lieux d'activité.
+- **Logiciel** : l'application Activités Seniors (nom, dépôt de code, numéros de Version) et tout ce qui a été écrit pour elle : code, gabarits, styles, scripts, charte et pictogrammes, scripts d'exploitation, tests, schéma de données, textes de l'interface et des e-mails, ainsi que la **Documentation** remise avec elle. Les éléments repris de Rendevo en font partie dans la mesure où ils y sont intégrés. Sont exclus les Composants tiers et les contenus saisis par la Collectivité.
 - **Version** : état identifié du Logiciel (numéro, archive, empreintes) remis à la Collectivité.
 - **Modification** : adaptation, correction, extension ou dérivé du Logiciel ; un réglage (paramètres, textes, droits) n'en est pas une.
 - **Bénéficiaires** : la Collectivité, ses agents, la DSI qui héberge ou exploite le Logiciel pour elle (y compris un service commun), et ses prestataires dans les conditions de l'article 4.2.
@@ -45,15 +46,21 @@ Rémis Dubois a développé, à titre personnel et avec l'aide d'outils d'intell
 
 ## Article 2 - Propriété ; absence de cession
 
-2.1. **L'Auteur conserve tous les droits** patrimoniaux et moraux sur le Logiciel. **Aucun droit n'est cédé** ; tout droit non expressément concédé est réservé. La Collectivité ne se présente pas comme titulaire de ces droits, n'en dépose aucun sur le Logiciel et ne conteste pas ceux de l'Auteur, sauf pour se défendre ou demander de bonne foi un avis juridique.
+2.1. **L'Auteur conserve tous les droits** patrimoniaux et moraux sur le Logiciel. **Aucun droit n'est cédé** ; tout droit non expressément concédé est réservé. La Collectivité n'a ni commandé ni financé le Logiciel. Elle ne se présente pas comme titulaire de ces droits, n'en dépose aucun sur le Logiciel et ne conteste pas ceux de l'Auteur, sauf pour se défendre ou demander de bonne foi un avis juridique.
 
-2.2. Si aucun droit d'auteur n'était reconnu sur tout ou partie du Logiciel (notamment en raison de l'usage d'outils d'IA), les restrictions de la présente licence s'appliquent entre les parties comme **engagements contractuels**, pour la durée de l'article 3.3 ou, à défaut, 70 ans.[^2]
+2.2. **Aucune revendication.** La Collectivité ne revendique et ne revendiquera aucun droit sur le Logiciel, à quelque titre que ce soit, notamment au titre de l'article L113-9 du code de la propriété intellectuelle ; pour autant que de besoin, le présent article vaut stipulation contraire au sens de cet article.[^11] Les besoins exprimés par le Service Seniors, ses avis sur le prototype et ses demandes d'évolution ne lui donnent aucun droit sur le Logiciel.
 
-2.3. Appartiennent à la Collectivité ses documents propres, même inspirés de la Documentation : registre des traitements, analyse d'impact, mentions d'information, homologation, rapports d'audit, procédures, supports de formation.
+2.3. **Aucune demande d'effacement.** La Collectivité ne peut exiger de l'Auteur, à aucun moment ni pour aucune cause, y compris après la fin de la licence ou de la Convention, qu'il détruise, efface, rende, retire ou cesse d'exploiter le Logiciel, son code source, ses Versions ou leurs copies, ni qu'il cesse de le faire évoluer ou d'en concéder des licences à d'autres organismes. Seules les Données suivent des règles propres (article 10).
+
+2.4. Si aucun droit d'auteur n'était reconnu sur tout ou partie du Logiciel (notamment en raison de l'usage d'outils d'IA), les restrictions de la présente licence s'appliquent entre les parties comme **engagements contractuels**, pour la durée de l'article 3.3 ou, à défaut, 70 ans.[^2]
+
+2.5. Appartiennent à la Collectivité ses documents propres, même inspirés de la Documentation : registre des traitements, analyse d'impact, mentions d'information, homologation, rapports d'audit, procédures, supports de formation.
+
+2.6. **Rendevo.** La licence ne porte pas sur Rendevo en tant que tel : les éléments qui en sont repris ne s'utilisent qu'au sein du Logiciel.
 
 ## Article 3 - Concession de licence
 
-3.1. L'Auteur concède à la Collectivité une licence **non exclusive, gratuite, personnelle, non transférable** (sauf article 15.5) et **sans sous-licence** (sauf l'accès des Bénéficiaires), portant sur les droits suivants :[^3] **reproduction** nécessaire à l'utilisation (article L122-6, 1°, du code de la propriété intellectuelle : installation, exécution, sauvegarde, recette, formation, archivage) ; **adaptation** (2° : toute Modification) ; **mise à disposition** limitée aux Bénéficiaires (3°) ; **représentation** de l'interface aux Utilisateurs (article L122-2), y compris l'installation de l'application web sur leurs tablettes. **Destination** : la gestion des activités du Service Seniors et les besoins de même nature de la Collectivité pour les personnes âgées. **Lieu** : monde entier, la protection de l'Auteur tenant aux Bénéficiaires et à la destination. **Durée** : article 3.3.
+3.1. L'Auteur concède à la Collectivité une licence **non exclusive, gratuite, personnelle, réservée à la Collectivité, non transférable** (sauf article 15.5) et **sans sous-licence** (sauf l'accès des Bénéficiaires), portant sur les droits suivants :[^3] **reproduction** nécessaire à l'utilisation (article L122-6, 1°, du code de la propriété intellectuelle : installation, exécution, sauvegarde, recette, formation, archivage) ; **adaptation** (2° : toute Modification) ; **mise à disposition** limitée aux Bénéficiaires (3°) ; **représentation** de l'interface aux Utilisateurs (article L122-2), y compris l'installation de l'application web sur leurs tablettes. **Destination** : la gestion des activités du Service Seniors et les besoins de même nature de la Collectivité pour les personnes âgées. **Lieu** : monde entier, la protection de l'Auteur tenant aux Bénéficiaires et à la destination. **Durée** : article 3.3.
 
 3.2. **Gratuité.** Aucune redevance, aucun frais, aucune contrepartie ; aucune obligation d'une partie n'est la contrepartie d'une obligation de l'autre. La gratuité n'oblige pas l'Auteur à faire évoluer le Logiciel.
 
@@ -69,9 +76,9 @@ Rémis Dubois a développé, à titre personnel et avec l'aide d'outils d'intell
 - d) le **modifier** (corrections, sécurité, mise à niveau de Django, Python ou PostgreSQL, évolutions) ;
 - e) le **faire modifier, maintenir, héberger et exploiter par un tiers**, **y compris si l'Auteur n'est plus disponible**, sans justification ni accord de l'Auteur ;
 - f) étudier, tester et **faire auditer** le Logiciel (sécurité, tests d'intrusion, données personnelles, accessibilité) ;
-- g) communiquer le code source aux candidats d'une mise en concurrence pour la maintenance ou l'hébergement, sous engagement écrit de confidentialité.
+- g) remettre la Documentation, sans le code source, aux candidats d'une mise en concurrence pour la maintenance ou l'hébergement ; seul le prestataire retenu accède au code (article 4.2).
 
-4.2. **Prestataires.** Un prestataire n'est Bénéficiaire que sous un contrat écrit qui lui impose la confidentialité du code, l'usage limité à sa mission pour la Collectivité, le respect des articles 6 et 7 et la destruction des copies en fin de mission. La Collectivité en répond et communique son nom à l'Auteur dans les 30 jours.
+4.2. **Prestataires.** Un prestataire n'est Bénéficiaire que sous un contrat écrit qui lui impose la confidentialité du code, l'usage limité à sa mission pour la Collectivité (jamais pour d'autres clients), le respect des articles 6 et 7 et la destruction des copies en fin de mission. La Collectivité en répond et communique son nom à l'Auteur dans les 30 jours.
 
 4.3. Les droits d'ordre public de l'utilisateur d'un logiciel (article L122-6-1) sont préservés.
 
@@ -79,15 +86,15 @@ Rémis Dubois a développé, à titre personnel et avec l'aide d'outils d'intell
 
 ## Article 5 - Code source et confidentialité
 
-5.1. **Remise.** Avec chaque Version, l'Auteur remet l'archive de livraison (`seniors-<version>.tar.gz`, avec le **code source complet**), ses empreintes (`SHA256SUMS`), la Documentation, `CHANGELOG.md` et `THIRD-PARTY-NOTICES.md`.
+5.1. **Remise.** Avec chaque Version, l'Auteur remet l'archive de livraison (`seniors-<version>.tar.gz`, avec le **code source complet**), ses empreintes (`SHA256SUMS`), la Documentation, `CHANGELOG.md` et `THIRD-PARTY-NOTICES.md`. C'est la seule forme sous laquelle le code est remis : le dépôt de code de l'Auteur et son historique restent chez lui.
 
 5.2. **Pas de verrou.** À sa connaissance, le Logiciel ne contient ni clé d'activation, ni date d'expiration, ni télémétrie, ni commande à distance ; ses seules connexions sortantes sont celles que la Collectivité configure (e-mail, annuaire, compte Microsoft). L'Auteur s'interdit d'en ajouter.
 
-5.3. **Confidentialité.** Le code source est une information confidentielle de l'Auteur (secret des affaires). La Collectivité en réserve l'accès aux Bénéficiaires, sauf communications prévues aux articles 4, 7.2 et 11 ou imposées par la loi.
+5.3. **Confidentialité.** Le code source est une information confidentielle de l'Auteur (secret des affaires). Il ne sort pas de la Collectivité et des Bénéficiaires : la Collectivité n'en publie aucune partie (dépôt public, forge en ligne, site, pièce d'un marché), ne le transmet à aucun autre organisme et en protège l'accès (droits d'accès au serveur et à sa copie de référence), sauf communications prévues aux articles 4, 7.2 et 11 ou imposées par la loi.
 
 ## Article 6 - Modifications
 
-6.1. Les droits sur l'apport nouveau d'une Modification appartiennent à son créateur, sans aucun droit sur le Logiciel d'origine ; la Version modifiée ne s'utilise que sous la présente licence.
+6.1. Les droits sur l'apport nouveau d'une Modification appartiennent à son créateur, sans aucun droit sur le Logiciel d'origine, qui reste entièrement à l'Auteur, même modifié ; la Version modifiée ne s'utilise que par la Collectivité, sous la présente licence.
 
 6.2. **Aucun retour obligatoire** : les Bénéficiaires ne sont tenus de communiquer aucune Modification à l'Auteur.[^5]
 
@@ -97,7 +104,7 @@ Rémis Dubois a développé, à titre personnel et avec l'aide d'outils d'intell
 
 ## Article 7 - Interdits
 
-7.1. Sauf accord écrit préalable de l'Auteur, il est interdit de : a) **vendre, louer, prêter ou donner** le Logiciel ou une Version modifiée ; b) concéder une sous-licence ou transférer la licence ; c) **redistribuer ou publier** le Logiciel ou son code source ; d) **le mettre à la disposition d'un autre organisme**, par copie, hébergement pour son compte ou ouverture d'un espace ou de comptes pour ses propres activités ; e) en faire une exploitation commerciale (les cotisations des activités n'en sont pas une) ; f) supprimer les mentions de titularité, de licence et des Composants tiers.
+7.1. Sauf accord écrit préalable de l'Auteur, il est interdit de : a) **vendre, louer, prêter ou donner** le Logiciel ou une Version modifiée ; b) concéder une sous-licence ou transférer la licence ; c) **redistribuer, publier ou communiquer** le Logiciel ou son code source hors des cas prévus par la présente licence ; d) **le mettre à la disposition d'un autre organisme**, par copie, hébergement pour son compte ou ouverture d'un espace ou de comptes pour ses propres activités ; e) en faire une exploitation commerciale (les cotisations des activités n'en sont pas une) ; f) supprimer les mentions de titularité, de licence et des Composants tiers.
 
 7.2. Restent permis : l'usage par les Utilisateurs, y compris les intervenants extérieurs ; l'export et la communication des Données ; la communication aux autorités et contrôleurs (RSSI, délégué à la protection des données, CNIL, juridictions, chambre régionale des comptes).
 
@@ -107,7 +114,7 @@ L'extension à un autre organisme exige l'**accord exprès et écrit** de l'Aute
 
 ## Article 9 - Droits réservés de l'Auteur
 
-L'Auteur reste libre d'utiliser le Logiciel, d'en réutiliser des éléments et d'en concéder d'autres licences, sans restreindre les droits de la Collectivité ni utiliser ses Données. Il ne se prévaut pas du nom de la Collectivité sans son accord et n'offre à un tiers aucune Modification financée par elle sans son accord.
+L'Auteur reste libre d'utiliser le Logiciel, de le faire évoluer, d'en réutiliser des éléments (notamment dans Rendevo) et d'en concéder des licences à d'autres organismes, sans restreindre les droits de la Collectivité ni utiliser ses Données. Il ne se prévaut pas du nom de la Collectivité sans son accord et n'offre à un tiers aucune Modification financée par elle sans son accord.
 
 ## Article 10 - Données
 
@@ -145,13 +152,13 @@ Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOT
 
 15.3. La licence prend fin à l'expiration des droits de l'Auteur ou si plus personne n'exploite le Service Seniors.
 
-15.4. **Réversibilité.** Quelle que soit la cause de la fin, la Collectivité dispose de **6 mois** pour continuer à utiliser le Logiciel, **exporter ses Données** et migrer, puis supprime les copies, en gardant si besoin une copie scellée pour l'archivage.
+15.4. **Réversibilité.** Quelle que soit la cause de la fin, la Collectivité dispose de **6 mois** pour continuer à utiliser le Logiciel, **exporter ses Données** et migrer, puis supprime ses copies et celles des Bénéficiaires, en gardant si besoin une copie scellée pour l'archivage. Cette suppression ne vise jamais les exemplaires de l'Auteur (article 2.3).
 
 15.5. **Successeurs.** Le successeur de la Collectivité dans l'exploitation du Service Seniors (transfert de compétence, fusion) bénéficie de la licence en la reprenant par écrit. La licence engage les héritiers de l'Auteur et subsiste en cas de décès ou d'indisponibilité ; l'Auteur ne cède pas ses droits sans imposer au cessionnaire le respect de la licence.
 
 ## Article 16 - Dispositions générales
 
-Pour l'étendue des droits, la licence prévaut sur la Convention ; pour l'hébergement, les données et la sécurité, la Convention prévaut. Modification par avenant écrit seulement. Notifications avec accusé de réception : [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] et [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ]. Ce fichier couvre tout le dépôt ; la mention de l'annexe A est facultative.
+Pour l'étendue des droits, la licence prévaut sur la Convention ; pour l'hébergement, les données et la sécurité, la Convention prévaut. Modification par avenant écrit seulement. Notifications avec accusé de réception : [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] et [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ]. Ce fichier couvre le Logiciel, dans l'archive de livraison comme dans le dépôt de l'Auteur ; la mention de l'annexe A est facultative.
 
 ## Article 17 - Loi applicable ; différends
 
@@ -182,11 +189,13 @@ Vu [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE]
 | Champ | Par qui |
 |---|---|
 | [ADRESSE DE L'AUTEUR], [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] | L'Auteur |
-| [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ], [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité (voir note 1) |
+| [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [STRUCTURES DU SERVICE SENIORS] (par exemple « Maison des Aînés, Université du Temps de Vivre »), [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ], [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité (voir note 1) |
 | [PLAFOND DE RESPONSABILITÉ] | Les deux parties, avec le service juridique |
 | [LIEU DE SIGNATURE], [DATE] | À la signature |
 
 Délais par défaut à confirmer : articles 4.2, 8, 11, 15.2, 15.4 et 17.
+
+La présente licence est un modèle : chaque organisme utilisateur reçoit la sienne, avec sa propre Convention ; la licence de l'un ne s'étend jamais à un autre.
 
 ---
 
@@ -194,7 +203,7 @@ Délais par défaut à confirmer : articles 4.2, 8, 11, 15.2, 15.4 et 17.
 
 Articles de loi non vérifiés sur Légifrance pendant la rédaction : à contrôler sur la version en vigueur.
 
-[^1]: **À trancher : qui exploite le Service Seniors ?** Commune, centre communal d'action sociale (personne morale distincte), intercommunalité ? Elle doit être partie. Une licence assortie de conditions n'est probablement pas un don acceptable par délégation (article L2122-22, 9°, du code général des collectivités territoriales) : délibération probable. Si l'Auteur est ou a été agent de la Collectivité, examiner l'article L113-9 du code de la propriété intellectuelle (Convention, article 2).
+[^1]: **À trancher : qui exploite le Service Seniors ?** Commune, centre communal d'action sociale (personne morale distincte), intercommunalité ? Elle doit être partie. Une licence assortie de conditions n'est probablement pas un don acceptable par délégation (article L2122-22, 9°, du code général des collectivités territoriales) : délibération probable.
 
 [^2]: La protection d'un code produit avec l'aide d'une IA est incertaine. La clause ne lie que la Collectivité.
 
@@ -213,3 +222,5 @@ Articles de loi non vérifiés sur Légifrance pendant la rédaction : à contr�
 [^9]: Article 1225 du code civil : la mise en demeure doit mentionner la clause résolutoire. La résolution judiciaire (article 1224) pourrait rester ouverte.
 
 [^10]: Pas de choix entre ordres de juridiction. Propriété littéraire et artistique : tribunaux judiciaires désignés (article L331-1) ; autres différends : juge administratif possible selon la qualification du contrat, à déterminer.
+
+[^11]: L'article L113-9 du code de la propriété intellectuelle attribue à l'employeur les droits patrimoniaux sur un logiciel créé par un employé « dans l'exercice de ses fonctions ou d'après les instructions de son employeur », sauf dispositions statutaires ou stipulations contraires. L'article 2.2 écarte toute revendication à ce titre, quelle que soit la situation de l'Auteur.

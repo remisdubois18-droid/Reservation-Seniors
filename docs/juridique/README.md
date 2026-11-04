@@ -7,44 +7,47 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 
 ## En bref
 
-- Le logiciel **appartient à son auteur, Rémis Dubois**. Ce n'est pas un logiciel libre et il n'est pas cédé.
-- La collectivité a le **droit de l'utiliser gratuitement et durablement** pour son Service Seniors (Maison des Aînés,
-  Université du Temps de Vivre), de le faire héberger par sa DSI, et de le faire modifier ou maintenir par sa DSI ou
-  un prestataire, y compris si l'auteur n'est plus disponible.
-- Elle reçoit le **code source à chaque version**.
+- Le logiciel **appartient à son auteur, Rémis Dubois**. Il est issu de Rendevo, autre logiciel du même auteur. Ce
+  n'est pas un logiciel libre, il n'est pas publié et il n'est pas cédé.
+- La collectivité a le **droit de l'utiliser gratuitement et durablement** pour son Service Seniors, et **elle seule** :
+  elle peut le faire héberger par sa DSI, et le faire modifier ou maintenir par sa DSI ou un prestataire, y compris si
+  l'auteur n'est plus disponible.
+- Elle reçoit le **code source à chaque version**, qui reste **confidentiel** : il ne sort pas de la collectivité et de
+  ses prestataires.
 - Elle ne peut **ni le revendre, ni le redistribuer** : pas de publication, pas de don ou de prêt à un autre organisme
-  sans l'accord écrit de l'auteur.
+  sans l'accord écrit de l'auteur. L'auteur, lui, reste libre de le proposer à d'autres organismes.
+- La collectivité ne peut **jamais demander à l'auteur d'effacer, de rendre ou de cesser d'exploiter** le logiciel.
 - Les **données** appartiennent à la collectivité, qui peut toujours les exporter (export Excel des statistiques,
   export JSON d'une fiche, sauvegarde PostgreSQL complète).
 - Aucune somme n'est versée, dans un sens comme dans l'autre.
+- Ces textes sont des **modèles** : chaque organisme utilisateur signe sa propre convention et reçoit sa propre licence.
 
 ## Les documents
 
 | Document | Fichier | Rôle |
 |---|---|---|
 | Licence d'utilisation | [`LICENSE`](../../LICENSE) | Détail des droits : ce que la collectivité peut faire et ne pas faire, durée, responsabilité. Identifiant : `LicenseRef-ActivitesSeniors-Usage-Collectivite`. |
-| Convention de mise à disposition | [`convention-mise-a-disposition.md`](convention-mise-a-disposition.md) | Cadre en 12 articles : propriété, gratuité, hébergement, code source et versions, données, sécurité et RGPD, continuité, durée, résiliation. La licence en est l'annexe 1 ; la déclaration de l'auteur l'annexe 2 ; le bordereau de remise d'une version l'annexe 3. |
+| Convention de mise à disposition | [`convention-mise-a-disposition.md`](convention-mise-a-disposition.md) | Cadre en 12 articles : propriété, gratuité, hébergement, code source et versions, données, sécurité et RGPD, continuité, durée, résiliation. La licence en est l'annexe 1 ; le bordereau de remise d'une version l'annexe 2. |
 | Composants tiers | [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) | Django et les autres bibliothèques gardent leur propre licence ; obligations à respecter lors de la livraison. |
 
 ## Qui relit quoi
 
 | Relecteur | Points à examiner |
 |---|---|
-| Service juridique | Ensemble des textes ; notes en fin de licence et de convention (à retirer ensuite), en particulier : identité exacte de la collectivité (commune ou centre communal d'action sociale ?), délibération nécessaire, situation de l'auteur à l'égard de la collectivité, communication du code source au titre du code des relations entre le public et l'administration (point bloquant possible), plafond de responsabilité, juridiction. |
+| Service juridique | Ensemble des textes ; notes en fin de licence et de convention (à retirer ensuite), en particulier : identité exacte de la collectivité (commune ou centre communal d'action sociale ?), délibération nécessaire, communication du code source au titre du code des relations entre le public et l'administration (point bloquant possible), plafond de responsabilité, juridiction. |
 | Délégué à la protection des données | Article 7 de la convention : données traitées, analyse d'impact (public âgé), consigne sur la note interne, durées de conservation. |
 | DSI et RSSI | Articles 4, 5 et 7.4 de la convention : hébergement, exposition sur Internet pour les tablettes en 4G, homologation, dépôt de référence des versions. |
-| Auteur (et, s'il le souhaite, son conseil) | Ses champs, sa déclaration (annexe 2), le plafond de responsabilité. |
+| Auteur (et, s'il le souhaite, son conseil) | Ses champs, le plafond de responsabilité. |
 
 ## Ordre des étapes et des signatures
 
-1. **L'auteur** remplit ses champs (adresse, adresse électronique, situation à l'égard de la collectivité) et signe sa
-   déclaration (annexe 2 de la convention).
+1. **L'auteur** remplit ses champs (adresse, adresse électronique).
 2. **Le service juridique** relit la licence et la convention, recueille l'avis du DPO, de la DSI et du RSSI, complète
    les champs de la collectivité et retire les notes.
 3. **La collectivité** accomplit ses formalités internes : délibération ou décision autorisant la signature.
 4. **L'auteur signe** la convention et paraphe la licence (annexe 1), puis **l'autorité habilitée de la collectivité
    signe** à son tour. La date de cette dernière signature est la date d'entrée en vigueur.
-5. **Remise de la version** à la DSI, consignée par le bordereau (annexe 3), puis mise en production après
+5. **Remise de la version** à la DSI, consignée par le bordereau (annexe 2), puis mise en production après
    l'homologation de sécurité. Avant la signature, la DSI peut seulement installer le logiciel **en recette, avec des
    données fictives** (article 10.2 de la convention).
 

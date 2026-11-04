@@ -119,5 +119,10 @@ Première version : les neuf lots du cahier des charges.
 - Production : `SENIORS_ALLOWED_HOSTS` et `SENIORS_SITE_URL` obligatoires ; contrôle de santé et `collectstatic` des
   scripts passés par le fichier de configuration (chargé par systemd) ; retour arrière qui relance les minuteries ;
   restauration qui arrête les services ponctuels ; installation qui garde une configuration nginx existante.
+- Textes juridiques (licence 1.1 et convention) : logiciel présenté comme issu de Rendevo ; propriété de l'auteur
+  renforcée (aucune revendication de la collectivité, y compris au titre de l'article L113-9 du code de la propriété
+  intellectuelle ; aucune demande d'effacement possible) ; usage réservé à la collectivité, code source confidentiel
+  (plus de communication aux candidats d'une mise en concurrence, pas de remise du dépôt ni de son historique) ;
+  auteur libre de proposer le logiciel à d'autres organismes ; déclaration de l'auteur retirée.
 - Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,
   séances passées lisibles ; licence, mentions tierces et convention mises en cohérence.
