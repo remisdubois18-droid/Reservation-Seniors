@@ -10,37 +10,49 @@
     });
   }
 
-  // Confirmation : <form data-confirmer="Question ?" data-confirmer-texte="…" data-confirmer-bouton="Oui, …">
+  // Fenêtre de confirmation commune : window.SeniorsConfirmer(titre, texte, bouton, classe, siOui).
+  // Les formulaires <form data-confirmer="Question ?" data-confirmer-texte="…" data-confirmer-bouton="Oui, …">
+  // l'utilisent automatiquement. Sans JavaScript, ils sont envoyés sans cette étape.
+  var siOui = null;
+  function confirmer(titre, texte, bouton, classe, rappel) {
+    var dialog = document.getElementById('confirmation');
+    if (!dialog || typeof dialog.showModal !== 'function') { rappel(); return; }
+    document.getElementById('confirmation-titre').textContent = titre;
+    document.getElementById('confirmation-texte').textContent = texte || '';
+    var oui = document.getElementById('confirmation-oui');
+    oui.querySelector('span').textContent = bouton || 'Oui, confirmer';
+    oui.className = 'btn ' + (classe || 'btn-green');
+    siOui = rappel;
+    dialog.showModal();
+  }
+  window.SeniorsConfirmer = confirmer;
+
   function confirmations() {
     var dialog = document.getElementById('confirmation');
-    if (!dialog || typeof dialog.showModal !== 'function') return;
-    var enCours = null;
+    if (!dialog) return;
+    document.getElementById('confirmation-oui').addEventListener('click', function () {
+      dialog.close();
+      var rappel = siOui; siOui = null;
+      if (rappel) rappel();
+    });
+    dialog.querySelectorAll('[data-fermer]').forEach(function (b) {
+      b.addEventListener('click', function () { dialog.close(); siOui = null; });
+    });
     document.addEventListener('submit', function (e) {
       var form = e.target;
       if (!form.dataset || !form.dataset.confirmer || form.dataset.confirme === '1') return;
       e.preventDefault();
-      enCours = { form: form, bouton: e.submitter || null };
-      document.getElementById('confirmation-titre').textContent = form.dataset.confirmer;
-      document.getElementById('confirmation-texte').textContent = form.dataset.confirmerTexte || '';
-      var oui = document.getElementById('confirmation-oui');
-      oui.querySelector('span').textContent = form.dataset.confirmerBouton || 'Oui, confirmer';
-      oui.className = 'btn ' + (form.dataset.confirmerClasse || 'btn-green');
-      dialog.showModal();
-    });
-    document.getElementById('confirmation-oui').addEventListener('click', function () {
-      if (!enCours) return;
-      var form = enCours.form, bouton = enCours.bouton;
-      form.dataset.confirme = '1';
-      dialog.close();
-      if (bouton && bouton.name) {
-        var champ = document.createElement('input');
-        champ.type = 'hidden'; champ.name = bouton.name; champ.value = bouton.value;
-        form.appendChild(champ);
-      }
-      form.submit();
-    });
-    dialog.querySelectorAll('[data-fermer]').forEach(function (b) {
-      b.addEventListener('click', function () { dialog.close(); enCours = null; });
+      var bouton = e.submitter || null;
+      confirmer(form.dataset.confirmer, form.dataset.confirmerTexte, form.dataset.confirmerBouton,
+        form.dataset.confirmerClasse, function () {
+          form.dataset.confirme = '1';
+          if (bouton && bouton.name) {
+            var champ = document.createElement('input');
+            champ.type = 'hidden'; champ.name = bouton.name; champ.value = bouton.value;
+            form.appendChild(champ);
+          }
+          form.submit();
+        });
     });
   }
 

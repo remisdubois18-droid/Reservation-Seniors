@@ -445,3 +445,4 @@ fieldset.field legend{font-size:17px;font-weight:650;padding:0;margin-bottom:8px
 .recap-liste .ligne .grow{flex:1;min-width:200px}
 .md-liste-scroll{max-height:55vh;overflow:auto}
 a.upc-item{color:inherit;text-decoration:none}a.upc-item:hover b{color:var(--plum)}
+.pt-row:has(.pt-btn.a input:checked){border-color:var(--red-line);background:#fffafa}

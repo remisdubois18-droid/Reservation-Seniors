@@ -1,0 +1,6 @@
+<div class="pt-top">
+  <a class="back" href="{{ retour }}">{% ic 'arrowL' %}Retour</a>
+  {% aico seance.activite %}
+  <div><h1>{{ seance.activite.nom }}</h1><div class="sub">{{ seance.date|date_relative }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}{% if seance.lieu %} · {{ seance.lieu }}{% endif %}</div></div>
+  <div class="count"><b id="nb-inscrits">{{ lignes|length }}</b><span>{{ lignes|length|pluriel:"inscrit,inscrits" }}</span></div>
+</div>

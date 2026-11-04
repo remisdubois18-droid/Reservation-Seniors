@@ -35,3 +35,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 - Règles RG-01 à RG-11 et RG-17 à RG-20 : adhésion et formule, capacité jamais dépassée (verrou sur la séance),
   chevauchements, liste d'attente par séance, retraits justifiés ou non (deux grands boutons, choix modifiable),
   passage automatique avec e-mail (copie au service) ou liste « À contacter ».
+
+### Lot 4 — Accueil et pointage
+- Accueil « Activités du jour » avec le bandeau des jours de la semaine, état de chaque séance (à venir, en cours,
+  pointage à faire, pointage fait), grand bouton « Faire le pointage » / « Voir le pointage » (grisé « Pointage le
+  jour même » pour une séance future), bandeau des personnes à contacter.
+- Pointage « présent par défaut » : deux grands boutons par ligne, barre fixe avec les compteurs, confirmation
+  récapitulant les absents ; ordre (inscription / alphabétique) et affichage (« Prénom Nom » / « Nom Prénom »)
+  mémorisés sur l'appareil ; ajout sur place (fiche existante, s'il reste de la place) ; création rapide de fiche
+  (paramètre, désactivée par défaut) ; corrections sans limite de durée, tracées (avant, après, qui, quand) ;
+  avertissement si la séance est ouverte sur un autre appareil.

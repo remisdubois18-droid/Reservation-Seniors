@@ -59,7 +59,7 @@ class OuverturePointage(models.Model):
     seance = models.ForeignKey("core.Seance", on_delete=models.CASCADE, related_name="+")
     agent = models.ForeignKey("core.Agent", on_delete=models.CASCADE, related_name="+")
     appareil = models.CharField(max_length=64)
-    le = models.DateTimeField(auto_now=True)
+    le = models.DateTimeField()
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["seance", "appareil"], name="ouverture_unique")]

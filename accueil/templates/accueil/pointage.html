@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block titre %}Pointage — {{ seance.activite.nom }}{% endblock %}
+{% block main_class %}pt{% endblock %}
+{% block scripts %}<script src="{% static 'accueil/pointage.js' %}" defer></script>{% endblock %}
+{% block contenu %}
+{% include "accueil/_entete.html" %}
+{% for o in autres_ouvertures %}<div class="pt-hint a" role="status">{% ic 'tablet' %}<div class="grow">Ce pointage est aussi ouvert sur un autre appareil (par {{ o.agent }}, à {{ o.le|heure }}). Vous pouvez continuer ; la dernière validation sera enregistrée et l’autre deviendra une correction tracée.</div></div>{% endfor %}
+{% if correction %}<div class="pt-hint a">{% ic 'edit' %}<div class="grow">Vous corrigez un pointage déjà validé. Chaque changement est enregistré (avant, après, qui, quand).</div></div>
+{% else %}<div class="pt-hint">{% ic 'info' %}<div class="grow">Tout le monde est noté <b>présent</b>. Touchez « Absent » pour les personnes qui ne sont pas venues.</div></div>{% endif %}
+<div class="pt-tools no-print">
+  <button type="button" class="btn btn-quiet btn-sm" id="bouton-ordre" hidden>{% ic 'list' %}<span>Ordre alphabétique</span></button>
+  <button type="button" class="btn btn-quiet btn-sm" id="bouton-affichage" hidden>{% ic 'user' %}<span>Afficher « Nom Prénom »</span></button>
+  <span class="spacer"></span>
+  {% if peut_ajouter %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne</a>
+  {% else %}<span class="btn btn-quiet btn-sm is-disabled" title="La séance est complète">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}
+</div>
+<form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}
+  <div class="pt-list" id="liste-pointage">
+    {% for l in lignes %}
+    <div class="pt-row{% if not l.present %} is-a{% endif %}" data-ordre="{{ forloop.counter0 }}" data-prenom="{{ l.participant.prenom }}" data-nom="{{ l.participant.nom }}">
+      <div class="pt-name"><span class="js-nom">{{ l.participant.prenom }} {{ l.participant.nom }}</span>{% if l.ajoute_sur_place %}<small>Ajouté(e) sur place</small>{% endif %}</div>
+      <div class="pt-btns" role="radiogroup" aria-label="{{ l.participant.prenom }} {{ l.participant.nom }}">
+        <label class="pt-btn p"><input type="radio" name="etat-{{ l.participant.uuid }}" value="present"{% if l.present %} checked{% endif %}>{% ic 'check' %}Présent</label>
+        <label class="pt-btn a"><input type="radio" name="etat-{{ l.participant.uuid }}" value="absent"{% if not l.present %} checked{% endif %}>{% ic 'x' %}Absent</label>
+      </div>
+    </div>
+    {% empty %}<div class="card pad lead">Personne n’est inscrit à cette séance.{% if peut_ajouter %} Utilisez « Ajouter une personne ».{% endif %}</div>
+    {% endfor %}
+  </div>
+  <div class="pt-bar"><div class="pt-bar-in">
+    <div class="pt-sum" aria-live="polite"><span><i class="dot p"></i><b id="nb-presents">—</b><span id="lib-presents">présents</span></span><span><i class="dot a"></i><b id="nb-absents">—</b><span id="lib-absents">absents</span></span></div>
+    <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}{% if correction %}Enregistrer la correction{% else %}Valider le pointage{% endif %}</button>
+  </div></div>
+</form>
+{% endblock %}

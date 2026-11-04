@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block titre %}Ajouter une personne{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{{ retour }}">{% ic 'arrowL' %}Retour au pointage</a>
+<div class="page-head"><div><h1>Qui voulez-vous ajouter ?</h1><div class="sub">{{ seance.activite.nom }} · encore {{ places_libres }} {{ places_libres|pluriel:"place,places" }}. La personne est inscrite pour cette séance seulement.</div></div></div>
+{% if places_libres <= 0 %}
+<div class="notice r">{% ic 'alert' %}<div class="grow">La séance est complète : impossible d’ajouter quelqu’un.</div></div>
+{% else %}
+<div class="card pad">
+  <div class="search mb12"><label class="sr" for="recherche">Nom ou prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Tapez un nom ou un prénom…" autocomplete="off" data-filtre="#liste-ajout" data-filtre-vide="#aucune" autofocus></div>
+  <div class="rows md-liste-scroll" id="liste-ajout">
+    {% for p in personnes %}
+    <form method="post" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}" data-confirmer="Ajouter {{ p.prenom }} {{ p.nom }} ?" data-confirmer-texte="La personne sera inscrite à cette séance et notée présente." data-confirmer-bouton="Oui, ajouter">{% csrf_token %}<input type="hidden" name="participant" value="{{ p.uuid }}">
+      <button class="lrow" type="submit"><span class="avatar">{{ p.initiales }}</span><div class="grow"><div class="t1">{{ p.nom }} {{ p.prenom }}</div></div>{% ic 'plus' 'chev' %}</button></form>
+    {% endfor %}
+  </div>
+  <p class="muted mt12" id="aucune" hidden>Aucune fiche trouvée.</p>
+</div>
+{% if rapide %}
+<form method="post" class="card pad mt20" data-confirmer="Créer cette fiche et l’ajouter ?" data-confirmer-bouton="Oui, créer et ajouter">{% csrf_token %}<input type="hidden" name="rapide" value="1">
+  <div class="card-title">{% ic 'userPlus' %}Personne sans fiche : création rapide</div>
+  <div class="grid g2"><div class="field"><label for="prenom">Prénom</label><input id="prenom" name="prenom" type="text" required maxlength="100" autocomplete="off"></div><div class="field"><label for="nom">Nom</label><input id="nom" name="nom" type="text" required maxlength="100" autocomplete="off"></div></div>
+  <p class="muted small mb12">La fiche devra être complétée ensuite (adhésion, coordonnées).</p>
+  <button class="btn btn-secondary" type="submit">{% ic 'userPlus' %}Créer et ajouter</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

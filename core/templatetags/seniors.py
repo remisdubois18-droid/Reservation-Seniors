@@ -79,6 +79,14 @@ def mois(valeur):
     return timeutils.MOIS[valeur.month - 1]
 
 
+MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+
+
+@register.filter
+def mois_court(valeur):
+    return MOIS_COURTS[valeur.month - 1]
+
+
 @register.filter
 def pluriel(nombre, formes):
     """{{ n|pluriel:"place,places" }}"""

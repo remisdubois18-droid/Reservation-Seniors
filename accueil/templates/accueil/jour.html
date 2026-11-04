@@ -1,3 +1,38 @@
 {% extends "core/base.html" %}
-{% block titre %}Accueil{% endblock %}
-{% block contenu %}<div class="page-head"><div><h1>Activités</h1></div></div>{% endblock %}
+{% block titre %}Activités du jour{% endblock %}
+{% block scripts %}<script src="{% static 'accueil/hors-connexion.js' %}" defer></script>{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><div class="eyebrow">{% ic 'calendar' %}{{ aujourd_hui|date_longue }} · {{ maintenant|heure }}</div><h1>Activités</h1><div class="sub">Choisissez le jour, puis l’activité à pointer.</div></div></div>
+{% if a_contacter %}<div class="notice a mb20" role="status">{% ic 'phone' %}<div class="grow"><b>{{ a_contacter }} {{ a_contacter|pluriel:"personne à contacter,personnes à contacter" }}</b> : sans e-mail, elles doivent être prévenues par téléphone ou de vive voix.</div><a class="btn btn-secondary" href="{% url 'participants:a_contacter' %}">Voir la liste</a></div>{% endif %}
+<nav class="daystrip cinq" aria-label="Choisir le jour">
+  <a class="daybtn nav" href="?jour={{ precedente|date:'Y-m-d' }}" aria-label="Semaine précédente">{% ic 'chevL' %}</a>
+  {% for j in jours %}
+  <a class="daybtn{% if j == choisi %} on{% endif %}" href="?jour={{ j|date:'Y-m-d' }}"{% if j == choisi %} aria-current="date"{% endif %}>
+    {% if j == aujourd_hui %}<span class="tdy">Aujourd’hui</span>{% else %}<span>{{ j|jour_court }}</span>{% endif %}<b>{{ j.day }}</b><span>{% if j == aujourd_hui %}{{ j|jour_court }}{% else %}{{ j|mois_court }}{% endif %}</span></a>
+  {% endfor %}
+  <a class="daybtn nav" href="?jour={{ suivante|date:'Y-m-d' }}" aria-label="Semaine suivante">{% ic 'chevR' %}</a>
+</nav>
+{% if ferie %}<div class="notice a mb20">{% ic 'star' %}<div class="grow">{{ ferie }} (jour férié).</div></div>{% endif %}
+<div class="rows" id="seances-du-jour">
+  {% for s in seances %}
+  <div class="lrow jour-ligne">
+    <div class="timebox"><b>{{ s.heure_debut|heure }}</b><span>à {{ s.heure_fin|heure }}</span></div>
+    {% aico s.activite 'sm' %}
+    <div class="grow"><div class="t1">{{ s.activite.nom }}</div><div class="t2">{{ s.lieu|default:"Lieu non précisé" }} · {{ s.nb_inscrits }} {{ s.nb_inscrits|pluriel:"inscrit,inscrits" }}</div></div>
+    {% if s.etat == 'fait' %}<span class="pill pill-green">{% ic 'check' %}Pointage fait · {{ s.nb_presents }} {{ s.nb_presents|pluriel:"présent,présents" }}</span>
+    {% elif s.etat == 'a_faire' %}<span class="pill pill-amber">Pointage à faire</span>
+    {% elif s.etat == 'en_cours' %}<span class="pill pill-plum">{% ic 'clock' %}En cours</span>
+    {% elif s.etat == 'plus_tard' %}<span class="pill pill-grey">À {{ s.heure_debut|heure }}</span>
+    {% elif s.etat == 'annulee' %}<span class="pill pill-grey">Annulée</span>
+    {% else %}<span class="pill pill-grey">À venir</span>{% endif %}
+    <div class="action">
+      {% if s.etat == 'fait' %}<a class="btn btn-secondary btn-block" href="{% url 'accueil:pointage' s.uuid %}">{% ic 'eye' %}Voir le pointage</a>
+      {% elif s.etat == 'a_faire' or s.etat == 'en_cours' %}<a class="btn btn-primary btn-block" href="{% url 'accueil:pointage' s.uuid %}">{% ic 'check' %}Faire le pointage</a>
+      {% elif s.etat == 'annulee' %}<span class="btn btn-quiet btn-block is-disabled" aria-disabled="true">Séance annulée</span>
+      {% elif s.etat == 'plus_tard' %}<span class="btn btn-quiet btn-block is-disabled" aria-disabled="true">Pointage à {{ s.heure_debut|heure }}</span>
+      {% else %}<span class="btn btn-quiet btn-block is-disabled" aria-disabled="true">Pointage le jour même</span>{% endif %}
+    </div>
+  </div>
+  {% empty %}<div class="card pad-lg lead center">Pas d’activité prévue ce jour-là.</div>{% endfor %}
+</div>
+{% endblock %}

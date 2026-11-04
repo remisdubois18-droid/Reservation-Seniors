@@ -6,5 +6,6 @@ app_name = "accueil"
 
 urlpatterns = [
     path("", views.jour, name="jour"),
-    path("pointage/<uuid:uuid>/", views.jour, name="pointage"),
+    path("pointage/<uuid:uuid>/", views.pointage, name="pointage"),
+    path("pointage/<uuid:uuid>/ajouter/", views.ajouter, name="ajouter"),
 ]
