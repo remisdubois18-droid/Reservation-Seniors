@@ -46,9 +46,8 @@ convention prévaut (article 16 de la licence).
 2.2. La Collectivité **reconnaît que l'Auteur est et reste seul titulaire de tous les droits** de propriété
 intellectuelle sur le Logiciel et sa Documentation. Elle ne revendique et ne revendiquera aucun droit sur le Logiciel,
 à quelque titre et sur quelque fondement que ce soit, légal, réglementaire ou contractuel ; pour autant que de besoin,
-le présent article vaut renonciation et stipulation contraire à toute disposition qui lui attribuerait de tels
-droits.[^2] Aucun échange entre les parties, passé ou à venir (suggestions, avis, demandes d'évolution), ne lui donne
-de droit sur le Logiciel.
+le présent article vaut stipulation contraire à toute disposition qui lui attribuerait de tels droits.[^2] Aucun
+échange entre les parties, quels qu'en soient l'objet et la date, ne lui donne de droit sur le Logiciel.
 
 2.3. **Aucune demande d'effacement.** La Collectivité ne peut exiger de l'Auteur, à aucun moment ni pour aucune cause,
 y compris après la fin de la convention ou de la licence, qu'il détruise, efface, rende, retire ou cesse d'exploiter le
@@ -79,7 +78,8 @@ organismes (article 9 de la licence).
 ## Article 4 - Hébergement et exploitation
 
 4.1. Le Logiciel est hébergé sur les serveurs de la direction des systèmes d'information de la Collectivité (DSI),
-[LIEU D'HÉBERGEMENT], ou d'un hébergeur agissant pour son compte. La DSI en assure l'installation, les mises à jour du
+[LIEU D'HÉBERGEMENT], ou d'un hébergeur agissant pour son compte et lié par le contrat écrit prévu à l'article 4.2 de
+la licence. La DSI en assure l'installation, les mises à jour du
 système et des Versions, les certificats, les sauvegardes quotidiennes de la base et de la configuration, et la
 supervision, à l'aide des guides fournis (`docs/exploitation/`).
 
@@ -173,8 +173,7 @@ la licence).
 8.2. L'archive de livraison contient la Documentation (exigences, architecture, développement, exploitation), les
 tests automatisés et une commande de données fictives, qui permettent à un développeur de reprendre le Logiciel.
 
-8.3. L'indisponibilité, le changement de situation ou le décès de l'Auteur ne mettent pas fin aux droits de la
-Collectivité ; ses héritiers sont tenus de respecter la licence.
+8.3. L'indisponibilité ou le décès de l'Auteur ne mettent pas fin aux droits de la Collectivité ; ses héritiers sont tenus de respecter la licence.
 
 8.4. Si l'Auteur cesse de proposer des Versions, il en informe la Collectivité et lui remet, au mieux et sans frais,
 les informations utiles à la reprise.
@@ -182,7 +181,7 @@ les informations utiles à la reprise.
 ## Article 9 - Responsabilité
 
 9.1. Le Logiciel est fourni gratuitement, **en l'état**, sans garantie ni obligation de support, dans les limites
-permises par la loi (article 12 de la licence).
+permises par la loi (articles 12 et 13 de la licence).
 
 9.2. La responsabilité de l'Auteur, s'il en est retenu une, est limitée à [PLAFOND DE RESPONSABILITÉ], sauf dol, faute
 lourde, dommage corporel ou violation de l'article 5.2 de la licence (mêmes exceptions que son article 12.2).
@@ -196,8 +195,9 @@ son exploitation du Logiciel. Elle vérifie que ses assurances couvrent cet usag
 formalités internes de la Collectivité (délibération ou décision autorisant la signature).
 
 10.2. Avant cette date, la DSI peut installer le Logiciel **en recette uniquement, avec des données fictives**, pour
-évaluation, sur l'autorisation que l'Auteur donne à l'article 15.1 de la licence. Aucune mise en production n'a lieu
-avant la signature.
+évaluation, sur l'autorisation que l'Auteur donne à l'article 15.1 de la licence et dans le respect de la
+confidentialité du code source (article 5.3 de la licence) ; si la convention n'est pas signée, elle supprime ses
+copies. Aucune mise en production n'a lieu avant la signature.
 
 10.3. La convention est conclue pour une durée indéterminée.
 
@@ -208,7 +208,7 @@ Collectivité peut y mettre fin sans préavis si elle cesse d'utiliser le Logici
 
 11.2. La fin de la convention **ne met pas fin à la licence**, sauf si la Collectivité le demande : la licence suit ses
 propres règles (durée légale de protection, résiliation par l'Auteur pour manquement grave seulement, période de
-transition de six mois, export des Données : articles 15.2 et 15.4 de la licence). Les engagements « au mieux » de
+transition de six mois, export des Données : articles 3.3, 15.2 et 15.4 de la licence). Les engagements « au mieux » de
 l'Auteur (articles 4.4, 5.3, 7.6 et 8.4) cessent avec la convention.
 
 11.3. Restent applicables après la fin : les articles 2, 3.3, 6, 9 et 12.
@@ -244,6 +244,7 @@ dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et join
 | Date de remise | [DATE] |
 | Archive remise | `seniors-<version>.tar.gz` (code source complet et bibliothèques) |
 | Empreinte (`SHA256SUMS`) | Transmise aussi par un second canal |
+| Confidentialité | Code source confidentiel dès sa remise, y compris avant la signature de la convention (articles 5.3 et 15.1 de la licence) |
 | Changements | Voir `CHANGELOG.md` |
 | Tests et contrôle des dépendances | [RÉSULTAT DES TESTS ET DE PIP-AUDIT] |
 | Déposée dans | [DÉPÔT DE LA COLLECTIVITÉ] |
@@ -251,7 +252,7 @@ dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et join
 
 ---
 
-## Champs à remplir
+## Champs à remplir (à retirer du texte signé)
 
 | Champ | Par qui |
 |---|---|

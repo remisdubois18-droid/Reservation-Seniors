@@ -33,7 +33,7 @@ Rémis Dubois est l'auteur de Rendevo, application web de réservation qu'il a d
 ## Article 1 - Définitions
 
 - **Auteur** : Rémis Dubois, [ADRESSE DE L'AUTEUR], agissant à titre personnel.
-- **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], et, si le Service Seniors est géré par un établissement public rattaché (centre communal d'action sociale, par exemple), cet établissement, partie à la Convention.[^1] Le mot inclut le successeur de l'article 15.5.
+- **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], personne publique qui exploite le Service Seniors et signe la Convention (commune, centre communal d'action sociale ou autre établissement public).[^1] Le mot inclut le successeur de l'article 15.5.
 - **Service Seniors** : le service de la Collectivité qui organise les activités destinées aux personnes âgées ([STRUCTURES DU SERVICE SENIORS]), quels que soient son nom et ses lieux d'activité.
 - **Logiciel** : l'application Activités Seniors (nom, dépôt de code, numéros de Version) et tout ce qui a été écrit pour elle : code, gabarits, styles, scripts, charte et pictogrammes, scripts d'exploitation, tests, schéma de données, textes de l'interface et des e-mails, ainsi que la **Documentation** remise avec elle. Les éléments repris de Rendevo en font partie dans la mesure où ils y sont intégrés. Sont exclus les Composants tiers et les contenus saisis par la Collectivité.
 - **Version** : état identifié du Logiciel (numéro, archive, empreintes) remis à la Collectivité.
@@ -48,7 +48,7 @@ Rémis Dubois est l'auteur de Rendevo, application web de réservation qu'il a d
 
 2.1. **L'Auteur conserve tous les droits** patrimoniaux et moraux sur le Logiciel. **Aucun droit n'est cédé** ; tout droit non expressément concédé est réservé. La Collectivité n'a ni commandé ni financé le Logiciel. Elle ne se présente pas comme titulaire de ces droits, n'en dépose aucun sur le Logiciel et ne conteste pas ceux de l'Auteur, sauf pour se défendre ou demander de bonne foi un avis juridique.
 
-2.2. **Aucune revendication.** La Collectivité ne revendique et ne revendiquera aucun droit sur le Logiciel, à quelque titre et sur quelque fondement que ce soit, légal, réglementaire ou contractuel ; pour autant que de besoin, le présent article vaut renonciation et stipulation contraire à toute disposition qui lui attribuerait de tels droits. Aucun échange entre les parties, passé ou à venir (suggestions, avis, demandes d'évolution), ne lui donne de droit sur le Logiciel.
+2.2. **Aucune revendication.** La Collectivité ne revendique et ne revendiquera aucun droit sur le Logiciel, à quelque titre et sur quelque fondement que ce soit, légal, réglementaire ou contractuel ; pour autant que de besoin, le présent article vaut stipulation contraire à toute disposition qui lui attribuerait de tels droits. Aucun échange entre les parties, quels qu'en soient l'objet et la date, ne lui donne de droit sur le Logiciel.
 
 2.3. **Aucune demande d'effacement.** La Collectivité ne peut exiger de l'Auteur, à aucun moment ni pour aucune cause, y compris après la fin de la licence ou de la Convention, qu'il détruise, efface, rende, retire ou cesse d'exploiter le Logiciel, son code source, ses Versions ou leurs copies, ni qu'il cesse de le faire évoluer ou d'en concéder des licences à d'autres organismes. Seules les Données suivent des règles propres (article 10).
 
@@ -106,7 +106,7 @@ Rémis Dubois est l'auteur de Rendevo, application web de réservation qu'il a d
 
 7.1. Sauf accord écrit préalable de l'Auteur, il est interdit de : a) **vendre, louer, prêter ou donner** le Logiciel ou une Version modifiée ; b) concéder une sous-licence ou transférer la licence ; c) **redistribuer, publier ou communiquer** le Logiciel ou son code source hors des cas prévus par la présente licence ; d) **le mettre à la disposition d'un autre organisme**, par copie, hébergement pour son compte ou ouverture d'un espace ou de comptes pour ses propres activités ; e) en faire une exploitation commerciale (les cotisations des activités n'en sont pas une) ; f) supprimer les mentions de titularité, de licence et des Composants tiers.
 
-7.2. Restent permis : l'usage par les Utilisateurs, y compris les intervenants extérieurs ; l'export et la communication des Données ; la communication aux autorités et contrôleurs (RSSI, délégué à la protection des données, CNIL, juridictions, chambre régionale des comptes).
+7.2. Restent permis : l'usage par les Utilisateurs, y compris les intervenants extérieurs ; l'export et la communication des Données ; la communication aux autorités et contrôleurs (RSSI, délégué à la protection des données, CNIL, juridictions, chambre régionale des comptes), limitée, pour le code source, à ce qu'ils exigent dans l'exercice de leurs pouvoirs ou à ce qu'exige un litige avec l'Auteur, avec la mention de son caractère confidentiel.
 
 ## Article 8 - Autres organismes et autres usages
 
@@ -142,11 +142,11 @@ Aucune obligation de support ni de maintenance. Les engagements « au mieux » d
 
 ## Article 14 - Composants tiers
 
-Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOTICES.md`, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent. Les bibliothèques sous LGPL (`psycopg`, `psycopg-binary`, `ldap3`, et `libkeyutils`, bibliothèque native embarquée dans `psycopg-binary`) sont séparées et remplaçables ; leurs sources sont jointes à l'archive de livraison ou indiquées au §5 de `THIRD-PARTY-NOTICES.md`, fichier fourni avec chaque Version.
+Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOTICES.md`, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent. Les bibliothèques sous LGPL (`psycopg`, `psycopg-binary`, `ldap3`, et `libkeyutils`, bibliothèque native embarquée dans `psycopg-binary`) sont séparées et remplaçables. Les sources des parties écrites en Python sont dans leurs roues ; pour les parties livrées sous forme compilée (partie compilée de `psycopg-binary`, `libkeyutils`), l'Auteur joint leurs sources à l'archive de livraison ou les fournit sans frais, sur simple demande, pendant au moins trois ans après chaque remise (`THIRD-PARTY-NOTICES.md`, §5 et §10, point 5, fichier fourni avec chaque Version).
 
 ## Article 15 - Durée, fin, succession
 
-15.1. La licence prend effet à la dernière signature de la Convention, couvre les Versions remises avant et après, et survit à la fin de la Convention. La Collectivité peut mettre fin à la licence à tout moment, par notification à l'Auteur, sans indemnité ; l'article 15.4 s'applique alors. Par exception, dès la remise d'une Version et avant cette signature, l'Auteur autorise la DSI à l'installer en recette, avec des données fictives uniquement, pour évaluation (article 10.2 de la Convention) ; cette autorisation prend fin si la Convention n'est pas signée.
+15.1. La licence prend effet à la dernière signature de la Convention, couvre les Versions remises avant et après, et survit à la fin de la Convention. La Collectivité peut mettre fin à la licence à tout moment, par notification à l'Auteur, sans indemnité ; l'article 15.4 s'applique alors. Par exception, dès la remise d'une Version et avant cette signature, l'Auteur autorise la DSI à l'installer en recette, avec des données fictives uniquement, pour évaluation (article 10.2 de la Convention), à condition qu'elle respecte dès la remise les articles 5.3 et 7 ; cette autorisation prend fin si la Convention n'est pas signée, et la DSI supprime alors toutes ses copies.
 
 15.2. **Résiliation par l'Auteur**, seulement pour l'un des manquements graves suivants : violation de l'article 7.1 a) à e), usage hors de la destination de l'article 3.1 sans accord écrit (article 8), divulgation publique du code source du Logiciel (article 5.3), intentionnelle ou par faute lourde. Une **mise en demeure** écrite **mentionnant la présente clause résolutoire** ouvre un délai de **60 jours** pour réparer (15 jours de mesures de retrait pour un manquement irréparable). Si la Collectivité conteste dans les 30 jours, seule une décision de justice exécutoire rend la résiliation effective.[^9]
 
@@ -186,7 +186,7 @@ Vu [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE]
 # (fichier LICENSE). Composants tiers : THIRD-PARTY-NOTICES.md.
 ```
 
-## Annexe B - Champs à remplir
+## Annexe B - Champs à remplir (à retirer du texte signé)
 
 | Champ | Par qui |
 |---|---|
@@ -196,8 +196,6 @@ Vu [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE]
 | [LIEU DE SIGNATURE], [DATE] | À la signature |
 
 Délais par défaut à confirmer : articles 4.2, 11, 15.2, 15.4 et 17.
-
-La présente licence est un modèle : chaque organisme utilisateur reçoit la sienne, avec sa propre Convention ; la licence de l'un ne s'étend jamais à un autre.
 
 ---
 

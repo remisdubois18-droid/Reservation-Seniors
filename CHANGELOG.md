@@ -119,10 +119,7 @@ Première version.
 - Production : `SENIORS_ALLOWED_HOSTS` et `SENIORS_SITE_URL` obligatoires ; contrôle de santé et `collectstatic` des
   scripts passés par le fichier de configuration (chargé par systemd) ; retour arrière qui relance les minuteries ;
   restauration qui arrête les services ponctuels ; installation qui garde une configuration nginx existante.
-- Textes juridiques (licence 1.1 et convention) : logiciel présenté comme issu de Rendevo ; propriété de l'auteur
-  renforcée (aucune revendication de la collectivité ; aucune demande d'effacement possible) ; usage réservé à la
-  collectivité, code source confidentiel (prestataires, hébergeurs et auditeurs tenus par écrit, pas de remise du dépôt
-  ni de son historique) ; auteur libre de proposer le logiciel à d'autres organismes.
-- Archive de livraison : le test de bout en bout y figure désormais ; le prototype de l'auteur n'y figure plus.
+- Archive de livraison : tous les tests, dont le test de bout en bout `e2e/` ; licence d'utilisation (version 1.1),
+  convention de mise à disposition et mentions des composants tiers jointes.
 - Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,
   séances passées lisibles ; licence, mentions tierces et convention mises en cohérence.

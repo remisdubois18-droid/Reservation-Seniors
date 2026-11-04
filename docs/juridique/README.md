@@ -34,7 +34,7 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 
 | Relecteur | Points à examiner |
 |---|---|
-| Service juridique | Ensemble des textes ; notes en fin de licence et de convention (à retirer ensuite), en particulier : identité exacte de la collectivité (commune ou centre communal d'action sociale ?), délibération nécessaire, communication du code source au titre du code des relations entre le public et l'administration (point bloquant possible), plafond de responsabilité, juridiction. |
+| Service juridique | Ensemble des textes ; notes en fin de licence et de convention (à retirer ensuite), en particulier : identité exacte de la collectivité (commune ou centre communal d'action sociale ?), délibération nécessaire, communication du code source au titre du code des relations entre le public et l'administration (point d'attention : note de l'article 11 de la licence), plafond de responsabilité, juridiction. |
 | Délégué à la protection des données | Article 7 de la convention : données traitées, analyse d'impact (public âgé), consigne sur la note interne, durées de conservation. |
 | DSI et RSSI | Articles 4, 5 et 7.4 de la convention : hébergement, exposition sur Internet pour les tablettes en 4G, homologation, dépôt de référence des versions. |
 | Auteur (et, s'il le souhaite, son conseil) | Ses champs, le plafond de responsabilité. |
