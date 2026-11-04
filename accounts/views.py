@@ -144,8 +144,10 @@ def deconnexion(request):
         journal.noter(request, C.CONNEXION, "deconnexion", "Déconnexion", cible_agent=request.user)
     logout(request)
     response = redirect("accounts:login")
-    # Efface les données gardées sur l'appareil (séances du jour pour le mode hors connexion, caches).
-    response["Clear-Site-Data"] = '"cache", "storage"'
+    # Efface le cache du navigateur. Les données du mode hors connexion (séances du jour, noms des inscrits,
+    # pointages en attente) sont effacées par la page au moment du clic (accueil/static/accueil/hors-connexion.js) ;
+    # les préférences d'affichage du pointage, mémorisées sur l'appareil (7.2), sont conservées.
+    response["Clear-Site-Data"] = '"cache"'
     messages.success(request, "Vous êtes déconnecté(e).")
     return response
 
@@ -258,7 +260,12 @@ def changer_mot_de_passe(request):
     agent = request.user
     if agent.mode_connexion != ModeConnexion.LOCAL:
         raise PermissionDenied
+    if services.est_suspendu(agent):
+        messages.error(request, MESSAGES[services.SUSPENDU])
+        return redirect("accounts:mon_compte")
     form = ChangerMotDePasseForm(request.POST or None, agent=agent)
+    if request.method == "POST" and not form.is_valid() and "actuel" in form.errors:
+        services.noter_echec(agent, request, "mot_de_passe")
     if request.method == "POST" and form.is_valid():
         agent.set_password(form.cleaned_data["mot_de_passe"])
         agent.mot_de_passe_change_le = timeutils.now()

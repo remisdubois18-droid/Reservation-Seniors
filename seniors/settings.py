@@ -174,6 +174,11 @@ if IS_PRODUCTION_LIKE:
 SENIORS_TOTP_KEY = env("SENIORS_TOTP_KEY", "")
 if IS_PRODUCTION_LIKE and len(SENIORS_TOTP_KEY) < 32:
     raise ImproperlyConfigured("SENIORS_TOTP_KEY (32 caractères au moins) est obligatoire en production et en recette.")
+if IS_PRODUCTION_LIKE and (not env("SENIORS_ALLOWED_HOSTS") or not env("SENIORS_SITE_URL")):
+    raise ImproperlyConfigured(
+        "SENIORS_ALLOWED_HOSTS et SENIORS_SITE_URL sont obligatoires en production et en recette "
+        "(nom du site et adresse publique, ex. https://seniors.exemple.fr)."
+    )
 
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "seniors_session"

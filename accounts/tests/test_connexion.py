@@ -110,7 +110,7 @@ class Connexion(TestCase):
     def test_deconnexion_efface_les_donnees_de_l_appareil(self):
         connecter(self.client, self.agent)
         reponse = self.client.post("/connexion/deconnexion/")
-        self.assertIn("storage", reponse["Clear-Site-Data"])
+        self.assertIn("cache", reponse["Clear-Site-Data"])
         self.assertEqual(self.client.get("/accueil/").status_code, 302)
 
     def test_deconnexion_apres_inactivite(self):

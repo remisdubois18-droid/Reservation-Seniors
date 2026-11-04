@@ -12,6 +12,6 @@
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Créer l’accès</button></div>
 </form>
 {% else %}
-<div class="card pad lead">Tous les intervenants ont déjà un accès, ou aucun intervenant n’est enregistré. <a href="{% url 'administration:referentiel' 'intervenants' %}">Gérer les intervenants</a></div>
+<div class="card pad lead">Tous les intervenants ont déjà un accès, ou aucun intervenant n’est enregistré. <a class="lien" href="{% url 'administration:referentiel' 'intervenants' %}">Gérer les intervenants</a></div>
 {% endif %}
 {% endblock %}

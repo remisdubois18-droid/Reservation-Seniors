@@ -5,7 +5,7 @@
    - Pages : réseau d'abord ; sans réseau, la page de pointage hors connexion est montrée à la place.
    - Fichiers statiques : cache d'abord, mis à jour en arrière-plan.
    - Aucune donnée personnelle n'est mise en cache ici : les séances du jour et les noms des inscrits sont gardés
-     par la page (stockage local), et tout est effacé à la déconnexion (en-tête Clear-Site-Data). */
+     par la page (stockage local) ; à la déconnexion, la page les efface et vide ce cache. */
 'use strict';
 
 var CONFIG = /*__CONFIG__*/{};

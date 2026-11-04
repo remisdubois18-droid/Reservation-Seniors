@@ -63,7 +63,7 @@ Autres constats : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; auc
 3. **Pas d'usage du nom des auteurs** des composants (Django, auteurs des licences BSD-3-Clause) pour promouvoir l'application.
 4. **Les composants sont reçus de leurs auteurs.** La collectivité les utilise sous leurs licences, indépendamment de la licence du code original.
 
-## 5. Cas particulier : LGPL-3.0 (psycopg, psycopg-binary, ldap3)
+## 5. Cas particulier : LGPL (psycopg, psycopg-binary, ldap3 ; libkeyutils)
 
 La LGPL-3.0 permet d'employer la bibliothèque dans une application dont le code original est sous licence propriétaire, **à condition de respecter ce qui suit**. `ldap3` est publiée sous « la LGPL version 3 ou, au choix, toute version ultérieure » : les conditions de la version 3 s'appliquent.
 
@@ -74,6 +74,14 @@ La LGPL-3.0 permet d'employer la bibliothèque dans une application dont le code
 | Permettre à l'utilisateur de remplacer la bibliothèque par une version modifiée | `psycopg` et `ldap3` sont des paquets Python **séparés**, installés dans `venv/` et importés à l'exécution : on les remplace par `pip install` d'une autre version compatible. Le code de l'application est remis en clair à la collectivité. `ldap3` n'est importée que dans `accounts/directory.py`, qui peut être réécrit avec une autre bibliothèque sans toucher au reste du code. |
 | **Ne pas interdire** la modification de la bibliothèque ni la rétro-ingénierie nécessaire pour déboguer ces modifications | La licence du code original réserve expressément les licences des composants tiers (article 14 de `LICENSE`) ; ses interdits ne visent que le code original. |
 | Donner accès aux sources de la bibliothèque | `psycopg` et `psycopg-binary` 3.2.13 : <https://github.com/psycopg/psycopg>, <https://pypi.org/project/psycopg/3.2.13/>, <https://pypi.org/project/psycopg-binary/3.2.13/>. `ldap3` 2.9.1 : <https://github.com/cannatag/ldap3> (étiquette `v2.9.1`), <https://pypi.org/project/ldap3/2.9.1/>. L'archive de livraison ne contient pas ces sources (§10, point 5). |
+
+**libkeyutils (LGPL-2.1-or-later)**, embarquée en binaire dans la roue `psycopg-binary` (§6.1). La LGPL-2.1 (articles 4
+et 6) demande de joindre son texte (annexe A23) **et** de donner accès au code source correspondant. Sources de
+keyutils 1.5.8 : dépôt de l'auteur <https://git.kernel.org/pub/scm/linux/kernel/git/dhowells/keyutils.git> (étiquette
+`v1.5.8`) et paquet source de la distribution utilisée pour construire la roue (`keyutils-1.5.8` de CentOS 7,
+norme manylinux2014). **À vérifier** par le service juridique : ces liens suffisent-ils, ou faut-il joindre une copie
+des sources à l'archive ? La recommandation du §10, point 1 (psycopg sans binaire et libpq de Debian), fait disparaître
+cette bibliothèque de l'archive.
 
 ## 6. Bibliothèques natives embarquées dans des roues binaires
 
@@ -89,7 +97,7 @@ La roue installée (`cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64`) co
 | `libgssapi_krb5.so.2.2`, `libkrb5.so.3.3`, `libk5crypto.so.3.1`, `libkrb5support.so.0.1` | MIT Kerberos 5, version 1.15.1 (mars 2017) | Licences permissives du MIT et de contributeurs (fichier `NOTICE`) | Massachusetts Institute of Technology et autres | Reproduire les notices ; le `NOTICE` signale aussi des règles américaines d'exportation de la cryptographie | A20 |
 | `libsasl2.so.3.0.0` | Cyrus SASL 2.1.28 | BSD avec clause de reconnaissance | Carnegie Mellon University | Reproduire le texte **et** la phrase « This product includes software developed by Computing Services at Carnegie Mellon University (http://www.cmu.edu/computing/). » | A21 |
 | `libpcre.so.1.2.0` | PCRE 8.32 (30 novembre 2012) | `BSD-3-Clause` | Philip Hazel, University of Cambridge, et autres | Reproduire le texte | A22 |
-| `libkeyutils.so.1.5` | keyutils 1.5.8 | `LGPL-2.1-or-later` | Red Hat, Inc. (David Howells) | Joindre la LGPL-2.1 ; bibliothèque dynamique séparée, remplaçable | A23 |
+| `libkeyutils.so.1.5` | keyutils 1.5.8 | `LGPL-2.1-or-later` | Red Hat, Inc. (David Howells) | Joindre la LGPL-2.1 et indiquer les sources (§5) ; bibliothèque dynamique séparée, remplaçable | A23 |
 | `libselinux.so.1` | libselinux | Domaine public (selon son fichier de licence) | NSA / projet SELinux | Aucune | A24 |
 | `libcom_err.so.2.1` | com_err (e2fsprogs / Kerberos) | Licence permissive du MIT Student Information Processing Board | MIT Student Information Processing Board | Conserver la notice | A25 |
 

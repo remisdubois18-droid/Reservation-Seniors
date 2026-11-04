@@ -15,6 +15,6 @@
     {% endif %}
     {% endfor %}
   </div>
-  <p class="muted mt12" id="aucune" hidden>Aucune personne trouvée.{% if request.droits.peut_modifier_participants %} <a href="{% url 'participants:creer' %}?suite={{ request.path }}">Créer une fiche</a>{% endif %}</p>
+  <p class="muted mt12" id="aucune" hidden>Aucune personne trouvée.{% if request.droits.peut_modifier_participants %} <a class="lien" href="{% url 'participants:creer' %}?suite={{ request.path }}">Créer une fiche</a>{% endif %}</p>
 </div>
 {% endblock %}

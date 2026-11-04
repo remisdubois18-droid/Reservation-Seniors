@@ -3,6 +3,14 @@
 'use strict';
 
 (function () {
+  // Hors session (page de connexion, session expirée) : les noms des inscrits gardés pour le mode hors connexion
+  // n'ont plus rien à faire sur l'appareil. La file des pointages non envoyés est gardée : elle partira dès que
+  // l'agent se reconnecte.
+  if (document.body && !document.body.dataset.agent) {
+    try { localStorage.removeItem('seniors.hc.donnees'); localStorage.removeItem('seniors.hc.rafraichi'); }
+    catch (e) { /* rien */ }
+  }
+
   // Messages courts : disparaissent seuls après quelques secondes.
   function fondreMessages() {
     document.querySelectorAll('#toasts .toast').forEach(function (t) {

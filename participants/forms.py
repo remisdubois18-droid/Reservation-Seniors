@@ -29,9 +29,13 @@ class FicheForm(forms.ModelForm):
         }
         help_texts = {"note": "Visible des seuls agents. N’y notez aucune information de santé."}
 
-    def __init__(self, *args, annee=None, homonymes=None, **kwargs):
+    def __init__(self, *args, annee=None, homonymes=None, avec_coordonnees=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.homonymes = homonymes
+        if not avec_coordonnees:
+            # Profil sans accès aux coordonnées de cette personne (section 9) : ni affichées, ni modifiables.
+            for champ in ("email", "telephone", "note"):
+                del self.fields[champ]
         if annee:
             self.fields["formules"].label = f"Formule(s) de l’adhésion {annee}"
         for champ in ("nom", "prenom"):

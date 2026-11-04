@@ -22,7 +22,13 @@
   function lire(cle, defaut) {
     try { var v = JSON.parse(localStorage.getItem(cle)); return v === null ? defaut : v; } catch (e) { return defaut; }
   }
-  function ecrire(cle, valeur) { try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch (e) { /* plein */ } }
+  // Passe à vrai quand l'agent se déconnecte : une réponse réseau arrivée après coup (rafraîchissement, envoi)
+  // ne doit plus rien réécrire sur l'appareil.
+  var depart = false;
+  function ecrire(cle, valeur) {
+    if (depart) return;
+    try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch (e) { /* plein */ }
+  }
   function effacer(cle) { try { localStorage.removeItem(cle); } catch (e) { /* rien */ } }
   function pluriel(n, s, p) { return n <= 1 ? s : p; }
   function aujourdHui() {
@@ -80,7 +86,7 @@
 
   var envoiEnCours = false;
   function envoyer() {
-    if (envoiEnCours || !navigator.onLine || !mesEnvois().length) { majBandeau(); return Promise.resolve(); }
+    if (depart || envoiEnCours || !navigator.onLine || !mesEnvois().length) { majBandeau(); return Promise.resolve(); }
     envoiEnCours = true;
     majBandeau();
     return fetch(URL_JETON, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
@@ -123,6 +129,10 @@
   }
 
   function afficherEcart() {
+    if (window.location.pathname.indexOf('/accueil/ecarts-hors-connexion/') === 0) {
+      effacer('seniors.hc.ecart');  // l'agent consulte les écarts : l'alerte a joué son rôle
+      return;
+    }
     var lien = lire('seniors.hc.ecart', null);
     var zone = document.getElementById('hc-ecart');
     if (!lien || !zone) return;
@@ -132,7 +142,7 @@
 
   // --- Données du jour -----------------------------------------------------------------------------------
   function rafraichir(force) {
-    if (!navigator.onLine) return;
+    if (depart || !navigator.onLine) return;
     var derniere = lire(CLE_RAFRAICHI, 0);
     if (!force && Date.now() - derniere < 5 * 60 * 1000) return;
     fetch(URL_DONNEES, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
@@ -329,9 +339,20 @@
         e.preventDefault();
         var n = mesEnvois().length;
         var partir = function () {
-          effacer(CLE_DONNEES); effacer(CLE_FILE); effacer(CLE_RAFRAICHI); effacer('seniors.hc.ecart');
+          // Données du mode hors connexion et cache de la page hors connexion effacés de l'appareil ; les
+          // préférences d'affichage du pointage (ordre, « Prénom Nom ») restent mémorisées.
+          var toutEffacer = function () {
+            effacer(CLE_DONNEES); effacer(CLE_FILE); effacer(CLE_RAFRAICHI); effacer('seniors.hc.ecart');
+            try { sessionStorage.clear(); } catch (err) { /* rien */ }
+          };
+          depart = true;
+          toutEffacer();
           form.dataset.confirme = '1';
-          form.submit();
+          var vider = (window.caches && caches.keys) ? caches.keys().then(function (noms) {
+            return Promise.all(noms.filter(function (n) { return n.indexOf('seniors-') === 0; })
+              .map(function (n) { return caches.delete(n); }));
+          }).catch(function () { /* rien */ }) : Promise.resolve();
+          vider.then(function () { toutEffacer(); form.submit(); });
         };
         if (!n) { partir(); return; }
         window.SeniorsConfirmer(n + ' ' + pluriel(n, 'pointage n’est pas encore envoyé', 'pointages ne sont pas encore envoyés'),

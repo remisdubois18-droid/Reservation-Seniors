@@ -7,6 +7,7 @@ from django.db import transaction
 from core import journal, timeutils
 from core.journal import C
 from core.models import Adhesion, Participant
+from core.services import inscriptions as regles
 
 # RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante.
 DEBUT_RENOUVELLEMENT = (12, 15)
@@ -60,7 +61,9 @@ def modifier(agent, participant, donnees, formules=None):
         raise ValueError("Fiche désactivée : lecture seule.")
     avant_apres = {}
     for champ in CHAMPS_FICHE:
-        nouveau = donnees.get(champ, "")
+        if champ not in donnees:  # champ non présenté à l'agent (coordonnées masquées) : inchangé
+            continue
+        nouveau = donnees[champ]
         if getattr(participant, champ) != nouveau:
             # Le journal garde QUELS champs ont changé, pas leur contenu (données personnelles).
             avant_apres[champ] = "modifié"
@@ -77,6 +80,8 @@ def modifier(agent, participant, donnees, formules=None):
             avant_apres["formules"] = {"avant": anciennes, "apres": nouvelles}
     if avant_apres:
         journal.noter(agent, C.FICHE, "fiche_modifiee", "Fiche modifiée", participant=participant, details=avant_apres)
+    if "formules" in avant_apres:
+        regles.relancer_attentes(participant, agent)
     return avant_apres
 
 
@@ -98,6 +103,7 @@ def renouveler(agent, participant, formules, annee_suivante=None):
         actuelle.save()
     journal.noter(agent, C.FICHE, "adhesion_renouvelee",
                   f"Renouvelée pour {annee_suivante} ({', '.join(f.nom for f in formules)})", participant=participant)
+    regles.relancer_attentes(participant, agent)
     return suivante
 
 
@@ -125,4 +131,5 @@ def reactiver(agent, participant, formules):
     adh.save()
     adh.formules.set(formules)
     journal.noter(agent, C.FICHE, "fiche_reactivee", f"Fiche réactivée, adhésion {adh.annee}", participant=participant)
+    regles.relancer_attentes(participant, agent)
     return participant

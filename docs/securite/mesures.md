@@ -27,7 +27,7 @@
 | CSRF | Jeton sur tout formulaire ; envoi hors connexion avec un jeton frais. |
 | Aucune donnée personnelle dans les adresses | Identifiants internes non devinables ; recherche de personnes filtrée sur l'appareil, jamais dans l'adresse. |
 | Pages des agents non mises en cache | `Cache-Control: no-store`. |
-| Déconnexion | `Clear-Site-Data: "cache", "storage"` : efface le stockage de la tablette. |
+| Déconnexion | La page efface les données du mode hors connexion et le cache du service worker (les réponses réseau arrivées après coup ne réécrivent plus rien) ; le serveur renvoie `Clear-Site-Data: "cache"`. Seules restent les préférences d'affichage du pointage ; la page de connexion remet ensuite en cache la feuille de style et le script communs, sans aucune donnée personnelle. |
 
 ## 3. Données sur la tablette (hors connexion)
 
@@ -57,4 +57,8 @@ consultable dans l'administration (droit séparé). Le texte du journal ne conti
 - Pas de rotation automatique de `SENIORS_TOTP_KEY` (voir `docs/exploitation/configuration.md`).
 - Une tablette perdue avec une session ouverte donne accès à l'application jusqu'à la déconnexion par inactivité :
   verrouillage de la tablette obligatoire ; désactiver le compte en cas de perte.
+- Après une déconnexion **automatique** (inactivité, durée maximale), les noms des inscrits du jour sont effacés dès
+  qu'une page s'ouvre hors session (page de connexion), mais les pointages en attente restent sur la tablette pour
+  pouvoir être envoyés à la reconnexion ; ils sont effacés au « Quitter » suivant. Choix volontaire : ne pas perdre un
+  pointage fait sans réseau.
 - Pas encore de test d'intrusion : à prévoir avec le RSSI avant l'ouverture sur Internet.

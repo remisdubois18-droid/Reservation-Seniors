@@ -7,7 +7,12 @@
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_choix.html" with champ=form.formules %}
   <div class="form-foot">
-    {% if deja %}<button class="btn btn-danger btn-lg" type="submit" name="annuler" value="1">{% ic 'x' %}Annuler le renouvellement</button>{% else %}<a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a>{% endif %}
+    <a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a>
     <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Renouveler pour {{ annee_suivante }}</button></div>
 </form>
+{% if deja %}
+<form method="post" class="mt20" data-confirmer="Annuler le renouvellement pour {{ annee_suivante }} ?" data-confirmer-texte="Sans renouvellement, la fiche sera désactivée au 1er janvier." data-confirmer-bouton="Oui, annuler le renouvellement" data-confirmer-classe="btn-red">{% csrf_token %}
+  <button class="btn btn-danger btn-lg" type="submit" name="annuler" value="1">{% ic 'x' %}Annuler le renouvellement</button>
+</form>
+{% endif %}
 {% endblock %}

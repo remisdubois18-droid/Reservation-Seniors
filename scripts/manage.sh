@@ -8,7 +8,8 @@
 # =============================================================================
 set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "À lancer avec sudo." >&2; exit 1; }
-cd /opt/seniors/current
-# shellcheck disable=SC2016  # le « $@ » est développé par le bash lancé sous l'utilisateur seniors
-exec runuser -u seniors -- bash -c 'set -a; . /etc/seniors/seniors.env; set +a; exec ./venv/bin/python manage.py "$@"' \
-    seniors-manage "$@"
+# La configuration est lue par systemd exactement comme pour le service (EnvironmentFile), jamais par bash.
+exec systemd-run --quiet --wait --pipe --collect --uid=seniors --gid=seniors \
+    --working-directory=/opt/seniors/current -p EnvironmentFile=/etc/seniors/seniors.env \
+    -E PYTHONDONTWRITEBYTECODE=1 -E PYTHONUNBUFFERED=1 \
+    -- /opt/seniors/current/venv/bin/python manage.py "$@"

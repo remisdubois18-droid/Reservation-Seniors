@@ -6,6 +6,7 @@ import json
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -63,9 +64,9 @@ def jour(request):
     for seance in seances:
         seance.pointee = _a_une_feuille(seance)
         seance.etat = etat(seance, maintenant)
-    jours = [lundi + dt.timedelta(days=i) for i in range(5)]
-    if choisi.weekday() >= 5:
-        jours.append(choisi)
+        seance.pointable = request.droits.peut_pointer(seance)
+        seance.consultable = request.droits.peut_voir_activites() and request.droits.peut_voir_seance(seance)
+    jours = [lundi + dt.timedelta(days=i) for i in range(7 if choisi.weekday() >= 5 else 5)]
     a_contacter = 0
     if request.droits.peut_voir_a_contacter():
         a_contacter = AContacter.objects.filter(prevenu_le__isnull=True).count()
@@ -158,6 +159,7 @@ def pointage(request, uuid):
         "autres_ouvertures": autres,
         "places_libres": regles.places_libres(seance),
         "peut_ajouter": regles.places_libres(seance) > 0,
+        "ajout_autorise": request.droits.peut_voir_participants(),
     })
 
 
@@ -165,6 +167,8 @@ def ajouter(request, uuid):
     """RG-14 / RG-15 : ajouter une personne sur place (fiche existante, s'il reste de la place)."""
     request.section = "accueil"
     seance = _seance_pointable(request, uuid)
+    if not request.droits.peut_voir_participants():
+        raise PermissionDenied  # liste des fiches : jamais pour un intervenant « pointage seul » (section 9)
     url_pointage = reverse("accueil:pointage", args=[seance.uuid])
     if seance.annulee or not services.ouvert(seance):
         return redirect(url_pointage)
@@ -172,15 +176,19 @@ def ajouter(request, uuid):
         url_pointage += "?corriger=1"
     if request.method == "POST":
         try:
-            if request.POST.get("rapide") == "1":
-                participant = services.creer_fiche_rapide(
-                    request.user, request.POST.get("nom", "")[:100], request.POST.get("prenom", "")[:100]
-                )
-            else:
-                participant = get_object_or_404(Participant, uuid=request.POST.get("participant"))
-            if not participant.nom or not participant.prenom:
-                raise services.ErreurPointage("vide", "Le nom et le prénom sont obligatoires.")
-            services.ajouter_sur_place(request.user, seance, participant)
+            # Une seule transaction : si l'ajout est refusé (séance complète…), la fiche rapide n'est pas gardée.
+            with transaction.atomic():
+                if request.POST.get("rapide") == "1":
+                    if not request.droits.peut_modifier_participants():
+                        raise PermissionDenied
+                    nom = request.POST.get("nom", "").strip()[:100]
+                    prenom = request.POST.get("prenom", "").strip()[:100]
+                    if not nom or not prenom:
+                        raise services.ErreurPointage("vide", "Le nom et le prénom sont obligatoires.")
+                    participant = services.creer_fiche_rapide(request.user, nom, prenom)
+                else:
+                    participant = get_object_or_404(Participant, uuid=request.POST.get("participant"))
+                services.ajouter_sur_place(request.user, seance, participant)
         except services.ErreurPointage as erreur:
             messages.error(request, erreur.message)
         else:
@@ -191,7 +199,7 @@ def ajouter(request, uuid):
         "seance": seance,
         "personnes": Participant.objects.filter(actif=True).exclude(pk__in=deja).order_by("nom", "prenom"),
         "places_libres": regles.places_libres(seance),
-        "rapide": services.creation_rapide_autorisee(),
+        "rapide": services.creation_rapide_autorisee() and request.droits.peut_modifier_participants(),
         "retour": url_pointage,
     })
 

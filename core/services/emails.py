@@ -15,7 +15,8 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
 
-from core import timeutils
+from core import journal, timeutils
+from core.journal import C
 from core.models import AContacter, EmailEnFile, ModeleEmail, Parametres
 
 logger = logging.getLogger("seniors.emails")
@@ -74,8 +75,8 @@ def prevenir(participant, seance, code, detail="", **extra):
 
 
 def envoyer_file(limite=100):
-    """Envoie les e-mails dus. Renvoie (envoyés, échecs)."""
-    envoyes = echecs = 0
+    """Envoie les e-mails dus. Renvoie (envoyés, échecs de cette passe, abandons définitifs de cette passe)."""
+    envoyes = echecs = abandons = 0
     maintenant = timeutils.now()
     a_traiter = list(
         EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER, prochaine_tentative__lte=maintenant)
@@ -102,7 +103,12 @@ def envoyer_file(limite=100):
                 message.derniere_erreur = type(erreur).__name__[:250]
                 if message.tentatives > len(DELAIS_MINUTES):
                     message.statut = EmailEnFile.Statut.ECHEC
+                    abandons += 1
                     logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
+                    journal.noter(None, C.EMAIL, "email_abandonne",
+                                  f"E-mail abandonné après {message.tentatives} tentatives "
+                                  f"({message.code or 'e-mail'}) : prévenir la personne par téléphone",
+                                  participant=message.participant)
                 else:
                     delai = DELAIS_MINUTES[message.tentatives - 1]
                     message.prochaine_tentative = timeutils.now() + dt.timedelta(minutes=delai)
@@ -112,4 +118,4 @@ def envoyer_file(limite=100):
                 message.envoye_le = timeutils.now()
                 message.derniere_erreur = ""
             message.save()
-    return envoyes, echecs
+    return envoyes, echecs, abandons

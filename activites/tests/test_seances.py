@@ -236,4 +236,4 @@ class ModificationAnnulation(TestAvecHeure):
         self.assertTrue(AContacter.objects.filter(participant=self.sans_email, raison="seance_annulee").exists())
         self.assertEqual(absences.nombre_absences(self.avec_email), 0)
         # Une séance annulée n'est plus modifiable.
-        self.assertEqual(self.client.get(f"/activites/seance/{self.seance.uuid}/modifier/").status_code, 403)
+        self.assertEqual(self.client.get(f"/activites/seance/{self.seance.uuid}/modifier/").status_code, 302)

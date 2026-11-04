@@ -107,6 +107,8 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
     _verifier_horaire(debut, fin)
     if seance.annulee:
         raise ErreurSeance("Cette séance est annulée.")
+    if seance.est_commencee():
+        raise ErreurSeance("La séance a commencé : elle ne peut plus être modifiée.")
     minimum = capacite_minimale(seance)
     if capacite < minimum:
         raise ErreurSeance(
@@ -138,6 +140,8 @@ def annuler(agent, seance, motif=""):
     seance = Seance.objects.select_for_update(of=("self",)).select_related("activite", "lieu").get(pk=seance.pk)
     if seance.annulee:
         raise ErreurSeance("Cette séance est déjà annulée.")
+    if seance.est_commencee():
+        raise ErreurSeance("La séance a commencé : elle ne peut plus être annulée. Notez les absences au pointage.")
     seance.statut = Seance.Statut.ANNULEE
     seance.motif_annulation = (motif or "")[:250]
     seance.save()

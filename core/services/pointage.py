@@ -186,15 +186,38 @@ def ajouter_sur_place(agent, seance, participant):
         raise ErreurPointage("fiche_desactivee", "Cette fiche est désactivée.")
     if seance.inscriptions.filter(participant=participant, statut=Statut.INSCRIT).exists():
         raise ErreurPointage("deja", "Cette personne est déjà sur la liste.")
-    if regles.places_libres(seance) <= 0:
-        raise ErreurPointage("complet", "La séance est complète : impossible d’ajouter quelqu’un (capacité).")
-    # Une éventuelle place en liste d'attente ou « à confirmer » est remplacée par l'inscription sur place.
-    seance.inscriptions.filter(participant=participant, statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER]).update(
-        statut=Statut.RETIRE, statut_avant_retrait=Statut.EN_ATTENTE, motif_retrait="Ajouté(e) sur place",
-        retire_le=timeutils.now(), retire_par=agent, retrait_justifie=True, position=None,
+    existante = (
+        seance.inscriptions.filter(participant=participant, statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER])
+        .select_for_update()
+        .first()
     )
-    regles.renumeroter(seance)
-    inscription = regles._creer(agent, participant, seance, ajoute_sur_place=True, forcer_statut=Statut.INSCRIT)
+    if existante is not None and regles.occupe_une_place(existante):
+        # « À confirmer » qui réserve déjà une place (PO-01) : la personne est là, sa place devient une inscription.
+        existante.statut = Statut.INSCRIT
+        existante.ajoute_sur_place = True
+        existante.place_reservee = False
+        existante.confirme_le = timeutils.now()
+        existante.confirme_par = agent
+        existante.save()
+        journal.noter(agent, C.INSCRIPTION, "ajout_sur_place",
+                      f"Ajout sur place au pointage (inscription à confirmer confirmée) — {libelle_seance(seance)}",
+                      participant=participant, seance=seance)
+        inscription = existante
+    else:
+        if regles.places_libres(seance) <= 0:
+            raise ErreurPointage("complet", "La séance est complète : impossible d’ajouter quelqu’un (capacité).")
+        if existante is not None:
+            # Sa place en liste d'attente ou « à confirmer » est remplacée par l'inscription sur place.
+            existante.statut_avant_retrait = existante.statut
+            existante.statut = Statut.RETIRE
+            existante.motif_retrait = "Ajouté(e) sur place"
+            existante.retire_le = timeutils.now()
+            existante.retire_par = agent
+            existante.retrait_justifie = True
+            existante.position = None
+            existante.save()
+            regles.renumeroter(seance)
+        inscription = regles._creer(agent, participant, seance, ajoute_sur_place=True, forcer_statut=Statut.INSCRIT)
     feuille = feuille_de(seance)
     if feuille is not None:
         corriger(agent, seance, {participant.pk: True})

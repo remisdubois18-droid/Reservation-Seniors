@@ -31,11 +31,12 @@ pg_restore --list "$FICHIER" >/dev/null || echec "Copie illisible : $FICHIER"
 attention "La base « $SENIORS_BASE » va être remplacée par $FICHIER."
 confirmer "Confirmez-vous la restauration ?" || exit 0
 
-systemctl stop seniors.service seniors-emails.timer seniors-quotidien.timer 2>/dev/null || true
+systemctl stop seniors.service seniors-emails.timer seniors-quotidien.timer \
+    seniors-emails.service seniors-quotidien.service 2>/dev/null || true
 info "Copie de l'état actuel, au cas où"
 "$SCRIPTS_DIR/backup.sh" --prefixe avant-restauration >/dev/null || attention "Copie préalable impossible."
 info "Restauration"
-runuser -u postgres -- dropdb --if-exists "$SENIORS_BASE"
+runuser -u postgres -- dropdb --if-exists --force "$SENIORS_BASE"
 runuser -u postgres -- createdb -O "$SENIORS_UTILISATEUR" -E UTF8 "$SENIORS_BASE"
 runuser -u postgres -- pg_restore --no-owner --role="$SENIORS_UTILISATEUR" --dbname="$SENIORS_BASE" < "$FICHIER"
 ok "Base restaurée."

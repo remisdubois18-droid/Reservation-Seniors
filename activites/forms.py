@@ -122,10 +122,13 @@ class RetraitForm(forms.Form):
     def __init__(self, *args, justification_requise=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.justification_requise = justification_requise
+        if justification_requise:
+            self.fields["justification"].required = True
+            self.fields["justification"].error_messages["required"] = "Choisissez « Justifié » ou « Non justifié »."
 
     def clean(self):
         donnees = super().clean()
-        if self.justification_requise and donnees.get("justification") not in ("oui", "non"):
+        if self.justification_requise and donnees.get("justification") not in ("oui", "non", None):
             self.add_error("justification", "Choisissez « Justifié » ou « Non justifié ».")
         return donnees
 

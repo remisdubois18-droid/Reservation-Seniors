@@ -97,14 +97,22 @@ def recevoir(agent, droits, corps):
     try:
         with transaction.atomic():
             feuille = pointage.feuille_de(seance)
+            issue = None
             if feuille is None:
                 if not pointage.ouvert(seance):
                     issue = Issue.REFUSE
                 else:
-                    pointage.valider(agent, seance, presences, source=FeuillePointage.Source.HORS_CONNEXION,
-                                     valide_le=valide_le)
-                    issue = Issue.APPLIQUE
-            else:
+                    try:
+                        pointage.valider(agent, seance, presences, source=FeuillePointage.Source.HORS_CONNEXION,
+                                         valide_le=valide_le)
+                        issue = Issue.APPLIQUE
+                    except pointage.ErreurPointage as erreur:
+                        if erreur.code == "deja_valide":
+                            # Validé sur un autre appareil pendant cet envoi : comparaison comme ci-dessous.
+                            feuille = pointage.feuille_de(seance)
+                        else:
+                            issue = Issue.REFUSE
+            if issue is None:
                 differences = _ecart(feuille, presences)
                 issue = Issue.CONFLIT if differences else Issue.IDENTIQUE
                 donnees["ecart"] = [[p, a, b] for p, a, b in differences]

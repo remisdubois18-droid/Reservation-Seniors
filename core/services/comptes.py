@@ -19,9 +19,16 @@ class ErreurCompte(Exception):
 
 
 def _gestionnaires_restants(sauf):
-    return (
-        Agent.objects.filter(is_active=True, comptes=True, seulement_ses_seances=False).exclude(pk=sauf.pk).exists()
+    """Vrai s'il reste un autre compte actif capable de gérer les comptes. Verrouille ces comptes jusqu'à la fin de
+    la transaction : deux retraits de droits simultanés ne peuvent pas laisser zéro gestionnaire."""
+    autres = list(
+        Agent.objects.select_for_update()
+        .filter(is_active=True, comptes=True, seulement_ses_seances=False)
+        .exclude(pk=sauf.pk)
+        .order_by("pk")
+        .values_list("pk", flat=True)
     )
+    return bool(autres)
 
 
 @transaction.atomic

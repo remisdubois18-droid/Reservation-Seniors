@@ -10,6 +10,8 @@ def site(request):
         "nom_application": "Activités Seniors",
         "version": settings.SENIORS_VERSION,
         "env": settings.SENIORS_ENV,
+        "auteur": settings.SENIORS_AUTHOR_NAME,
+        "licencie": settings.SENIORS_LICENSEE_NAME,
     }
     droits = getattr(request, "droits", None)
     if droits is not None and getattr(request.user, "is_authenticated", False):

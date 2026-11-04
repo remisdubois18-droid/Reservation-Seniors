@@ -100,3 +100,23 @@ Première version : les neuf lots du cahier des charges.
 - Licence d'utilisation « tous droits réservés » (`LicenseRef-ActivitesSeniors-Usage-Collectivite`), mentions des
   composants tiers, modèle de convention de mise à disposition : projets à faire relire par le service juridique.
 - Intégration continue à la demande (tests, couverture ≥ 85 %, ruff, shellcheck, check --deploy, pip-audit).
+
+### Corrections issues de la revue indépendante (avant livraison)
+- Liste d'attente : elle passe avant un nouvel arrivant quand une place se libère ; elle avance aussi après un
+  retrait, un changement de formule, un renouvellement ou une réactivation de fiche.
+- Inscriptions « à confirmer » : la place n'est réservée que si le paramètre est activé et s'il reste de la place
+  (`place_reservee`) ; confirmation et ajout sur place en tiennent compte.
+- Absences répétées : séances annulées, personnes finalement présentes ou réinscrites et fiches anonymisées exclues.
+- Séance commencée : plus de modification ni d'annulation.
+- Hors connexion : un pointage validé entre-temps sur un autre appareil devient un écart à arbitrer, pas un refus ;
+  à la déconnexion, plus aucune réponse réseau tardive ne réécrit les données de l'appareil, et les noms des inscrits
+  sont aussi effacés dès qu'une page s'ouvre hors session (les préférences d'affichage restent).
+- Droits : ajout sur place réservé aux agents qui voient les participants ; coordonnées masquées dans le formulaire
+  de fiche sans le droit correspondant ; justification d'un retrait obligatoire quand elle est demandée.
+- E-mails : un e-mail abandonné après la dernière tentative est noté au journal et fait échouer la commande
+  `envoyer_emails` (visible dans la supervision).
+- Production : `SENIORS_ALLOWED_HOSTS` et `SENIORS_SITE_URL` obligatoires ; contrôle de santé et `collectstatic` des
+  scripts passés par le fichier de configuration (chargé par systemd) ; retour arrière qui relance les minuteries ;
+  restauration qui arrête les services ponctuels ; installation qui garde une configuration nginx existante.
+- Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,
+  séances passées lisibles ; licence, mentions tierces et convention mises en cohérence.

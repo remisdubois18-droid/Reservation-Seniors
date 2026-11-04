@@ -13,10 +13,10 @@ prennent le statut « à confirmer » (core/services/inscriptions.py).
 import datetime as dt
 from dataclasses import dataclass, field
 
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
 
 from core import timeutils
-from core.models import Inscription, LignePointage, Parametres, Participant
+from core.models import Inscription, LignePointage, Parametres, Participant, Seance
 
 
 def periode(reference=None):
@@ -29,11 +29,22 @@ def periode(reference=None):
 
 def _pointages_absents(debut, fin):
     return LignePointage.objects.filter(
-        present=False, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
+        present=False,
+        feuille__seance__date__gte=debut,
+        feuille__seance__date__lte=fin,
+        feuille__seance__statut=Seance.Statut.PREVUE,
     )
 
 
 def _retraits_non_justifies(debut, fin):
+    # Une personne retirée tardivement mais finalement venue (réinscrite ou ajoutée sur place, et pointée
+    # présente) n'a pas été absente : le retrait ne compte pas.
+    venue = LignePointage.objects.filter(
+        participant=OuterRef("participant"), feuille__seance=OuterRef("seance"), present=True
+    )
+    reinscrite = Inscription.objects.filter(
+        participant=OuterRef("participant"), seance=OuterRef("seance"), statut=Inscription.Statut.INSCRIT
+    )
     return Inscription.objects.filter(
         statut=Inscription.Statut.RETIRE,
         statut_avant_retrait=Inscription.Statut.INSCRIT,
@@ -41,7 +52,8 @@ def _retraits_non_justifies(debut, fin):
         retrait_justifie=False,
         seance__date__gte=debut,
         seance__date__lte=fin,
-    )
+        seance__statut=Seance.Statut.PREVUE,
+    ).exclude(Exists(venue)).exclude(Exists(reinscrite))
 
 
 def nombre_absences(participant, reference=None):
@@ -78,11 +90,12 @@ def personnes_au_seuil(reference=None):
         compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]
     for ligne in _retraits_non_justifies(debut, fin).values("participant").annotate(n=Count("id")):
         compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]
-    ids = [pk for pk, n in compte.items() if n >= seuil]
+    anonymes = set(Participant.objects.filter(anonymise_le__isnull=False).values_list("pk", flat=True))
+    ids = [pk for pk, n in compte.items() if n >= seuil and pk not in anonymes]
     participants = {p.pk: p for p in Participant.objects.filter(pk__in=ids)}
     a_confirmer = {}
     for inscription in (
-        Inscription.objects.filter(statut=Inscription.Statut.A_CONFIRMER)
+        Inscription.objects.filter(statut=Inscription.Statut.A_CONFIRMER, participant__anonymise_le__isnull=True)
         .select_related("seance__activite", "participant")
         .order_by("seance__date", "seance__heure_debut")
     ):

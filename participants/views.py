@@ -96,21 +96,31 @@ def _historique(participant):
 def contexte_fiche(request, participant):
     annee = services.annee_courante()
     debut, fin = absences.periode()
+    droits = request.droits
+    a_venir = list(
+        participant.inscriptions.exclude(statut=Statut.RETIRE)
+        .filter(seance__date__gte=timeutils.today())
+        .select_related("seance__activite")
+        .order_by("seance__date", "seance__heure_debut")
+    )
+    for inscription in a_venir:
+        inscription.lien = droits.peut_voir_activites() and droits.peut_voir_seance(inscription.seance)
+    historique = _historique(participant)
+    for ligne in historique:
+        if ligne["type"] == "retrait":
+            ligne["peut_justifier"] = droits.peut_gerer_seance(ligne["seance"])
     return {
         "participant": participant,
         "adhesion": services.adhesion(participant, annee),
         "adhesion_suivante": services.adhesion(participant, annee + 1),
         "annee": annee,
-        "a_venir": participant.inscriptions.exclude(statut=Statut.RETIRE)
-        .filter(seance__date__gte=timeutils.today())
-        .select_related("seance__activite")
-        .order_by("seance__date", "seance__heure_debut"),
+        "a_venir": a_venir,
         "nb_presences": LignePointage.objects.filter(
             participant=participant, present=True, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
         ).count(),
         "nb_absences": absences.nombre_absences(participant),
         "periode": (debut, fin),
-        "historique": _historique(participant),
+        "historique": historique,
         "coordonnees": request.droits.peut_voir_coordonnees(participant),
         "peut_modifier": request.droits.peut_modifier_participants() and participant.actif,
         "peut_reactiver": request.droits.peut_modifier_participants()
@@ -162,20 +172,24 @@ def modifier(request, uuid):
         raise PermissionDenied
     annee = services.annee_courante()
     adh = services.adhesion(participant, annee)
+    coordonnees = request.droits.peut_voir_coordonnees(participant)
     form = FicheForm(
         request.POST or None,
         instance=participant,
         annee=annee,
         homonymes=lambda nom, prenom: services.homonymes(nom, prenom, sauf=participant),
         initial={"formules": list(adh.formules.all()) if adh else []},
+        avec_coordonnees=coordonnees,
     )
     if request.method == "POST" and form.is_valid():
-        donnees = {c: form.cleaned_data[c] for c in services.CHAMPS_FICHE}
+        donnees = {c: form.cleaned_data[c] for c in services.CHAMPS_FICHE if c in form.cleaned_data}
         participant.refresh_from_db()
         services.modifier(request.user, participant, donnees, form.cleaned_data["formules"])
         messages.success(request, "Fiche enregistrée.")
         return redirect("participants:fiche", uuid=participant.uuid)
-    return render(request, "participants/fiche_form.html", {"form": form, "annee": annee, "participant": participant})
+    return render(request, "participants/fiche_form.html", {
+        "form": form, "annee": annee, "participant": participant, "coordonnees": coordonnees,
+    })
 
 
 @exige(lambda d: d.peut_preparer_renouvellement())

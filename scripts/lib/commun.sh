@@ -37,20 +37,37 @@ version_de() {
     tr -d '[:space:]' < "$1/VERSION"
 }
 
+lancer_avec_config() {
+    # lancer_avec_config UTILISATEUR DOSSIER COMMANDE… : lance une commande avec /etc/seniors/seniors.env lu par
+    # systemd EXACTEMENT comme pour le service (EnvironmentFile) — jamais par « . » de bash, qui interpréterait
+    # les espaces, < > ( ) et $ des valeurs (expéditeur des e-mails, filtre LDAP, mots de passe…).
+    local utilisateur="$1" dossier="$2"
+    shift 2
+    systemd-run --quiet --wait --pipe --collect --uid="$utilisateur" --gid="$utilisateur" \
+        --working-directory="$dossier" -p EnvironmentFile="$SENIORS_ENV_FICHIER" \
+        -E PYTHONDONTWRITEBYTECODE=1 -E PYTHONUNBUFFERED=1 ${SENIORS_ENV_SUPPLEMENTAIRE:+-E "$SENIORS_ENV_SUPPLEMENTAIRE"} \
+        -- "$@"
+}
+
 gerer() {
     # gerer COMMANDE… : lance manage.py de la version courante, sous l'utilisateur du service, avec sa configuration.
     local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
-    # shellcheck disable=SC2016  # développé par le bash lancé sous l'utilisateur du service
-    runuser -u "$SENIORS_UTILISATEUR" -- env -C "$dossier" bash -c \
-        'set -a; . "$0"; set +a; exec "$1"/venv/bin/python manage.py "${@:2}"' \
-        "$SENIORS_ENV_FICHIER" "$dossier" "$@"
+    lancer_avec_config "$SENIORS_UTILISATEUR" "$dossier" "$dossier/venv/bin/python" manage.py "$@"
+}
+
+nom_du_site() {
+    # Premier nom de SENIORS_ALLOWED_HOSTS : Django refuse une requête dont l'en-tête Host n'y figure pas.
+    sed -n 's/^SENIORS_ALLOWED_HOSTS=[[:space:]]*\([^,[:space:]]*\).*/\1/p' "$SENIORS_ENV_FICHIER" | head -n 1
 }
 
 controle_sante() {
-    # controle_sante : 10 essais sur /sante (gunicorn écoute sur 127.0.0.1:8000).
-    local essai
+    # controle_sante : 10 essais sur /sante, directement sur gunicorn (127.0.0.1:8000), avec le nom du site et
+    # l'en-tête du frontal HTTPS (sinon : refus « Host » ou redirection vers HTTPS).
+    local essai hote
+    hote="$(nom_du_site)"
     for essai in $(seq 1 10); do
-        if curl -fsS --max-time 3 http://127.0.0.1:8000/sante >/dev/null 2>&1; then
+        if curl -fsS --max-time 3 -H "Host: ${hote:-localhost}" -H "X-Forwarded-Proto: https" \
+            http://127.0.0.1:8000/sante >/dev/null 2>&1; then
             return 0
         fi
         sleep 1
@@ -84,10 +101,8 @@ installer_version() {
         chmod -R go-w "$cible"
     fi
     info "Fichiers statiques"
-    # shellcheck source=/dev/null
-    (set -a; . "$SENIORS_ENV_FICHIER"; set +a
-     cd "$cible" && SENIORS_STATIC_ROOT="$cible/static_collected" ./venv/bin/python manage.py collectstatic \
-        --noinput --clear -v 0)
+    SENIORS_ENV_SUPPLEMENTAIRE="SENIORS_STATIC_ROOT=$cible/static_collected" lancer_avec_config root "$cible" \
+        "$cible/venv/bin/python" manage.py collectstatic --noinput --clear -v 0
     echo "$cible"
 }
 

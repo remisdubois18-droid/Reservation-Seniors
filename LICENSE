@@ -6,7 +6,7 @@
 
 Copyright © 2026 Rémis Dubois. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
 
-Version 1.0, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridique/convention-mise-a-disposition.md`) : **aucun droit n'est concédé avant l'entrée en vigueur de la Convention** (article 15.1).
+Version 1.0, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridique/convention-mise-a-disposition.md`) : **aucun droit n'est concédé avant l'entrée en vigueur de la Convention** (article 15.1), sauf l'installation d'évaluation en recette, avec des données fictives, prévue à l'article 10.2 de la Convention.
 
 > Rédigé avec l'aide d'un outil d'IA ; ce n'est pas un avis juridique. Les éléments entre crochets en majuscules sont à remplir (annexe B). Les notes finales sont à retirer du texte signé. Guide : `docs/juridique/README.md`.
 
@@ -135,11 +135,11 @@ Aucune obligation de support ni de maintenance. Les engagements « au mieux » d
 
 ## Article 14 - Composants tiers
 
-Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOTICES.md`, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent. Les bibliothèques sous LGPL (`psycopg`, `psycopg-binary`, `ldap3`) sont des paquets séparés et remplaçables ; leurs sources sont indiquées dans ce fichier, fourni avec chaque Version.
+Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOTICES.md`, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent. Les bibliothèques sous LGPL (`psycopg`, `psycopg-binary`, `ldap3`, et `libkeyutils`, bibliothèque native embarquée dans `psycopg-binary`) sont séparées et remplaçables ; leurs sources sont indiquées dans ce fichier, fourni avec chaque Version.
 
 ## Article 15 - Durée, fin, succession
 
-15.1. La licence prend effet à la dernière signature de la Convention, couvre les Versions remises avant et après, et survit à la fin de la Convention. La Collectivité peut y mettre fin à tout moment, sans indemnité.
+15.1. La licence prend effet à la dernière signature de la Convention, couvre les Versions remises avant et après, et survit à la fin de la Convention. Par exception, dès la remise d'une Version et avant cette signature, l'Auteur autorise la DSI à l'installer en recette, avec des données fictives uniquement, pour évaluation (article 10.2 de la Convention) ; cette autorisation prend fin si la Convention n'est pas signée. La Collectivité peut y mettre fin à tout moment, sans indemnité.
 
 15.2. **Résiliation par l'Auteur**, seulement pour l'un des manquements graves suivants : violation de l'article 7.1 a) à e), extension sans accord (article 8), divulgation publique du code intentionnelle ou par faute lourde. Une **mise en demeure** écrite **mentionnant la présente clause résolutoire** ouvre un délai de **60 jours** pour réparer (15 jours de mesures de retrait pour un manquement irréparable). Si la Collectivité conteste dans les 30 jours, seule une décision de justice exécutoire rend la résiliation effective.[^9]
 

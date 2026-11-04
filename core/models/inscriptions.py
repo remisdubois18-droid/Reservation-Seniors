@@ -34,6 +34,9 @@ class Inscription(models.Model):
         SerieInscriptions, null=True, blank=True, on_delete=models.SET_NULL, related_name="inscriptions"
     )
     ajoute_sur_place = models.BooleanField("ajouté sur place", default=False)
+    # PO-01 : avec le paramètre « une inscription à confirmer réserve une place », seule une inscription « à
+    # confirmer » créée alors qu'il restait une place la réserve (jamais au-delà de la capacité).
+    place_reservee = models.BooleanField("place réservée en attendant la confirmation", default=False)
     depuis_liste_attente = models.BooleanField("inscrit depuis la liste d'attente", default=False)
     cree_le = models.DateTimeField(auto_now_add=True)
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

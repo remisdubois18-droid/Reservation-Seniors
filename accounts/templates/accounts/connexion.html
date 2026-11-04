@@ -16,7 +16,7 @@
       <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'arrowR' %}Se connecter</button>
     </form>
     {% if microsoft %}<div class="mt20"><a class="btn btn-secondary btn-lg btn-block" href="{% url 'accounts:oidc_depart' %}">{% ic 'building' %}Se connecter avec le compte Microsoft</a></div>{% endif %}
-    <p class="mt20"><a href="{% url 'accounts:mot_de_passe_oublie' %}">Mot de passe oublié ?</a></p>
+    <p class="mt20"><a class="lien" href="{% url 'accounts:mot_de_passe_oublie' %}">Mot de passe oublié ?</a></p>
   </div>
 </div>
 {% endblock %}

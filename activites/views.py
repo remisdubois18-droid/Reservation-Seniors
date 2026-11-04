@@ -61,7 +61,9 @@ def _avec_comptes(queryset):
     return queryset.annotate(
         nb_inscrits=Count("inscriptions", filter=Q(inscriptions__statut=Statut.INSCRIT)),
         nb_attente=Count("inscriptions", filter=Q(inscriptions__statut=Statut.EN_ATTENTE)),
-        nb_a_confirmer=Count("inscriptions", filter=Q(inscriptions__statut=Statut.A_CONFIRMER)),
+        nb_a_confirmer=Count(
+            "inscriptions", filter=Q(inscriptions__statut=Statut.A_CONFIRMER, inscriptions__place_reservee=True)
+        ),
     )
 
 
@@ -229,7 +231,8 @@ def seances_repetees(request, uuid):
             except services_seances.ErreurSeance as erreur:
                 form.add_error(None, erreur.message)
             else:
-                messages.success(request, f"{len(creees)} séances créées.")
+                nb = len(creees)
+                messages.success(request, f"{nb} séance créée." if nb == 1 else f"{nb} séances créées.")
                 return redirect(reverse("activites:semaine") + f"?semaine={creees[0].date.isoformat()}")
         else:
             return render(
@@ -246,8 +249,9 @@ def seances_repetees(request, uuid):
 def modifier_seance(request, uuid):
     _section(request)
     seance = _seance_geree(request, uuid)
-    if seance.annulee:
-        raise PermissionDenied
+    if seance.annulee or seance.est_commencee():
+        messages.info(request, "Cette séance ne peut plus être modifiée.")
+        return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
     minimum = services_seances.capacite_minimale(seance)
     initial = {
         "heure_debut": seance.heure_debut,
@@ -292,11 +296,16 @@ def modifier_seance(request, uuid):
 def annuler_seance(request, uuid):
     _section(request)
     seance = _seance_geree(request, uuid)
-    if seance.annulee:
-        raise PermissionDenied
+    if seance.annulee or seance.est_commencee():
+        messages.info(request, "Cette séance ne peut plus être annulée.")
+        return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
     form = AnnulerSeanceForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        prevenus = services_seances.annuler(request.user, seance, form.cleaned_data["motif"])
+        try:
+            prevenus = services_seances.annuler(request.user, seance, form.cleaned_data["motif"])
+        except services_seances.ErreurSeance as erreur:
+            messages.error(request, erreur.message)
+            return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
         messages.success(request, f"Séance annulée. {prevenus} inscrit(s) prévenu(s).")
         return redirect(reverse("activites:semaine") + f"?semaine={seance.date.isoformat()}")
     return render(
@@ -454,6 +463,8 @@ def confirmer(request, uuid):
         retour = "/"
     if request.method == "POST":
         try:
+            if inscription.statut != Statut.A_CONFIRMER:
+                raise regles.Refus("pas_a_confirmer", "Cette inscription a déjà été traitée.")
             if request.POST.get("decision") == "refuser":
                 regles.retirer(request.user, inscription, motif="Inscription non confirmée")
                 messages.success(request, "Inscription non confirmée : la personne n’est pas inscrite.")

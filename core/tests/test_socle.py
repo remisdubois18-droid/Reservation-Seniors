@@ -40,6 +40,11 @@ class Configuration(TestCase):
         self.assertNotEqual(resultat.returncode, 0)
         self.assertIn("SENIORS_TOTP_KEY", resultat.stderr)
 
+    def test_production_exige_le_nom_et_l_adresse_du_site(self):
+        resultat = self._demarrer({"SENIORS_SECRET_KEY": "x" * 50, "SENIORS_TOTP_KEY": "y" * 50})
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("SENIORS_ALLOWED_HOSTS", resultat.stderr)
+
     def test_dev_demarre(self):
         self.assertEqual(self._demarrer({"SENIORS_ENV": "dev"}).returncode, 0)
 

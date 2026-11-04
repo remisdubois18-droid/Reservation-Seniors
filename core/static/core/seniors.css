@@ -331,7 +331,7 @@ dialog.modal::backdrop{background:rgba(34,24,38,.48)}
 .cal-item .tm{font-size:16px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .cal-item .tm .ic{width:18px;height:18px}
 .cal-item .pill{font-size:14px;padding:4px 10px;align-self:flex-start;white-space:normal}
-.cal-item.past{opacity:.7}
+.cal-item.past{background:#f4f2f4;border-left-color:#b9b1bb}
 .cal-item.annulee{border-left-color:#b9b1bb;background:#f6f4f6}
 .cal-empty{border:2px dashed var(--line-strong);border-radius:14px;padding:18px 10px;text-align:center;color:var(--muted);font-size:16px;min-height:118px;display:grid;place-items:center}
 .cal-ferie{background:var(--amber-wash);border:1px solid var(--amber-line);color:var(--amber);border-radius:12px;padding:8px 10px;font-size:15px;font-weight:650;text-align:center}
@@ -449,3 +449,7 @@ a.upc-item{color:inherit;text-decoration:none}a.upc-item:hover b{color:var(--plu
 .lrow input.case{width:30px;height:30px;accent-color:var(--plum);flex:none}label.lrow{cursor:pointer}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:16px}
 .lrow input[type=radio]{width:28px;height:28px;accent-color:var(--plum);flex:none}label.lrow:has(input:checked){border-color:var(--plum);background:var(--plum-wash)}
+.daystrip.sept{grid-template-columns:auto repeat(7,minmax(0,1fr)) auto}
+@media (max-width:760px){.daystrip.sept{grid-template-columns:repeat(7,minmax(0,1fr))}}
+/* Liens dans le texte : zone tactile d'au moins 48 px */
+a.lien{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font-weight:650}

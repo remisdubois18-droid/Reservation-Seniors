@@ -5,10 +5,10 @@ from io import StringIO
 from unittest import mock
 
 from django.core import mail
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from core import timeutils
-from core.models import AContacter, EmailEnFile, ModeleEmail, Parametres
+from core.models import AContacter, EmailEnFile, Evenement, ModeleEmail, Parametres
 from core.services import emails
 from core.tests.fabriques import TestAvecHeure, creer_activite, creer_lieu, creer_participant, creer_seance
 
@@ -66,3 +66,12 @@ class Emails(TestAvecHeure):
             message.refresh_from_db()
         self.assertEqual(message.statut, EmailEnFile.Statut.ECHEC)
         self.assertEqual(message.tentatives, 6)
+        self.assertTrue(Evenement.objects.filter(action="email_abandonne", participant=participant).exists())
+
+    def test_commande_en_erreur_si_un_email_est_abandonne(self):
+        participant = creer_participant(email="marie@exemple.fr")
+        message = emails.prevenir(participant, self.seance, "seance_modifiee")
+        EmailEnFile.objects.filter(pk=message.pk).update(tentatives=5)
+        with mock.patch("django.core.mail.EmailMessage.send", side_effect=ConnectionError):
+            with self.assertRaises(CommandError):
+                call_command("envoyer_emails", stdout=StringIO())

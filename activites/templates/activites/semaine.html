@@ -2,7 +2,7 @@
 {% block titre %}Activités de la semaine{% endblock %}
 {% block contenu %}
 <div class="page-head">
-  <div><h1>Les activités de la semaine</h1><div class="sub">Du {{ lundi|date_texte }} au {{ vendredi|date_texte }} {{ lundi.year }}. Touchez une séance pour l’ouvrir.</div></div>
+  <div><h1>Les activités de la semaine</h1><div class="sub">Du {{ lundi|date_texte:True }} au {{ vendredi|date_texte:True }}. Touchez une séance pour l’ouvrir.</div></div>
   {% if peut_creer %}<div class="btns">
     <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}">{% ic 'plus' %}Créer une séance</a>
     <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}?repetees=1">{% ic 'repeat' %}Créer des séances répétées</a>

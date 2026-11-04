@@ -47,6 +47,7 @@ if [[ "$RESTAURER" == "1" ]]; then
 fi
 activer_version "$VERSION_CIBLE"
 systemctl restart seniors.service
+systemctl start seniors-emails.timer seniors-quotidien.timer
 if controle_sante; then
     ok "Retour arrière terminé."
 else

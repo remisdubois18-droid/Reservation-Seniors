@@ -90,6 +90,22 @@ même »). Ouverture simultanée sur deux appareils : simple avertissement (`tes
 | RG-26 | Au 1er janvier : fiches non renouvelées désactivées, inscriptions futures annulées, lecture seule, rapport au journal. | `core/services/annee.py` (`bascule_annuelle`) | `test_rg26_*` |
 | RG-27 | Conservation : suppression / anonymisation désactivée tant que les durées ne sont pas renseignées. | `purger` | `test_rg27_*` |
 
+### 7.6 Indicateurs des statistiques
+
+Définitions retenues (exactes du bilan annuel encore à confirmer : `points-ouverts.md`, PO-04 et PO-12), calculées
+par `statistiques/calculs.py` sur les séances **non annulées** de la période, limitées aux activités que l'agent peut
+lire :
+
+| Indicateur | Définition |
+|---|---|
+| Présences / présents | Lignes « présent » des pointages validés. |
+| Absences / absents | Lignes « absent » des pointages validés (les retraits tardifs non justifiés comptent pour RG-21, pas ici). |
+| Personnes différentes | Participants présents au moins une fois. |
+| Taux de présence | Présents ÷ (présents + absents). |
+| Taux de remplissage | Places occupées par des inscrits ÷ places proposées (somme des capacités). |
+| Activité qui attire le plus de monde | Activité qui a le plus de présences. |
+| Personnes en attente | Inscriptions en liste d'attente des séances à venir. |
+
 ## 3. Droits (section 9)
 
 Module unique : `core/permissions.py` (objet `Droits` posé sur chaque requête). Le menu n'affiche que ce qui est
@@ -106,6 +122,9 @@ profil » (code 403).
 | DROIT-10 à 13 | Secteurs (ensemble ou activité), niveaux aucun / lecture / modification, l'activité l'emporte sur l'ensemble. | `test_droit_10_*` à `test_droit_13_*` |
 | DROIT-14, 15 | Coordonnées : aucune / celles de ses secteurs / toutes. | `test_droit_14_*`, `test_droit_15_*` |
 | DROIT-16 à 18 | Pointage, écrans et fonctions d'administration réglables un par un. | `test_droit_16_*` à `test_droit_18_*` |
+| DROIT-08 | Intervenant : ni liste des fiches ni création de fiche, même au pointage (« Ajouter une personne » masqué et refusé). | `test_droit_08_*` |
+| DROIT-19 | Sans accès aux coordonnées d'une personne : ni affichées ni modifiables, même dans « Modifier la fiche ». | `test_droit_19_*` |
+| DROIT-20, 21 | Accueil et fiche : aucun bouton ni lien vers une action interdite (pointage, séance d'un autre secteur, justification). | `test_droit_20_*`, `test_droit_21_*` |
 
 Les écrans sont aussi testés profil par profil (`test_*_reserve_a_qui_en_a_le_droit`, `test_on_ne_montre_que_*`).
 

@@ -107,7 +107,7 @@ class AContacter(models.Model):
     """Personne sans e-mail à prévenir par téléphone ou de vive voix (RG-20, section 11)."""
 
     class Raison(models.TextChoices):
-        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscrite depuis la liste d'attente"
+        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d'attente"
         SEANCE_MODIFIEE = "seance_modifiee", "Séance modifiée"
         SEANCE_ANNULEE = "seance_annulee", "Séance annulée"
 

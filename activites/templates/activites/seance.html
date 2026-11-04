@@ -22,7 +22,7 @@
     <div class="rows">{% for i in a_confirmer %}
       <div class="prow"><span class="avatar a">{{ i.participant.initiales }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>Demandée le {{ i.cree_le|date_heure }}</small></div>
       {% if peut_gerer %}<div class="acts">
-        <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
+        <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Ne pas inscrire cette personne ?" data-confirmer-texte="La personne ne sera pas inscrite à cette séance." data-confirmer-bouton="Oui, ne pas l’inscrire" data-confirmer-classe="btn-red">{% csrf_token %}<input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
         <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Confirmer cette inscription ?" data-confirmer-texte="{{ i.participant.nom_affiche }} a atteint le seuil d’absences répétées." data-confirmer-bouton="Oui, confirmer">{% csrf_token %}<button class="btn btn-green btn-sm">{% ic 'check' %}Confirmer</button></form>
       </div>{% endif %}</div>
     {% endfor %}</div>

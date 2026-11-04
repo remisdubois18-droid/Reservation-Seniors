@@ -175,7 +175,7 @@ les informations utiles à la reprise.
 permises par la loi (article 12 de la licence).
 
 9.2. La responsabilité de l'Auteur, s'il en est retenu une, est limitée à [PLAFOND DE RESPONSABILITÉ], sauf dol, faute
-lourde ou dommage corporel.
+lourde, dommage corporel ou violation de l'article 5.2 de la licence (mêmes exceptions que son article 12.2).
 
 9.3. La Collectivité, responsable du service et des Données, répond des réclamations des usagers et des tiers liées à
 son exploitation du Logiciel. Elle vérifie que ses assurances couvrent cet usage.
@@ -186,7 +186,8 @@ son exploitation du Logiciel. Elle vérifie que ses assurances couvrent cet usag
 formalités internes de la Collectivité (délibération ou décision autorisant la signature).
 
 10.2. Avant cette date, la DSI peut installer le Logiciel **en recette uniquement, avec des données fictives**, pour
-évaluation. Aucune mise en production n'a lieu avant la signature.
+évaluation, sur l'autorisation que l'Auteur donne à l'article 15.1 de la licence. Aucune mise en production n'a lieu
+avant la signature.
 
 10.3. La convention est conclue pour une durée indéterminée.
 

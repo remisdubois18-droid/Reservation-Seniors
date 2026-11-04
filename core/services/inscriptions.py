@@ -9,7 +9,7 @@ import datetime as dt
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 
 from core import journal, timeutils
 from core.journal import C, libelle_seance
@@ -46,15 +46,27 @@ def refus(code, **valeurs):
 # --- Comptes de places ------------------------------------------------------------------------------
 
 
-def statuts_occupant_une_place():
-    """RG-22 (point ouvert) : par défaut, une inscription « à confirmer » ne réserve pas de place."""
+def filtre_places_occupees(prefixe=""):
+    """Inscriptions qui occupent une place : les inscrits, et — seulement si le paramètre PO-01 est activé — les
+    inscriptions « à confirmer » qui ont réservé une place à leur création (RG-22 : non par défaut)."""
+    filtre = Q(**{f"{prefixe}statut": Statut.INSCRIT})
     if Parametres.charger().a_confirmer_reserve_place:
-        return [Statut.INSCRIT, Statut.A_CONFIRMER]
-    return [Statut.INSCRIT]
+        filtre |= Q(**{f"{prefixe}statut": Statut.A_CONFIRMER, f"{prefixe}place_reservee": True})
+    return filtre
+
+
+def occupe_une_place(inscription):
+    if inscription.statut == Statut.INSCRIT:
+        return True
+    return (
+        inscription.statut == Statut.A_CONFIRMER
+        and inscription.place_reservee
+        and Parametres.charger().a_confirmer_reserve_place
+    )
 
 
 def places_occupees(seance):
-    return seance.inscriptions.filter(statut__in=statuts_occupant_une_place()).count()
+    return seance.inscriptions.filter(filtre_places_occupees()).count()
 
 
 def places_libres(seance):
@@ -107,7 +119,7 @@ def conflit_horaire(participant, seance):
     return premiere.seance if premiere else None
 
 
-def motif_inegibilite(participant, seance, *, pour_promotion=False):
+def motif_inegibilite(participant, seance):
     """Refus (sans le lever) si la personne ne peut pas occuper une place de cette séance, sinon None."""
     if not participant.actif:
         return refus("fiche_desactivee")
@@ -158,6 +170,8 @@ def _creer(agent, participant, seance, *, serie=None, ajoute_sur_place=False, fo
         dernier = liste_attente(seance).aggregate(m=Max("position"))["m"] or 0
         inscription.position = dernier + 1
         inscription.attente_depuis = timeutils.now()
+    elif statut == Statut.A_CONFIRMER:
+        inscription.place_reservee = Parametres.charger().a_confirmer_reserve_place and places_libres(seance) > 0
     inscription.save()
     actions = {
         Statut.INSCRIT: ("inscription", "Inscription"),
@@ -174,9 +188,15 @@ def _creer(agent, participant, seance, *, serie=None, ajoute_sur_place=False, fo
 
 @transaction.atomic
 def inscrire(agent, participant, seance, *, serie=None):
-    """Inscrit (ou met en liste d'attente, ou « à confirmer ») ; lève Refus si c'est impossible."""
+    """Inscrit (ou met en liste d'attente, ou « à confirmer ») ; lève Refus si c'est impossible.
+
+    Une place restée libre revient d'abord aux personnes de la liste d'attente qui peuvent désormais l'occuper
+    (RG-03 : ordre d'arrivée) : le passage automatique est tenté avant d'inscrire un nouveau venu.
+    """
     seance = _verrouiller(seance)
     verifier_inscription_possible(participant, seance)
+    if places_libres(seance) > 0 and liste_attente(seance).exists():
+        promouvoir(seance, agent)
     return _creer(agent, participant, seance, serie=serie)
 
 
@@ -278,6 +298,7 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     if tardif and justifie is None:
         raise Refus("justification_requise", "Choisissez « Justifié » ou « Non justifié ».")
     avant = inscription.statut
+    occupait = occupe_une_place(inscription)
     inscription.statut_avant_retrait = avant
     inscription.statut = Statut.RETIRE
     inscription.position = None
@@ -286,6 +307,7 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     inscription.motif_retrait = (motif or "")[:250]
     inscription.retrait_tardif = tardif
     inscription.retrait_justifie = bool(justifie) if tardif else True
+    inscription.place_reservee = False
     inscription.save()
     if tardif:
         texte = "Retrait tardif " + ("justifié" if justifie else "NON justifié (compte comme absence)")
@@ -299,8 +321,11 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
                            "motif": inscription.motif_retrait})
     if avant == Statut.EN_ATTENTE:
         renumeroter(seance)
-    elif avant in statuts_occupant_une_place() and promouvoir_apres:
+    elif occupait and promouvoir_apres:
         promouvoir(seance, agent)  # RG-11 : la place libérée est proposée à la liste d'attente
+    if avant == Statut.INSCRIT and promouvoir_apres:
+        # Le créneau de la personne se libère : une attente qu'un conflit d'horaire bloquait peut aboutir (RG-18).
+        relancer_attentes(inscription.participant, agent, date=seance.date)
     return inscription
 
 
@@ -346,6 +371,24 @@ def retirer_serie(agent, inscription, *, justifie=None, motif=""):
 # --- Passage automatique depuis la liste d'attente (RG-11, RG-17 à RG-20) ----------------------------
 
 
+def relancer_attentes(participant, acteur=None, date=None):
+    """Retente le passage automatique sur les séances à venir où la personne attend et où une place est libre.
+
+    Appelé quand un obstacle de RG-18 disparaît : créneau libéré (retrait), adhésion renouvelée ou réactivée,
+    formules modifiées. L'ordre de la liste d'attente est respecté (les personnes devant passent d'abord).
+    """
+    attentes = Inscription.objects.filter(
+        participant=participant, statut=Statut.EN_ATTENTE, seance__date__gte=timeutils.today()
+    ).select_related("seance")
+    if date is not None:
+        attentes = attentes.filter(seance__date=date)
+    promues = []
+    for attente in attentes:
+        if places_libres(attente.seance) > 0:
+            promues += promouvoir(attente.seance, acteur)
+    return promues
+
+
 def promouvoir(seance, acteur=None):
     """Tant qu'il reste des places, inscrit la première personne en attente qui peut l'être (RG-18).
 
@@ -363,7 +406,7 @@ def promouvoir(seance, acteur=None):
         for inscription in liste_attente(seance).select_related("participant"):
             if inscription.pk in passees:
                 continue
-            probleme = motif_inegibilite(inscription.participant, seance, pour_promotion=True)
+            probleme = motif_inegibilite(inscription.participant, seance)
             if probleme is None:
                 candidate = inscription
                 break
@@ -402,7 +445,7 @@ def confirmer(agent, inscription):
     probleme = motif_inegibilite(inscription.participant, seance)
     if probleme is not None:
         raise probleme
-    if Parametres.charger().a_confirmer_reserve_place or places_libres(seance) > 0:
+    if occupe_une_place(inscription) or places_libres(seance) > 0:
         inscription.statut = Statut.INSCRIT
     else:
         inscription.statut = Statut.EN_ATTENTE
@@ -410,6 +453,7 @@ def confirmer(agent, inscription):
         inscription.attente_depuis = timeutils.now()
     inscription.confirme_le = timeutils.now()
     inscription.confirme_par = agent
+    inscription.place_reservee = False
     inscription.save()
     journal.noter(agent, C.INSCRIPTION, "inscription_confirmee",
                   f"Inscription confirmée ({inscription.get_statut_display().lower()}) — {libelle_seance(seance)}",

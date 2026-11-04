@@ -15,7 +15,7 @@ votre téléphone (Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, 
 ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone.
 
 **Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
-droite (cela efface aussi les données gardées sur la tablette).
+droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 
 ## 2. Faire le pointage
 

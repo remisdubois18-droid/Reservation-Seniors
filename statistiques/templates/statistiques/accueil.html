@@ -28,7 +28,7 @@
   <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de présences sur la période ?</span></div><div class="a">{{ stats.presents }}</div><div class="x">sur {{ stats.nb_seances }} {{ stats.nb_seances|pluriel:"séance,séances" }}</div></div>
   <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de personnes différentes sont venues ?</span></div><div class="a">{{ stats.personnes }}</div><div class="x">{{ stats.personnes|pluriel:"personne,personnes" }}</div></div>
   <div class="qa"><div class="q">{% ic 'help' %}<span>Les personnes inscrites viennent-elles ?</span></div><div class="a">{{ stats.taux_presence|pourcent }}</div><div class="x">de présence ({{ stats.absents }} {{ stats.absents|pluriel:"absence,absences" }} au pointage)</div></div>
-  <div class="qa"><div class="q">{% ic 'help' %}<span>Quelle activité attire le plus de monde ?</span></div>{% if stats.plus_suivie %}<div class="a long">{{ stats.plus_suivie.activite.nom }}</div><div class="x">{{ stats.plus_suivie.presents }} présences</div>{% else %}<div class="a">—</div>{% endif %}</div>
+  <div class="qa"><div class="q">{% ic 'help' %}<span>Quelle activité attire le plus de monde ?</span></div>{% if stats.plus_suivie %}<div class="a long">{{ stats.plus_suivie.activite.nom }}</div><div class="x">{{ stats.plus_suivie.presents }} {{ stats.plus_suivie.presents|pluriel:"présence,présences" }}</div>{% else %}<div class="a">—</div>{% endif %}</div>
   <div class="qa"><div class="q">{% ic 'help' %}<span>Les activités sont-elles remplies ?</span></div><div class="a">{{ stats.remplissage|pourcent }}</div><div class="x">des places occupées</div></div>
   <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de personnes attendent une place ?</span></div><div class="a">{{ stats.en_attente }}</div><div class="x">sur les listes d’attente des séances à venir</div></div>
 </div>
@@ -39,13 +39,13 @@
   <div class="card pad">
     <div class="row mb16">{% aico a.activite 'sm' %}<b class="h3">{{ a.activite.nom }}</b></div>
     <div class="chiffres">
-      <div class="g"><b>{{ a.presents }}</b><span>présents</span></div>
-      <div class="r"><b>{{ a.absents }}</b><span>absents</span></div>
+      <div class="g"><b>{{ a.presents }}</b><span>{{ a.presents|pluriel:"présent,présents" }}</span></div>
+      <div class="r"><b>{{ a.absents }}</b><span>{{ a.absents|pluriel:"absent,absents" }}</span></div>
       <div><b>{{ a.remplissage|pourcent }}</b><span>remplissage</span></div>
-      <div><b>{{ a.personnes }}</b><span>personnes différentes</span></div>
+      <div><b>{{ a.personnes }}</b><span>{{ a.personnes|pluriel:"personne différente,personnes différentes" }}</span></div>
     </div>
     <div class="meter mt16 {{ a.remplissage_classe }}"><i></i></div>
-    <p class="muted small mt8">{{ a.nb_seances }} {{ a.nb_seances|pluriel:"séance,séances" }} · {{ a.presents }} présences au total</p>
+    <p class="muted small mt8">{{ a.nb_seances }} {{ a.nb_seances|pluriel:"séance,séances" }} · {{ a.presents }} {{ a.presents|pluriel:"présence,présences" }} au total</p>
   </div>
   {% empty %}<div class="card pad muted">Aucune activité sur cette période.</div>{% endfor %}
 </div>

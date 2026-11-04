@@ -8,10 +8,14 @@
   <input type="hidden" name="suite" value="{{ suite }}">
   {% include "core/_erreurs_form.html" %}
   <div class="grid g2">{% include "core/_champ.html" with champ=form.prenom %}{% include "core/_champ.html" with champ=form.nom %}</div>
+  {% if "telephone" in form.fields %}
   <div class="grid g2">{% include "core/_champ.html" with champ=form.telephone %}{% include "core/_champ.html" with champ=form.email %}</div>
   <p class="muted small mb16">Sans e-mail, la personne sera prévenue par téléphone ou de vive voix (liste « À contacter »).</p>
+  {% else %}
+  <div class="lockbox mb16">{% ic 'lock' %}<div><b>Coordonnées non visibles avec votre profil</b><span>Le téléphone, l’e-mail et la note ne sont ni affichés ni modifiés.</span></div></div>
+  {% endif %}
   {% include "core/_choix.html" with champ=form.formules %}
-  {% include "core/_champ.html" with champ=form.note %}
+  {% if "note" in form.fields %}{% include "core/_champ.html" with champ=form.note %}{% endif %}
   {% if form.homonyme_confirme.errors or form.data.homonyme_confirme %}{% include "core/_champ.html" with champ=form.homonyme_confirme %}{% endif %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if participant %}{% url 'participants:fiche' participant.uuid %}{% else %}{% url 'participants:liste' %}{% endif %}">Annuler</a>
     <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>

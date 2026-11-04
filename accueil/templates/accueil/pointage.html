@@ -11,8 +11,8 @@
   <button type="button" class="btn btn-quiet btn-sm" id="bouton-ordre" hidden>{% ic 'list' %}<span>Ordre alphabétique</span></button>
   <button type="button" class="btn btn-quiet btn-sm" id="bouton-affichage" hidden>{% ic 'user' %}<span>Afficher « Nom Prénom »</span></button>
   <span class="spacer"></span>
-  {% if peut_ajouter %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne</a>
-  {% else %}<span class="btn btn-quiet btn-sm is-disabled" title="La séance est complète">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}
+  {% if ajout_autorise %}{% if peut_ajouter %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne</a>
+  {% else %}<span class="btn btn-quiet btn-sm is-disabled" title="La séance est complète">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}{% endif %}
 </div>
 <form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}
   <div class="pt-list" id="liste-pointage">
@@ -24,7 +24,7 @@
         <label class="pt-btn a"><input type="radio" name="etat-{{ l.participant.uuid }}" value="absent"{% if not l.present %} checked{% endif %}>{% ic 'x' %}Absent</label>
       </div>
     </div>
-    {% empty %}<div class="card pad lead">Personne n’est inscrit à cette séance.{% if peut_ajouter %} Utilisez « Ajouter une personne ».{% endif %}</div>
+    {% empty %}<div class="card pad lead">Personne n’est inscrit à cette séance.{% if peut_ajouter and ajout_autorise %} Utilisez « Ajouter une personne ».{% endif %}</div>
     {% endfor %}
   </div>
   <div class="pt-bar"><div class="pt-bar-in">

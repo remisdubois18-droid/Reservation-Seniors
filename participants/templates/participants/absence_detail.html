@@ -13,7 +13,7 @@
 <div class="rows">{% for i in a_confirmer %}
   <div class="prow">{% aico i.seance.activite 'sm' %}<div class="nm">{{ i.seance.activite.nom }}<small>{{ i.seance.date|date_longue }} · {{ i.seance.heure_debut|heure }}</small></div>
   {% if i.peut_confirmer %}<div class="acts">
-    <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
+    <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Ne pas inscrire cette personne ?" data-confirmer-texte="La personne ne sera pas inscrite à cette séance." data-confirmer-bouton="Oui, ne pas l’inscrire" data-confirmer-classe="btn-red">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
     <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Confirmer cette inscription ?" data-confirmer-bouton="Oui, confirmer">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><button class="btn btn-green btn-sm">{% ic 'check' %}Confirmer</button></form>
   </div>{% endif %}</div>
 {% endfor %}</div>

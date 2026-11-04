@@ -72,8 +72,11 @@ tiré par l'appareil, unique en base). L'envoi des e-mails verrouille chaque mes
 | `accueil/static/accueil/hors-connexion.js` | Sur toutes les pages : garde les séances du jour et les prénoms et noms des inscrits (`/accueil/hors-connexion/donnees/`, jamais de coordonnées) dans le stockage local ; file des pointages validés hors connexion ; bandeau ; envoi automatique (`/accueil/hors-connexion/envoyer/`, jeton CSRF frais) ; effacement après envoi et à la déconnexion (avertissement s'il reste des envois). |
 | `core/services/hors_connexion.py` | Réception : applique, ou constate « identique », ou garde les deux versions en cas d'écart (`EnvoiHorsConnexion`) ; l'agent choisit ensuite (`/accueil/ecarts-hors-connexion/`). |
 
-La déconnexion renvoie l'en-tête `Clear-Site-Data: "cache", "storage"` : le navigateur efface le stockage local et le
-cache du service worker.
+À la déconnexion (« Quitter »), la page efface les données du mode hors connexion (séances du jour, noms, pointages en
+attente — avec un avertissement s'il en reste), la session de l'onglet et le cache du service worker ; le serveur
+renvoie `Clear-Site-Data: "cache"`. Les préférences d'affichage du pointage (ordre, « Prénom Nom ») restent mémorisées
+sur l'appareil, comme le demande l'écran 7.2. Toute page ouverte hors session (`core/static/core/seniors.js`) efface
+aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des pointages non envoyés.
 
 ## 6. Tâches planifiées (timers systemd)
 

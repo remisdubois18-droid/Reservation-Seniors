@@ -99,7 +99,12 @@ install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 systemctl daemon-reload
 systemctl enable --now "${SENIORS_UNITES[@]}" >/dev/null
 if [[ "$AVEC_NGINX" == "1" ]]; then
-    sed "s/seniors.exemple.fr/$NOM_SERVEUR/g" "$SOURCE/deploy/nginx/seniors.conf" > /etc/nginx/sites-available/seniors
+    if [[ -f /etc/nginx/sites-available/seniors ]]; then
+        sed "s/seniors.exemple.fr/$NOM_SERVEUR/g" "$SOURCE/deploy/nginx/seniors.conf" > /etc/nginx/sites-available/seniors.nouveau
+        attention "Configuration nginx existante conservée ; le modèle de cette version est dans /etc/nginx/sites-available/seniors.nouveau."
+    else
+        sed "s/seniors.exemple.fr/$NOM_SERVEUR/g" "$SOURCE/deploy/nginx/seniors.conf" > /etc/nginx/sites-available/seniors
+    fi
     ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
     if [[ -f /etc/ssl/seniors/fullchain.pem ]]; then
         nginx -t && systemctl reload nginx
@@ -112,7 +117,9 @@ info "8. Contrôles"
 controle_sante || echec "L'application ne répond pas sur /sante : voir « journalctl -u seniors -n 50 »."
 ok "L'application répond."
 "$SOURCE/scripts/backup.sh" >/dev/null && ok "Première sauvegarde faite dans $SENIORS_SAUVEGARDES."
-if confirmer "Créer maintenant le premier compte administrateur ?"; then
+if [[ "${OUI:-0}" == "1" ]]; then
+    info "Mode sans question : créez l'administrateur avec « sudo seniors-manage createadmin --email … --nom \"…\" »."
+elif confirmer "Créer maintenant le premier compte administrateur ?"; then
     read -r -p "Adresse e-mail : " EMAIL
     read -r -p "Prénom et nom : " NOM
     gerer createadmin --email "$EMAIL" --nom "$NOM"

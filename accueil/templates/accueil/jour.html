@@ -4,8 +4,8 @@
 <div class="page-head"><div><div class="eyebrow">{% ic 'calendar' %}{{ aujourd_hui|date_longue }} · {{ maintenant|heure }}</div><h1>Activités</h1><div class="sub">Choisissez le jour, puis l’activité à pointer.</div></div>
   <a class="btn btn-quiet btn-sm" href="{% url 'accueil:hors_connexion' %}">{% ic 'wifiOff' %}Pointage hors connexion</a></div>
 <div class="notice a mb20" id="hc-ecart" hidden>{% ic 'alert' %}<div class="grow">Un pointage envoyé depuis cette tablette diffère du pointage déjà validé sur un autre appareil.</div><a class="btn btn-secondary" href="{% url 'accueil:ecarts' %}">Choisir la version à garder</a></div>
-{% if a_contacter %}<div class="notice a mb20" role="status">{% ic 'phone' %}<div class="grow"><b>{{ a_contacter }} {{ a_contacter|pluriel:"personne à contacter,personnes à contacter" }}</b> : sans e-mail, elles doivent être prévenues par téléphone ou de vive voix.</div><a class="btn btn-secondary" href="{% url 'participants:a_contacter' %}">Voir la liste</a></div>{% endif %}
-<nav class="daystrip cinq" aria-label="Choisir le jour">
+{% if a_contacter %}<div class="notice a mb20" role="status">{% ic 'phone' %}<div class="grow"><b>{{ a_contacter }} {{ a_contacter|pluriel:"personne à contacter,personnes à contacter" }}</b> : sans e-mail, {{ a_contacter|pluriel:"elle doit être prévenue,elles doivent être prévenues" }} par téléphone ou de vive voix.</div><a class="btn btn-secondary" href="{% url 'participants:a_contacter' %}">Voir la liste</a></div>{% endif %}
+<nav class="daystrip {% if jours|length == 7 %}sept{% else %}cinq{% endif %}" aria-label="Choisir le jour">
   <a class="daybtn nav" href="?jour={{ precedente|date:'Y-m-d' }}" aria-label="Semaine précédente">{% ic 'chevL' %}</a>
   {% for j in jours %}
   <a class="daybtn{% if j == choisi %} on{% endif %}" href="?jour={{ j|date:'Y-m-d' }}"{% if j == choisi %} aria-current="date"{% endif %}>
@@ -27,7 +27,8 @@
     {% elif s.etat == 'annulee' %}<span class="pill pill-grey">Annulée</span>
     {% else %}<span class="pill pill-grey">À venir</span>{% endif %}
     <div class="action">
-      {% if s.etat == 'fait' %}<a class="btn btn-secondary btn-block" href="{% url 'accueil:pointage' s.uuid %}">{% ic 'eye' %}Voir le pointage</a>
+      {% if not s.pointable %}{% if s.consultable %}<a class="btn btn-quiet btn-block" href="{% url 'activites:seance' s.uuid %}">{% ic 'users' %}Voir la séance</a>{% endif %}
+      {% elif s.etat == 'fait' %}<a class="btn btn-secondary btn-block" href="{% url 'accueil:pointage' s.uuid %}">{% ic 'eye' %}Voir le pointage</a>
       {% elif s.etat == 'a_faire' or s.etat == 'en_cours' %}<a class="btn btn-primary btn-block" href="{% url 'accueil:pointage' s.uuid %}">{% ic 'check' %}Faire le pointage</a>
       {% elif s.etat == 'annulee' %}<span class="btn btn-quiet btn-block is-disabled" aria-disabled="true">Séance annulée</span>
       {% elif s.etat == 'plus_tard' %}<span class="btn btn-quiet btn-block is-disabled" aria-disabled="true">Pointage à {{ s.heure_debut|heure }}</span>
