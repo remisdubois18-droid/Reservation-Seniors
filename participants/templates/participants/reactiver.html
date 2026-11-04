@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block titre %}Réactiver la fiche{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'arrowL' %}Retour à la fiche</a>
+<div class="page-head"><div><h1>Réactiver la fiche de {{ participant.nom_affiche }}</h1><div class="sub">Une adhésion {{ annee }} sera créée avec la formule choisie.</div></div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_choix.html" with champ=form.formules %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Réactiver</button></div>
+</form>
+{% endblock %}

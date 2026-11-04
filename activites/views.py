@@ -294,7 +294,7 @@ def annuler_seance(request, uuid):
     seance = _seance_geree(request, uuid)
     if seance.annulee:
         raise PermissionDenied
-    form = AnnulerSeanceForm(request.POST or None)
+    form = AnnulerSeanceForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         prevenus = services_seances.annuler(request.user, seance, form.cleaned_data["motif"])
         messages.success(request, f"Séance annulée. {prevenus} inscrit(s) prévenu(s).")
@@ -349,7 +349,10 @@ def inscrire_personne(request, uuid, participant_uuid):
         return render(request, "activites/inscrire_personne.html", contexte)
     statut = regles.statut_previsible(participant, seance)
     position = regles.liste_attente(seance).count() + 1 if statut == Statut.EN_ATTENTE else None
-    form = InscriptionForm(request.POST or None, initial={"jusqu_au": regles.date_fin_par_defaut(seance)})
+    form = InscriptionForm(
+        request.POST if request.method == "POST" else None,
+        initial={"jusqu_au": regles.date_fin_par_defaut(seance)},
+    )
     contexte.update({"statut": statut, "position": position, "form": form})
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["chaque_semaine"]:
@@ -404,7 +407,7 @@ def retirer(request, uuid):
         return redirect(retour)
     requise = regles.justification_requise(inscription)
     serie = regles.inscriptions_restantes_de_la_serie(inscription)
-    form = RetraitForm(request.POST or None, justification_requise=requise)
+    form = RetraitForm(request.POST if request.method == "POST" else None, justification_requise=requise)
     if request.method == "POST" and form.is_valid():
         try:
             if form.cleaned_data["toute_la_serie"] and len(serie) > 1:

@@ -1,0 +1,8 @@
+<nav class="tabs" aria-label="Participants">
+  {% if request.droits.peut_voir_participants %}
+  <a href="{% url 'participants:liste' %}"{% if vue == 'actives' and onglet != 'absences' and onglet != 'contacter' %} class="on" aria-current="page"{% endif %}>{% ic 'users' %}Fiches</a>
+  <a href="{% url 'participants:liste' %}?vue=desactivees"{% if vue == 'desactivees' %} class="on" aria-current="page"{% endif %}>{% ic 'lock' %}Désactivées</a>
+  {% endif %}
+  {% if request.droits.peut_voir_absences %}<a href="{% url 'participants:absences' %}"{% if onglet == 'absences' %} class="on" aria-current="page"{% endif %}>{% ic 'alert' %}Absences répétées</a>{% endif %}
+  {% if request.droits.peut_voir_a_contacter %}<a href="{% url 'participants:a_contacter' %}"{% if onglet == 'contacter' %} class="on" aria-current="page"{% endif %}>{% ic 'phone' %}À contacter{% if nb_a_contacter %} <span class="cnt">{{ nb_a_contacter }}</span>{% endif %}</a>{% endif %}
+</nav>

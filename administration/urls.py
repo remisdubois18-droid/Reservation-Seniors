@@ -12,4 +12,5 @@ urlpatterns = [
     path("listes/<slug:code>/", views_referentiels.referentiel_liste, name="referentiel"),
     path("listes/<slug:code>/nouveau/", views_referentiels.referentiel_objet, name="referentiel_creer"),
     path("listes/<slug:code>/<uuid:uuid>/", views_referentiels.referentiel_objet, name="referentiel_objet"),
+    path("donnees-personnelles/<uuid:uuid>/", views.rgpd_fiche, name="rgpd_fiche"),
 ]

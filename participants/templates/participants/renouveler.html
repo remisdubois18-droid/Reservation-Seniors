@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}Renouveler pour {{ annee_suivante }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'arrowL' %}Retour à la fiche</a>
+<div class="page-head"><div><h1>Renouveler pour {{ annee_suivante }}</h1><div class="sub">{{ participant.nom_affiche }}. L’adhésion en cours reste active jusqu’au 31 décembre.</div></div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_choix.html" with champ=form.formules %}
+  <div class="form-foot">
+    {% if deja %}<button class="btn btn-danger btn-lg" type="submit" name="annuler" value="1">{% ic 'x' %}Annuler le renouvellement</button>{% else %}<a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a>{% endif %}
+    <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Renouveler pour {{ annee_suivante }}</button></div>
+</form>
+{% endblock %}

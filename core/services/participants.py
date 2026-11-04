@@ -1,0 +1,128 @@
+"""Fiches des participants et adhésions annuelles (RG-24, RG-25), avec journal."""
+
+import datetime as dt
+
+from django.db import transaction
+
+from core import journal, timeutils
+from core.journal import C
+from core.models import Adhesion, Participant
+
+# RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante.
+DEBUT_RENOUVELLEMENT = (12, 15)
+
+CHAMPS_FICHE = ("nom", "prenom", "email", "telephone", "note")
+
+
+def annee_courante():
+    return timeutils.today().year
+
+
+def renouvellement_ouvert(jour=None):
+    jour = jour or timeutils.today()
+    return (jour.month, jour.day) >= DEBUT_RENOUVELLEMENT
+
+
+def date_ouverture_renouvellement(annee=None):
+    return dt.date(annee or annee_courante(), *DEBUT_RENOUVELLEMENT)
+
+
+def adhesion(participant, annee=None):
+    return (
+        Adhesion.objects.filter(participant=participant, annee=annee or annee_courante())
+        .prefetch_related("formules")
+        .first()
+    )
+
+
+def homonymes(nom, prenom, sauf=None):
+    qs = Participant.objects.filter(nom__iexact=nom.strip(), prenom__iexact=prenom.strip(), anonymise_le__isnull=True)
+    if sauf is not None:
+        qs = qs.exclude(pk=sauf.pk)
+    return qs
+
+
+@transaction.atomic
+def creer(agent, donnees, formules):
+    participant = Participant.objects.create(cree_par=agent, **{c: donnees.get(c, "") for c in CHAMPS_FICHE})
+    nouvelle = Adhesion.objects.create(participant=participant, annee=annee_courante())
+    nouvelle.formules.set(formules)
+    journal.noter(agent, C.FICHE, "fiche_creee",
+                  f"Fiche créée, adhésion {nouvelle.annee} ({', '.join(f.nom for f in formules)})",
+                  participant=participant)
+    return participant
+
+
+@transaction.atomic
+def modifier(agent, participant, donnees, formules=None):
+    """Modifie la fiche (et les formules de l'adhésion de l'année) ; journalise avant / après."""
+    if not participant.actif:
+        raise ValueError("Fiche désactivée : lecture seule.")
+    avant_apres = {}
+    for champ in CHAMPS_FICHE:
+        nouveau = donnees.get(champ, "")
+        if getattr(participant, champ) != nouveau:
+            # Le journal garde QUELS champs ont changé, pas leur contenu (données personnelles).
+            avant_apres[champ] = "modifié"
+            setattr(participant, champ, nouveau)
+    participant.save()
+    if formules is not None:
+        adh = adhesion(participant)
+        if adh is None:
+            adh = Adhesion.objects.create(participant=participant, annee=annee_courante())
+        anciennes = sorted(f.nom for f in adh.formules.all())
+        nouvelles = sorted(f.nom for f in formules)
+        if anciennes != nouvelles:
+            adh.formules.set(formules)
+            avant_apres["formules"] = {"avant": anciennes, "apres": nouvelles}
+    if avant_apres:
+        journal.noter(agent, C.FICHE, "fiche_modifiee", "Fiche modifiée", participant=participant, details=avant_apres)
+    return avant_apres
+
+
+@transaction.atomic
+def renouveler(agent, participant, formules, annee_suivante=None):
+    """RG-25 : marque la fiche « renouvelée pour l'année suivante » ; l'adhésion en cours reste active."""
+    annee_suivante = annee_suivante or annee_courante() + 1
+    if not participant.actif:
+        raise ValueError("Fiche désactivée.")
+    suivante, _ = Adhesion.objects.get_or_create(participant=participant, annee=annee_suivante)
+    suivante.statut = Adhesion.Statut.ACTIVE
+    suivante.save()
+    suivante.formules.set(formules)
+    actuelle = Adhesion.objects.filter(participant=participant, annee=annee_suivante - 1).first()
+    if actuelle is not None and actuelle.statut == Adhesion.Statut.ACTIVE:
+        actuelle.statut = Adhesion.Statut.RENOUVELEE
+        actuelle.renouvelee_le = timeutils.now()
+        actuelle.renouvelee_par = agent
+        actuelle.save()
+    journal.noter(agent, C.FICHE, "adhesion_renouvelee",
+                  f"Renouvelée pour {annee_suivante} ({', '.join(f.nom for f in formules)})", participant=participant)
+    return suivante
+
+
+@transaction.atomic
+def annuler_renouvellement(agent, participant, annee_suivante=None):
+    annee_suivante = annee_suivante or annee_courante() + 1
+    Adhesion.objects.filter(participant=participant, annee=annee_suivante).delete()
+    Adhesion.objects.filter(
+        participant=participant, annee=annee_suivante - 1, statut=Adhesion.Statut.RENOUVELEE
+    ).update(statut=Adhesion.Statut.ACTIVE, renouvelee_le=None, renouvelee_par=None)
+    journal.noter(agent, C.FICHE, "renouvellement_annule", f"Renouvellement pour {annee_suivante} annulé",
+                  participant=participant)
+
+
+@transaction.atomic
+def reactiver(agent, participant, formules):
+    """Une fiche désactivée redevient active avec une adhésion pour l'année en cours (docs/points-ouverts.md)."""
+    if participant.anonymise_le:
+        raise ValueError("Fiche anonymisée.")
+    participant.actif = True
+    participant.desactive_le = None
+    participant.save()
+    adh, _ = Adhesion.objects.get_or_create(participant=participant, annee=annee_courante())
+    adh.statut = Adhesion.Statut.ACTIVE
+    adh.save()
+    adh.formules.set(formules)
+    journal.noter(agent, C.FICHE, "fiche_reactivee", f"Fiche réactivée, adhésion {adh.annee}", participant=participant)
+    return participant

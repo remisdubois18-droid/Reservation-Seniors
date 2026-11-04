@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block titre %}Absences de {{ participant.nom_affiche }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'participants:absences' %}">{% ic 'arrowL' %}Absences répétées</a>
+<div class="page-head"><div><h1>{{ participant.nom_affiche }}</h1><div class="sub">{{ absences|length }} {{ absences|length|pluriel:"absence,absences" }} du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}</div></div>
+  {% if voir_fiche %}<a class="btn btn-secondary" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'user' %}Voir la fiche</a>{% endif %}</div>
+<div class="rows">{% for a in absences %}
+  <div class="prow">{% aico a.seance.activite 'sm' %}<div class="nm">{{ a.seance.activite.nom }}<small>{{ a.seance.date|date_longue }} {{ a.seance.date.year }} · {{ a.seance.heure_debut|heure }}</small></div><span class="pill pill-red">{{ a.nature }}</span></div>
+{% endfor %}</div>
+{% if a_confirmer %}
+<h2 class="h2 mt32">Inscriptions à confirmer</h2>
+<div class="rows">{% for i in a_confirmer %}
+  <div class="prow">{% aico i.seance.activite 'sm' %}<div class="nm">{{ i.seance.activite.nom }}<small>{{ i.seance.date|date_longue }} · {{ i.seance.heure_debut|heure }}</small></div>
+  {% if i.peut_confirmer %}<div class="acts">
+    <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
+    <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Confirmer cette inscription ?" data-confirmer-bouton="Oui, confirmer">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><button class="btn btn-green btn-sm">{% ic 'check' %}Confirmer</button></form>
+  </div>{% endif %}</div>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}

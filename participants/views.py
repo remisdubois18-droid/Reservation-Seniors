@@ -1,13 +1,304 @@
-from django.shortcuts import render
+"""Participants (7.5) : liste et fiche, création, modification, renouvellement, absences répétées, à contacter.
+
+Recherche par nom ou prénom : la liste complète est envoyée et filtrée sur l'appareil (aucun nom dans les adresses).
+Les fiches désactivées restent consultables, en lecture seule.
+"""
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.db.models import Prefetch
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+
+from core import journal, timeutils
+from core.decorators import exige
+from core.journal import C
+from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant
+from core.services import absences
+from core.services import participants as services
+from participants.forms import FicheForm, FormulesForm
+
+Statut = Inscription.Statut
+
+
+def _section(request):
+    request.section = "participants"
+
+
+def _liste(request, vue):
+    annee = services.annee_courante()
+    qs = Participant.objects.filter(anonymise_le__isnull=True, actif=(vue != "desactivees")).prefetch_related(
+        Prefetch(
+            "adhesions",
+            queryset=Adhesion.objects.filter(annee=annee).prefetch_related("formules"),
+            to_attr="adhesion_annee",
+        )
+    )
+    return qs.order_by("nom", "prenom")
+
+
+def _contexte_liste(request, vue="actives", selection=None):
+    return {
+        "personnes": _liste(request, vue),
+        "vue": vue,
+        "selection": selection,
+        "annee": services.annee_courante(),
+        "nb_a_contacter": AContacter.objects.filter(prevenu_le__isnull=True).count()
+        if request.droits.peut_voir_a_contacter()
+        else 0,
+        "peut_modifier": request.droits.peut_modifier_participants(),
+    }
 
 
 def liste(request):
-    request.section = "participants"
-    return render(request, "core/erreur.html", {"titre": "En construction", "texte": ""})
+    _section(request)
+    if not request.droits.peut_voir_participants():
+        if request.droits.peut_voir_absences():
+            return redirect("participants:absences")
+        raise PermissionDenied
+    vue = "desactivees" if request.GET.get("vue") == "desactivees" else "actives"
+    return render(request, "participants/liste.html", _contexte_liste(request, vue))
 
 
-creer = liste
+def _historique(participant):
+    lignes = [
+        {
+            "date": ligne.feuille.seance.date,
+            "heure": ligne.feuille.seance.heure_debut,
+            "activite": ligne.feuille.seance.activite,
+            "type": "present" if ligne.present else "absent",
+            "seance": ligne.feuille.seance,
+        }
+        for ligne in LignePointage.objects.filter(participant=participant)
+        .select_related("feuille__seance__activite")
+        .order_by("-feuille__seance__date")[:40]
+    ]
+    for inscription in (
+        participant.inscriptions.filter(statut=Statut.RETIRE)
+        .exclude(motif_retrait="Séance annulée")
+        .select_related("seance__activite")
+        .order_by("-seance__date")[:40]
+    ):
+        lignes.append(
+            {
+                "date": inscription.seance.date,
+                "heure": inscription.seance.heure_debut,
+                "activite": inscription.seance.activite,
+                "type": "retrait",
+                "inscription": inscription,
+                "seance": inscription.seance,
+            }
+        )
+    lignes.sort(key=lambda x: (x["date"], x["heure"]), reverse=True)
+    return lignes[:40]
+
+
+def contexte_fiche(request, participant):
+    annee = services.annee_courante()
+    debut, fin = absences.periode()
+    return {
+        "participant": participant,
+        "adhesion": services.adhesion(participant, annee),
+        "adhesion_suivante": services.adhesion(participant, annee + 1),
+        "annee": annee,
+        "a_venir": participant.inscriptions.exclude(statut=Statut.RETIRE)
+        .filter(seance__date__gte=timeutils.today())
+        .select_related("seance__activite")
+        .order_by("seance__date", "seance__heure_debut"),
+        "nb_presences": LignePointage.objects.filter(
+            participant=participant, present=True, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
+        ).count(),
+        "nb_absences": absences.nombre_absences(participant),
+        "periode": (debut, fin),
+        "historique": _historique(participant),
+        "coordonnees": request.droits.peut_voir_coordonnees(participant),
+        "peut_modifier": request.droits.peut_modifier_participants() and participant.actif,
+        "peut_reactiver": request.droits.peut_modifier_participants()
+        and not participant.actif
+        and not participant.anonymise_le,
+        "renouvellement_ouvert": services.renouvellement_ouvert(),
+        "ouverture_renouvellement": services.date_ouverture_renouvellement(),
+        "a_contacter": participant.a_contacter.filter(prevenu_le__isnull=True).select_related("seance__activite"),
+    }
+
+
+def _participant(request, uuid):
+    if not request.droits.peut_voir_participants():
+        raise PermissionDenied
+    return get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
 
 
 def fiche(request, uuid):
-    return liste(request)
+    _section(request)
+    participant = _participant(request, uuid)
+    vue = "actives" if participant.actif else "desactivees"
+    contexte = _contexte_liste(request, vue, selection=participant)
+    contexte.update(contexte_fiche(request, participant))
+    return render(request, "participants/liste.html", contexte)
+
+
+@exige(lambda d: d.peut_modifier_participants())
+def creer(request):
+    _section(request)
+    annee = services.annee_courante()
+    form = FicheForm(request.POST or None, annee=annee, homonymes=services.homonymes)
+    if request.method == "POST" and form.is_valid():
+        participant = services.creer(request.user, form.cleaned_data, form.cleaned_data["formules"])
+        messages.success(request, "Fiche créée.")
+        suite = request.POST.get("suite", "")
+        if suite.startswith("/activites/seance/") and suite.endswith("/inscrire/"):
+            return redirect(f"{suite}{participant.uuid}/")
+        return redirect("participants:fiche", uuid=participant.uuid)
+    return render(
+        request, "participants/fiche_form.html", {"form": form, "annee": annee, "suite": request.GET.get("suite", "")}
+    )
+
+
+@exige(lambda d: d.peut_modifier_participants())
+def modifier(request, uuid):
+    _section(request)
+    participant = _participant(request, uuid)
+    if not participant.actif:
+        raise PermissionDenied
+    annee = services.annee_courante()
+    adh = services.adhesion(participant, annee)
+    form = FicheForm(
+        request.POST or None,
+        instance=participant,
+        annee=annee,
+        homonymes=lambda nom, prenom: services.homonymes(nom, prenom, sauf=participant),
+        initial={"formules": list(adh.formules.all()) if adh else []},
+    )
+    if request.method == "POST" and form.is_valid():
+        donnees = {c: form.cleaned_data[c] for c in services.CHAMPS_FICHE}
+        participant.refresh_from_db()
+        services.modifier(request.user, participant, donnees, form.cleaned_data["formules"])
+        messages.success(request, "Fiche enregistrée.")
+        return redirect("participants:fiche", uuid=participant.uuid)
+    return render(request, "participants/fiche_form.html", {"form": form, "annee": annee, "participant": participant})
+
+
+@exige(lambda d: d.peut_preparer_renouvellement())
+def renouveler(request, uuid):
+    """RG-25 : renouveler une fiche pour l'année suivante (à partir de mi-décembre)."""
+    _section(request)
+    participant = _participant(request, uuid)
+    if not participant.actif or not services.renouvellement_ouvert():
+        raise PermissionDenied
+    annee = services.annee_courante()
+    suivante = services.adhesion(participant, annee + 1)
+    actuelle = services.adhesion(participant, annee)
+    initial = list((suivante or actuelle).formules.all()) if (suivante or actuelle) else []
+    form = FormulesForm(request.POST or None, initial={"formules": initial})
+    if request.method == "POST":
+        if request.POST.get("annuler") == "1":
+            services.annuler_renouvellement(request.user, participant)
+            messages.success(request, "Renouvellement annulé.")
+            return redirect("participants:fiche", uuid=participant.uuid)
+        if form.is_valid():
+            services.renouveler(request.user, participant, form.cleaned_data["formules"])
+            messages.success(request, f"Fiche renouvelée pour {annee + 1}.")
+            return redirect("participants:fiche", uuid=participant.uuid)
+    return render(
+        request,
+        "participants/renouveler.html",
+        {"participant": participant, "form": form, "annee_suivante": annee + 1, "deja": suivante is not None},
+    )
+
+
+@exige(lambda d: d.peut_modifier_participants())
+def reactiver(request, uuid):
+    _section(request)
+    participant = _participant(request, uuid)
+    if participant.actif:
+        return redirect("participants:fiche", uuid=participant.uuid)
+    form = FormulesForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        services.reactiver(request.user, participant, form.cleaned_data["formules"])
+        messages.success(request, "Fiche réactivée.")
+        return redirect("participants:fiche", uuid=participant.uuid)
+    return render(
+        request,
+        "participants/reactiver.html",
+        {"participant": participant, "form": form, "annee": services.annee_courante()},
+    )
+
+
+# --- Absences répétées (7.5, RG-21 à RG-23) ---------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_voir_absences())
+def absences_repetees(request):
+    _section(request)
+    parametres = Parametres.charger()
+    debut, fin = absences.periode()
+    return render(
+        request,
+        "participants/absences.html",
+        {
+            "personnes": absences.personnes_au_seuil(),
+            "seuil": parametres.seuil_absences,
+            "periode": (debut, fin),
+            "voir_fiches": request.droits.peut_voir_participants(),
+        },
+    )
+
+
+@exige(lambda d: d.peut_voir_absences())
+def absence_detail(request, uuid):
+    _section(request)
+    participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    a_confirmer = (
+        participant.inscriptions.filter(statut=Statut.A_CONFIRMER)
+        .select_related("seance__activite")
+        .order_by("seance__date")
+    )
+    for inscription in a_confirmer:
+        inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
+    return render(
+        request,
+        "participants/absence_detail.html",
+        {
+            "participant": participant,
+            "absences": absences.detail(participant),
+            "a_confirmer": a_confirmer,
+            "periode": absences.periode(),
+            "voir_fiche": request.droits.peut_voir_participants(),
+            "retour": reverse("participants:absence_detail", args=[participant.uuid]),
+        },
+    )
+
+
+# --- À contacter (RG-20) ----------------------------------------------------------------------------------
+
+
+@exige(lambda d: d.peut_voir_a_contacter())
+def a_contacter(request):
+    _section(request)
+    lignes = list(
+        AContacter.objects.filter(prevenu_le__isnull=True).select_related("participant", "seance__activite")
+    )
+    for ligne in lignes:
+        ligne.coordonnees = request.droits.peut_voir_coordonnees(ligne.participant)
+    recents = AContacter.objects.filter(prevenu_le__isnull=False).select_related(
+        "participant", "seance__activite", "prevenu_par"
+    ).order_by("-prevenu_le")[:20]
+    return render(
+        request,
+        "participants/a_contacter.html",
+        {"lignes": lignes, "recents": recents, "peut_marquer": request.droits.peut_marquer_prevenu()},
+    )
+
+
+@exige(lambda d: d.peut_marquer_prevenu())
+def marquer_prevenu(request, uuid):
+    if request.method != "POST":
+        return redirect("participants:a_contacter")
+    ligne = get_object_or_404(AContacter, uuid=uuid, prevenu_le__isnull=True)
+    ligne.prevenu_le = timeutils.now()
+    ligne.prevenu_par = request.user
+    ligne.save()
+    journal.noter(request, C.EMAIL, "prevenu", f"Prévenu(e) : {ligne.get_raison_display()}",
+                  participant=ligne.participant, seance=ligne.seance)
+    messages.success(request, f"{ligne.participant.nom_affiche} : noté(e) comme prévenu(e).")
+    return redirect("participants:a_contacter")

@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if participant %}{{ participant.nom_affiche }}{% else %}Participants{% endif %}{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><h1>Participants</h1><div class="sub">{{ personnes|length }} {% if vue == 'desactivees' %}{{ personnes|length|pluriel:"fiche désactivée,fiches désactivées" }}{% else %}{{ personnes|length|pluriel:"personne,personnes" }}{% endif %}</div></div>
+  {% if peut_modifier %}<a class="btn btn-primary" href="{% url 'participants:creer' %}">{% ic 'userPlus' %}Créer une fiche</a>{% endif %}</div>
+{% include "participants/_onglets.html" %}
+<div class="md">
+  <div>
+    <div class="search mb12"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-fiches" data-filtre-vide="#aucun-resultat"></div>
+    <div class="md-list" id="liste-fiches">
+      {% for p in personnes %}
+      <a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"{% if p == selection %} aria-current="page"{% endif %}>
+        <span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
+        <span>{{ p.nom }} {{ p.prenom }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="muted mt12" id="aucun-resultat" hidden>Aucun résultat.</p>
+  </div>
+  <div>
+    {% if participant %}{% include "participants/_fiche.html" %}
+    {% else %}<div class="card pad-lg center"><div class="noaccess"><div class="big">{% ic 'user' %}</div><p class="lead">Touchez un nom dans la liste pour ouvrir la fiche.</p></div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

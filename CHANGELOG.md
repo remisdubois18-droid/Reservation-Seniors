@@ -24,3 +24,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 - Administration des activités (formules autorisées, pictogramme, couleur), formules, lieux, ensembles, intervenants.
 - File d'e-mails avec nouvelles tentatives (commande `envoyer_emails`), textes modifiables, copie à l'adresse du
   service, liste « À contacter » pour les personnes sans e-mail.
+
+### Lot 3 — Participants et inscriptions
+- Écran « Participants » (liste à gauche avec recherche instantanée, fiche à droite) : adhésion et formules de l'année,
+  coordonnées selon les droits (sinon « Coordonnées non visibles avec votre profil »), séances à venir, présences et
+  absences de la période, historique ; fiches désactivées en lecture seule ; création (signalement des homonymes),
+  modification journalisée, renouvellement individuel pour l'année suivante, réactivation.
+- Parcours d'inscription par l'agent : séance → « Inscrire une personne » → nom → fiche → confirmation ; case
+  « Inscrire chaque semaine » avec récapitulatif (inscrit / en attente / conflit d'horaire).
+- Règles RG-01 à RG-11 et RG-17 à RG-20 : adhésion et formule, capacité jamais dépassée (verrou sur la séance),
+  chevauchements, liste d'attente par séance, retraits justifiés ou non (deux grands boutons, choix modifiable),
+  passage automatique avec e-mail (copie au service) ou liste « À contacter ».

@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}
+{% block titre %}Absences répétées{% endblock %}
+{% block contenu %}
+<div class="page-head"><div><h1>Absences répétées</h1><div class="sub">{{ seuil }} absences injustifiées ou plus, toutes activités confondues, du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}.</div></div></div>
+{% with onglet='absences' %}{% include "participants/_onglets.html" %}{% endwith %}
+<p class="muted mb16">Aucune action automatique n’est faite envers ces personnes. Leurs nouvelles inscriptions sont « à confirmer » par un agent.</p>
+<div class="rows">
+  {% for p in personnes %}
+  <div class="lrow"><span class="avatar a">{{ p.participant.initiales }}</span>
+    <div class="grow"><div class="t1">{{ p.participant.nom_affiche }}</div>{% if p.a_confirmer %}<div class="t2">{{ p.a_confirmer|length }} {{ p.a_confirmer|length|pluriel:"inscription à confirmer,inscriptions à confirmer" }}</div>{% endif %}</div>
+    <span class="pill pill-red pill-lg">{{ p.nombre }} {{ p.nombre|pluriel:"absence,absences" }}</span>
+    <a class="btn btn-secondary" href="{% url 'participants:absence_detail' p.participant.uuid %}">Voir le détail</a>
+  </div>
+  {% empty %}<div class="card pad lead">Personne n’a atteint le seuil pour le moment.</div>{% endfor %}
+</div>
+{% endblock %}

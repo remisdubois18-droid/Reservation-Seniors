@@ -9,3 +9,10 @@ from core.decorators import exige
 def accueil(request):
     request.section = "administration"
     return render(request, "administration/accueil.html", {})
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
+def rgpd_fiche(request, uuid):
+    from django.http import Http404
+
+    raise Http404
