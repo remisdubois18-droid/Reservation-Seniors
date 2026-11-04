@@ -118,6 +118,7 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
     if not lignes:
         return [], 0
     pour_les_participants = [ligne for ligne in lignes if not ligne.startswith("Places")]
+    horaire_change = (seance.heure_debut, seance.heure_fin) != (debut, fin)
     seance.heure_debut, seance.heure_fin, seance.lieu, seance.intervenant, seance.capacite = (
         debut, fin, lieu, intervenant, capacite,
     )
@@ -131,6 +132,10 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
                             detail="; ".join(pour_les_participants), changements="\n".join(pour_les_participants))
             prevenus += 1
     regles.promouvoir(seance, agent)  # places en plus : la liste d'attente avance
+    if horaire_change:
+        # Le créneau a bougé : un conflit d'horaire qui bloquait un inscrit ailleurs a pu disparaître (RG-18).
+        for inscription in seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).select_related("participant"):
+            regles.relancer_attentes(inscription.participant, agent, date=seance.date)
     return lignes, prevenus
 
 
@@ -146,6 +151,7 @@ def annuler(agent, seance, motif=""):
     seance.motif_annulation = (motif or "")[:250]
     seance.save()
     prevenus = 0
+    liberes = []
     for inscription in seance.inscriptions.exclude(statut=Inscription.Statut.RETIRE).select_related("participant"):
         avant = inscription.statut
         inscription.statut_avant_retrait = avant
@@ -162,6 +168,10 @@ def annuler(agent, seance, motif=""):
                             detail=f"Séance annulée : {libelle_seance(seance)}",
                             motif=f"Motif : {motif}" if motif else "")
             prevenus += 1
+            liberes.append(inscription.participant)
     journal.noter(agent, C.SEANCE, "seance_annulee", f"Séance annulée — {libelle_seance(seance)}", seance=seance,
                   details={"motif": seance.motif_annulation, "prevenus": prevenus})
+    # Le créneau des inscrits est libéré : leurs attentes bloquées par ce conflit d'horaire sont relancées (RG-18).
+    for participant in liberes:
+        regles.relancer_attentes(participant, agent, date=seance.date)
     return prevenus

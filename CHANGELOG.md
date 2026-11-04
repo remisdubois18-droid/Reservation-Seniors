@@ -103,7 +103,8 @@ Première version : les neuf lots du cahier des charges.
 
 ### Corrections issues de la revue indépendante (avant livraison)
 - Liste d'attente : elle passe avant un nouvel arrivant quand une place se libère ; elle avance aussi après un
-  retrait, un changement de formule, un renouvellement ou une réactivation de fiche.
+  retrait, l'annulation ou le changement d'horaire d'une séance en conflit, un changement de formule, un
+  renouvellement ou une réactivation de fiche.
 - Inscriptions « à confirmer » : la place n'est réservée que si le paramètre est activé et s'il reste de la place
   (`place_reservee`) ; confirmation et ajout sur place en tiennent compte.
 - Absences répétées : séances annulées, personnes finalement présentes ou réinscrites et fiches anonymisées exclues.

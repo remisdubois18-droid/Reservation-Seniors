@@ -20,7 +20,7 @@ Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
 | Pour l'administration | « Je veux… » : collègues et droits par secteur, accès « pointage seul » des intervenants, activités, formules, lieux, paramètres, textes des e-mails, journal, renouvellement de fin d'année, données personnelles. |
 | Sécurité | Double authentification obligatoire, HTTPS, limitation des essais, sessions limitées, en-têtes stricts, aucune donnée personnelle dans les adresses, journal de toutes les actions sensibles. Connexion facultative par l'annuaire (LDAP) ou le compte Microsoft (OIDC). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL 16/17 · gunicorn · nginx · timers systemd · Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
-| Qualité | 268 tests (chaque règle RG-xx et DROIT-xx a les siens), 90 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
+| Qualité | 270 tests (chaque règle RG-xx et DROIT-xx a les siens), 90 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
 
 ## Licence et propriété du code
 

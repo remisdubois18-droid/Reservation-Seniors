@@ -194,6 +194,27 @@ class ListeAttentePrioritaire(TestAvecHeure):
         self.assertEqual(Inscription.objects.get(participant=a, seance=self.s1).statut, S.INSCRIT)
         self.assertEqual(inscription_b.statut, S.EN_ATTENTE)
 
+    def _a_passee_pour_conflit(self):
+        premier = creer_participant()
+        a = creer_participant(email="a@exemple.fr")
+        i_premier = regles.inscrire(self.agent, premier, self.s1)
+        regles.inscrire(self.agent, a, self.s1)  # en attente
+        regles.inscrire(self.agent, a, self.s2)  # inscrite au même créneau ailleurs
+        regles.retirer(self.agent, i_premier)  # a est passée (conflit) : la place reste libre
+        self.assertEqual(Inscription.objects.get(participant=a, seance=self.s1).statut, S.EN_ATTENTE)
+        return a
+
+    def test_annulation_de_la_seance_en_conflit_relance_les_attentes(self):
+        a = self._a_passee_pour_conflit()
+        services_seances.annuler(self.agent, self.s2, "Intervenant absent")
+        self.assertEqual(Inscription.objects.get(participant=a, seance=self.s1).statut, S.INSCRIT)
+
+    def test_changement_d_horaire_de_la_seance_en_conflit_relance_les_attentes(self):
+        a = self._a_passee_pour_conflit()
+        services_seances.modifier(self.agent, self.s2, dt.time(14, 0), dt.time(15, 0), self.s2.lieu,
+                                  self.s2.intervenant, self.s2.capacite)
+        self.assertEqual(Inscription.objects.get(participant=a, seance=self.s1).statut, S.INSCRIT)
+
     def test_renouvellement_relance_les_attentes(self):
         janvier = creer_seance(creer_activite(), date=dt.date(2027, 1, 7), capacite=1)
         occupant = creer_participant(annee=2027)

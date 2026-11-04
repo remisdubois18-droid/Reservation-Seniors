@@ -69,7 +69,7 @@ même »). Ouverture simultanée sur deux appareils : simple avertissement (`tes
 | Règle | Énoncé | Mise en œuvre | Tests |
 |---|---|---|---|
 | RG-17 | Une liste par séance, vidée une fois la séance passée (personnes conservées dans le journal). | `cloturer_seances_passees` (tâche de la nuit) | `test_rg17_*` |
-| RG-18 | La première personne est inscrite, sauf conflit d'horaire, adhésion inactive ou formule non autorisée : elle est passée et la suivante prise. | `promouvoir` | `test_rg18_*` |
+| RG-18 | La première personne est inscrite, sauf conflit d'horaire, adhésion inactive ou formule non autorisée : elle est passée et la suivante prise. Quand l'obstacle disparaît (retrait, annulation ou changement d'horaire de la séance en conflit, renouvellement, réactivation, formules modifiées), le passage est retenté avant toute nouvelle inscription. | `promouvoir`, `relancer_attentes` | `test_rg18_*`, `ListeAttentePrioritaire` |
 | RG-19 | E-mail à la personne, adresse générique du service en copie. | `core/services/emails.py` | `test_rg19_*` |
 | RG-20 | Sans e-mail : liste « À contacter » (accueil et administration), case « Prévenu(e) ». | `AContacter`, `participants:a_contacter` | `test_rg20_*`, `AContacterEcran` |
 
