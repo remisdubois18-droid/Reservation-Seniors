@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Activités Seniors — mise à jour vers la version de l'archive décompressée.
+#
+#     tar xzf seniors-0.2.0.tar.gz && cd seniors-0.2.0 && sudo ./deploy/upgrade.sh
+#
+# Déroulé : sauvegarde de la base, installation de la nouvelle version à côté de l'ancienne, migrations,
+# bascule du lien « current », redémarrage, contrôle /sante. Si le contrôle échoue, retour automatique à la
+# version précédente (la base sauvegardée juste avant peut être restaurée avec deploy/rollback.sh).
+# Options : --oui (sans question), --aide.
+# =============================================================================
+set -Eeuo pipefail
+umask 022
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
+# shellcheck source=scripts/lib/commun.sh
+. "$SOURCE/scripts/lib/commun.sh"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --oui) OUI=1; shift ;;
+        --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echec "Option inconnue : $1" ;;
+    esac
+done
+exiger_root
+[[ -L "$SENIORS_COURANTE" ]] || echec "Aucune installation trouvée : utilisez deploy/install.sh."
+
+ANCIENNE="$(readlink -f "$SENIORS_COURANTE")"
+NOUVELLE_VERSION="$(version_de "$SOURCE")"
+info "Version actuelle : $(version_de "$ANCIENNE") → nouvelle : $NOUVELLE_VERSION"
+confirmer "Continuer la mise à jour ?" || exit 0
+
+info "Sauvegarde de la base avant mise à jour"
+SAUVEGARDE="$("$SOURCE/scripts/backup.sh" --prefixe avant-maj)"
+ok "Sauvegarde : $SAUVEGARDE"
+echo "$SAUVEGARDE" > "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj"
+echo "$ANCIENNE" > "$SENIORS_RACINE/.version-precedente"
+
+CIBLE="$(installer_version "$SOURCE")"
+info "Migrations"
+SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --noinput -v 0
+SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/null
+
+install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
+install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
+systemctl daemon-reload
+activer_version "$CIBLE"
+systemctl restart seniors.service
+if controle_sante; then
+    ok "Mise à jour vers $NOUVELLE_VERSION terminée."
+else
+    attention "La nouvelle version ne répond pas : retour à la version précédente."
+    activer_version "$ANCIENNE"
+    systemctl restart seniors.service
+    echec "Mise à jour annulée. Si des migrations ont changé la base : sudo ./deploy/rollback.sh --restaurer-base"
+fi

@@ -1,0 +1,80 @@
+# Guide de l'administrateur
+
+Menu **Administration** : la page **« Je veux… »** liste ce que vous pouvez faire, en langage courant. Vous ne voyez
+que les tâches permises par vos droits.
+
+## Ajouter un collègue
+
+1. « Ajouter un collègue » : prénom et nom, adresse e-mail, mode de connexion (mot de passe de l'application ; ou
+   annuaire de la collectivité, ou compte Microsoft, si la DSI les a activés), puis **son rôle**.
+2. Vérifiez le récapitulatif, touchez « Oui, créer le compte ».
+3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
+   authentification.
+
+Rôles proposés (profils préréglés) : **Administrateur** ; **Agent** (réglage de départ de tout le service : tout comme
+l'administrateur) ; **Gestionnaire** ; **Animateur** (pointage et lecture des inscrits, sans coordonnées ni
+statistiques). Le contenu de chaque profil se modifie dans « Changer les droits d'une personne » → « Profils
+préréglés » (cela ne change pas les comptes existants).
+
+## Changer les droits d'une personne
+
+Touchez la personne, puis « Changer les droits » :
+
+- **Partir d'un profil préréglé** (bouton) puis ajuster.
+- **Sur toutes les activités** : aucun accès, lecture (voir les séances et les inscrits) ou modification (inscrire,
+  retirer, créer et modifier les séances).
+- **Exceptions par secteur** : un autre niveau pour un ensemble entier (Maison des Aînés…) ou pour une seule activité.
+  L'activité l'emporte sur l'ensemble.
+- **Participants** : fiches (aucun accès, lecture, modification) et **coordonnées** (aucune, celles de ses secteurs,
+  toutes).
+- **Autres fonctions** : pointage, statistiques, activités et listes, paramètres, journal, comptes et droits, données
+  personnelles.
+
+Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
+**désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
+
+## Donner un accès « pointage seul » à un intervenant
+
+« Donner un accès « pointage seul » à un intervenant » : choisissez l'intervenant, tapez son e-mail. Il ne verra que
+les séances qu'il anime, et pourra seulement pointer. L'intervenant doit d'abord exister (« Gérer les lieux et les
+ensembles » → Intervenants).
+
+## Activités, formules, lieux, ensembles
+
+- **Créer ou modifier une activité** : nom, ensemble, description, lieu et intervenant par défaut, nombre de places,
+  pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne s'efface).
+- **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
+- **Lieux, ensembles, intervenants** : même principe.
+
+Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
+même heure chaque semaine, jours fériés sautés si vous le souhaitez).
+
+## Régler les paramètres
+
+Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
+du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
+confirmer », déconnexion après inactivité, **durées de conservation** (à fixer avec le délégué à la protection des
+données). « Modifier les textes des e-mails » : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`…) sont
+remplacés automatiquement.
+
+## Fin d'année : le renouvellement
+
+1. À partir du **15 décembre**, « Préparer le renouvellement de fin d'année » : cochez les personnes qui continuent.
+   Leur formule de l'année suivante reprend celle de l'année en cours (pour la changer : fiche → « Modifier le
+   renouvellement »).
+2. Le **1er janvier**, l'application désactive seule les fiches non renouvelées et annule leurs inscriptions futures.
+   Les fiches désactivées restent consultables. Une personne qui revient : fiche → « Réactiver la fiche ».
+
+## Voir qui a modifié quoi
+
+Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
+
+## Données personnelles
+
+Depuis la fiche d'une personne → « Données personnelles » : **exporter ses données** (demande d'accès) ou
+**anonymiser la fiche** (demande d'effacement, définitif).
+
+## Écarts de pointage hors connexion
+
+Si une tablette a pointé sans réseau une séance déjà pointée ailleurs, « Régler les écarts de pointage hors
+connexion » montre les différences ; choisissez la version à garder.

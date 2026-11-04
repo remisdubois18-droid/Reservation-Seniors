@@ -1,0 +1,60 @@
+# Mesures de sécurité
+
+> Application exposée sur Internet (tablettes en 4G sur les lieux d'activité), avec des données personnelles de
+> personnes âgées. L'hébergement exposé est **à valider avec la DSI et le RSSI** (`docs/points-ouverts.md`, PO-05).
+> Niveau visé : celui de Rendevo, du même auteur.
+
+## 1. Accès
+
+| Mesure | Détail | Où |
+|---|---|---|
+| Aucune page publique | Tout exige un agent connecté, sauf la connexion, `/sante`, les fichiers statiques, le manifeste et le service worker. | `core/middleware.py` |
+| Double authentification obligatoire | Code TOTP (application d'authentification) ou code de secours, à chaque connexion ; activée à la première connexion. | `accounts/` |
+| Secret TOTP chiffré | Chiffré en base avec `SENIORS_TOTP_KEY` (hors base) ; codes de secours stockés en empreinte HMAC ; anti-rejeu des codes. | `core/chiffrement.py`, `accounts/codes_secours.py` |
+| Mots de passe | Argon2 ; 12 caractères et trois sortes au moins ; comparaison à durée constante pour un compte inconnu. | `seniors/settings.py` |
+| Limitation des essais | Compte : suspension 1, 5, 15 puis 60 min tous les 5 échecs (annuaire : 30 min après 3) ; adresse IP : 20 échecs en 15 min ; nginx : 10 requêtes/min sur `/connexion/`. | `accounts/services.py`, `core/security.py`, `deploy/nginx/` |
+| Sessions limitées | 10 heures au plus ; déconnexion après inactivité (60 min, réglable de 5 à 480) ; cookies `HttpOnly`, `Secure`, `SameSite=Lax` ; nouvelle clé de session à la connexion. | `core/middleware.py` |
+| Droits | Module unique ; menu limité ; refus propre (403) d'une adresse directe ; intervenants limités à leurs séances. | `core/permissions.py` |
+| Annuaire / Microsoft | Facultatifs, désactivés par défaut, isolés chacun dans un module ; LDAPS et certificat vérifié ; jeton OIDC vérifié entièrement. | `accounts/directory.py`, `accounts/oidc.py` |
+
+## 2. Échanges et navigateur
+
+| Mesure | Détail |
+|---|---|
+| HTTPS obligatoire | Redirection, HSTS un an (sans `includeSubDomains` ni `preload` : les autres sous-domaines de la collectivité ne dépendent pas de l'application — avertissements `security.W005` et `W021` volontairement masqués). TLS 1.2 et 1.3. |
+| Politique de sécurité du contenu | `default-src 'self'`, aucun script ni style en ligne, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`. |
+| Autres en-têtes | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` restrictive, `noindex`. |
+| CSRF | Jeton sur tout formulaire ; envoi hors connexion avec un jeton frais. |
+| Aucune donnée personnelle dans les adresses | Identifiants internes non devinables ; recherche de personnes filtrée sur l'appareil, jamais dans l'adresse. |
+| Pages des agents non mises en cache | `Cache-Control: no-store`. |
+| Déconnexion | `Clear-Site-Data: "cache", "storage"` : efface le stockage de la tablette. |
+
+## 3. Données sur la tablette (hors connexion)
+
+Seulement les séances du jour et les **prénoms et noms** des inscrits (jamais e-mail, téléphone ni note), et les
+pointages en attente d'envoi. Effacés après envoi et à la déconnexion ; le cache du service worker ne contient aucune
+donnée de participant. **Recommandation** : tablettes verrouillées par code, gérées par la DSI, sans compte partagé.
+
+## 4. Serveur
+
+| Mesure | Détail |
+|---|---|
+| Moindre privilège | Utilisateur système `seniors` sans shell ; code en lecture seule (root) ; gunicorn sur 127.0.0.1 ; PostgreSQL par socket Unix sans mot de passe ; services systemd durcis (`ProtectSystem=strict`, filtres d'appels système, aucune capacité). |
+| Secrets | `/etc/seniors/seniors.env` (640, root:seniors) ; jamais dans le dépôt ni dans les journaux (variables masquées dans les rapports d'erreur). |
+| Dépendances | Peu nombreuses, épinglées avec empreintes, installées depuis l'archive ; `pip-audit` régulier. |
+| Sauvegardes | Chaque nuit, root seul, 35 jours ; copie hors serveur et chiffrée par la DSI. |
+
+## 5. Traçabilité
+
+Journal applicatif de toutes les actions sensibles (inscriptions, retraits, pointages et corrections, séances,
+fiches, comptes, droits, paramètres, connexions, exports, anonymisations) avec l'agent, l'heure et l'adresse IP ;
+consultable dans l'administration (droit séparé). Le texte du journal ne contient pas le nom des participants.
+
+## 6. Limites connues
+
+- Quelqu'un qui lit à la fois la base **et** `/etc/seniors/seniors.env` peut fabriquer les codes de double
+  authentification : protéger le serveur et ses sauvegardes.
+- Pas de rotation automatique de `SENIORS_TOTP_KEY` (voir `docs/exploitation/configuration.md`).
+- Une tablette perdue avec une session ouverte donne accès à l'application jusqu'à la déconnexion par inactivité :
+  verrouillage de la tablette obligatoire ; désactiver le compte en cas de perte.
+- Pas encore de test d'intrusion : à prévoir avec le RSSI avant l'ouverture sur Internet.

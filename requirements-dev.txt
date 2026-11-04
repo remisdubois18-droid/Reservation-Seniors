@@ -24,3 +24,7 @@ pip-tools>=7.6
 # Relecture des fichiers .xlsx produits par l'export, dans les tests SEULEMENT : prouve que le
 # fichier écrit par statistiques/xlsx.py (bibliothèque standard) est lisible par un tableur.
 openpyxl==3.1.*
+
+# Vérification des scripts d'exploitation (programme « shellcheck » sans paquet système) :
+#   shellcheck -x -P SCRIPTDIR scripts/lib/commun.sh deploy/*.sh scripts/*.sh
+shellcheck-py==0.10.*

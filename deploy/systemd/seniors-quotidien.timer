@@ -1,0 +1,13 @@
+# Activités Seniors — tâches de la nuit (0 h 20 : après minuit, pour la bascule du 1er janvier).
+[Unit]
+Description=Activités Seniors — tâches de la nuit
+
+[Timer]
+OnCalendar=*-*-* 00:20:00
+RandomizedDelaySec=5min
+# Serveur arrêté à l'heure prévue : la tâche est lancée au démarrage (bascule annuelle rattrapée).
+Persistent=true
+Unit=seniors-quotidien.service
+
+[Install]
+WantedBy=timers.target

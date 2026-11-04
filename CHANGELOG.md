@@ -2,7 +2,9 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [Non publié]
+## [0.1.0] — 2026-11-04
+
+Première version : les neuf lots du cahier des charges.
 
 ### Lot 1 — Socle
 - Projet Django 5.2 (Python 3.13, PostgreSQL), configuration par variables d'environnement ; production par défaut
@@ -85,3 +87,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
   l'agent qui choisit la version à retenir (correction tracée).
 - Données de l'appareil effacées après envoi et à la déconnexion (avertissement s'il reste des envois).
 - Test de bout en bout `e2e/hors_connexion.js` (Playwright).
+
+### Lot 9 — Exploitation et documentation
+- Scripts d'installation (`deploy/install.sh`), de mise à jour avec sauvegarde préalable et retour automatique
+  (`deploy/upgrade.sh`), de retour arrière (`deploy/rollback.sh`, base comprise sur demande), de copie de sécurité et
+  de restauration (`scripts/backup.sh`, `scripts/restore.sh`), commande `seniors-manage`, archive de livraison avec
+  les bibliothèques vérifiées (`scripts/build_release.sh`).
+- Services systemd durcis (application, e-mails chaque minute, tâches de la nuit, sauvegarde), configuration nginx
+  (HTTPS, limitation des essais de connexion), modèle de configuration.
+- Documentation : exigences (RG-xx et droits reliés aux tests), architecture, guide du développeur, exploitation,
+  guides de l'agent et de l'administrateur, mesures de sécurité, registre RGPD (modèle), points ouverts.
+- Licence d'utilisation « tous droits réservés » (`LicenseRef-ActivitesSeniors-Usage-Collectivite`), mentions des
+  composants tiers, modèle de convention de mise à disposition : projets à faire relire par le service juridique.
+- Intégration continue à la demande (tests, couverture ≥ 85 %, ruff, shellcheck, check --deploy, pip-audit).

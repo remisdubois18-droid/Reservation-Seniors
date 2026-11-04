@@ -1,0 +1,70 @@
+# Guide du développeur (reprise du projet)
+
+## Démarrage
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt
+export SENIORS_ENV=dev SENIORS_DB_HOST=localhost SENIORS_DB_USER=postgres SENIORS_DB_PASSWORD=postgres
+createdb -h localhost -U postgres seniors
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py seed_demo        # données fictives, comptes de démonstration affichés
+.venv/bin/python manage.py runserver
+```
+
+Les comptes de démonstration demandent d'activer la double authentification à la première connexion (application
+d'authentification sur un téléphone, ou outil `oathtool --totp -b <clé>`).
+
+## Contrôles avant chaque validation
+
+```bash
+SENIORS_ENV=test .venv/bin/python manage.py test --parallel 1
+.venv/bin/ruff check .
+.venv/bin/coverage run manage.py test --parallel 1 && .venv/bin/coverage report   # 85 % au moins
+.venv/bin/shellcheck -x -P SCRIPTDIR scripts/lib/commun.sh deploy/*.sh scripts/*.sh
+scripts/check_deploy.sh
+.venv/bin/pip-audit -r requirements.txt
+```
+
+Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
+`e2e/hors_connexion.js`.
+
+## Conventions
+
+- **Français** partout (code métier, interface, documentation). Lignes de 120 caractères au plus.
+- **Heure** : jamais `datetime.now()` ni `date.today()` ; toujours `core.timeutils` (les tests figent l'heure avec
+  `core.tests.fabriques.TestAvecHeure`).
+- **Droits** : toute vue passe par `request.droits` (`core/permissions.py`) ou `@exige(...)`. Ajouter un écran =
+  ajouter la règle dans `Droits`, l'entrée de menu si besoin, et un test par profil.
+- **Règles métier** : dans `core/services/`, jamais dans les vues ; chaque action sensible appelle
+  `core.journal.noter` (sans nom de participant dans le texte : la personne est reliée par `participant`).
+- **Tests** : nommés avec l'identifiant de la règle (`test_rg14_…`, `test_droit_04_…`) ; fabriques dans
+  `core/tests/fabriques.py`.
+- **Interface** : aucun style ni script en ligne (politique de sécurité du contenu) ; couleurs d'activité par classe
+  `c-<couleur>` ; choix en boutons (`core/_choix.html`) ; toute action importante a une confirmation (page serveur,
+  ou formulaire `data-confirmer="…"` qui ouvre la fenêtre commune).
+- **Formulaires dont tous les champs sont facultatifs** : `Form(request.POST if request.method == "POST" else None)`
+  (un `request.POST` vide est « faux »).
+- **Dépendances** : bornes dans `requirements.in`, puis
+  `pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in` ; mettre à jour
+  `THIRD-PARTY-NOTICES.md`.
+
+## Ajouter un champ à la fiche participant
+
+À valider d'abord avec le délégué à la protection des données (minimisation). Puis : `core/models/participants.py`,
+migration, `participants/forms.py` (`FicheForm`), `core/services/participants.py` (`CHAMPS_FICHE`),
+`core/services/rgpd.py` (export et anonymisation), gabarit de la fiche, `docs/securite/registre-rgpd.md`.
+
+## Livrer une version
+
+1. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
+2. `scripts/build_release.sh` → `dist/seniors-<version>.tar.gz` (code, roues vérifiées, `SHA256SUMS`).
+3. Sur le serveur : `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).
+
+## Pièges connus
+
+- `select_for_update()` avec `select_related` sur une clé étrangère facultative : utiliser `of=("self",)`.
+- Deux `Count` sur deux relations différentes dans une même requête : `distinct=True`, sinon les nombres se
+  multiplient.
+- Les tests qui avancent l'heure de plus d'une heure doivent reconnecter le client (déconnexion après inactivité).

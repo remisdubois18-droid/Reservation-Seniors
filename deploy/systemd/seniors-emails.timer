@@ -1,0 +1,12 @@
+# Activités Seniors — envoi des e-mails chaque minute.
+[Unit]
+Description=Activités Seniors — e-mails chaque minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+Unit=seniors-emails.service
+
+[Install]
+WantedBy=timers.target

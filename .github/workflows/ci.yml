@@ -1,0 +1,40 @@
+# Intégration continue : tests, analyse statique, scripts, failles connues. Lancée à la demande
+# (onglet Actions → « Intégration continue » → « Run workflow »).
+name: Intégration continue
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SENIORS_ENV: test
+      SENIORS_DB_HOST: localhost
+      SENIORS_DB_USER: postgres
+      SENIORS_DB_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m venv .venv
+      - run: .venv/bin/pip install --require-hashes -r requirements.txt
+      - run: .venv/bin/pip install -r requirements-dev.txt
+      - run: .venv/bin/ruff check .
+      - run: .venv/bin/shellcheck -x -P SCRIPTDIR scripts/lib/commun.sh deploy/*.sh scripts/*.sh
+      - run: .venv/bin/coverage run manage.py test --parallel 1
+      - run: .venv/bin/coverage report --fail-under=85
+      - run: scripts/check_deploy.sh
+      - run: .venv/bin/pip-audit -r requirements.txt

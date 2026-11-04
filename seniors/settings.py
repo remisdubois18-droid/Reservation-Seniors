@@ -195,6 +195,11 @@ if IS_PRODUCTION_LIKE:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     CSRF_TRUSTED_ORIGINS = [SENIORS_SITE_URL]
 
+# HSTS sans « includeSubDomains » ni « preload » : les autres sous-domaines de la collectivité ne dépendent pas de
+# cette application et ne doivent pas être contraints par elle. Choix volontaire, documenté dans
+# docs/securite/mesures.md.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"

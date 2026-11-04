@@ -1,0 +1,20 @@
+# =============================================================================
+# Activités Seniors — copie de sécurité de la base
+# Lancé par seniors-sauvegarde.timer. Voir docs/exploitation/supervision.md.
+# =============================================================================
+[Unit]
+Description=Activités Seniors — copie de sécurité de la base
+Documentation=file:///opt/seniors/current/docs/exploitation/supervision.md
+After=network.target postgresql.service
+Wants=postgresql.service
+ConditionPathExists=/etc/seniors/seniors.env
+
+[Service]
+Type=oneshot
+# Lancé en root : pg_dump sous l'utilisateur postgres, copie dans /var/backups/seniors (root seul).
+ExecStart=/opt/seniors/current/scripts/backup.sh
+TimeoutStartSec=60min
+SyslogIdentifier=seniors-sauvegarde
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

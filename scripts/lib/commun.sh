@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Activités Seniors — fonctions communes des scripts d'exploitation (chargées par « . »).
+# =============================================================================
+
+# Emplacements sur le serveur (les mêmes partout : documentation, systemd, nginx).
+# shellcheck disable=SC2034  # variables utilisées par les scripts qui chargent ce fichier
+SENIORS_UTILISATEUR="seniors"
+SENIORS_RACINE="/opt/seniors"
+SENIORS_VERSIONS="$SENIORS_RACINE/releases"
+SENIORS_COURANTE="$SENIORS_RACINE/current"
+SENIORS_CONFIG_DIR="/etc/seniors"
+SENIORS_ENV_FICHIER="$SENIORS_CONFIG_DIR/seniors.env"
+SENIORS_SAUVEGARDES="/var/backups/seniors"
+SENIORS_BASE="seniors"
+SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
+
+info() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
+ok() { printf '\033[1;32m ok\033[0m %s\n' "$*" >&2; }
+attention() { printf '\033[1;33m /!\\\033[0m %s\n' "$*" >&2; }
+echec() { printf '\033[1;31mÉCHEC\033[0m %s\n' "$*" >&2; exit 1; }
+
+exiger_root() {
+    [[ $EUID -eq 0 ]] || echec "Ce script doit être lancé en root (sudo)."
+}
+
+confirmer() {
+    # confirmer "Question ?" : vrai si l'opérateur répond oui (ou si OUI=1).
+    [[ "${OUI:-0}" == "1" ]] && return 0
+    local reponse
+    read -r -p "$1 [o/N] " reponse
+    [[ "$reponse" =~ ^[oOyY] ]]
+}
+
+version_de() {
+    # version_de DOSSIER : contenu du fichier VERSION.
+    tr -d '[:space:]' < "$1/VERSION"
+}
+
+gerer() {
+    # gerer COMMANDE… : lance manage.py de la version courante, sous l'utilisateur du service, avec sa configuration.
+    local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
+    # shellcheck disable=SC2016  # développé par le bash lancé sous l'utilisateur du service
+    runuser -u "$SENIORS_UTILISATEUR" -- env -C "$dossier" bash -c \
+        'set -a; . "$0"; set +a; exec "$1"/venv/bin/python manage.py "${@:2}"' \
+        "$SENIORS_ENV_FICHIER" "$dossier" "$@"
+}
+
+controle_sante() {
+    # controle_sante : 10 essais sur /sante (gunicorn écoute sur 127.0.0.1:8000).
+    local essai
+    for essai in $(seq 1 10); do
+        if curl -fsS --max-time 3 http://127.0.0.1:8000/sante >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+        : "$essai"
+    done
+    return 1
+}
+
+installer_version() {
+    # installer_version DOSSIER_ARCHIVE : copie le code dans releases/<version>, crée l'environnement Python
+    # (bibliothèques de l'archive, vérifiées par leurs empreintes), rassemble les fichiers statiques.
+    local source="$1" version cible
+    version="$(version_de "$source")"
+    cible="$SENIORS_VERSIONS/$version"
+    if [[ -d "$cible" ]]; then
+        attention "La version $version est déjà installée dans $cible : elle est réutilisée."
+    else
+        info "Installation de la version $version dans $cible"
+        install -d -m 755 "$cible"
+        cp -a "$source"/. "$cible"/
+        rm -rf "${cible:?}/.git" "${cible:?}/dist"
+        python3 -m venv "$cible/venv"
+        if [[ -d "$source/wheels" ]]; then
+            "$cible/venv/bin/pip" install --quiet --no-index --find-links "$source/wheels" \
+                --require-hashes -r "$cible/requirements.txt"
+        else
+            attention "Pas de dossier wheels/ dans l'archive : téléchargement depuis PyPI (accès Internet requis)."
+            "$cible/venv/bin/pip" install --quiet --require-hashes -r "$cible/requirements.txt"
+        fi
+        chown -R root:root "$cible"
+        chmod -R go-w "$cible"
+    fi
+    info "Fichiers statiques"
+    # shellcheck source=/dev/null
+    (set -a; . "$SENIORS_ENV_FICHIER"; set +a
+     cd "$cible" && SENIORS_STATIC_ROOT="$cible/static_collected" ./venv/bin/python manage.py collectstatic \
+        --noinput --clear -v 0)
+    echo "$cible"
+}
+
+activer_version() {
+    # activer_version DOSSIER : bascule le lien « current » de façon atomique.
+    ln -sfn "$1" "$SENIORS_RACINE/.current.nouveau"
+    mv -Tf "$SENIORS_RACINE/.current.nouveau" "$SENIORS_COURANTE"
+}

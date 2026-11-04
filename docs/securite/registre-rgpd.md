@@ -1,0 +1,22 @@
+# Registre des activités de traitement — modèle à compléter avec le délégué à la protection des données
+
+> Projet de fiche, à compléter et valider par le délégué à la protection des données (DPO) de la collectivité.
+> Les éléments entre crochets sont à remplir.
+
+| Rubrique | Contenu |
+|---|---|
+| Nom du traitement | Gestion des activités du Service Seniors (application « Activités Seniors ») |
+| Responsable de traitement | [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], représentée par [FONCTION] |
+| Service gestionnaire | Service Seniors (Maison des Aînés, Université du Temps de Vivre) |
+| DPO | [NOM, COORDONNÉES] |
+| Finalités | Organiser les activités ; gérer les adhésions annuelles, les inscriptions et les listes d'attente ; noter les présences ; prévenir les participants d'un changement ; suivre les absences répétées ; produire des statistiques anonymes. |
+| Base légale | [À DÉTERMINER avec le DPO : mission d'intérêt public (art. 6.1.e) et/ou exécution de l'adhésion (art. 6.1.b)] |
+| Personnes concernées | Participants adhérents ; agents du service et intervenants (comptes). |
+| Données des participants | Nom, prénom ; e-mail et téléphone **facultatifs** ; note interne facultative (aucune donnée de santé) ; adhésions (année, formules) ; inscriptions, retraits et motifs ; présences et absences. Aucun autre champ sans validation du DPO. |
+| Données des agents | Nom, e-mail professionnel, droits, secret de double authentification (chiffré), journal des connexions et actions, adresse IP. |
+| Destinataires | Agents habilités du Service Seniors, selon leurs droits (coordonnées visibles selon un réglage séparé) ; intervenants extérieurs : prénoms et noms des inscrits de leurs seules séances. DSI (hébergement). |
+| Transferts hors UE | Aucun (hébergement par la DSI ; connexion Microsoft facultative : [À VÉRIFIER si activée]). |
+| Durées de conservation | Fiches désactivées : [À FIXER] mois ; journal : [À FIXER] mois ; sauvegardes : 35 jours. Réglables dans l'application ; suppression / anonymisation automatique inactive tant qu'elles ne sont pas fixées (RG-27). |
+| Sécurité | Voir `docs/securite/mesures.md` (double authentification, HTTPS, droits, journal, chiffrement, sauvegardes). |
+| Droits des personnes | Accès : export de la fiche (Administration → Données personnelles). Effacement : anonymisation de la fiche. Rectification : modification de la fiche. Information : [MENTION À RÉDIGER, à remettre à l'adhésion]. |
+| Analyse d'impact (AIPD) | [À DÉCIDER avec le DPO : personnes vulnérables (âgées), suivi des absences.] |

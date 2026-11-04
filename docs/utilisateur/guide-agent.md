@@ -1,0 +1,109 @@
+# Guide de l'agent
+
+Ce guide explique, pas à pas, ce que vous ferez chaque jour avec l'application **Activités Seniors**, sur la tablette
+ou sur l'ordinateur.
+
+## 1. Se connecter
+
+1. Ouvrez l'application (l'icône « Seniors » sur la tablette, ou l'adresse donnée par le service).
+2. Tapez votre **adresse e-mail** et votre **mot de passe**, puis touchez « Se connecter ».
+3. Ouvrez l'application d'authentification de votre téléphone et tapez le **code à 6 chiffres** affiché pour
+   « Activités Seniors ».
+
+**La première fois** : l'application vous montre un code carré (QR). Installez une application d'authentification sur
+votre téléphone (Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, puis tapez le code à 6 chiffres. Notez
+ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone.
+
+**Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
+droite (cela efface aussi les données gardées sur la tablette).
+
+## 2. Faire le pointage
+
+1. Sur l'**Accueil**, le jour d'aujourd'hui est choisi. Touchez un autre jour en haut pour voir avant ou après.
+2. Touchez **« Faire le pointage »** à côté de l'activité.
+3. **Tout le monde est déjà noté présent.** Touchez **« Absent »** pour les personnes qui ne sont pas venues.
+4. Touchez **« Valider le pointage »** : l'application récapitule les absents. Touchez **« Oui, valider »**.
+
+À savoir :
+
+- Le pointage s'ouvre à l'heure de début de la séance (avant : bouton gris « Pointage le jour même »).
+- Boutons en haut de la liste : **ordre alphabétique** ou **ordre d'inscription**, et **« Prénom Nom »** ou
+  **« Nom Prénom »**. La tablette se souvient de votre choix.
+- **Une personne non inscrite est venue ?** Touchez « Ajouter une personne », cherchez son nom, touchez-le. C'est
+  possible seulement s'il reste de la place.
+- **Une erreur ?** Rouvrez le pointage, touchez **« Corriger le pointage »**. Chaque correction est gardée.
+- Si une collègue a ouvert le même pointage sur une autre tablette, un message vous prévient. Vous pouvez continuer.
+
+## 3. Pointer sans réseau
+
+Dans certains lieux, la tablette capte mal. Ce n'est pas grave :
+
+1. **Avant de partir**, ouvrez l'Accueil quand le réseau marche : la tablette garde les séances du jour et les noms des
+   inscrits.
+2. Sur place, sans réseau, ouvrez l'application : la page **« Pointage hors connexion »** s'affiche. Pointez comme
+   d'habitude et validez.
+3. Un bandeau sombre indique **« Hors connexion — 1 pointage en attente d'envoi »**.
+4. Quand le réseau revient, le pointage **part tout seul**. Un message le confirme.
+
+**Ne touchez pas « Quitter » tant qu'un pointage attend** : il serait effacé (l'application vous prévient).
+Si la séance avait déjà été pointée sur une autre tablette avec des différences, un message vous propose de choisir la
+version à garder.
+
+## 4. Inscrire une personne
+
+1. Menu **Activités** : la semaine s'affiche. Changez de semaine avec les boutons.
+2. Touchez la **séance**.
+3. Touchez **« Inscrire une personne »**, tapez le début du **nom ou du prénom**, touchez la personne.
+4. Sa fiche apparaît : formule, adhésion, autres inscriptions. Si vous le souhaitez, cochez
+   **« Inscrire chaque semaine »** (un récapitulatif s'affiche avant de confirmer).
+5. Touchez **« Oui, inscrire »**.
+
+Ce que l'application fait seule :
+
+- **Séance complète** : la personne va sur la **liste d'attente**, à la suite.
+- **Pas d'adhésion pour l'année, ou formule qui ne donne pas accès à l'activité, ou déjà inscrite à la même heure** :
+  un message explique pourquoi l'inscription est impossible.
+- **Personne qui a beaucoup d'absences** : l'inscription est « **à confirmer** ». Un agent doit la confirmer (onglet
+  « Inscrits » de la séance, ou « Absences répétées »).
+
+## 5. Retirer une personne
+
+Dans la séance, onglet **Inscrits**, touchez **« Retirer »** à côté du nom.
+
+- Plus de 24 heures avant la séance : le retrait est simplement noté.
+- **Moins de 24 heures avant** : choisissez **« Justifié »** ou **« Non justifié »**. Un retrait non justifié compte
+  comme une absence. Ce choix peut être changé plus tard depuis la fiche de la personne.
+
+La place libérée est donnée **automatiquement** à la première personne de la liste d'attente, qui reçoit un e-mail.
+Si elle n'a pas d'e-mail, elle apparaît dans la liste **« À contacter »**.
+
+## 6. La séance : modifier ou annuler
+
+Onglet **« La séance »** : **Modifier** (horaire, lieu, intervenant, nombre de places — jamais moins que le nombre
+d'inscrits) ou **Annuler la séance**. Les inscrits sont prévenus par e-mail, ou ajoutés à « À contacter ».
+
+## 7. Les participants
+
+Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fiche à droite.
+
+- **Créer une fiche** : nom, prénom, formule ; téléphone et e-mail si la personne le souhaite.
+- **Modifier** : depuis la fiche.
+- **Absences répétées** : les personnes qui ont atteint le seuil, avec « Voir le détail ».
+- **À contacter** : les personnes sans e-mail à prévenir par téléphone. Après l'appel, touchez **« Prévenu(e) »**.
+- Si le téléphone et l'e-mail ne s'affichent pas, c'est que votre profil ne le permet pas.
+
+## 8. Les statistiques
+
+Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un ensemble ou
+les deux. Touchez **« Exporter pour Excel »** pour obtenir le fichier.
+
+## 9. Intervenant extérieur (accès « pointage seul »)
+
+Vous ne voyez que **vos séances**, sur l'Accueil, et vous pouvez seulement **faire le pointage** (paragraphes 1 à 3).
+
+## 10. En cas de souci
+
+- **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
+  authentification.
+- **« Trop d'essais »** : attendez quelques minutes.
+- **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion.

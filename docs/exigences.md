@@ -1,0 +1,122 @@
+# Exigences et règles de gestion
+
+Ce document reprend les choix validés par le métier en réunion à partir du prototype
+(`docs/maquette/Prototype_Application_Service_Seniors.html`). Chaque règle **RG-xx** et chaque règle de droits
+**DROIT-xx** est prouvée par au moins un test automatique portant son identifiant dans son nom
+(`test_rg09_…`, `test_droit_04_…`). Les règles encore ouvertes sont dans [`points-ouverts.md`](points-ouverts.md).
+
+Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py test -k rg09`.
+
+## 1. Écrans retenus
+
+| Écran | Proposition retenue | Où |
+|---|---|---|
+| 7.1 Accueil « Activités du jour » | Avec le choix du jour (bandeau des jours de la semaine) | `accueil/views.py` (`jour`) |
+| 7.2 Pointage | Présent par défaut, deux boutons par ligne, barre fixe, confirmation | `accueil/views.py` (`pointage`), `accueil/static/accueil/pointage.js` |
+| 7.3 Activités | Calendrier de la semaine ; l'agent inscrit (pas d'espace usager) | `activites/views.py` (`semaine`, `inscrire_*`) |
+| 7.4 Gestion d'une séance | Onglets : Inscrits, Liste d'attente, La séance | `activites/views.py` (`seance`) |
+| 7.5 Participants | Liste et fiche ; absences répétées en liste simple | `participants/views.py` |
+| 7.6 Statistiques | Questions et réponses + une carte par activité ; export Excel | `statistiques/` |
+| 7.7 Administration | « Je veux… » | `administration/views.py` (`accueil`) |
+
+Principes d'interface appliqués partout : texte de base 18 px, zones tactiles d'au moins 48 px, contrastes AA,
+choix en boutons (aucun menu déroulant), aucun défilement horizontal, aucune action au survol, confirmation de toute
+action importante et message court de réussite, menu limité aux fonctions autorisées, mention « Usage interne ».
+
+## 2. Règles de gestion
+
+### 8.1 Inscription
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-01 | Seul un agent inscrit ; fiche et adhésion active pour l'année de la séance. | `core/services/inscriptions.py` (`motif_inegibilite`) | `test_rg01_*` |
+| RG-02 | La formule du participant doit être autorisée pour l'activité, sinon message clair. | idem | `test_rg02_*` |
+| RG-03 | Capacité fixe jamais dépassée ; séance complète → liste d'attente à la suite. Verrou sur la séance (`SELECT … FOR UPDATE`). | `inscrire`, `_creer` | `test_rg03_*`, `test_rg14_capacite_*` |
+| RG-04 | Pas deux séances qui se chevauchent ; contrôle à l'inscription et au passage automatique. | `conflit_horaire` | `test_rg04_*`, `test_rg18_*` |
+| RG-05 | Liste d'attente possible sur plusieurs séances. | — | `test_rg05_*` |
+
+### 8.2 Inscription répétée
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-06 | « Inscrire chaque semaine » : même activité, même jour, même heure, jusqu'au 31/12 ou une date choisie ; récapitulatif (inscrit / en attente / conflit) avant confirmation. | `prevoir_serie`, `inscrire_serie` | `test_rg06_*` |
+| RG-07 | Retirer une seule séance ou toute la série (à partir d'une séance). | `retirer`, `retirer_serie` | `test_rg07_*` |
+
+### 8.3 Retrait et absence justifiée
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-08 | Retrait au moins 24 h avant (paramètre) : justifié d'office, pas d'absence. | `est_tardif`, `retirer` | `test_rg08_*` |
+| RG-09 | Retrait à moins de 24 h : choix obligatoire « Justifié » / « Non justifié » (deux grands boutons, rien de présélectionné) ; non justifié = absence ; journalisé et modifiable. | `retirer`, `modifier_justification` | `test_rg09_*` |
+| RG-10 | Motif de retrait facultatif. | — | `test_rg10_*` |
+| RG-11 | Toute place libérée déclenche le passage automatique. | `promouvoir` | `test_rg11_*` |
+
+### 8.4 Pointage
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-12 | Présent / absent uniquement. | `core/services/pointage.py` | `test_rg12_*` |
+| RG-13 | Présent par défaut ; l'agent passe les absents. | `lignes_a_afficher` | `test_rg13_*` |
+| RG-14 | Ajout sur place : fiche existante, s'il reste de la place ; inscription pour cette séance seulement. | `ajouter_sur_place` | `test_rg14_*` |
+| RG-15 | Création rapide d'une fiche (nom, prénom), désactivée par défaut, activable. | `creer_fiche_rapide` | `test_rg15_*` |
+| RG-16 | Correction sans limite de durée, journalisée (avant, après, qui, quand). | `corriger`, `CorrectionPointage` | `test_rg16_*` |
+
+Ouverture : dès l'heure de début et pour toute séance passée ; jamais pour une séance future (« Pointage le jour
+même »). Ouverture simultanée sur deux appareils : simple avertissement (`test_ouverture_simultanee_*`).
+
+### 8.5 Liste d'attente et passage automatique
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-17 | Une liste par séance, vidée une fois la séance passée (personnes conservées dans le journal). | `cloturer_seances_passees` (tâche de la nuit) | `test_rg17_*` |
+| RG-18 | La première personne est inscrite, sauf conflit d'horaire, adhésion inactive ou formule non autorisée : elle est passée et la suivante prise. | `promouvoir` | `test_rg18_*` |
+| RG-19 | E-mail à la personne, adresse générique du service en copie. | `core/services/emails.py` | `test_rg19_*` |
+| RG-20 | Sans e-mail : liste « À contacter » (accueil et administration), case « Prévenu(e) ». | `AContacter`, `participants:a_contacter` | `test_rg20_*`, `AContacterEcran` |
+
+### 8.6 Absences répétées
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-21 | Seuil (3, paramètre) d'absences injustifiées, toutes activités, sur l'année civile (paramètre) : absences au pointage + retraits tardifs non justifiés. | `core/services/absences.py` | `test_rg21_*` |
+| RG-22 | Aucune action automatique ; au seuil, nouvelles inscriptions « à confirmer » (sans place ni e-mail par défaut) ; listées avec les absences répétées. | `statut_previsible`, `confirmer` | `test_rg22_*` |
+| RG-23 | Liste visible de tous les agents, sauf profil intervenant. | `Droits.peut_voir_absences` | `test_rg23_*` |
+
+### 8.7 Année d'adhésion et renouvellement
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| RG-24 | Fiche active du 1er janvier au 31 décembre. | `Adhesion` (une par année) | `test_rg24_*` |
+| RG-25 | À partir de mi-décembre : écran « Préparer le renouvellement » (case par personne), adhésion en cours toujours active. | `participants:renouvellement` | `test_rg25_*`, `test_renouveler_*` |
+| RG-26 | Au 1er janvier : fiches non renouvelées désactivées, inscriptions futures annulées, lecture seule, rapport au journal. | `core/services/annee.py` (`bascule_annuelle`) | `test_rg26_*` |
+| RG-27 | Conservation : suppression / anonymisation désactivée tant que les durées ne sont pas renseignées. | `purger` | `test_rg27_*` |
+
+## 3. Droits (section 9)
+
+Module unique : `core/permissions.py` (objet `Droits` posé sur chaque requête). Le menu n'affiche que ce qui est
+autorisé ; une adresse directe vers un écran interdit renvoie une page « Cet écran n'est pas accessible avec votre
+profil » (code 403).
+
+| Règle | Énoncé | Tests |
+|---|---|---|
+| DROIT-01 | Profil « Agent » (défaut du service) : tout faire comme l'administrateur. | `test_droit_01_*` |
+| DROIT-02 | Administrateur : tout. | `test_droit_02_*` |
+| DROIT-03 | Animateur : pointage et lecture des inscrits, sans coordonnées ni statistiques. | `test_droit_03_*` |
+| DROIT-04 à 06 | Intervenant extérieur : uniquement ses séances, pointage seul, quels que soient ses autres réglages. | `test_droit_04_*` à `test_droit_06_*` |
+| DROIT-07 | Compte désactivé : aucun droit. | `test_droit_07_*` |
+| DROIT-10 à 13 | Secteurs (ensemble ou activité), niveaux aucun / lecture / modification, l'activité l'emporte sur l'ensemble. | `test_droit_10_*` à `test_droit_13_*` |
+| DROIT-14, 15 | Coordonnées : aucune / celles de ses secteurs / toutes. | `test_droit_14_*`, `test_droit_15_*` |
+| DROIT-16 à 18 | Pointage, écrans et fonctions d'administration réglables un par un. | `test_droit_16_*` à `test_droit_18_*` |
+
+Les écrans sont aussi testés profil par profil (`test_*_reserve_a_qui_en_a_le_droit`, `test_on_ne_montre_que_*`).
+
+## 4. Exigences techniques
+
+| Domaine | Exigence | Où |
+|---|---|---|
+| Socle | Python 3.13, Django 5.2 LTS, PostgreSQL 16/17, gunicorn, nginx, timers systemd, Debian 13 ; aucun outil de compilation JavaScript ni service tiers. | `requirements.in`, `deploy/` |
+| Dépendances | Épinglées avec empreintes, `ruff`, `pip-audit`, `coverage`. | `requirements.txt`, `requirements-dev.txt` |
+| Configuration | Variables d'environnement ; production par défaut (refus sans clés) ; e-mails dans `var/mail/` en développement. | `seniors/settings.py` |
+| Sécurité | HTTPS, double authentification, limitation des tentatives, en-têtes, sessions limitées, aucune donnée personnelle dans les adresses. | `docs/securite/mesures.md` |
+| Hors connexion | Pointage seulement, données minimales sur l'appareil, envoi différé, écarts gardés, effacement. | `docs/architecture.md` §5 |
+| Export | `.xlsx` compatible Excel 2019 et ONLYOFFICE, sans formule ni macro. | `statistiques/xlsx.py` |
+| Couverture | 85 % au moins du code métier (90 % mesurés à la version 0.1.0). | `pyproject.toml` |

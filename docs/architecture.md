@@ -1,0 +1,88 @@
+# Architecture
+
+## 1. Vue d'ensemble
+
+```text
+ Tablettes (4G) / PC ──HTTPS──▶ nginx ──▶ gunicorn (127.0.0.1:8000) ──▶ Django ──▶ PostgreSQL (socket Unix)
+                                  │                                        │
+                                  └── /static/ (fichiers à empreinte)      ├── relais SMTP de la collectivité
+                                                                           ├── annuaire LDAP (facultatif)
+ timers systemd : e-mails (chaque minute), nuit (00 h 20), sauvegarde      └── Entra ID / OIDC (facultatif)
+```
+
+Un seul serveur Debian 13. Aucun service tiers, aucun nuage, aucune bibliothèque JavaScript extérieure ni outil de
+compilation : gabarits Django, une feuille de style et quelques scripts simples.
+
+## 2. Applications Django
+
+| Dossier | Rôle |
+|---|---|
+| `seniors/` | Configuration (`settings.py` lit les variables d'environnement), adresses, WSGI. |
+| `core/` | **Socle** : modèle de données (`models/`), droits (`permissions.py`), journal (`journal.py`), services métier (`services/`), intergiciels, charte (`charte.py`, `static/core/seniors.css`), gabarit de base, commandes (`seed_demo`, `envoyer_emails`, `taches_quotidiennes`…). |
+| `accounts/` | Connexion des agents, double authentification (`totp.py`, `codes_secours.py`), annuaire (`directory.py`, seul fichier qui parle LDAP), compte Microsoft (`oidc.py`, seul fichier qui parle OIDC). |
+| `accueil/` | Activités du jour, pointage, hors connexion (API JSON, page, écarts). |
+| `activites/` | Calendrier de la semaine, séance en onglets, création de séances, parcours d'inscription, retraits. |
+| `participants/` | Liste et fiche, adhésions, renouvellement, absences répétées, « À contacter ». |
+| `statistiques/` | Calculs (`calculs.py`), écran, export `.xlsx` (`xlsx.py`, bibliothèque standard). |
+| `administration/` | « Je veux… », comptes et droits, référentiels, paramètres, textes des e-mails, journal, RGPD. |
+
+Règle de dépendance : les vues appellent les **services** (`core/services/*.py`) qui portent les règles de gestion et
+écrivent le journal ; les vues ne modifient jamais directement une inscription, un pointage ou un compte.
+
+| Service | Règles |
+|---|---|
+| `inscriptions.py` | RG-01 à RG-11, RG-17 à RG-20, RG-22 (inscription, série, retrait, liste d'attente, passage automatique) |
+| `pointage.py` | RG-12 à RG-16 |
+| `absences.py` | RG-21 à RG-23 |
+| `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-27, droits des personnes |
+| `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, « À contacter » |
+| `comptes.py`, `hors_connexion.py` | comptes et droits ; pointage hors connexion |
+
+## 3. Modèle de données
+
+Toutes les entités exposées dans les adresses ont un identifiant interne non devinable (`uuid`). Les dates et heures
+sont stockées en UTC et affichées en heure de Paris (`core/timeutils.py`).
+
+```text
+Ensemble ─< Activite >─< Formule            Agent (compte) ─< DroitSecteur (ensemble | activité, niveau)
+              │                                │    └── profil : ModeleDroits (préréglages modifiables)
+              ├─ lieu_defaut, intervenant_defaut └── Intervenant.compte (accès « pointage seul »)
+              └─< Seance (date, horaires, lieu, intervenant, capacité, statut)
+                     ├─< Inscription (statut, position, série, retrait, justification) >── Participant
+                     └── FeuillePointage ─< LignePointage ; ─< CorrectionPointage
+Participant ─< Adhesion (année, formules, statut) ; ─< AContacter ; ─< SerieInscriptions
+Evenement (journal) · Parametres (une ligne) · ModeleEmail · EmailEnFile · EnvoiHorsConnexion · OuverturePointage
+```
+
+Contraintes en base : une seule inscription en cours par personne et par séance, une adhésion par personne et par
+année, une ligne de pointage par personne et par feuille, heure de fin après l'heure de début.
+
+## 4. Concurrence
+
+Toute écriture sur les inscriptions d'une séance verrouille d'abord la ligne de la séance (`SELECT … FOR UPDATE`) :
+deux agents qui prennent la dernière place en même temps ne peuvent pas dépasser la capacité ; le passage automatique
+depuis la liste d'attente se fait dans la même transaction. Les envois hors connexion sont idempotents (identifiant
+tiré par l'appareil, unique en base). L'envoi des e-mails verrouille chaque message (`skip_locked`).
+
+## 5. Hors connexion (section 10)
+
+| Élément | Rôle |
+|---|---|
+| `core/static/core/sw.js` (servi à `/sw.js`) | Service worker : garde les fichiers de l'application et la page `/accueil/hors-connexion/` ; sans réseau, cette page remplace toute page demandée. Aucune donnée de participant dans son cache. |
+| `accueil/static/accueil/hors-connexion.js` | Sur toutes les pages : garde les séances du jour et les prénoms et noms des inscrits (`/accueil/hors-connexion/donnees/`, jamais de coordonnées) dans le stockage local ; file des pointages validés hors connexion ; bandeau ; envoi automatique (`/accueil/hors-connexion/envoyer/`, jeton CSRF frais) ; effacement après envoi et à la déconnexion (avertissement s'il reste des envois). |
+| `core/services/hors_connexion.py` | Réception : applique, ou constate « identique », ou garde les deux versions en cas d'écart (`EnvoiHorsConnexion`) ; l'agent choisit ensuite (`/accueil/ecarts-hors-connexion/`). |
+
+La déconnexion renvoie l'en-tête `Clear-Site-Data: "cache", "storage"` : le navigateur efface le stockage local et le
+cache du service worker.
+
+## 6. Tâches planifiées (timers systemd)
+
+| Timer | Commande | Rôle |
+|---|---|---|
+| `seniors-emails.timer` (chaque minute) | `envoyer_emails` | File d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
+| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation, inactive sans durées). |
+| `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
+
+## 7. Sécurité
+
+Voir [`securite/mesures.md`](securite/mesures.md).
