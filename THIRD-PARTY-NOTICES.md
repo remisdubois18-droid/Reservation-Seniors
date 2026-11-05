@@ -26,7 +26,7 @@ Aucun fichier de bibliothèque tierce n'est contenu dans le dépôt lui-même (�
 |---|---|
 | Combien de paquets Python sont livrés ? | **13** roues (7 demandées directement dans `requirements.in`, 6 dépendances indirectes), téléchargées et vérifiées par leurs empreintes par `scripts/build_release.sh`, dans le dossier `wheels/` de l'archive `seniors-<version>.tar.gz`. |
 | Une licence interdit-elle de les redistribuer dans l'archive ? | **Non.** Aucune licence « non commerciale », « sans redistribution » ou « copyleft fort » (GPL, AGPL) parmi les composants livrés. |
-| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, `Apache-2.0 OR BSD-2-Clause` (au choix) pour `packaging`, **LGPL-3.0 pour `psycopg` et `ldap3`**. |
+| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, `Apache-2.0 OR BSD-2-Clause` (au choix) pour `packaging`, **LGPL-3.0 pour `psycopg` et `ldap3`**. Pour des éléments inclus dans les roues : `PSF-2.0` (code repris de Python, dans Django et `ldap3`, §7.4 et §7.5) et `CC0-1.0 OR Apache-2.0` (implémentation d'Argon2, §6.3). |
 | Bibliothèques sous LGPL ? | `psycopg` (pilote PostgreSQL) et `ldap3` (annuaire) : **bibliothèques séparées, remplaçables**, chargées à l'exécution (§5). |
 | Bibliothèques natives ? | **Aucune grande bibliothèque native n'est livrée** : le pilote PostgreSQL est la version pur Python de `psycopg`, qui utilise la bibliothèque `libpq5` de Debian (§6.1 et §9). Restent deux petits modules compilés sous licences permissives (§6.2 et §6.3). |
 | Polices, images, JavaScript ou CSS tiers ? | **Aucun.** Aucune police ni bibliothèque JavaScript tierce n'est livrée. La charte et les pictogrammes viennent du prototype de l'auteur, non livré, pour ce projet : code original de l'auteur (§7, et §10 point 6). |
@@ -51,7 +51,7 @@ Aucun fichier de bibliothèque tierce n'est contenu dans le dépôt lui-même (�
 | packaging | 26.3 | indirecte (gunicorn) | `License-Expression: Apache-2.0 OR BSD-2-Clause` | Au choix du destinataire ; **option `BSD-2-Clause` retenue** (le texte Apache-2.0 reste dans la roue, `LICENSE.APACHE`) | Donald Stufft et contributeurs | Conserver le copyright, les conditions et l'avertissement | A10 |
 | segno | 1.6.6 | directe : code QR d'activation de la double authentification (`accounts/views.py`) | classificateur « BSD License » seulement | `BSD-3-Clause` (déduit du texte) | © 2016-2025 Lars Heuer | Idem | A8 |
 | ldap3 | 2.9.1 | directe : connexion **facultative** des agents par l'annuaire LDAP / Active Directory ; importée par le seul fichier `accounts/directory.py`, et seulement si `SENIORS_LDAP_URI` est renseignée | `License: LGPL v3` et classificateur LGPLv3 | `LGPL-3.0-or-later` (avis `LICENSE.txt` et en-têtes des fichiers : « version 3 of the License, or (at your option) any later version ») ; extraits tiers, §7.5 | Giovanni Cannata et contributeurs | **§5** (LGPL) | A12, A13, A14 |
-| pyasn1 | 0.6.5 | indirecte (ldap3), bornée dans `requirements.in` (`>=0.6.4,<0.7`) | `License: BSD-2-Clause` | `BSD-2-Clause` | © 2005-2020 Ilya Etingof | Conserver le copyright, les conditions et l'avertissement | A11 |
+| pyasn1 | 0.6.5 | directe : bornée dans `requirements.in` (`>=0.6.4,<0.7`) ; c'est aussi la dépendance de `ldap3` | `License: BSD-2-Clause` | `BSD-2-Clause` | © 2005-2020 Ilya Etingof | Conserver le copyright, les conditions et l'avertissement | A11 |
 
 Autres constats : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; aucune dépendance facultative (« extra ») n'est installée ; `ldap3` ne déclare qu'une dépendance (`pyasn1`).
 
@@ -69,7 +69,7 @@ La LGPL-3.0 permet d'employer la bibliothèque dans une application dont le code
 | Exigence (LGPL-3.0, article 4) | Comment elle est satisfaite |
 |---|---|
 | Signaler que la bibliothèque est utilisée et qu'elle est sous LGPL | Ce fichier ; article 14 de `LICENSE`. |
-| Joindre le texte de la LGPL-3.0 **et** celui de la GPL-3.0 | LGPL-3.0 : présente dans les roues (`psycopg` : `LICENSE.txt` ; `ldap3` : `COPYING.LESSER.txt`) et en annexe A13. GPL-3.0 : **absente des roues de psycopg**, présente dans celle de `ldap3` (`COPYING.txt`), reproduite en annexe A14. |
+| Joindre le texte de la LGPL-3.0 **et** celui de la GPL-3.0 | LGPL-3.0 : présente dans les roues (`psycopg` : `LICENSE.txt` ; `ldap3` : `COPYING.LESSER.txt`) et en annexe A13. GPL-3.0 : **absente de la roue `psycopg`**, présente dans celle de `ldap3` (`COPYING.txt`), reproduite en annexe A14. |
 | Permettre à l'utilisateur de remplacer la bibliothèque par une version modifiée | `psycopg` et `ldap3` sont des paquets Python **séparés**, installés dans `venv/` et importés à l'exécution : on les remplace par `pip install` d'une autre version compatible. Le code de l'application est remis en clair à la collectivité. `ldap3` n'est importée que dans `accounts/directory.py`, qui peut être réécrit avec une autre bibliothèque sans toucher au reste du code. |
 | **Ne pas interdire** la modification de la bibliothèque ni la rétro-ingénierie nécessaire pour déboguer ces modifications | La licence du code original réserve expressément les licences des composants tiers (article 14 de `LICENSE`) ; ses interdits ne visent que le code original. |
 | Donner accès aux sources de la bibliothèque | Les deux roues sont écrites en Python : elles **contiennent leur code source**, livré dans l'archive. Pour mémoire : `psycopg` 3.2.13, <https://github.com/psycopg/psycopg>, <https://pypi.org/project/psycopg/3.2.13/> ; `ldap3` 2.9.1, <https://github.com/cannatag/ldap3> (étiquette `v2.9.1`), <https://pypi.org/project/ldap3/2.9.1/>. |
@@ -154,7 +154,7 @@ Leurs dépendances n'ont pas été inventoriées.
 
 ## 9. Paquets système Debian installés par `deploy/install.sh` (non distribués)
 
-`install.sh` installe `python3`, `python3-venv`, `postgresql`, `libpq5`, `nginx` et `curl` depuis le dépôt Debian de la DSI. Ces paquets **ne sont pas dans l'archive** ; ils sont utilisés comme programmes séparés. Licences principales, à titre indicatif (référence : `/usr/share/doc/<paquet>/copyright` sur le serveur) : Python 3.13 `PSF-2.0` (`python3 -m venv` installe aussi `pip`, `MIT`) ; PostgreSQL et sa bibliothèque cliente `libpq5` (chargée par `psycopg`, §6.1) `PostgreSQL` ; nginx `BSD-2-Clause` ; curl licence « curl » (de type MIT).
+`install.sh` installe `python3`, `python3-venv`, `postgresql`, `libpq5`, `nginx` et `curl` depuis le dépôt Debian de la DSI. Ces paquets **ne sont pas dans l'archive** ; ce sont des programmes et des bibliothèques du système, utilisés sans modification (`libpq5` est chargée à l'exécution par `psycopg`, §6.1). Licences principales, à titre indicatif (référence : `/usr/share/doc/<paquet>/copyright` sur le serveur) : Python 3.13 `PSF-2.0` (`python3 -m venv` installe aussi `pip`, `MIT`) ; PostgreSQL et sa bibliothèque cliente `libpq5` (chargée par `psycopg`, §6.1) `PostgreSQL` ; nginx `BSD-2-Clause` ; curl licence « curl » (de type MIT).
 
 ## 10. Points douteux et décisions à prendre
 
@@ -169,7 +169,7 @@ Priorités : **[A]** à traiter avant la première livraison ; **[B]** à décid
 7. **[C] Mention des bibliothèques LGPL dans le `README.md`.** La section « Licence et propriété du code » renvoie à ce fichier ; on peut y citer `psycopg` et `ldap3` comme bibliothèques sous LGPL, remplaçables.
 8. **[C] Contenus de l'administration Django dans la roue (§7.4).** Sans effet tant que `django.contrib.admin` n'est pas activé ; sinon, vérifier les mentions exigées pour les icônes dérivées de Font Awesome.
 9. **[C] Outils de développement (§8).** ShellCheck (GPL) et Chromium ne doivent jamais être inclus dans l'archive.
-10. **[C] Noms et marques.** « Django », « PostgreSQL », « Debian », « nginx », « Python », « OpenLDAP », « Microsoft », « Active Directory », « Excel », « QR Code » (marque de DENSO WAVE) sont cités à titre descriptif ; rien ne doit suggérer que ces projets ou sociétés cautionnent l'application.
+10. **[C] Noms et marques.** « Django », « PostgreSQL », « Debian », « nginx », « Python », « Microsoft », « Active Directory », « Excel », « QR Code » (marque de DENSO WAVE) sont cités à titre descriptif ; rien ne doit suggérer que ces projets ou sociétés cautionnent l'application.
 11. **[C] Limites de cet inventaire.** (a) Les licences ont été lues dans les paquets installés dans `.venv`, aux versions et empreintes de `requirements.txt`. (b) Les textes de libffi et de l'implémentation de référence d'Argon2 (annexes A15 et A16) ne sont pas dans les roues : ils proviennent des projets d'origine. (c) Les dépendances des outils de développement et les licences des paquets Debian ne sont qu'indicatives. (d) L'origine des pictogrammes repose sur la comparaison avec le prototype ; les cinq tracés proches de jeux publics ont été redessinés (point 6).
 12. **[C] Extraits tiers de `ldap3` (§7.5).** La roue est redistribuée sans modification : aucune action, sauf si du code de `ldap3` était un jour modifié ou copié dans le dépôt (reprendre alors ses mentions).
 
@@ -751,7 +751,7 @@ Library.
 
 ### A14. GPL-3.0 : texte à joindre à la LGPL-3.0 (article 4 de la LGPL)
 
-Source du texte : roue ldap3-2.9.1, `dist-info/COPYING.txt` ; ce texte est absent des roues de psycopg.
+Source du texte : roue ldap3-2.9.1, `dist-info/COPYING.txt` ; ce texte est absent de la roue psycopg.
 
 <details>
 <summary>Afficher le texte (A14)</summary>

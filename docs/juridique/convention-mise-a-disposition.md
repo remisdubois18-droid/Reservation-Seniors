@@ -96,7 +96,8 @@ de délai ni de service** (article 13 de la licence). La Collectivité décide s
 ## Article 5 - Code source et versions
 
 5.1. À chaque Version, l'Auteur remet à la DSI : l'archive de livraison `seniors-<version>.tar.gz`, qui contient le
-**code source complet** et les bibliothèques nécessaires vérifiées par leurs empreintes ; le fichier `SHA256SUMS`,
+**code source complet** et les bibliothèques Python nécessaires, vérifiées par leurs empreintes (les paquets du
+système, dont la bibliothèque PostgreSQL `libpq5`, viennent de Debian) ; le fichier `SHA256SUMS`,
 transmis aussi par un second canal (courriel distinct, par exemple) ; la Documentation à jour ; le journal des
 versions (`CHANGELOG.md`) ; les fichiers `LICENSE` et `THIRD-PARTY-NOTICES.md`. Le dépôt de code de l'Auteur et son historique ne
 sont pas remis.

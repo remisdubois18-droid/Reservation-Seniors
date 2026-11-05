@@ -29,6 +29,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      # psycopg (pur Python) charge la bibliothèque libpq5 du système : déjà présente sur l'image ubuntu-24.04
+      # (PostgreSQL 16 préinstallé), installée ici seulement si elle manque.
+      - run: |
+          ldconfig -p | grep 'libpq\.so\.5 ' >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq libpq5; }
       - run: python -m venv .venv
       - run: .venv/bin/pip install --require-hashes -r requirements.txt
       - run: .venv/bin/pip install -r requirements-dev.txt

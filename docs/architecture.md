@@ -11,7 +11,9 @@
 ```
 
 Un seul serveur Debian 13. Aucun service tiers, aucun nuage, aucune bibliothèque JavaScript extérieure ni outil de
-compilation : gabarits Django, une feuille de style et quelques scripts simples.
+compilation : gabarits Django, une feuille de style et quelques scripts simples. Django parle à PostgreSQL par le
+pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de Debian (paquet système installé par
+`deploy/install.sh`, absent de l'archive de livraison).
 
 ## 2. Applications Django
 

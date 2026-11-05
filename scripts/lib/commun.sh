@@ -79,6 +79,8 @@ controle_sante() {
 installer_version() {
     # installer_version DOSSIER_ARCHIVE : copie le code dans releases/<version>, crée l'environnement Python
     # (bibliothèques de l'archive, vérifiées par leurs empreintes), rassemble les fichiers statiques.
+    # Appelée dans « CIBLE="$(installer_version …)" », où bash désactive « set -e » : il est rétabli ici.
+    set -e
     local source="$1" version cible
     version="$(version_de "$source")"
     cible="$SENIORS_VERSIONS/$version"
@@ -90,6 +92,8 @@ installer_version() {
     else
         info "Installation de la version $version dans $cible"
         install -d -m 755 "$cible"
+        # Installation interrompue : le dossier incomplet est retiré (sinon le passage suivant le « réutiliserait »).
+        trap 'rm -rf "${cible:?}"' ERR
         cp -a "$source"/. "$cible"/
         rm -rf "${cible:?}/.git" "${cible:?}/dist"
         python3 -m venv "$cible/venv"

@@ -2,6 +2,12 @@
 
 ## Démarrage
 
+Prérequis : Python 3.13, PostgreSQL 16 ou 17 et sa bibliothèque cliente `libpq5` (paquet Debian ou Ubuntu, déjà
+présent avec `postgresql` ou `postgresql-client`). Le pilote `psycopg` est en pur Python et charge cette bibliothèque :
+si elle manque, Django s'arrête sur « Error loading psycopg2 or psycopg module » (plus haut dans la trace : « libpq
+library not found »). Installer alors `libpq5` (`sudo apt install libpq5`), jamais `psycopg[binary]` : ses
+bibliothèques natives sont exclues de l'archive de livraison (`requirements.in`).
+
 ```bash
 python3.13 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
