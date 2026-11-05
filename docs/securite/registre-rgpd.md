@@ -18,5 +18,5 @@
 | Transferts hors UE | Aucun (hébergement par la DSI ; connexion Microsoft facultative : [À VÉRIFIER si activée]). |
 | Durées de conservation | Fiches désactivées : [À FIXER] mois ; journal : [À FIXER] mois ; sauvegardes : 35 jours. Réglables dans l'application ; suppression / anonymisation automatique inactive tant qu'elles ne sont pas fixées (RG-27). |
 | Sécurité | Voir `docs/securite/mesures.md` (double authentification, HTTPS, droits, journal, chiffrement, sauvegardes). |
-| Droits des personnes | Accès : export de la fiche (Administration → Données personnelles). Effacement : anonymisation de la fiche. Rectification : modification de la fiche. Information : [MENTION À RÉDIGER, à remettre à l'adhésion]. |
+| Droits des personnes | Accès : export de la fiche (Administration → Je veux… → « Répondre à une demande sur les données personnelles », ou bouton « Données personnelles » de la fiche). Effacement : anonymisation de la fiche. Rectification : modification de la fiche. Information : [MENTION À RÉDIGER, à remettre à l'adhésion]. |
 | Analyse d'impact (AIPD) | [À DÉCIDER avec le DPO : personnes vulnérables (âgées), suivi des absences.] |

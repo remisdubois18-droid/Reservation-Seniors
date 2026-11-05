@@ -11,10 +11,37 @@ que les tâches permises par vos droits.
 3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
    authentification.
 
-Rôles proposés (profils préréglés) : **Administrateur** ; **Agent** (réglage de départ de tout le service : tout comme
-l'administrateur) ; **Gestionnaire** ; **Animateur** (pointage et lecture des inscrits, sans coordonnées ni
-statistiques). Le contenu de chaque profil se modifie dans « Changer les droits d'une personne » → « Profils
-préréglés » (cela ne change pas les comptes existants).
+Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (réglage de départ de
+tout le service : tout comme l'administrateur) ; **Gestionnaire** (organise les activités au quotidien) ;
+**Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques). Le récapitulatif montre ce que le
+rôle choisi permet.
+
+## Voir qui peut faire quoi
+
+« Je veux… » → **Voir qui peut faire quoi selon le profil** (ou le bouton « Qui peut faire quoi ? » de « Collègues et
+droits ») : un tableau, une ligne par droit, une colonne par profil. On y règle aussi chaque profil (« Régler un profil
+préréglé ») ; cela ne change pas les comptes existants. Réglage de départ :
+
+| Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur | Intervenant extérieur |
+|---|---|---|---|---|---|
+| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement | Seulement celles qu’il anime |
+| Faire le pointage | Oui | Oui | Oui | Oui | Sur ses séances |
+| Ajouter une personne au pointage | Oui | Oui | Oui | Non | Non |
+| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non | Non |
+| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Non | Non |
+| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non | Non |
+| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non | Non |
+| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non | Non |
+| Absences répétées | Oui | Oui | Oui | Oui | Non |
+| Statistiques et export Excel | Oui | Oui | Oui | Non | Non |
+| Activités, formules, lieux et ensembles | Oui | Oui | Oui | Non | Non |
+| Paramètres et textes des e-mails | Oui | Oui | Non | Non | Non |
+| Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
+| Comptes et droits des collègues | Oui | Oui | Non | Non | Non |
+| Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non | Non |
+
+Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
+sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
 
 ## Changer les droits d'une personne
 
@@ -71,8 +98,17 @@ Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des f
 
 ## Données personnelles
 
-Depuis la fiche d'une personne → « Données personnelles » : **exporter ses données** (demande d'accès) ou
-**anonymiser la fiche** (demande d'effacement, définitif).
+« Je veux… » → **Répondre à une demande sur les données personnelles** : cherchez la personne (fiche active ou
+désactivée), puis **exportez ses données** (demande d'accès : fiche, adhésions, inscriptions, présences, e-mails reçus,
+demandes de contact, historique) ou **anonymisez la fiche** (demande d'effacement, définitif : nom, coordonnées, note
+et motifs de retrait). Le même écran s'ouvre depuis la fiche (bouton « Données personnelles »).
+
+## Règles encore à trancher
+
+« Régler les paramètres » → **Règles encore à trancher avec le métier** : contrôle de l'adhésion à l'ajout sur place,
+place en liste d'attente prise avant le seuil d'absences, réactivation d'une fiche désactivée, date d'ouverture du
+renouvellement. Les valeurs par défaut sont celles décrites dans `docs/points-ouverts.md` : ne les changer qu'après
+décision.
 
 ## Écarts de pointage hors connexion
 

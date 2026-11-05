@@ -13,7 +13,7 @@ Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py tes
 | 7.1 Accueil « Activités du jour » | Avec le choix du jour (bandeau des jours de la semaine) | `accueil/views.py` (`jour`) |
 | 7.2 Pointage | Présent par défaut, deux boutons par ligne, barre fixe, confirmation | `accueil/views.py` (`pointage`), `accueil/static/accueil/pointage.js` |
 | 7.3 Activités | Calendrier de la semaine ; l'agent inscrit (pas d'espace usager) | `activites/views.py` (`semaine`, `inscrire_*`) |
-| 7.4 Gestion d'une séance | Onglets : Inscrits, Liste d'attente, La séance | `activites/views.py` (`seance`) |
+| 7.4 Gestion d'une séance | Onglets : Inscrits, Liste d'attente, La séance. À la demande de l'auteur, « Modifier la séance » et « Annuler la séance » sont aussi visibles au-dessus des onglets pour une séance à venir. | `activites/views.py` (`seance`) |
 | 7.5 Participants | Liste et fiche ; absences répétées en liste simple | `participants/views.py` |
 | 7.6 Statistiques | Questions et réponses + une carte par activité ; export Excel | `statistiques/` |
 | 7.7 Administration | « Je veux… » | `administration/views.py` (`accueil`) |
@@ -124,6 +124,7 @@ profil » (code 403).
 | DROIT-08 | Intervenant : ni liste des fiches ni création de fiche, même au pointage (« Ajouter une personne » masqué et refusé). | `test_droit_08_*` |
 | DROIT-19 | Sans accès aux coordonnées d'une personne : ni affichées ni modifiables, même dans « Modifier la fiche ». | `test_droit_19_*` |
 | DROIT-20, 21 | Accueil et fiche : aucun bouton ni lien vers une action interdite (pointage, séance d'un autre secteur, justification). | `test_droit_20_*`, `test_droit_21_*` |
+| DROIT-22 | « Qui peut faire quoi ? » (Administration) : droits réels de chaque profil et résumé de chaque collègue, calculés par le module des droits ; un test vérifie qu'ils disent la même chose que les règles. | `core/tests/test_droits_lisibles.py` |
 
 Les écrans sont aussi testés profil par profil (`test_*_reserve_a_qui_en_a_le_droit`, `test_on_ne_montre_que_*`).
 

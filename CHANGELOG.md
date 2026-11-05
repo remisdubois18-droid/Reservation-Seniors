@@ -122,6 +122,15 @@ Première version.
 - Pilote PostgreSQL : `psycopg` en pur Python, avec la bibliothèque `libpq5` de Debian (installée par
   `deploy/install.sh`, contrôlée à chaque installation de version) ; la roue `psycopg-binary` et ses 14 bibliothèques
   natives quittent l'archive (13 roues au lieu de 14), avec leurs obligations de licence.
+- Droits lisibles : écran « Qui peut faire quoi ? » (droits réels de chaque profil), tâche « Voir qui peut faire quoi
+  selon le profil », résumé des droits de chaque collègue avec la mention « ajusté », rôle expliqué à l'ajout d'un
+  collègue. Profil Gestionnaire conforme au repère validé en réunion.
+- Audit de conformité au cahier des charges (61 écarts examinés, 31 confirmés et corrigés ou listés) : titre
+  « Activités du jour » et bandeau des jours avec le week-end quand il y a des séances ; « Modifier » et « Annuler la
+  séance » visibles dès l'ouverture d'une séance ; intervenant retirable ; formules obligatoires ; activités suivies
+  et 3 prochaines séances sur la fiche ; tâche « Données personnelles » ; anonymisation des motifs de retrait et
+  export complété ; noms d'onglets Excel ; même pointage validé sur deux appareils (écart montré) ; points ouverts
+  PO-09, 10, 11 et 13 réglables dans les paramètres, nouvelles questions PO-17 à 21.
 - Aperçu navigable pour relire l'application sans serveur (`outils/apercu/fabriquer.sh`, hors archive de livraison).
 - Archive de livraison : tous les tests, dont le test de bout en bout `e2e/` ; licence d'utilisation (version 1.1),
   convention de mise à disposition et mentions des composants tiers jointes.
