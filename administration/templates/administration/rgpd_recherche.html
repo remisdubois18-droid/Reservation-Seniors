@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block titre %}Données personnelles{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Données personnelles</h1><div class="sub">Une personne demande ses données ou leur effacement : choisissez sa fiche, puis exportez ou anonymisez.</div></div></div>
+<div class="search mb16"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-rgpd" data-filtre-vide="#aucun-resultat"></div>
+<div class="rows" id="liste-rgpd">
+  {% for p in personnes %}
+  <a class="lrow" href="{% url 'administration:rgpd_fiche' p.uuid %}" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
+    <div class="grow"><div class="t1">{{ p.nom_affiche }}</div></div>{% if not p.actif %}<span class="pill pill-grey">Désactivée</span>{% endif %}{% ic 'chevR' 'chev' %}</a>
+  {% empty %}<p class="muted">Aucune fiche.</p>{% endfor %}
+</div>
+<p class="muted" id="aucun-resultat" hidden>Aucune fiche ne correspond.</p>
+{% endblock %}

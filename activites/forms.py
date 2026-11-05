@@ -31,6 +31,7 @@ class ChoixIntervenant(forms.ModelChoiceField):
             queryset=Intervenant.objects.filter(actif=True),
             widget=forms.RadioSelect,
             required=False,
+            blank=True,  # garde le choix « Personne » avec des boutons radio : on peut retirer l'intervenant
             empty_label="Personne",
             label="Intervenant",
             **kwargs,

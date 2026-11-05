@@ -35,7 +35,11 @@ class ResumeFideleAuxRegles(TestCase):
                 attendus = {
                     "seances": d.peut_voir_activites() or d.restreint,
                     "pointage": agent.peut_pointer and (d.restreint or d.peut_lire_activite(activite)),
+                    "ajout_sur_place": agent.peut_pointer and d.peut_voir_participants(),
+                    "confirmer": not d.restreint and bool(d.activites_modifiables),
                     "participants": d.peut_voir_participants(),
+                    "a_contacter": d.peut_voir_a_contacter(),
+                    "renouvellement": d.peut_preparer_renouvellement(),
                     "coordonnees": d.peut_voir_coordonnees(participant) or (
                         agent.acces_coordonnees == "secteurs" and d.peut_voir_participants()),
                     "absences": d.peut_voir_absences(),
@@ -56,6 +60,20 @@ class ResumeFideleAuxRegles(TestCase):
         self.assertEqual(resume["pointage"], "Sur ses séances")
         for cle in ("participants", "coordonnees", "statistiques", "comptes", "absences"):
             self.assertEqual(resume[cle], "Non", cle)
+
+    def test_exceptions_qui_ferment_tout(self):
+        # Lecture générale, mais aucun accès sur les deux ensembles : ni pointage ni statistiques en réalité.
+        from core.models import Ensemble
+
+        creer_activite("Gym douce")
+        agent = creer_agent("animateur", statistiques=True)
+        for ensemble in Ensemble.objects.all():
+            DroitSecteur.objects.create(agent=agent, ensemble=ensemble, niveau=Niveau.AUCUN)
+        d = Droits(agent)
+        self.assertFalse(d.activites_lisibles)
+        resume = {ligne["cle"]: ligne["etat"] for ligne in resume_reglages(agent, 2)}
+        self.assertEqual(resume["pointage"], "non")
+        self.assertEqual(resume["statistiques"], "non")
 
     def test_compte_ajuste_reconnu(self):
         agent = creer_agent("agent")
@@ -86,12 +104,14 @@ class EcransDesDroits(TestCase):
         self.assertContains(self.client.get("/administration/"), "Voir qui peut faire quoi selon le profil")
 
     def test_liste_des_collegues_avec_leurs_droits(self):
+        creer_activite("Gym douce")  # sans activité visible, les statistiques ne servent à rien
         animateur = creer_agent("animateur", nom="Julien Rey")
         animateur.statistiques = True
         animateur.save()
         reponse = self.client.get("/administration/collegues/")
         self.assertContains(reponse, "Julien Rey")
         self.assertContains(reponse, "Animateur (ajusté)")
+        self.assertNotContains(reponse, "(ajusté) (ajusté)")
         self.assertContains(reponse, "Statistiques")
 
     def test_fiche_d_un_collegue_detaille_ses_droits(self):
@@ -99,6 +119,17 @@ class EcransDesDroits(TestCase):
         reponse = self.client.get(f"/administration/collegues/{agent.uuid}/")
         self.assertContains(reponse, "Ceux du profil « Animateur »")
         self.assertContains(reponse, "Téléphone et e-mail des participants")
+
+    def test_role_explique_a_l_ajout_d_un_collegue(self):
+        reponse = self.client.get("/administration/collegues/ajouter/")
+        self.assertContains(reponse, "Organise les activités au quotidien")
+        self.assertContains(reponse, "Qui peut faire quoi avec chaque rôle ?")
+        gestionnaire = ModeleDroits.objects.get(code="gestionnaire")
+        recap = self.client.post("/administration/collegues/ajouter/", {
+            "nom_complet": "Marc Durand", "email": "marc.durand@exemple.fr", "profil": gestionnaire.pk,
+            "mode_connexion": "local"})
+        self.assertContains(recap, "Coordonnées : toutes")
+        self.assertNotContains(recap, "Comptes et droits")
 
     def test_refuse_sans_le_droit_des_comptes(self):
         client = Client()

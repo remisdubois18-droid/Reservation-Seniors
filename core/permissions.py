@@ -150,6 +150,11 @@ class Droits:
             ).exists()
         return False
 
+    def peut_saisir_coordonnees_nouvelle_fiche(self):
+        """Une fiche sans inscription n'appartient à aucun secteur : seuls les comptes « toutes » en verront les
+        coordonnées après sa création ; les autres ne les saisissent pas (ils ne pourraient plus les corriger)."""
+        return self.actif and not self.restreint and self.user.acces_coordonnees == AccesCoordonnees.TOUTES
+
     def peut_voir_absences(self):
         """RG-23 : liste des absences répétées visible de tous les agents, sauf profil intervenant."""
         return self.actif and not self.restreint
@@ -229,7 +234,8 @@ OUI, PARTIEL, NON = "oui", "partiel", "non"
 def resume_reglages(r, exceptions=0):
     """Liste de dict (cle, question, court, reponse, etat) pour l'objet `r` (Agent ou ModeleDroits).
 
-    `exceptions` : nombre de réglages par secteur (ensemble ou activité) propres au compte.
+    `exceptions` : nombre de réglages par secteur (ensemble ou activité) propres au compte. Pour un compte réel,
+    l'accès effectif aux activités est calculé par la classe Droits (exceptions comprises).
     """
     seul = r.seulement_ses_seances
     niveaux = {Niveau.MODIFICATION: ("Voir et modifier", OUI), Niveau.LECTURE: ("Voir seulement", PARTIEL),
@@ -246,7 +252,14 @@ def resume_reglages(r, exceptions=0):
         seances = niveaux[r.niveau_general]
         if exceptions:
             seances = (f"{seances[0]}, sauf {exceptions} exception{'s' if exceptions > 1 else ''}", PARTIEL)
-    lit_des_seances = seul or r.niveau_general != Niveau.AUCUN or exceptions > 0
+    if getattr(r, "is_authenticated", False) and r.pk:  # compte réel : droits effectifs
+        effectifs = Droits(r)
+        lit_des_seances = seul or bool(effectifs.activites_lisibles)
+        modifie_des_seances = not seul and bool(effectifs.activites_modifiables)
+    else:  # profil préréglé : pas d'exception par secteur
+        lit_des_seances = seul or r.niveau_general != Niveau.AUCUN
+        modifie_des_seances = not seul and r.niveau_general == Niveau.MODIFICATION
+    fiches = Niveau.AUCUN if seul else r.participants
     if not r.peut_pointer or not lit_des_seances:
         pointage = ("Non", NON)
     else:
@@ -254,9 +267,18 @@ def resume_reglages(r, exceptions=0):
     lignes = [
         ("seances", "Séances et inscrits (inscrire, créer, modifier, annuler)", "Séances", seances),
         ("pointage", "Faire le pointage", "Pointage", pointage),
-        ("participants", "Fiches des participants", "Fiches", ("Non", NON) if seul else niveaux[r.participants]),
+        ("ajout_sur_place", "Ajouter une personne au pointage", "Ajout sur place",
+         oui_non(pointage[1] != NON and fiches != Niveau.AUCUN)),
+        ("confirmer", "Confirmer ou non les inscriptions « à confirmer »", "Inscriptions à confirmer",
+         oui_non(modifie_des_seances)),
+        ("participants", "Fiches des participants", "Fiches", niveaux[fiches]),
         ("coordonnees", "Téléphone et e-mail des participants", "Coordonnées",
-         ("Non", NON) if seul or r.participants == Niveau.AUCUN else coordonnees[r.acces_coordonnees]),
+         ("Non", NON) if fiches == Niveau.AUCUN else coordonnees[r.acces_coordonnees]),
+        ("a_contacter", "Personnes à contacter (sans e-mail)", "À contacter",
+         {Niveau.MODIFICATION: ("Voir et noter « prévenu(e) »", OUI), Niveau.LECTURE: ("Voir seulement", PARTIEL),
+          Niveau.AUCUN: ("Non", NON)}[fiches]),
+        ("renouvellement", "Préparer le renouvellement de fin d’année", "Renouvellement",
+         oui_non(fiches == Niveau.MODIFICATION)),
         ("absences", "Absences répétées", "Absences répétées", oui_non(not seul)),
         ("statistiques", "Statistiques et export Excel", "Statistiques",
          oui_non(not seul and r.statistiques and lit_des_seances)),

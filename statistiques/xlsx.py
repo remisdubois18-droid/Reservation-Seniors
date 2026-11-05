@@ -25,12 +25,19 @@ class Cellule:
         self.style = style
 
 
+def _nettoyer_nom(nom):
+    # Excel refuse une apostrophe au début ou à la fin du nom d'un onglet.
+    return nom.strip().strip("'").strip()
+
+
 def nom_de_feuille(nom, deja):
-    propre = _CARACTERES_INTERDITS.sub(" ", nom).strip()[:31] or "Feuille"
+    propre = _nettoyer_nom(_CARACTERES_INTERDITS.sub(" ", nom)[:31]) or "Feuille"
+    if propre.lower() == "history":  # nom réservé par Excel
+        deja.add("history")
     candidat, n = propre, 2
     while candidat.lower() in deja:
         suffixe = f" ({n})"
-        candidat = propre[: 31 - len(suffixe)] + suffixe
+        candidat = _nettoyer_nom(propre[: 31 - len(suffixe)]) + suffixe
         n += 1
     deja.add(candidat.lower())
     return candidat

@@ -5,7 +5,8 @@
 <div class="done"><div class="done-ico a">{% ic 'userPlus' %}</div><h1>Vérifiez avant de créer le compte</h1></div>
 <div class="card pad-lg mt20">
   <div class="param"><div class="grow"><b>{{ d.nom_complet }}</b><span class="d">{{ d.email }}</span></div></div>
-  <div class="param"><div class="grow"><b>Rôle : {{ d.profil.nom }}</b><span class="d">{{ d.profil.description }}</span></div></div>
+  <div class="param"><div class="grow"><b>Rôle : {{ d.profil.nom }}</b><span class="d">{{ d.profil.description }}</span>
+    <div class="resume-droits">{% for r in resume %}{% if r.etat != 'non' %}<span class="{{ r.etat }}">{% if r.reponse == 'Oui' %}{{ r.court }}{% else %}{{ r.court }} : {{ r.reponse|lower }}{% endif %}</span>{% endif %}{% endfor %}</div></div></div>
   <div class="param"><div class="grow"><b>Connexion</b><span class="d">{% if d.mode_connexion == 'local' %}Mot de passe de l’application : un e-mail lui permettra de le choisir.{% elif d.mode_connexion == 'ldap' %}Annuaire de la collectivité (mot de passe Windows).{% else %}Compte Microsoft de la collectivité.{% endif %} Double authentification à la première connexion.</span></div></div>
 </div>
 <form method="post" class="form-foot">{% csrf_token %}

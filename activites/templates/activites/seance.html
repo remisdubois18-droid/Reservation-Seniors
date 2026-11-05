@@ -9,7 +9,7 @@
 {% if peut_pointer %}<div class="notice p mb20">{% ic 'check' %}<div class="grow">Le pointage de cette séance est ouvert.</div><a class="btn btn-primary" href="{% url 'accueil:pointage' seance.uuid %}">{% if seance.feuille %}Voir le pointage{% else %}Faire le pointage{% endif %}</a></div>{% endif %}
 {% if peut_gerer and not commencee and onglet != 'seance' %}<div class="btns mb20">
   <a class="btn btn-secondary" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'edit' %}Modifier la séance</a>
-  <a class="btn btn-danger" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
+  <a class="btn btn-secondary" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
 </div>{% endif %}
 <nav class="tabs" aria-label="Onglets de la séance">
   <a href="?onglet=inscrits"{% if onglet == 'inscrits' %} class="on" aria-current="page"{% endif %}>{% ic 'users' %}Inscrits <span class="cnt">{{ inscrits|length }}</span></a>

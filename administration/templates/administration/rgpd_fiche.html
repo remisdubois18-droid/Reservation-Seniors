@@ -2,10 +2,11 @@
 {% block titre %}Données personnelles{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
-<a class="back" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'arrowL' %}Retour à la fiche</a>
+{% if request.droits.peut_voir_participants %}<a class="back" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'arrowL' %}Retour à la fiche</a>
+{% else %}<a class="back" href="{% url 'administration:rgpd_recherche' %}">{% ic 'arrowL' %}Données personnelles</a>{% endif %}
 <div class="page-head"><div><h1>Données personnelles de {{ participant.nom_affiche }}</h1><div class="sub">Demandes de la personne au titre du RGPD.</div></div></div>
 <div class="grid g2">
-  <a class="bigact" href="?action=exporter"><span class="ico b">{% ic 'download' %}</span><span><b>Exporter ses données</b><span class="d">Droit d’accès : un fichier avec la fiche, les adhésions, les inscriptions, les présences et l’historique.</span></span></a>
-  <a class="bigact" href="?action=anonymiser"><span class="ico r">{% ic 'trash' %}</span><span><b>Anonymiser la fiche</b><span class="d">Droit à l’effacement : nom, coordonnées et note effacés définitivement ; les statistiques restent.</span></span></a>
+  <a class="bigact" href="?action=exporter"><span class="ico b">{% ic 'download' %}</span><span><b>Exporter ses données</b><span class="d">Droit d’accès : un fichier avec la fiche, les adhésions, les inscriptions, les présences, les e-mails reçus, les demandes de contact et l’historique.</span></span></a>
+  <a class="bigact" href="?action=anonymiser"><span class="ico r">{% ic 'trash' %}</span><span><b>Anonymiser la fiche</b><span class="d">Droit à l’effacement : nom, coordonnées, note et motifs de retrait effacés définitivement ; les statistiques restent.</span></span></a>
 </div>
 {% endblock %}

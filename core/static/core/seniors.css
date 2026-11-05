@@ -450,7 +450,8 @@ a.upc-item{color:inherit;text-decoration:none}a.upc-item:hover b{color:var(--plu
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:16px}
 .lrow input[type=radio]{width:28px;height:28px;accent-color:var(--plum);flex:none}label.lrow:has(input:checked){border-color:var(--plum);background:var(--plum-wash)}
 .daystrip.sept{grid-template-columns:auto repeat(7,minmax(0,1fr)) auto}
-@media (max-width:760px){.daystrip.sept{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.daystrip.six{grid-template-columns:auto repeat(6,minmax(0,1fr)) auto}
+@media (max-width:760px){.daystrip.sept{grid-template-columns:repeat(7,minmax(0,1fr))}.daystrip.six{grid-template-columns:repeat(6,minmax(0,1fr))}}
 /* Liens dans le texte : zone tactile d'au moins 48 px */
 a.lien{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font-weight:650}
 
@@ -480,3 +481,6 @@ a.lien{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font
 .droits-liste{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;margin-top:12px;font-size:16px}
 .droits-liste dt{color:var(--ink)}
 .droits-liste dd{margin:0;font-weight:600;text-align:right}
+details.suite > summary{list-style:none;display:inline-flex}
+details.suite > summary::-webkit-details-marker{display:none}
+details.suite[open] > summary{display:none}

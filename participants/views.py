@@ -105,6 +105,8 @@ def contexte_fiche(request, participant):
     )
     for inscription in a_venir:
         inscription.lien = droits.peut_voir_activites() and droits.peut_voir_seance(inscription.seance)
+    # Activités suivies (étiquettes sous le nom, comme le prototype) et les 3 prochaines séances, le reste replié.
+    activites_suivies = list(dict.fromkeys(i.seance.activite for i in a_venir))
     historique = _historique(participant)
     for ligne in historique:
         if ligne["type"] == "retrait":
@@ -114,7 +116,9 @@ def contexte_fiche(request, participant):
         "adhesion": services.adhesion(participant, annee),
         "adhesion_suivante": services.adhesion(participant, annee + 1),
         "annee": annee,
-        "a_venir": a_venir,
+        "a_venir": a_venir[:3],
+        "a_venir_suite": a_venir[3:],
+        "activites_suivies": activites_suivies,
         "nb_presences": LignePointage.objects.filter(
             participant=participant, present=True, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
         ).count(),
@@ -151,7 +155,8 @@ def fiche(request, uuid):
 def creer(request):
     _section(request)
     annee = services.annee_courante()
-    form = FicheForm(request.POST or None, annee=annee, homonymes=services.homonymes)
+    form = FicheForm(request.POST or None, annee=annee, homonymes=services.homonymes,
+                     avec_coordonnees=request.droits.peut_saisir_coordonnees_nouvelle_fiche())
     if request.method == "POST" and form.is_valid():
         participant = services.creer(request.user, form.cleaned_data, form.cleaned_data["formules"])
         messages.success(request, "Fiche créée.")

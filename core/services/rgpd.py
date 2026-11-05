@@ -1,8 +1,9 @@
 """Droits des personnes (section 12) : export de la fiche (droit d'accès) et anonymisation (droit à l'effacement).
 
 L'anonymisation garde les statistiques (présences, absences, inscriptions) mais efface tout ce qui permet de
-reconnaître la personne : nom, prénom, e-mail, téléphone, note, e-mails en file, lignes « À contacter », et les
-détails du journal la concernant (le journal ne contient jamais son nom dans le texte : core/journal.py).
+reconnaître la personne : nom, prénom, e-mail, téléphone, note, motifs de retrait saisis par les agents, e-mails
+en file, lignes « À contacter », et les détails du journal la concernant (le journal ne contient jamais son nom
+dans le texte : core/journal.py).
 """
 
 import json
@@ -58,6 +59,18 @@ def exporter(participant):
             .select_related("feuille__seance__activite")
             .order_by("feuille__seance__date")
         ],
+        "emails": [
+            {"cree_le": date(m.cree_le), "envoye_le": date(m.envoye_le), "adresse": m.destinataire,
+             "objet": m.sujet, "texte": m.corps, "statut": m.get_statut_display()}
+            for m in EmailEnFile.objects.filter(participant=participant).order_by("cree_le")
+        ],
+        "a_contacter": [
+            {"raison": a.get_raison_display(), "detail": a.detail,
+             "seance": f"{a.seance.activite.nom} {a.seance.date.isoformat()}" if a.seance else None,
+             "cree_le": date(a.cree_le), "prevenu_le": date(a.prevenu_le),
+             "prevenu_par": a.prevenu_par.nom_complet if a.prevenu_par else None}
+            for a in participant.a_contacter.select_related("seance__activite", "prevenu_par").order_by("cree_le")
+        ],
         "journal": [
             {"le": date(e.le), "par": e.agent_libelle, "action": e.resume}
             for e in Evenement.objects.filter(participant=participant).order_by("le")
@@ -88,6 +101,8 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.desactive_le = participant.desactive_le or timeutils.now()
     participant.anonymise_le = timeutils.now()
     participant.save()
+    # Les motifs de retrait sont du texte libre saisi par les agents (« hospitalisée »…) : effacés aussi.
+    participant.inscriptions.exclude(motif_retrait="").update(motif_retrait="")
     AContacter.objects.filter(participant=participant).delete()
     EmailEnFile.objects.filter(participant=participant).delete()
     Evenement.objects.filter(participant=participant).update(details={})

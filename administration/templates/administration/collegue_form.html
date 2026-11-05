@@ -8,9 +8,9 @@
   {% include "core/_erreurs_form.html" %}
   <div class="card pad-lg mb20"><h2 class="h2">1. Qui est cette personne ?</h2>{% include "administration/_identite_champs.html" %}</div>
   <div class="card pad-lg"><h2 class="h2">2. Quel est son rôle ?</h2>
-    <p class="muted mb16">Les droits pourront être ajustés ensuite, activité par activité.</p>
+    <p class="muted mb16">Les droits pourront être ajustés ensuite, activité par activité. <a class="lien" href="{% url 'administration:modeles' %}">Qui peut faire quoi avec chaque rôle ?</a></p>
     <fieldset class="field"><legend class="sr">Rôle</legend><div class="rows">
-      {% for option in form.profil %}<label class="lrow">{{ option.tag }}<div class="grow"><div class="t1">{{ option.choice_label }}</div></div></label>{% endfor %}
+      {% for option in form.profil %}<label class="lrow">{{ option.tag }}<div class="grow"><div class="t1">{{ option.choice_label }}</div>{% if option.data.value.instance.description %}<div class="t2">{{ option.data.value.instance.description }}</div>{% endif %}</div></label>{% endfor %}
     </div>{% for e in form.profil.errors %}<span class="erreur">{{ e }}</span>{% endfor %}</fieldset>
   </div>
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'arrowR' %}Vérifier</button></div>

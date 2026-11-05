@@ -66,10 +66,28 @@ def jour(request):
         seance.etat = etat(seance, maintenant)
         seance.pointable = request.droits.peut_pointer(seance)
         seance.consultable = request.droits.peut_voir_activites() and request.droits.peut_voir_seance(seance)
-    jours = [lundi + dt.timedelta(days=i) for i in range(7 if choisi.weekday() >= 5 else 5)]
+    # Bandeau : du lundi au vendredi, plus le samedi et le dimanche s'il y a une séance visible (comme le calendrier).
+    week_end = set(
+        request.droits.filtrer_seances(Seance.objects.filter(date__gte=lundi + dt.timedelta(days=5),
+                                                             date__lte=lundi + dt.timedelta(days=6)))
+        .values_list("date", flat=True)
+    )
+    nb_jours = 5
+    if lundi + dt.timedelta(days=6) in week_end or choisi.weekday() >= 5:
+        nb_jours = 7  # un jour de week-end choisi : les deux jours restent accessibles
+    elif lundi + dt.timedelta(days=5) in week_end:
+        nb_jours = 6
+    jours = [lundi + dt.timedelta(days=i) for i in range(nb_jours)]
     a_contacter = 0
     if request.droits.peut_voir_a_contacter():
-        a_contacter = AContacter.objects.filter(prevenu_le__isnull=True).count()
+        # Une personne peut avoir plusieurs messages en attente : on compte les personnes.
+        a_contacter = (AContacter.objects.filter(prevenu_le__isnull=True)
+                       .values("participant").distinct().count())
+    # Pointage hors connexion : seulement pour un compte qui peut pointer une séance prévue aujourd'hui.
+    aujourdhui = request.droits.filtrer_seances(
+        Seance.objects.filter(date=timeutils.today(), statut=Seance.Statut.PREVUE).select_related("activite")
+    )
+    hors_connexion = any(request.droits.peut_pointer(s) for s in aujourdhui)
     return render(
         request,
         "accueil/jour.html",
@@ -83,6 +101,7 @@ def jour(request):
             "ferie": ferie(choisi),
             "a_contacter": a_contacter,
             "maintenant": maintenant,
+            "hors_connexion": hors_connexion,
         },
     )
 

@@ -79,6 +79,9 @@ def accueil(request):
             ("sliders", "Régler les paramètres", reverse("administration:parametres"), ""),
             ("mail", "Modifier les textes des e-mails", reverse("administration:emails"), ""),
         ]
+    if d.peut_gerer_donnees_personnelles():
+        taches.append(("shield", "Répondre à une demande sur les données personnelles",
+                       reverse("administration:rgpd_recherche"), ""))
     if d.peut_voir_journal():
         taches.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"), ""))
         conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
@@ -117,7 +120,8 @@ def ajouter_collegue(request):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         if request.POST.get("confirme") != "1":
-            return render(request, "administration/collegue_recap.html", {"form": form, "d": d})
+            return render(request, "administration/collegue_recap.html",
+                          {"form": form, "d": d, "resume": resume_reglages(d["profil"])})
         try:
             agent = comptes.creer(request.user, d["email"], d["nom_complet"], d["profil"], d["mode_connexion"],
                                   form.identifiant_externe)
@@ -354,6 +358,14 @@ def _debut_du_jour(jour, decalage=0):
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())
+def rgpd_recherche(request):
+    """Choisir la personne qui fait une demande (export ou anonymisation), fiches actives ou désactivées."""
+    _section(request)
+    personnes = Participant.objects.filter(anonymise_le__isnull=True).order_by("nom", "prenom")
+    return render(request, "administration/rgpd_recherche.html", {"personnes": personnes})
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
 def rgpd_fiche(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
@@ -368,10 +380,13 @@ def rgpd_fiche(request, uuid):
         if request.method == "POST" and request.POST.get("confirme") == "1":
             rgpd.anonymiser(request.user, participant)
             messages.success(request, "Fiche anonymisée.")
-            return redirect("participants:liste")
+            if request.droits.peut_voir_participants():
+                return redirect("participants:liste")
+            return redirect("administration:rgpd_recherche")
         return render(request, "core/confirmer.html", {
             "question": f"Anonymiser la fiche de {participant.nom_affiche} ?",
-            "texte": "Le nom, le prénom, l’e-mail, le téléphone et la note seront effacés définitivement. Les "
+            "texte": "Le nom, le prénom, l’e-mail, le téléphone, la note et les motifs de retrait seront effacés "
+                     "définitivement. Les "
                      "statistiques sont conservées. Cette action ne peut pas être annulée.",
             "bouton": "Oui, anonymiser", "icone": "trash", "couleur": "r", "classe_bouton": "btn-red",
             "retour": reverse("administration:rgpd_fiche", args=[participant.uuid]),

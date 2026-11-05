@@ -7,6 +7,6 @@
   <h1>{% if raison == 'annulee' %}Séance annulée{% else %}Pointage le jour même{% endif %}</h1>
   <p class="lead">{% if raison == 'annulee' %}Il n’y a rien à pointer.{% else %}Le pointage de cette séance s’ouvrira le {{ seance.date|date_texte }} à {{ seance.heure_debut|heure }}.{% endif %}</p>
   {% include "core/_seance_recap.html" %}
-  <div class="done-actions"><a class="btn btn-primary btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Retour aux activités</a></div>
+  <div class="done-actions"><a class="btn btn-primary btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Retour aux activités du jour</a></div>
 </div>
 {% endblock %}

@@ -8,7 +8,8 @@ class FormulesField(forms.ModelMultipleChoiceField):
         super().__init__(
             queryset=Formule.objects.filter(actif=True),
             widget=forms.CheckboxSelectMultiple,
-            required=False,
+            required=True,  # RG-01 : une adhésion porte au moins une formule
+            error_messages={"required": "Cochez au moins une formule."},
             **kwargs,
         )
 
@@ -47,12 +48,6 @@ class FicheForm(forms.ModelForm):
     def clean_prenom(self):
         return self.cleaned_data["prenom"].strip()
 
-    def clean_formules(self):
-        formules = self.cleaned_data["formules"]
-        if not formules:
-            raise forms.ValidationError("Cochez au moins une formule.")
-        return formules
-
     def clean(self):
         donnees = super().clean()
         if self.homonymes is not None and donnees.get("nom") and donnees.get("prenom"):
@@ -67,9 +62,3 @@ class FicheForm(forms.ModelForm):
 
 class FormulesForm(forms.Form):
     formules = FormulesField(label="Formule(s)")
-
-    def clean_formules(self):
-        formules = self.cleaned_data["formules"]
-        if not formules:
-            raise forms.ValidationError("Cochez au moins une formule.")
-        return formules
