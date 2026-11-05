@@ -1,9 +1,13 @@
 /* Pointage hors connexion (section 10), chargé sur toutes les pages des agents connectés.
 
    - En ligne : enregistre le service worker et garde sur l'appareil les séances du jour avec les prénoms et noms
-     des inscrits (jamais les coordonnées), rafraîchis régulièrement.
-   - Hors connexion : un pointage validé est mis dans une file sur l'appareil ; il part tout seul au retour de la
-     connexion. Bandeau visible : « Hors connexion — X pointage(s) en attente d'envoi ».
+     des inscrits (jamais les coordonnées), rafraîchis régulièrement. Après chaque rafraîchissement, le service
+     worker recharge la page hors connexion pour l'agent connecté (elle est effacée à la déconnexion).
+   - Hors connexion (ou réseau qui ne répond pas, voir pointage.js) : un pointage validé est mis dans une file sur
+     l'appareil ; il part tout seul au retour de la connexion. Bandeau visible : « Hors connexion — X pointage(s) en
+     attente d'envoi ».
+   - Les éléments [data-hors-ligne-seulement] (bouton « Pointage hors connexion » de l'Accueil) ne sont visibles
+     que sans réseau.
    - Après envoi, les données de la séance sont effacées de l'appareil ; à la déconnexion, tout est effacé
      (avertissement s'il reste des pointages non envoyés). */
 'use strict';
@@ -12,16 +16,23 @@
   var CLE_DONNEES = 'seniors.hc.donnees';
   var CLE_FILE = 'seniors.hc.envois';
   var CLE_RAFRAICHI = 'seniors.hc.rafraichi';
+  var CLE_ANNONCES = 'seniors.hc.annonces';      // messages à montrer sur la page suivante (onglet seulement)
+  var CLE_ORDRE = 'seniors.pointage.ordre';        // préférences de l'écran de pointage (pointage.js)
+  var CLE_AFFICHAGE = 'seniors.pointage.affichage';
+  var PREFIXE_CHOIX = 'seniors.pointage.encours.'; // choix en cours de l'écran de pointage (pointage.js)
   var URL_DONNEES = '/accueil/hors-connexion/donnees/';
   var URL_JETON = '/accueil/hors-connexion/jeton/';
   var URL_ENVOI = '/accueil/hors-connexion/envoyer/';
   var URL_PAGE = '/accueil/hors-connexion/';
+  var URL_POINTAGE = '/accueil/pointage/';
   var agent = document.body && document.body.dataset.agent;
   if (!agent) return;
 
   function lire(cle, defaut) {
     try { var v = JSON.parse(localStorage.getItem(cle)); return v === null ? defaut : v; } catch (e) { return defaut; }
   }
+  // Préférences d'affichage écrites telles quelles par pointage.js (« alpha », « nom »…), sans JSON.
+  function lireTexte(cle, defaut) { try { return localStorage.getItem(cle) || defaut; } catch (e) { return defaut; } }
   // Passe à vrai quand l'agent se déconnecte : une réponse réseau arrivée après coup (rafraîchissement, envoi)
   // ne doit plus rien réécrire sur l'appareil.
   var depart = false;
@@ -49,6 +60,26 @@
     t.textContent = texte;
     zone.appendChild(t);
     setTimeout(function () { t.classList.add('fin'); setTimeout(function () { t.remove(); }, 450); }, 6000);
+  }
+  // Message à montrer sur la page suivante (après un changement de page).
+  function annoncer(texte, genre) {
+    try {
+      var liste = JSON.parse(sessionStorage.getItem(CLE_ANNONCES) || '[]');
+      liste.push({ texte: texte, genre: genre || 'success' });
+      sessionStorage.setItem(CLE_ANNONCES, JSON.stringify(liste));
+    } catch (e) { /* rien */ }
+  }
+  function afficherAnnonces() {
+    try {
+      var liste = JSON.parse(sessionStorage.getItem(CLE_ANNONCES) || '[]');
+      sessionStorage.removeItem(CLE_ANNONCES);
+      liste.forEach(function (a) { if (a && a.texte) message(a.texte, a.genre); });
+    } catch (e) { /* rien */ }
+  }
+
+  // Éléments utiles seulement sans réseau (bouton « Pointage hors connexion » de l'Accueil).
+  function majHorsLigneSeulement() {
+    document.querySelectorAll('[data-hors-ligne-seulement]').forEach(function (e) { e.hidden = navigator.onLine; });
   }
 
   // --- File d'envoi --------------------------------------------------------------------------------------
@@ -109,6 +140,8 @@
               return r.json().then(function (rep) {
                 retirerDeLaFile(envoi.id_client);
                 oublierSeance(envoi.seance);
+                // Le serveur a répondu : les choix gardés par l'écran de pointage n'ont plus d'utilité.
+                try { sessionStorage.removeItem(PREFIXE_CHOIX + envoi.seance); } catch (e) { /* rien */ }
                 if (rep.issue === 'conflit') {
                   message(rep.message, 'warning');
                   ecrire('seniors.hc.ecart', rep.ecart);
@@ -148,13 +181,23 @@
     fetch(URL_DONNEES, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (!d) return;
+        if (!d || depart) return;
         d.agent = agent;
         ecrire(CLE_DONNEES, d);
         ecrire(CLE_RAFRAICHI, Date.now());
         rendrePage();
+        garderPage();
       })
       .catch(function () { /* hors ligne */ });
+  }
+
+  // Demande au service worker de recharger et ranger la page hors connexion, pour l'agent connecté. Sans cela,
+  // après « Quitter » (qui vide le cache), la page manquerait le jour où le réseau ne passe pas.
+  function garderPage() {
+    if (depart || !('serviceWorker' in navigator) || !document.body.dataset.sw) return;
+    navigator.serviceWorker.ready.then(function (inscription) {
+      if (!depart && inscription.active) inscription.active.postMessage({ type: 'garder-page' });
+    }).catch(function () { /* rien */ });
   }
 
   function donneesDuJour() {
@@ -173,15 +216,19 @@
   }
 
   window.SeniorsHorsConnexion = {
-    enregistrerPointage: function (form, etat) {
+    // Met le pointage de l'écran 7.2 dans la file, puis ouvre la page hors connexion. « texte » et « genre » :
+    // message montré à l'agent sur cette page (par défaut, celui du mode hors connexion).
+    enregistrerPointage: function (form, etat, texte, genre) {
       var presences = {};
       Object.keys(etat).forEach(function (nom) {
         if (nom.indexOf('etat-') === 0) presences[nom.slice(5)] = etat[nom] !== 'absent';
       });
       enregistrer(form.dataset.seance, form.dataset.activite || '', presences);
-      try { sessionStorage.setItem('seniors.hc.message', 'Pointage gardé sur la tablette : il sera envoyé dès le retour de la connexion.'); } catch (e) { /* rien */ }
+      annoncer(texte || 'Pointage gardé sur la tablette : il sera envoyé dès le retour de la connexion.', genre);
       window.location.href = URL_PAGE;
-    }
+    },
+    // Message à montrer sur la page suivante (genre : success, warning, error ou info).
+    annoncer: annoncer
   };
 
   // --- Page de pointage hors connexion -------------------------------------------------------------------
@@ -198,9 +245,11 @@
     return new URLSearchParams(window.location.search).get('seance');
   }
 
-  function rendrePage() {
+  // « force » : redessine même si un pointage est en cours de saisie. Sinon (rafraîchissement, envoi, retour du
+  // réseau), un pointage ouvert n'est jamais redessiné : les choix de l'agent seraient perdus.
+  function rendrePage(force) {
     var racine = document.getElementById('hors-connexion');
-    if (!racine) return;
+    if (!racine || (!force && racine.dataset.saisie)) return;
     var uuid = racine.dataset.ouverte || seanceDemandee();
     var donnees = donneesDuJour();
     var seance = donnees && uuid ? donnees.seances.filter(function (s) { return s.uuid === uuid; })[0] : null;
@@ -210,11 +259,13 @@
 
   function rendreListe(racine, donnees) {
     racine.dataset.ouverte = '';
+    racine.dataset.saisie = '';
     var tete = el('div', 'page-head');
     var titre = el('div');
     titre.appendChild(el('h1', '', 'Pointage hors connexion'));
     titre.appendChild(el('div', 'sub', navigator.onLine
-      ? 'Séances du jour gardées sur cette tablette. La connexion est revenue : les pointages partent tout seuls.'
+      ? 'Séances du jour gardées sur cette tablette. La connexion est revenue : les pointages en attente partent ' +
+        'tout seuls, et « Faire le pointage » ouvre l’écran de pointage habituel.'
       : 'Pas de réseau : vous pouvez pointer, le pointage sera envoyé au retour de la connexion.'));
     tete.appendChild(titre);
     racine.appendChild(tete);
@@ -245,11 +296,18 @@
         action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Déjà validé'));
       } else if (!commence) {
         action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Pointage à ' + s.horaire.split(' – ')[0]));
+      } else if (navigator.onLine) {
+        // Réseau présent : l'écran de pointage habituel (ordre, « Ajouter une personne », avertissement si la
+        // séance est ouverte sur un autre appareil). Si le réseau ne répond pas, le service worker remontre cette
+        // page, qui ouvre alors directement le pointage de la séance demandée.
+        var lien = el('a', 'btn btn-primary btn-block', 'Faire le pointage');
+        lien.href = URL_POINTAGE + s.uuid + '/';
+        action.appendChild(lien);
       } else {
         var bouton = el('button', 'btn btn-primary btn-block', 'Faire le pointage');
         bouton.type = 'button';
         bouton.addEventListener('click', function () {
-          racine.dataset.ouverte = s.uuid; racine.dataset.fermee = ''; rendrePage(); window.scrollTo(0, 0);
+          racine.dataset.ouverte = s.uuid; racine.dataset.fermee = ''; rendrePage(true); window.scrollTo(0, 0);
         });
         action.appendChild(bouton);
       }
@@ -260,10 +318,21 @@
   }
 
   function rendrePointage(racine, s) {
+    racine.dataset.saisie = '1';
+    // Préférences mémorisées sur l'appareil par l'écran de pointage habituel (ordre et affichage des noms).
+    var ordre = lireTexte(CLE_ORDRE, 'inscription');
+    var affichage = lireTexte(CLE_AFFICHAGE, 'prenom');
+    var nomAffiche = function (p) { return affichage === 'nom' ? p.nom + ' ' + p.prenom : p.prenom + ' ' + p.nom; };
+    var cleAlpha = function (p) { return (p.nom + ' ' + p.prenom).toLocaleLowerCase('fr'); };
+    var inscrits = s.inscrits.slice().sort(ordre === 'alpha'
+      ? function (a, b) { return cleAlpha(a).localeCompare(cleAlpha(b), 'fr'); }
+      : function (a, b) { return (a.ordre || 0) - (b.ordre || 0); });
     var haut = el('div', 'pt-top');
     var retour = el('button', 'back', '← Retour');
     retour.type = 'button';
-    retour.addEventListener('click', function () { racine.dataset.fermee = '1'; racine.dataset.ouverte = ''; rendrePage(); });
+    retour.addEventListener('click', function () {
+      racine.dataset.fermee = '1'; racine.dataset.ouverte = ''; rendrePage(true);
+    });
     haut.appendChild(retour);
     var titre = el('div');
     titre.appendChild(el('h1', '', s.activite));
@@ -276,9 +345,9 @@
     racine.appendChild(haut);
     racine.appendChild(el('div', 'pt-hint a', 'Hors connexion : tout le monde est noté présent. Touchez « Absent » pour les personnes qui ne sont pas venues. Le pointage sera envoyé au retour de la connexion.'));
     var liste = el('div', 'pt-list');
-    s.inscrits.forEach(function (p) {
+    inscrits.forEach(function (p) {
       var ligne = el('div', 'pt-row');
-      ligne.appendChild(el('div', 'pt-name', p.prenom + ' ' + p.nom));
+      ligne.appendChild(el('div', 'pt-name', nomAffiche(p)));
       var boutons = el('div', 'pt-btns');
       [['present', 'Présent', 'p'], ['absent', 'Absent', 'a']].forEach(function (b) {
         var label = el('label', 'pt-btn ' + b[2]);
@@ -304,10 +373,10 @@
     racine.appendChild(barre);
     function etat() {
       var presences = {}, absents = [];
-      s.inscrits.forEach(function (p) {
+      inscrits.forEach(function (p) {
         var abs = racine.querySelector('input[name="etat-' + p.uuid + '"][value="absent"]');
         presences[p.uuid] = !(abs && abs.checked);
-        if (abs && abs.checked) absents.push(p.prenom + ' ' + p.nom);
+        if (abs && abs.checked) absents.push(nomAffiche(p));
       });
       return { presences: presences, absents: absents };
     }
@@ -325,7 +394,7 @@
         enregistrer(s.uuid, s.activite, e.presences);
         message('Pointage gardé sur la tablette : il sera envoyé dès le retour de la connexion.');
         racine.dataset.fermee = '1'; racine.dataset.ouverte = '';
-        rendrePage();
+        rendrePage(true);
         envoyer();
       });
     });
@@ -348,6 +417,12 @@
           depart = true;
           toutEffacer();
           form.dataset.confirme = '1';
+          // Le service worker abandonne une remise en cache de la page encore en route, et vide aussi son cache.
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+              navigator.serviceWorker.controller.postMessage({ type: 'oublier' });
+            }
+          } catch (err) { /* rien */ }
           var vider = (window.caches && caches.keys) ? caches.keys().then(function (noms) {
             return Promise.all(noms.filter(function (n) { return n.indexOf('seniors-') === 0; })
               .map(function (n) { return caches.delete(n); }));
@@ -365,15 +440,15 @@
   if ('serviceWorker' in navigator && document.body.dataset.sw) {
     navigator.serviceWorker.register(document.body.dataset.sw, { scope: '/' }).catch(function () { /* rien */ });
   }
-  window.addEventListener('online', function () { majBandeau(); envoyer(); rafraichir(true); });
-  window.addEventListener('offline', function () { majBandeau(); rendrePage(); });
+  window.addEventListener('online', function () {
+    majHorsLigneSeulement(); majBandeau(); rendrePage(); envoyer(); rafraichir(true);
+  });
+  window.addEventListener('offline', function () { majHorsLigneSeulement(); majBandeau(); rendrePage(); });
   setInterval(function () { if (mesEnvois().length) envoyer(); }, 30000);
   document.addEventListener('DOMContentLoaded', function () {
     deconnexion();
-    try {
-      var texte = sessionStorage.getItem('seniors.hc.message');
-      if (texte) { sessionStorage.removeItem('seniors.hc.message'); message(texte); }
-    } catch (e) { /* rien */ }
+    afficherAnnonces();
+    majHorsLigneSeulement();
     majBandeau();
     rendrePage();
     afficherEcart();

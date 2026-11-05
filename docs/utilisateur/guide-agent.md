@@ -38,12 +38,21 @@ droite (cela efface aussi les données gardées sur la tablette, sauf vos régla
 
 Dans certains lieux, la tablette capte mal. Ce n'est pas grave :
 
-1. **Avant de partir**, ouvrez l'Accueil quand le réseau marche : la tablette garde les séances du jour et les noms des
-   inscrits.
+1. **Avant de partir**, quand le réseau marche, connectez-vous et ouvrez l'Accueil : la tablette garde les séances du
+   jour, les noms des inscrits et la page de pointage hors connexion. « Quitter » efface tout cela : il suffit de se
+   reconnecter et d'ouvrir l'Accueil pour que la tablette le garde de nouveau.
 2. Sur place, sans réseau, ouvrez l'application : la page **« Pointage hors connexion »** s'affiche. Pointez comme
-   d'habitude et validez.
+   d'habitude et validez. Les noms sont rangés et écrits comme vous l'avez choisi sur l'écran de pointage (ordre
+   alphabétique ou d'inscription, « Prénom Nom » ou « Nom Prénom »).
 3. Un bandeau sombre indique **« Hors connexion — 1 pointage en attente d'envoi »**.
 4. Quand le réseau revient, le pointage **part tout seul**. Un message le confirme.
+
+**Réseau faible** : parfois la tablette semble connectée, mais rien ne passe. Si l'envoi du pointage ne reçoit pas de
+réponse au bout de 15 secondes, le pointage est gardé sur la tablette (message « Le réseau ne répond pas… ») et part
+tout seul dès que la connexion le permet. Les absents cochés ne sont pas perdus.
+
+Le bouton **« Pointage hors connexion »** de l'Accueil n'apparaît que lorsque la tablette n'a plus de réseau. Si la
+page hors connexion est ouverte alors que le réseau est là, « Faire le pointage » ouvre l'écran de pointage habituel.
 
 **Ne touchez pas « Quitter » tant qu'un pointage attend** : il serait effacé (l'application vous prévient).
 Si la séance avait déjà été pointée sur une autre tablette avec des différences, un message vous propose de choisir la
