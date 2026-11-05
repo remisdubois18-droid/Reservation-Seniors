@@ -9,6 +9,7 @@ import datetime as dt
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -38,6 +39,7 @@ from core.models import (
     Parametres,
     Participant,
 )
+from core.permissions import reglages_differents, resume_reglages
 from core.services import comptes, rgpd
 from core.services.emails import REPERES
 
@@ -55,6 +57,7 @@ def accueil(request):
         taches += [
             ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"), ""),
             ("shield", "Changer les droits d’une personne", reverse("administration:comptes"), ""),
+            ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"), ""),
             ("tablet", "Donner un accès « pointage seul » à un intervenant",
              reverse("administration:acces_intervenant"), ""),
         ]
@@ -97,7 +100,12 @@ def lieux_ensembles(request):
 @exige(lambda d: d.peut_gerer_comptes())
 def comptes_liste(request):
     _section(request)
-    agents = Agent.objects.select_related("profil").order_by("-is_active", "nom_complet")
+    agents = list(Agent.objects.select_related("profil").annotate(nb_secteurs=Count("droits_secteurs"))
+                  .order_by("-is_active", "nom_complet"))
+    for agent in agents:
+        # Ce que la personne peut faire, en clair (« oui » et « en partie » seulement), et si c'est son profil.
+        agent.resume = [ligne for ligne in resume_reglages(agent, agent.nb_secteurs) if ligne["etat"] != "non"]
+        agent.ajuste = reglages_differents(agent)
     return render(request, "administration/comptes.html", {"agents": agents})
 
 
@@ -129,9 +137,12 @@ def _agent(uuid):
 def compte(request, uuid):
     _section(request)
     agent = _agent(uuid)
+    secteurs = agent.droits_secteurs.select_related("ensemble", "activite")
     return render(request, "administration/compte.html", {
         "agent": agent,
-        "secteurs": agent.droits_secteurs.select_related("ensemble", "activite"),
+        "secteurs": secteurs,
+        "resume": resume_reglages(agent, len(secteurs)),
+        "ajuste": reglages_differents(agent),
         "intervenant": Intervenant.objects.filter(compte=agent).first(),
         "est_moi": agent.pk == request.user.pk,
     })
@@ -250,7 +261,13 @@ def acces_intervenant(request):
 @exige(lambda d: d.peut_gerer_comptes())
 def modeles(request):
     _section(request)
-    return render(request, "administration/modeles.html", {"modeles": ModeleDroits.objects.all()})
+    modeles = list(ModeleDroits.objects.all())
+    colonnes = [resume_reglages(m) for m in modeles]
+    # Tableau « Qui peut faire quoi ? » : une ligne par droit, une colonne par profil préréglé.
+    lignes = [{"question": colonnes[0][i]["question"],
+               "cases": [{**c[i], "profil": m.nom} for c, m in zip(colonnes, modeles, strict=True)]}
+              for i in range(len(colonnes[0]))] if modeles else []
+    return render(request, "administration/modeles.html", {"modeles": modeles, "lignes": lignes})
 
 
 @exige(lambda d: d.peut_gerer_comptes())

@@ -1,9 +1,19 @@
 {% extends "core/base.html" %}
-{% block titre %}Profils préréglés{% endblock %}
-{% block main_class %}narrow{% endblock %}
+{% block titre %}Qui peut faire quoi ?{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:comptes' %}">{% ic 'arrowL' %}Collègues et droits</a>
-<div class="page-head"><div><h1>Profils préréglés</h1><div class="sub">Modèles de droits qu’on applique à un compte, puis qu’on ajuste. Modifier un profil ne change pas les comptes existants.</div></div></div>
+<div class="page-head"><div><h1>Qui peut faire quoi ?</h1><div class="sub">Les droits de chaque profil préréglé. Chaque collègue reçoit un profil ; ses droits peuvent ensuite être ajustés un par un (Collègues et droits).</div></div></div>
+<div class="card pad mb24">
+  <table class="matrice">
+    <caption class="sr">Droits de chaque profil préréglé</caption>
+    <thead><tr><th scope="col">Ce que la personne peut faire</th>{% for m in modeles %}<th scope="col">{{ m.nom }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for ligne in lignes %}
+      <tr><th scope="row">{{ ligne.question }}</th>{% for c in ligne.cases %}<td class="{{ c.etat }}" data-profil="{{ c.profil }}">{% if c.etat == 'non' %}{% ic 'minus' %}{% else %}{% ic 'check' %}{% endif %}{{ c.reponse }}</td>{% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+<h2 class="h2">Régler un profil préréglé</h2>
+<p class="muted mb16">Modifier un profil s’applique aux comptes créés ensuite ; les comptes existants gardent leurs droits.</p>
 <div class="rows">{% for m in modeles %}
   <a class="lrow" href="{% url 'administration:modele' m.code %}"><div class="grow"><div class="t1">{{ m.nom }}</div><div class="t2">{{ m.description }}</div></div>{% ic 'edit' 'chev' %}</a>
 {% endfor %}</div>

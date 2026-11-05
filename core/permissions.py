@@ -19,6 +19,7 @@ Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur s
 import functools
 
 from core.models import (
+    CHAMPS_DROITS,
     ORDRE_NIVEAU,
     AccesCoordonnees,
     Activite,
@@ -215,3 +216,66 @@ class Droits:
         if self.peut_administrer():
             entrees.append(("administration", "Administration", "shield", "administration:accueil"))
         return entrees
+
+
+# --- Lecture des droits par un administrateur -------------------------------------------------------------
+# Traduit des réglages (profil préréglé ou compte) en ce que la personne peut réellement faire, avec les mêmes
+# règles que la classe Droits (en particulier : « pointage seul » l'emporte sur tous les autres réglages).
+# Les tests vérifient que ce résumé et la classe Droits disent la même chose pour chaque profil.
+
+OUI, PARTIEL, NON = "oui", "partiel", "non"
+
+
+def resume_reglages(r, exceptions=0):
+    """Liste de dict (cle, question, court, reponse, etat) pour l'objet `r` (Agent ou ModeleDroits).
+
+    `exceptions` : nombre de réglages par secteur (ensemble ou activité) propres au compte.
+    """
+    seul = r.seulement_ses_seances
+    niveaux = {Niveau.MODIFICATION: ("Voir et modifier", OUI), Niveau.LECTURE: ("Voir seulement", PARTIEL),
+               Niveau.AUCUN: ("Non", NON)}
+    coordonnees = {AccesCoordonnees.TOUTES: ("Toutes", OUI), AccesCoordonnees.SECTEURS: ("De ses secteurs", PARTIEL),
+                   AccesCoordonnees.AUCUNE: ("Non", NON)}
+
+    def oui_non(valeur):
+        return ("Oui", OUI) if valeur else ("Non", NON)
+
+    if seul:
+        seances = ("Seulement celles qu’il anime", PARTIEL)
+    else:
+        seances = niveaux[r.niveau_general]
+        if exceptions:
+            seances = (f"{seances[0]}, sauf {exceptions} exception{'s' if exceptions > 1 else ''}", PARTIEL)
+    lit_des_seances = seul or r.niveau_general != Niveau.AUCUN or exceptions > 0
+    if not r.peut_pointer or not lit_des_seances:
+        pointage = ("Non", NON)
+    else:
+        pointage = ("Sur ses séances", PARTIEL) if seul else ("Oui", OUI)
+    lignes = [
+        ("seances", "Séances et inscrits (inscrire, créer, modifier, annuler)", "Séances", seances),
+        ("pointage", "Faire le pointage", "Pointage", pointage),
+        ("participants", "Fiches des participants", "Fiches", ("Non", NON) if seul else niveaux[r.participants]),
+        ("coordonnees", "Téléphone et e-mail des participants", "Coordonnées",
+         ("Non", NON) if seul or r.participants == Niveau.AUCUN else coordonnees[r.acces_coordonnees]),
+        ("absences", "Absences répétées", "Absences répétées", oui_non(not seul)),
+        ("statistiques", "Statistiques et export Excel", "Statistiques",
+         oui_non(not seul and r.statistiques and lit_des_seances)),
+        ("referentiels", "Activités, formules, lieux et ensembles", "Activités et listes",
+         oui_non(not seul and r.referentiels)),
+        ("parametres", "Paramètres et textes des e-mails", "Paramètres", oui_non(not seul and r.parametres)),
+        ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(not seul and r.journal)),
+        ("comptes", "Comptes et droits des collègues", "Comptes et droits", oui_non(not seul and r.comptes)),
+        ("donnees_personnelles", "Données personnelles : export et anonymisation d’une fiche",
+         "Données personnelles", oui_non(not seul and r.donnees_personnelles)),
+    ]
+    return [{"cle": cle, "question": question, "court": court, "reponse": reponse, "etat": etat}
+            for cle, question, court, (reponse, etat) in lignes]
+
+
+def reglages_differents(agent):
+    """Vrai si les droits du compte ne sont plus ceux de son profil (ajustés à la main ou exceptions par secteur)."""
+    if agent.profil is None:
+        return True
+    if any(getattr(agent, champ) != getattr(agent.profil, champ) for champ in CHAMPS_DROITS):
+        return True
+    return DroitSecteur.objects.filter(agent=agent).exists()

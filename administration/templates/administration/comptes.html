@@ -3,12 +3,13 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
-<div class="page-head"><div><h1>Collègues et droits</h1><div class="sub">Touchez une personne pour changer ses droits.</div></div>
-  <div class="btns"><a class="btn btn-secondary" href="{% url 'administration:modeles' %}">{% ic 'sliders' %}Profils préréglés</a><a class="btn btn-primary" href="{% url 'administration:ajouter_collegue' %}">{% ic 'userPlus' %}Ajouter un collègue</a></div></div>
+<div class="page-head"><div><h1>Collègues et droits</h1><div class="sub">Ce que chacun peut faire. Touchez une personne pour changer ses droits.</div></div>
+  <div class="btns"><a class="btn btn-secondary" href="{% url 'administration:modeles' %}">{% ic 'eye' %}Qui peut faire quoi ?</a><a class="btn btn-primary" href="{% url 'administration:ajouter_collegue' %}">{% ic 'userPlus' %}Ajouter un collègue</a></div></div>
 <div class="rows">
   {% for a in agents %}
   <a class="lrow" href="{% url 'administration:compte' a.uuid %}"><span class="avatar{% if not a.is_active %} grey{% endif %}">{{ a.initiales }}</span>
-    <div class="grow"><div class="t1">{{ a.nom_complet }}</div><div class="t2">{{ a.email }} · {{ a.libelle_profil }}</div></div>
+    <div class="grow"><div class="t1">{{ a.nom_complet }}</div><div class="t2">{{ a.email }} · {{ a.libelle_profil }}{% if a.ajuste %} (ajusté){% endif %}</div>
+      <div class="resume-droits">{% for d in a.resume %}<span class="{{ d.etat }}">{% if d.reponse == 'Oui' %}{{ d.court }}{% else %}{{ d.court }} : {{ d.reponse|lower }}{% endif %}</span>{% empty %}<span class="non">Aucun droit</span>{% endfor %}</div></div>
     {% if not a.is_active %}<span class="pill pill-grey">Désactivé</span>{% elif not a.a_double_authentification %}<span class="pill pill-amber">Pas encore connecté</span>{% endif %}
     {% ic 'chevR' 'chev' %}</a>
   {% endfor %}

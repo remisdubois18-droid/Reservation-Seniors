@@ -7,6 +7,10 @@
 {% if seance.annulee %}<div class="notice r mb20">{% ic 'x' %}<div class="grow">Cette séance est annulée{% if seance.motif_annulation %} ({{ seance.motif_annulation }}){% endif %}.</div></div>{% endif %}
 {% if ferie %}<div class="notice a mb20">{% ic 'star' %}<div class="grow">Jour férié : {{ ferie }}.</div></div>{% endif %}
 {% if peut_pointer %}<div class="notice p mb20">{% ic 'check' %}<div class="grow">Le pointage de cette séance est ouvert.</div><a class="btn btn-primary" href="{% url 'accueil:pointage' seance.uuid %}">{% if seance.feuille %}Voir le pointage{% else %}Faire le pointage{% endif %}</a></div>{% endif %}
+{% if peut_gerer and not commencee and onglet != 'seance' %}<div class="btns mb20">
+  <a class="btn btn-secondary" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'edit' %}Modifier la séance</a>
+  <a class="btn btn-danger" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
+</div>{% endif %}
 <nav class="tabs" aria-label="Onglets de la séance">
   <a href="?onglet=inscrits"{% if onglet == 'inscrits' %} class="on" aria-current="page"{% endif %}>{% ic 'users' %}Inscrits <span class="cnt">{{ inscrits|length }}</span></a>
   <a href="?onglet=attente"{% if onglet == 'attente' %} class="on" aria-current="page"{% endif %}>{% ic 'hourglass' %}Liste d’attente <span class="cnt">{{ attente|length }}</span></a>
@@ -61,7 +65,7 @@
       {% if peut_gerer and not commencee %}<div class="btns mt20">
         <a class="btn btn-secondary btn-lg" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'edit' %}Modifier</a>
         <a class="btn btn-danger btn-lg" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
-      </div>{% endif %}
+      </div>{% elif peut_gerer and commencee and not seance.annulee %}<p class="muted mt16">La séance a commencé : elle ne peut plus être modifiée ni annulée. Notez les absences au pointage.</p>{% endif %}
     </div>
     <div class="card pad"><div class="card-title">{% ic 'users' %}Capacité</div>
       <div class="capbig"><b>{{ occupees }} / {{ seance.capacite }}</b><span>inscrits</span></div>
