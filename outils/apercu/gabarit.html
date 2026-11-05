@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu Activités Seniors</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+:root {
+  --prune: #542d45; --prune-clair: #f1e8ee; --vert: #2c6a50; --rouge: #a52f3d; --creme: #f7f5f0;
+  --encre: #22191f; --gris: #6b6168; --trait: #e3dde0; --blanc: #ffffff; --scene: #e9e5e2;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: var(--encre);
+  background: var(--creme); display: grid; grid-template-rows: auto auto 1fr; overflow: hidden; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.barre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--prune);
+  color: #fff; }
+.marque { font-weight: 700; margin-right: 6px; white-space: nowrap; }
+.marque small { font-weight: 400; opacity: .8; margin-left: 4px; }
+.barre select, .barre button { min-height: 36px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35);
+  background: rgba(255,255,255,.12); color: #fff; padding: 4px 10px; }
+.barre select option { color: var(--encre); background: #fff; }
+#profil { max-width: 240px; }
+.barre button:hover, .barre select:hover { background: rgba(255,255,255,.22); }
+.barre button:disabled { opacity: .4; cursor: default; }
+.barre label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.adresse { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.2);
+  border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.adresse span { overflow: hidden; text-overflow: ellipsis; }
+.compteur { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #fff;
+  color: var(--prune); font-weight: 700; font-size: 12px; margin-left: 4px; }
+.bandeau { display: flex; gap: 12px; align-items: flex-start; padding: 8px 14px; background: #fff7e6;
+  border-bottom: 1px solid #f0dcae; font-size: 14px; }
+.bandeau[hidden] { display: none; }
+.bandeau p { margin: 0; flex: 1; }
+.bandeau button { border: 1px solid #d9c08a; background: #fff; border-radius: 8px; padding: 4px 10px; }
+.barre { grid-row: 1; } .bandeau { grid-row: 2; }
+.corps { display: grid; grid-template-columns: 300px 1fr; min-height: 0; grid-row: 3; }
+@media (min-width: 901px) {
+  body.remarques-ouvertes .corps, body.remarques-ouvertes .bandeau { margin-right: min(420px, 100%); }
+  aside.remarques { top: var(--haut-barre, 0); }
+}
+.ecrans { background: var(--blanc); border-right: 1px solid var(--trait); display: flex; flex-direction: column;
+  min-height: 0; }
+.ecrans .chercher { padding: 10px; border-bottom: 1px solid var(--trait); }
+.ecrans input { width: 100%; padding: 8px 10px; border: 1px solid var(--trait); border-radius: 8px; }
+.liste { overflow: auto; padding: 4px 0 20px; }
+.groupe > summary { list-style: none; cursor: pointer; padding: 10px 12px 6px; font-weight: 700; color: var(--prune);
+  font-size: 13px; text-transform: uppercase; letter-spacing: .03em; display: flex; justify-content: space-between; }
+.groupe > summary::-webkit-details-marker { display: none; }
+.groupe > summary::after { content: "▾"; }
+.groupe:not([open]) > summary::after { content: "▸"; }
+.groupe > summary .nb { color: var(--gris); font-weight: 400; text-transform: none; margin-left: auto; margin-right: 6px; }
+.ecran { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 12px 7px 18px;
+  border-left: 3px solid transparent; line-height: 1.3; }
+.ecran:hover { background: var(--prune-clair); }
+.ecran[aria-current="page"] { background: var(--prune-clair); border-left-color: var(--prune); font-weight: 600; }
+.ecran small { display: block; color: var(--gris); font-weight: 400; font-size: 12px; }
+.ecran .note { color: var(--vert); font-size: 12px; margin-left: 4px; }
+.badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #f6dfe2;
+  color: var(--rouge); margin-left: 4px; vertical-align: 1px; }
+.scene { position: relative; overflow: auto; background: var(--scene); min-height: 0; min-width: 0; }
+.cadre { position: absolute; top: 16px; left: 16px; background: #fff; box-shadow: 0 6px 30px rgba(34,25,31,.18);
+  border-radius: 10px; overflow: hidden; transform-origin: 0 0; }
+.cadre iframe { display: block; border: 0; width: 100%; height: 100%; background: #fff; }
+.remarques { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: #fff;
+  box-shadow: -8px 0 30px rgba(34,25,31,.2); display: flex; flex-direction: column; z-index: 20; }
+.remarques[hidden] { display: none; }
+.remarques header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px;
+  background: var(--prune); color: #fff; }
+.remarques header button { border: 0; background: none; color: #fff; font-size: 22px; line-height: 1; }
+.remarques .contenu { padding: 14px; overflow: auto; flex: 1; }
+.remarques h3 { margin: 0 0 4px; font-size: 15px; }
+.remarques .chemin { color: var(--gris); font: 12px ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+.remarques textarea { width: 100%; min-height: 130px; margin: 10px 0 4px; padding: 10px; border: 1px solid var(--trait);
+  border-radius: 8px; resize: vertical; }
+.remarques .aide { color: var(--gris); font-size: 13px; margin: 0 0 14px; }
+.remarques ol { padding-left: 20px; margin: 8px 0; }
+.remarques li { margin-bottom: 10px; }
+.remarques li button { border: 0; background: none; padding: 0; color: var(--prune); text-decoration: underline;
+  text-align: left; }
+.remarques li p { margin: 2px 0 0; white-space: pre-wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--trait); }
+.actions button { min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--trait); background: #fff; }
+.actions .principal { background: var(--vert); border-color: var(--vert); color: #fff; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px));
+  background: var(--encre); color: #fff; padding: 12px 16px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  z-index: 30; font-size: 14px; }
+.toast[hidden] { display: none; }
+.chargement { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gris); text-align: center;
+  padding: 20px; }
+.voile { display: none; }
+.liste .vide { padding: 12px; color: var(--gris); font-size: 14px; }
+.groupe.etats > summary { color: var(--vert); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 900px) {
+  .corps { grid-template-columns: 1fr; }
+  .ecrans { position: fixed; top: 0; left: 0; bottom: 0; width: min(320px, 88%); z-index: 15;
+    box-shadow: 8px 0 30px rgba(34,25,31,.2); transform: translateX(-105%); transition: transform .2s; }
+  body.liste-ouverte .ecrans { transform: none; }
+  body.liste-ouverte .voile { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 14; }
+  .marque small, .barre label .txt { display: none; }
+  .barre { gap: 6px; padding: 6px 8px; }
+  .barre select, .barre button { min-height: 34px; padding: 3px 6px; font-size: 14px; }
+  #profil { max-width: 46vw; }
+  .adresse { order: 10; flex-basis: 100%; padding: 4px 8px; }
+  .bandeau { font-size: 13px; padding: 6px 10px; }
+}
+@media (max-width: 600px) {
+  .marque { display: none; }
+  #profil { max-width: 36vw; } #vue { max-width: 30vw; }
+  .adresse { display: none; }
+  .bandeau p { font-size: 12px; }
+}
+@media (min-width: 901px) { #bouton-ecrans { display: none; } }
+</style>
+</head>
+<body>
+<div class="barre" role="toolbar" aria-label="Commandes de l'aperçu">
+  <span class="marque">Activités Seniors <small>aperçu</small></span>
+  <button id="bouton-ecrans" type="button" aria-controls="ecrans">☰ Écrans</button>
+  <label><span class="txt">Profil</span> <select id="profil" aria-label="Profil"></select></label>
+  <label><span class="txt">Écran</span> <select id="vue" aria-label="Taille d’écran">
+    <option value="1280x800">Tablette 10 pouces (paysage)</option>
+    <option value="800x1280">Tablette (portrait)</option>
+    <option value="1440x900">PC</option>
+    <option value="390x844">Téléphone</option>
+  </select></label>
+  <label><span class="txt">Zoom</span> <select id="zoom" aria-label="Zoom"><option value="ajuste">Ajusté</option><option value="1">100 %</option></select></label>
+  <button id="precedent" type="button" title="Écran précédent" aria-label="Écran précédent">◀</button>
+  <button id="suivant" type="button" title="Écran suivant" aria-label="Écran suivant">▶</button>
+  <div class="adresse" title="Adresse de l'écran dans l'application"><span id="adresse">/</span></div>
+  <button id="bouton-remarques" type="button" aria-controls="remarques">Remarques<span class="compteur" id="nb-remarques">0</span></button>
+</div>
+<div class="bandeau" id="bandeau">
+  <p><strong>Aperçu figé</strong> de l'application en local, données de démonstration (personnes inventées),
+  le <span id="date-capture"></span>. Liens, onglets et pointage fonctionnent ; les boutons qui enregistrent ne font
+  rien. Notez vos changements dans « Remarques ».</p>
+  <button type="button" id="fermer-bandeau">Compris</button>
+</div>
+<div class="corps">
+  <nav class="ecrans" id="ecrans" aria-label="Écrans capturés">
+    <div class="chercher"><input type="search" id="chercher" placeholder="Chercher un écran…" aria-label="Chercher un écran"></div>
+    <div class="liste" id="liste"></div>
+  </nav>
+  <div class="voile" id="voile"></div>
+  <main class="scene" id="scene">
+    <div class="chargement" id="chargement">Chargement des écrans…</div>
+    <div class="cadre" id="cadre" hidden><iframe id="ecran" title="Écran de l'application"></iframe></div>
+  </main>
+</div>
+<aside class="remarques" id="remarques" hidden aria-label="Remarques">
+  <header><strong>Remarques</strong><button type="button" id="fermer-remarques" aria-label="Fermer">×</button></header>
+  <div class="contenu">
+    <h3 id="titre-remarque">—</h3>
+    <div class="chemin" id="chemin-remarque"></div>
+    <label for="texte-remarque" class="sr">Remarque sur cet écran</label>
+    <textarea id="texte-remarque" placeholder="Ce qu'il faut modifier sur cet écran…"></textarea>
+    <p class="aide">Enregistré automatiquement dans ce navigateur.</p>
+    <h3>Toutes les remarques</h3>
+    <ol id="toutes-remarques"></ol>
+    <p class="aide" id="aucune-remarque">Aucune remarque pour l'instant.</p>
+  </div>
+  <div class="actions">
+    <button type="button" class="principal" id="copier">Copier la liste</button>
+    <button type="button" id="telecharger">Télécharger (.txt)</button>
+    <button type="button" id="effacer">Tout effacer</button>
+  </div>
+</aside>
+<div class="toast" id="toast" role="status" hidden></div>
+<script id="donnees" type="application/octet-stream">__APERCU_DONNEES__</script>
+<script>
+'use strict';
+(function () {
+  var GROUPES = [
+    ['/accueil/', 'Accueil et pointage'], ['/activites/', 'Activités et séances'], ['/participants/', 'Participants'],
+    ['/statistiques/', 'Statistiques'], ['/administration/', 'Administration'], ['/mon-compte/', 'Mon compte'],
+    ['/connexion/', 'Connexion']
+  ];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
+              'novembre', 'décembre'];
+  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var CLE_REMARQUES = 'apercu-seniors.remarques', CLE_BANDEAU = 'apercu-seniors.bandeau', CLE_VUE = 'apercu-seniors.vue';
+  var $ = function (id) { return document.getElementById(id); };
+  var paquet, profil, chemin, historique = [], position = -1, minuteurToast;
+
+  function lireStockage(cle, defaut) {
+    try { var v = localStorage.getItem(cle); return v === null ? defaut : JSON.parse(v); } catch (e) { return defaut; }
+  }
+  function ecrireStockage(cle, valeur) { try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch (e) { /* rien */ } }
+  function message(texte) {
+    var t = $('toast'); t.textContent = texte; t.hidden = false;
+    clearTimeout(minuteurToast); minuteurToast = setTimeout(function () { t.hidden = true; }, 4200);
+  }
+
+  async function charger() {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Ce navigateur est trop ancien pour ouvrir l’aperçu (utiliser Chrome, Edge, Firefox ou Safari récents).');
+    }
+    var texte = $('donnees').textContent.trim();
+    var octets = Uint8Array.from(atob(texte), function (c) { return c.charCodeAt(0); });
+    var flux = new Blob([octets]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(flux).text());
+  }
+
+  function pages() { return profil.pages; }
+  function sansAccent(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function libelleDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return iso;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return JOURS[d.getDay()] + ' ' + (+m[3] === 1 ? '1er' : +m[3]) + ' ' + MOIS[+m[2] - 1];
+  }
+  function precision(c) {
+    var q = c.split('?')[1];
+    if (!q) return '';
+    return q.split('&').map(function (paire) {
+      var kv = paire.split('='), k = decodeURIComponent(kv[0]), v = decodeURIComponent((kv[1] || '').replace(/\+/g, ' '));
+      if (k === 'jour') return libelleDate(v);
+      if (k === 'semaine') return 'semaine du ' + libelleDate(v);
+      if (k === 'corriger') return 'correction';
+      if (k === 'onglet') return { attente: 'onglet Liste d’attente', seance: 'onglet La séance', inscrits: 'onglet Inscrits' }[v] || 'onglet ' + v;
+      if (k === 'vue') return v === 'desactivees' ? 'fiches désactivées' : v;
+      if (k === 'repetees') return 'séances répétées';
+      if (k === 'suite' || k === 'retour') return '';
+      if (k === 'page') return 'page ' + v;
+      if (k === 'apercu') return '';
+      if (k === 'debut') return 'du ' + libelleDate(v);
+      if (k === 'fin') return 'au ' + libelleDate(v);
+      if (k === 'periode') return { mois: 'ce mois', mois_dernier: 'mois dernier', annee: 'cette année' }[v] || v;
+      if (k === 'ensemble') return 'un seul ensemble';
+      if (/^[0-9a-f-]{36}$/.test(v)) return '';
+      return k + ' : ' + v;
+    }).filter(Boolean).join(', ');
+  }
+  function titre(c) {
+    var p = pages()[c];
+    return (p && p.t) || c;
+  }
+
+  // --- Liste des écrans -------------------------------------------------------------------------------
+  function construireListe() {
+    var filtre = sansAccent($('chercher').value.trim());
+    var remarques = lireStockage(CLE_REMARQUES, {});
+    var ETATS = 'Après une action (exemples)';
+    var groupes = {}, ordre = GROUPES.map(function (g) { return g[1]; }).concat([ETATS, 'Autres pages']);
+    var titres = {};
+    Object.keys(pages()).forEach(function (c) { var p = pages()[c]; if (p.h) titres[p.t] = (titres[p.t] || 0) + 1; });
+    Object.keys(pages()).forEach(function (c) {
+      var p = pages()[c];
+      if (!p.h) return;
+      var g = GROUPES.find(function (x) { return c.indexOf(x[0]) === 0; });
+      var estEtat = /[?&]apercu=/.test(c) || !!p.p;
+      var nom = estEtat ? ETATS : g ? g[1] : 'Autres pages';
+      var detail = precision(c), avant = [];
+      var uuid = (c.match(/[0-9a-f]{8}-[0-9a-f-]{27}/) || [])[0];
+      var cs = uuid && '/activites/seance/' + uuid + '/', s = cs && pages()[cs];
+      if (s && s.h && c.split('?')[0] !== cs) avant.push(s.t);
+      else if (p.d) avant.push(p.d);
+      else if (titres[p.t] > 1 && uuid && c.indexOf('/activites/seance/') !== 0) {
+        var parent = Object.keys(pages()).find(function (a) {
+          return a !== c && a.indexOf('?') < 0 && c.indexOf(a) === 0 && pages()[a].h;
+        });
+        if (parent) avant.push(pages()[parent].t);
+      }
+      if (p.e) avant.unshift(p.e);
+      detail = avant.concat(detail ? [detail] : []).join(' · ');
+      var texte = sansAccent(p.t + ' ' + detail + ' ' + c);
+      if (filtre && texte.indexOf(filtre) < 0) return;
+      (groupes[nom] = groupes[nom] || []).push({ c: c, p: p, detail: detail });
+    });
+    var liste = $('liste'); liste.textContent = '';
+    ordre.forEach(function (nom) {
+      var items = groupes[nom];
+      if (!items) return;
+      items.sort(function (a, b) {
+        var pa = a.c.split('?')[0].split('/').length, pb = b.c.split('?')[0].split('/').length;
+        return pa - pb || a.c.localeCompare(b.c);
+      });
+      var det = document.createElement('details'); det.className = 'groupe' + (nom === ETATS ? ' etats' : ''); det.open = true;
+      var sum = document.createElement('summary'); sum.textContent = nom;
+      var nb = document.createElement('span'); nb.className = 'nb'; nb.textContent = items.length;
+      sum.appendChild(nb); det.appendChild(sum);
+      items.forEach(function (it) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'ecran'; b.dataset.chemin = it.c;
+        b.textContent = it.p.t || it.c;
+        if (it.p.s !== 200) { var badge = document.createElement('span'); badge.className = 'badge';
+          badge.textContent = it.p.s === 403 ? 'refusé' : it.p.s === 404 ? 'introuvable' : it.p.s; b.appendChild(badge); }
+        if (remarques[profil.code + '|' + it.c]) { var n = document.createElement('span'); n.className = 'note';
+          n.textContent = '✎'; n.title = 'Remarque notée'; b.appendChild(n); }
+        if (it.detail) { var s = document.createElement('small'); s.textContent = it.detail; b.appendChild(s); }
+        if (it.c === chemin) b.setAttribute('aria-current', 'page');
+        b.addEventListener('click', function () { aller(it.c); document.body.classList.remove('liste-ouverte'); });
+        det.appendChild(b);
+      });
+      liste.appendChild(det);
+    });
+    if (!liste.children.length) {
+      var vide = document.createElement('p'); vide.className = 'vide';
+      vide.textContent = 'Aucun écran ne correspond à « ' + $('chercher').value.trim() + ' ».';
+      liste.appendChild(vide);
+    }
+  }
+
+  // --- Affichage d'un écran ------------------------------------------------------------------------------
+  function rendre(p) {
+    var a = paquet.actifs;
+    var proteger = function (js) { return js.replace(/<\/script/gi, '<\\/script'); };
+    return p.h
+      .replace('<!--APERCU:CSS-->', function () { return '<style>' + a.css + '</style>'; })
+      .replace('<!--APERCU:JS:seniors-->', function () { return '<script>' + proteger(a.seniors) + '<\/script>'; })
+      .replace('<!--APERCU:JS:pointage-->', function () { return '<script>' + proteger(a.pointage) + '<\/script>'; })
+      .split('__APERCU_ICONE__').join(a.icone);
+  }
+  function resoudre(cible) {
+    var vus = 0;
+    while (cible && vus < 6) {
+      var p = pages()[cible];
+      if (!p) return { manque: cible };
+      if (p.r) { cible = p.r; vus++; continue; }
+      if (p.f) return { fichier: cible };
+      return { chemin: cible };
+    }
+    return { manque: cible };
+  }
+  function aller(cible, sansHistorique) {
+    if (/^\/statistiques\/export/.test(cible)) {
+      message('Dans l’application, ce bouton télécharge les statistiques au format Excel (.xlsx) : non inclus dans l’aperçu.');
+      return false;
+    }
+    var r = resoudre(cible);
+    if (r.fichier) { message('Dans l’application, cet écran télécharge un fichier (' + r.fichier + ') : non inclus dans l’aperçu.'); return false; }
+    if (r.manque) { message('Écran non inclus dans l’aperçu : ' + r.manque); return false; }
+    chemin = r.chemin;
+    if (!sansHistorique) { historique = historique.slice(0, position + 1); historique.push({ profil: profil.code, chemin: chemin }); position = historique.length - 1; }
+    $('ecran').srcdoc = rendre(pages()[chemin]);
+    $('adresse').textContent = chemin;
+    $('precedent').disabled = position <= 0;
+    $('suivant').disabled = position >= historique.length - 1;
+    construireListe(); majRemarque();
+    var actif = document.querySelector('.ecran[aria-current="page"]');
+    if (actif) actif.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  function changerProfil(code, cible) {
+    profil = paquet.profils.find(function (p) { return p.code === code; });
+    $('profil').value = code;
+    if (!aller(cible && pages()[cible] ? cible : (pages()['/accueil/'] ? '/accueil/' : Object.keys(pages())[0]))) {
+      aller(Object.keys(pages()).find(function (c) { return pages()[c].h; }));
+    }
+  }
+
+  function brancher() {
+    var doc = $('ecran').contentDocument, fen = $('ecran').contentWindow;
+    if (!doc || !fen) return;
+    var base = 'http://apercu.local' + chemin;
+    function versChemin(adresse) {
+      var u = new URL(adresse, base);
+      return u.pathname + u.search;
+    }
+    doc.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var href = a.getAttribute('href');
+      if (href.charAt(0) === '#') {
+        e.preventDefault();
+        var ancre = href.length > 1 && doc.getElementById(decodeURIComponent(href.slice(1)));
+        if (ancre) { ancre.scrollIntoView(); if (!ancre.hasAttribute('tabindex')) ancre.setAttribute('tabindex', '-1'); ancre.focus(); }
+        return;
+      }
+      e.preventDefault();
+      if (/^(mailto|tel):/.test(href)) { message('Lien vers une adresse ou un numéro : ' + href.replace(/^(mailto|tel):/, '')); return; }
+      aller(versChemin(href));
+    }, true);
+    function resultatCapture(cible, form, bouton) {
+      // Résultat préparé à la capture pour ce formulaire (même adresse ; champs remplis les plus proches).
+      var donnees = new fen.FormData(form), cles = [];
+      if (bouton && bouton.name) donnees.append(bouton.name, bouton.value);
+      donnees.forEach(function (v, k) { if (k !== 'csrfmiddlewaretoken' && String(v) !== '' && cles.indexOf(k) < 0) cles.push(k); });
+      var meilleur = null, score = -Infinity;
+      Object.keys(pages()).forEach(function (c) {
+        var p = pages()[c];
+        if (p.p !== cible) return;
+        var k = p.k || [];
+        var note = k.filter(function (x) { return cles.indexOf(x) >= 0; }).length * 2
+          - k.filter(function (x) { return cles.indexOf(x) < 0; }).length
+          - cles.filter(function (x) { return k.indexOf(x) < 0; }).length * 0.5;
+        if (note > score) { score = note; meilleur = c; }
+      });
+      return meilleur;
+    }
+    function envoyer(form, bouton) {
+      var action = form.getAttribute('action') || chemin;
+      var methode = (form.getAttribute('method') || 'get').toLowerCase();
+      var cible = versChemin(action);
+      if (cible === '/connexion/deconnexion/') { changerProfil('deconnecte', '/connexion/'); return; }
+      if (cible.split('?')[0] === '/connexion/' && profil.code === 'deconnecte' && methode === 'post') {
+        message('Aperçu : connexion simulée avec le profil administratrice.'); changerProfil('administrateur', '/accueil/'); return;
+      }
+      if (methode === 'get') {
+        var donnees = new fen.FormData(form);
+        if (bouton && bouton.name) donnees.append(bouton.name, bouton.value);
+        var q = new URLSearchParams(donnees).toString();
+        var essai = cible.split('?')[0] + (q ? '?' + q : '');
+        if (!aller(essai)) message('Cette recherche n’est pas incluse dans l’aperçu : ' + essai);
+        return;
+      }
+      delete form.dataset.confirme;  // la fenêtre de confirmation de l'application pourra se rouvrir
+      var resultat = resultatCapture(cible, form, bouton);
+      if (resultat) {
+        aller(resultat);
+        message('Aperçu : exemple de résultat enregistré lors de la capture (' + pages()[resultat].e + '). Rien n’est enregistré.');
+        return;
+      }
+      var copie = bouton && bouton.cloneNode(true);
+      if (copie) copie.querySelectorAll('.avatar, svg').forEach(function (n) { n.remove(); });
+      var libelle = copie && copie.textContent.trim().replace(/\s+/g, ' ');
+      message((libelle ? 'Aperçu : « ' + libelle + ' » n’enregistre rien ici.' : 'Aperçu : rien n’est enregistré ici.') +
+        ' Dans l’application, le serveur traite ce formulaire.');
+    }
+    // Après les scripts de l'application : s'ils ont ouvert leur fenêtre de confirmation, on attend la réponse.
+    fen.addEventListener('submit', function (e) {
+      var methode = (e.target.getAttribute('method') || 'get').toLowerCase();
+      if (e.defaultPrevented || methode === 'dialog') return;
+      e.preventDefault(); envoyer(e.target, e.submitter);
+    });
+    barresDefilement();
+    fen.HTMLFormElement.prototype.submit = function () { envoyer(this, null); };
+    fen.HTMLFormElement.prototype.requestSubmit = function (b) { envoyer(this, b || null); };
+  }
+
+  // --- Taille de l'écran simulé ---------------------------------------------------------------------------
+  function barresDefilement() {
+    var d = $('ecran').contentDocument;
+    if (d && d.documentElement) d.documentElement.style.scrollbarWidth = $('vue').value === '1440x900' ? '' : 'none';
+  }
+  function ajuster() {
+    barresDefilement();
+    document.documentElement.style.setProperty('--haut-barre', document.querySelector('.barre').offsetHeight + 'px');
+    var vue = $('vue').value.split('x'), l = +vue[0], h = +vue[1];
+    var scene = $('scene'), cadre = $('cadre');
+    var echelle = 1;
+    if ($('zoom').value === 'ajuste') {
+      echelle = Math.min(1, (scene.clientWidth - 32) / l, (scene.clientHeight - 32) / h);
+      if (echelle < 0.25) echelle = Math.min(1, (scene.clientWidth - 32) / l);
+    }
+    cadre.style.width = l + 'px'; cadre.style.height = h + 'px';
+    cadre.style.transform = 'scale(' + echelle + ')';
+    var largeur = l * echelle, hauteur = h * echelle;
+    cadre.style.left = Math.max(16, (scene.clientWidth - largeur) / 2) + 'px';
+    cadre.style.top = Math.max(16, (scene.clientHeight - hauteur) / 2) + 'px';
+    var espace = $('espace') || document.createElement('div');
+    espace.id = 'espace'; espace.style.width = (largeur + 32) + 'px'; espace.style.height = (hauteur + 32) + 'px';
+    if (!espace.parentNode) scene.appendChild(espace);
+    ecrireStockage(CLE_VUE, { vue: $('vue').value, zoom: $('zoom').value });
+  }
+
+  // --- Remarques ---------------------------------------------------------------------------------------------
+  function majRemarque() {
+    var remarques = lireStockage(CLE_REMARQUES, {});
+    var cle = profil.code + '|' + chemin;
+    $('titre-remarque').textContent = titre(chemin) + ' — ' + profil.libelle;
+    $('chemin-remarque').textContent = chemin;
+    if (document.activeElement !== $('texte-remarque')) $('texte-remarque').value = (remarques[cle] && remarques[cle].texte) || '';
+    var cles = Object.keys(remarques);
+    $('nb-remarques').textContent = cles.length;
+    var ol = $('toutes-remarques'); ol.textContent = '';
+    $('aucune-remarque').hidden = cles.length > 0;
+    cles.forEach(function (k) {
+      var r = remarques[k], li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = r.titre + ' (' + r.profil + ')';
+      b.addEventListener('click', function () {
+        var morceaux = k.split('|');
+        if (morceaux[0] !== profil.code) changerProfil(morceaux[0], morceaux[1]); else aller(morceaux[1]);
+      });
+      var p = document.createElement('p'); p.textContent = r.texte;
+      li.appendChild(b); li.appendChild(p); ol.appendChild(li);
+    });
+  }
+  function texteRemarques() {
+    var remarques = lireStockage(CLE_REMARQUES, {});
+    var lignes = ['Remarques sur l’aperçu d’Activités Seniors (capture du ' + $('date-capture').textContent + ')', ''];
+    Object.keys(remarques).forEach(function (k, i) {
+      var r = remarques[k];
+      lignes.push((i + 1) + '. ' + r.titre + ' — profil ' + r.profil + ' — ' + k.split('|')[1]);
+      r.texte.split('\n').forEach(function (l) { lignes.push('   ' + l); });
+      lignes.push('');
+    });
+    return lignes.join('\n');
+  }
+
+  function evenements() {
+    $('profil').addEventListener('change', function () { changerProfil($('profil').value, chemin); });
+    $('vue').addEventListener('change', ajuster);
+    $('zoom').addEventListener('change', ajuster);
+    window.addEventListener('resize', ajuster);
+    $('precedent').addEventListener('click', function () { deplacer(-1); });
+    $('suivant').addEventListener('click', function () { deplacer(1); });
+    $('chercher').addEventListener('input', construireListe);
+    $('ecran').addEventListener('load', brancher);
+    $('bouton-ecrans').addEventListener('click', function () { document.body.classList.toggle('liste-ouverte'); });
+    $('voile').addEventListener('click', function () { document.body.classList.remove('liste-ouverte'); });
+    $('bouton-remarques').addEventListener('click', function () {
+      $('remarques').hidden = !$('remarques').hidden;
+      document.body.classList.toggle('remarques-ouvertes', !$('remarques').hidden); majRemarque(); ajuster();
+    });
+    $('fermer-remarques').addEventListener('click', function () {
+      $('remarques').hidden = true; document.body.classList.remove('remarques-ouvertes'); ajuster();
+    });
+    $('fermer-bandeau').addEventListener('click', function () { $('bandeau').hidden = true; ecrireStockage(CLE_BANDEAU, 1); ajuster(); });
+    $('texte-remarque').addEventListener('input', function () {
+      var remarques = lireStockage(CLE_REMARQUES, {}), cle = profil.code + '|' + chemin, t = $('texte-remarque').value;
+      if (t.trim()) remarques[cle] = { titre: titre(chemin), profil: profil.libelle, texte: t };
+      else delete remarques[cle];
+      ecrireStockage(CLE_REMARQUES, remarques);
+      majRemarque(); construireListe();
+    });
+    $('copier').addEventListener('click', function () {
+      var t = texteRemarques();
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+        .then(function () { message('Liste des remarques copiée.'); })
+        .catch(function () { message('Copie impossible ici : utilisez « Télécharger ».'); });
+    });
+    $('telecharger').addEventListener('click', function () {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([texteRemarques()], { type: 'text/plain;charset=utf-8' }));
+      a.download = 'remarques-activites-seniors.txt'; document.body.appendChild(a); a.click(); a.remove();
+    });
+    $('effacer').addEventListener('click', function () {
+      if (confirm('Effacer toutes les remarques ?')) { ecrireStockage(CLE_REMARQUES, {}); majRemarque(); construireListe(); }
+    });
+  }
+  function deplacer(sens) {
+    var cible = historique[position + sens];
+    if (!cible) return;
+    position += sens;
+    if (cible.profil !== profil.code) { profil = paquet.profils.find(function (p) { return p.code === cible.profil; }); $('profil').value = cible.profil; }
+    aller(cible.chemin, true);
+  }
+
+  charger().then(function (donnees) {
+    paquet = donnees;
+    var d = new Date(paquet.capture_le);
+    $('date-capture').textContent = d.getDate() + ' ' + MOIS[d.getMonth()] + ' ' + d.getFullYear();
+    paquet.profils.forEach(function (p) {
+      var o = document.createElement('option'); o.value = p.code; o.textContent = p.libelle; $('profil').appendChild(o);
+    });
+    var vue = lireStockage(CLE_VUE, null);
+    if (vue) { $('vue').value = vue.vue; $('zoom').value = vue.zoom; } else if (window.innerWidth <= 700) { $('vue').value = '390x844'; }
+    if (lireStockage(CLE_BANDEAU, 0)) $('bandeau').hidden = true;
+    $('chargement').remove(); $('cadre').hidden = false;
+    evenements(); ajuster();
+    changerProfil('administrateur');
+  }).catch(function (erreur) { $('chargement').textContent = erreur.message; });
+})();
+</script>
+</body>
+</html>

@@ -122,6 +122,7 @@ Première version.
 - Pilote PostgreSQL : `psycopg` en pur Python, avec la bibliothèque `libpq5` de Debian (installée par
   `deploy/install.sh`, contrôlée à chaque installation de version) ; la roue `psycopg-binary` et ses 14 bibliothèques
   natives quittent l'archive (13 roues au lieu de 14), avec leurs obligations de licence.
+- Aperçu navigable pour relire l'application sans serveur (`outils/apercu/fabriquer.sh`, hors archive de livraison).
 - Archive de livraison : tous les tests, dont le test de bout en bout `e2e/` ; licence d'utilisation (version 1.1),
   convention de mise à disposition et mentions des composants tiers jointes.
 - Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,

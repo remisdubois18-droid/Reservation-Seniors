@@ -62,6 +62,15 @@ Test de bout en bout du mode hors connexion (Chromium et Playwright installés) 
 migration, `participants/forms.py` (`FicheForm`), `core/services/participants.py` (`CHAMPS_FICHE`),
 `core/services/rgpd.py` (export et anonymisation), gabarit de la fiche, `docs/securite/registre-rgpd.md`.
 
+## Aperçu navigable (relecture sans serveur)
+
+`outils/apercu/fabriquer.sh` produit `dist/apercu-activites-seniors.html`, un seul fichier qui montre l'application
+telle qu'elle tourne en local : écrans des quatre profils de démonstration, écran de connexion et exemples d'états
+après une action (récapitulatifs, séance annulée, « à contacter »…). Il s'ouvre dans un navigateur récent, sans
+serveur ; les remarques saisies dans l'aperçu se copient ou se téléchargent. Le script crée une base séparée
+`seniors_apercu` (la base de développement n'est pas touchée) et fige l'horloge à 10 h 15 (autre heure :
+`outils/apercu/fabriquer.sh 15:30`). Le dossier `outils/` n'est pas dans l'archive de livraison.
+
 ## Livrer une version
 
 L'archive de livraison n'est pas un dépôt git (le dépôt de l'auteur n'est pas remis). Pour reprendre le code à partir

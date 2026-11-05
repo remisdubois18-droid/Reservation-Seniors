@@ -35,6 +35,8 @@ ignore = [
 "**/migrations/*.py" = ["E501", "I001", "UP"]
 "core/charte.py" = ["E501"]
 "core/management/commands/seed_demo.py" = ["E501"]
+# Outil de développement (aperçu navigable) : messages en console, données de démonstration en ligne.
+"outils/apercu/*.py" = ["E501", "E731", "T201", "S101", "DTZ001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["accounts", "accueil", "activites", "administration", "core", "participants", "seniors", "statistiques"]

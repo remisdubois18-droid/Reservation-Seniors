@@ -5,8 +5,8 @@
 #     scripts/build_release.sh
 #
 # dist/seniors-<version>.tar.gz contient : le code de la version validée (git archive de HEAD, tous les tests compris,
-# dont le test de bout en bout e2e/ ; sans l'intégration continue .github/ ni le prototype de l'auteur
-# docs/maquette/), les bibliothèques Python (« roues ») téléchargées et vérifiées par leurs
+# dont le test de bout en bout e2e/ ; sans l'intégration continue .github/, le prototype de l'auteur
+# docs/maquette/ ni les outils de développement outils/), les bibliothèques Python (« roues ») téléchargées et vérifiées par leurs
 # empreintes (installation sans Internet sur le serveur), et dist/SHA256SUMS. Plateforme préférée : manylinux2014
 # (celle de l'inventaire de THIRD-PARTY-NOTICES.md) ; manylinux_2_26/2_28 pour les paquets publiés seulement ainsi.
 # Refuse de construire si l'arbre git a des modifications non validées.
@@ -24,7 +24,7 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 NOM="seniors-$VERSION"
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "${TRAVAIL:?}"' EXIT
-git archive --format=tar --prefix="$NOM/" HEAD -- . ':!.github' ':!docs/maquette' | tar -x -C "$TRAVAIL"
+git archive --format=tar --prefix="$NOM/" HEAD -- . ':!.github' ':!docs/maquette' ':!outils' | tar -x -C "$TRAVAIL"
 python3 -m pip download --quiet --require-hashes --only-binary=:all: --no-deps \
     --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
     --platform manylinux_2_26_x86_64 --platform manylinux_2_28_x86_64 \
