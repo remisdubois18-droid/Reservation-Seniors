@@ -1,19 +1,55 @@
-/* Test de bout en bout du pointage hors connexion (lot 8), avec Playwright et Chromium.
+/* Test de bout en bout du pointage hors connexion (section 10), avec Playwright et Chromium.
 
    Usage :
-     SENIORS_URL=http://localhost:8000 SENIORS_SESSION=<cookie « seniors_session » d'un agent connecté> \
+     SENIORS_URL=http://localhost:8000 \
+     SENIORS_SESSION=<cookie « seniors_session » d'un agent connecté> \
+     SENIORS_SESSION_2=<cookie d'une deuxième session du même agent (reconnexion après « Quitter »)> \
        node e2e/hors_connexion.js
-   Prérequis : une séance du jour, déjà commencée, non pointée, avec des inscrits (docs/developpement.md).
+   Prérequis : deux séances du jour, déjà commencées, non pointées, avec des inscrits (docs/developpement.md).
 
-   Déroulé : l'accueil est ouvert en ligne (le service worker s'installe, les séances du jour sont gardées), le
-   réseau est coupé, la page hors connexion est servie par le service worker, un pointage est validé (bandeau
-   « Hors connexion — 1 pointage en attente d'envoi »), puis le réseau revient et l'envoi part tout seul. */
+   Déroulé :
+   1. Réseau qui ne répond pas, sans passer hors ligne : sur l'écran de pointage habituel, la validation reste sans
+      réponse ; au bout du délai d'attente, le pointage part dans la file de la tablette (les choix en cours restent
+      gardés jusqu'à la réponse du serveur), puis il est envoyé quand le réseau répond de nouveau.
+   2. « Quitter » (données et cache effacés), reconnexion, ouverture de l'Accueil seulement (sans visiter
+      /accueil/hors-connexion/) : la page hors connexion est remise en cache pour l'agent connecté.
+   3. Réseau coupé, application rouverte : la page hors connexion s'affiche avec les séances du jour ; un pointage
+      est validé avec l'ordre et l'affichage des noms mémorisés (bandeau « Hors connexion — 1 pointage en attente
+      d'envoi ») ; le réseau revient et l'envoi part tout seul. */
 'use strict';
 
 const { chromium } = require('playwright');
 
 const BASE = process.env.SENIORS_URL || 'http://localhost:8000';
 const SORTIE = process.env.SORTIE || '.';
+const PAGE_HC = '/accueil/hors-connexion/';
+
+function verifier(condition, texte) {
+  if (!condition) throw new Error(texte);
+}
+
+// Page hors connexion gardée dans le cache du service worker (code HTML), ou null.
+async function pageEnCache(page) {
+  return page.evaluate(async (adresse) => {
+    for (const nom of await caches.keys()) {
+      if (nom.indexOf('seniors-') !== 0) continue;
+      const reponse = await (await caches.open(nom)).match(adresse);
+      if (reponse) return reponse.text();
+    }
+    return null;
+  }, PAGE_HC);
+}
+
+async function attendre(condition, texte, delai) {
+  const fin = Date.now() + (delai || 15000);
+  while (Date.now() < fin) {
+    if (await condition()) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error('Délai dépassé : ' + texte);
+}
+
+const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seniors.hc.envois') || '[]'));
 
 (async () => {
   const browser = await chromium.launch();
@@ -23,31 +59,115 @@ const SORTIE = process.env.SORTIE || '.';
   const page = await ctx.newPage();
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
+  let resultat = 'ÉCHEC';
+  let attente = null;
 
-  await page.goto(BASE + '/accueil/');
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => localStorage.getItem('seniors.hc.donnees') !== null, null, { timeout: 10000 });
-  await page.reload();
-  await page.goto(BASE + '/accueil/hors-connexion/');
+  try {
+    await page.goto(BASE + '/accueil/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => localStorage.getItem('seniors.hc.donnees') !== null, null, { timeout: 10000 });
+    await page.reload();  // page désormais contrôlée par le service worker
 
-  await ctx.setOffline(true);
-  await page.goto(BASE + '/accueil/hors-connexion/');
-  await page.waitForSelector('#hors-connexion .lrow');
-  await page.locator('#hors-connexion button', { hasText: 'Faire le pointage' }).first().click();
-  await page.locator('.pt-btn.a').first().click();
-  await page.locator('#hors-connexion button', { hasText: 'Valider le pointage' }).click();
-  await page.locator('#confirmation-oui').click();
-  await page.waitForTimeout(500);
-  const bandeau = await page.locator('#bandeau-hors-connexion-texte').textContent();
-  await page.screenshot({ path: SORTIE + '/hors-connexion-attente.png' });
+    // --- 1. Réseau qui ne répond pas, sans passer hors ligne -----------------------------------------------
+    const lienX = page.locator('#seances-du-jour a', { hasText: 'Faire le pointage' }).first();
+    const cheminX = await lienX.getAttribute('href');
+    const seanceX = cheminX.split('/')[3];
+    await page.route((url) => url.pathname === cheminX, (route) => {
+      if (route.request().method() === 'POST') { attente = route; return undefined; }  // aucune réponse
+      return route.continue();
+    });
+    await page.route((url) => url.pathname === '/accueil/hors-connexion/envoyer/', (route) => route.abort('failed'));
+    await lienX.click();
+    await page.waitForSelector('#form-pointage');
+    await page.locator('#liste-pointage .pt-btn.a').first().click();
+    await page.locator('#form-pointage button[type="submit"]').click();
+    await page.locator('#confirmation-oui').click();
+    await page.waitForFunction(() => document.querySelector('#form-pointage button[type="submit"]').disabled);
+    verifier(await page.evaluate(() => navigator.onLine), 'le navigateur devait rester « en ligne »');
+    await page.waitForURL((url) => url.pathname === PAGE_HC, { timeout: 30000 });
+    await page.waitForSelector('#hors-connexion .lrow');
+    const enFile = await file(page);
+    verifier(enFile.length === 1 && enFile[0].seance === seanceX,
+      'pointage absent de la file : ' + JSON.stringify(enFile));
+    verifier(Object.values(enFile[0].presences).filter((p) => !p).length === 1, 'absent non gardé dans la file');
+    const toast = await page.locator('#toasts').textContent();
+    verifier(toast.includes('Le réseau ne répond pas'), 'message du réseau faible absent : ' + toast);
+    verifier(await page.evaluate((s) => sessionStorage.getItem('seniors.pointage.encours.' + s) !== null, seanceX),
+      'choix en cours effacés avant la réponse du serveur');
+    const bandeauFaible = await page.locator('#bandeau-hors-connexion-texte').textContent();
+    verifier(bandeauFaible.startsWith('1 pointage en attente'), 'bandeau inattendu : ' + bandeauFaible);
+    // Réseau présent : « Faire le pointage » mène à l'écran de pointage habituel.
+    verifier(await page.locator('#hors-connexion a[href^="/accueil/pointage/"]', { hasText: 'Faire le pointage' })
+      .count() >= 1, 'en ligne, « Faire le pointage » devait ouvrir l’écran habituel');
 
-  await ctx.setOffline(false);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('seniors.hc.envois') || '[]').length === 0,
-    null, { timeout: 15000 });
-  const cache = await page.locator('#bandeau-hors-connexion').isHidden();
-  await browser.close();
+    // Le réseau répond de nouveau : l'envoi part de la file.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.goto(BASE + '/accueil/');
+    await attendre(async () => (await file(page)).length === 0, 'envoi de la file après le réseau faible');
+    verifier(await page.evaluate((s) => sessionStorage.getItem('seniors.pointage.encours.' + s) === null, seanceX),
+      'choix en cours non effacés après la réponse du serveur');
+    await page.goto(BASE + cheminX);
+    const absentsX = await page.locator('.bign .r b').textContent();
+    verifier(absentsX.trim() === '1', 'pointage envoyé inattendu (absents : ' + absentsX + ')');
 
-  const ok = bandeau.startsWith('Hors connexion — 1 pointage') && cache && erreurs.length === 0;
-  console.log(ok ? 'OK : pointage gardé hors connexion puis envoyé au retour du réseau.' : 'ÉCHEC', bandeau, erreurs);
-  process.exit(ok ? 0 : 1);
+    // --- 2. Quitter, se reconnecter, ouvrir l'Accueil seulement ---------------------------------------------
+    await page.goto(BASE + '/accueil/');
+    await page.locator('form.js-deconnexion button').click();
+    await page.waitForURL((url) => url.pathname.indexOf('/connexion/') === 0);
+    verifier(await pageEnCache(page) === null, 'page hors connexion encore en cache après « Quitter »');
+    verifier(await page.evaluate(() => localStorage.getItem('seniors.hc.donnees') === null), 'données non effacées');
+
+    await ctx.addCookies([{ name: 'seniors_session', value: process.env.SENIORS_SESSION_2, domain: hote, path: '/' }]);
+    await page.goto(BASE + '/accueil/');
+    const agent = await page.evaluate(() => document.body.dataset.agent);
+    verifier(agent, 'reconnexion refusée (SENIORS_SESSION_2)');
+    await page.waitForFunction(() => localStorage.getItem('seniors.hc.donnees') !== null, null, { timeout: 10000 });
+    await attendre(async () => ((await pageEnCache(page)) || '').includes('data-agent="' + agent + '"'),
+      'page hors connexion remise en cache pour l’agent connecté');
+    await page.evaluate(() => {
+      localStorage.setItem('seniors.pointage.ordre', 'alpha');
+      localStorage.setItem('seniors.pointage.affichage', 'nom');
+    });
+
+    // --- 3. Réseau coupé, application rouverte --------------------------------------------------------------
+    await ctx.setOffline(true);
+    await page.goto(BASE + '/accueil/');
+    await page.waitForSelector('#hors-connexion .lrow');
+    const titre = await page.locator('#hors-connexion h1').textContent();
+    verifier(titre === 'Pointage hors connexion', 'page hors connexion attendue, reçu : ' + titre);
+    await page.locator('#hors-connexion button', { hasText: 'Faire le pointage' }).first().click();
+    await page.waitForSelector('#hors-connexion .pt-row');
+    const noms = await page.locator('#hors-connexion .pt-name').allTextContents();
+    const attendus = await page.evaluate(() => {
+      const uuid = document.getElementById('hors-connexion').dataset.ouverte;
+      const s = JSON.parse(localStorage.getItem('seniors.hc.donnees')).seances.filter((x) => x.uuid === uuid)[0];
+      const cle = (p) => (p.nom + ' ' + p.prenom).toLocaleLowerCase('fr');
+      return s.inscrits.slice().sort((a, b) => cle(a).localeCompare(cle(b), 'fr')).map((p) => p.nom + ' ' + p.prenom);
+    });
+    verifier(JSON.stringify(noms) === JSON.stringify(attendus), 'ordre ou affichage des noms non appliqués');
+    await page.locator('#hors-connexion .pt-btn.a').first().click();
+    await page.locator('#hors-connexion button', { hasText: 'Valider le pointage' }).click();
+    await page.locator('#confirmation-oui').click();
+    await page.waitForTimeout(500);
+    const bandeau = await page.locator('#bandeau-hors-connexion-texte').textContent();
+    verifier(bandeau.startsWith('Hors connexion — 1 pointage'), 'bandeau inattendu : ' + bandeau);
+    await page.screenshot({ path: SORTIE + '/hors-connexion-attente.png' });
+
+    await ctx.setOffline(false);
+    await attendre(async () => (await file(page)).length === 0, 'envoi au retour du réseau');
+    await page.waitForSelector('#bandeau-hors-connexion', { state: 'hidden' });
+    verifier(erreurs.length === 0, 'erreurs JavaScript : ' + erreurs.join(' | '));
+    resultat = 'OK';
+  } catch (erreur) {
+    console.log(erreur.message);
+  } finally {
+    if (attente) await attente.abort().catch(() => {});
+    await browser.close();
+  }
+
+  console.log(resultat === 'OK'
+    ? 'OK : réseau faible (pointage mis en file puis envoyé), page hors connexion remise en cache après « Quitter » '
+      + 'et reconnexion, pointage hors connexion envoyé au retour du réseau.'
+    : 'ÉCHEC', erreurs);
+  process.exit(resultat === 'OK' ? 0 : 1);
 })();

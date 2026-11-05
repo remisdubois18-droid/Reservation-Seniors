@@ -4,6 +4,8 @@
      en cache à l'installation.
    - Pages : réseau d'abord ; sans réseau, la page de pointage hors connexion est montrée à la place.
    - Fichiers statiques : cache d'abord, mis à jour en arrière-plan.
+   - La déconnexion vide ce cache : à chaque rafraîchissement des données du jour, la page demande donc de
+     recharger la page hors connexion pour l'agent connecté (message « garder-page »).
    - Aucune donnée personnelle n'est mise en cache ici : les séances du jour et les noms des inscrits sont gardés
      par la page (stockage local) ; à la déconnexion, la page les efface et vide ce cache. */
 'use strict';
@@ -32,6 +34,39 @@ self.addEventListener('activate', function (event) {
 
 function estStatique(url) { return url.pathname.indexOf('/static/') === 0; }
 
+// Numéro augmenté à chaque déconnexion (message « oublier ») : une remise en cache encore en route à ce moment-là
+// est abandonnée, pour ne pas remettre sur l'appareil la page de l'agent qui vient de partir.
+var generation = 0;
+
+// Range la page hors connexion seulement si la réponse est correcte et non redirigée (une session terminée
+// redirige vers la page de connexion, qui ne doit pas prendre sa place).
+function rangerPage(reponse, numero) {
+  if (!CONFIG.page || numero !== generation || !reponse.ok || reponse.redirected || reponse.type !== 'basic') {
+    return Promise.resolve();
+  }
+  return caches.open(CACHE).then(function (cache) {
+    if (numero === generation) return cache.put(CONFIG.page, reponse);
+  });
+}
+
+self.addEventListener('message', function (event) {
+  var demande = event.data || {};
+  if (demande.type === 'oublier') {
+    generation++;
+    event.waitUntil(caches.keys().then(function (noms) {
+      return Promise.all(noms.filter(function (n) { return n.indexOf('seniors-') === 0; })
+        .map(function (n) { return caches.delete(n); }));
+    }).catch(function () { /* rien */ }));
+  } else if (demande.type === 'garder-page' && CONFIG.page) {
+    var numero = generation;
+    event.waitUntil(
+      fetch(CONFIG.page, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Seniors-Automatique': '1' } })
+        .then(function (reponse) { return rangerPage(reponse, numero); })
+        .catch(function () { /* réseau faible : nouvel essai au prochain rafraîchissement */ })
+    );
+  }
+});
+
 self.addEventListener('fetch', function (event) {
   var requete = event.request;
   if (requete.method !== 'GET') return;
@@ -57,9 +92,8 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(
       fetch(requete).then(function (reponse) {
         // Garde la dernière version de la page hors connexion (elle ne contient aucune donnée de participant).
-        if (CONFIG.page && url.pathname === CONFIG.page && reponse.ok && !reponse.redirected) {
-          var copie = reponse.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(CONFIG.page, copie); });
+        if (CONFIG.page && url.pathname === CONFIG.page) {
+          rangerPage(reponse.clone(), generation).catch(function () { /* rien */ });
         }
         return reponse;
       }).catch(function () {

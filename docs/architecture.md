@@ -70,13 +70,16 @@ tiré par l'appareil, unique en base). L'envoi des e-mails verrouille chaque mes
 
 | Élément | Rôle |
 |---|---|
-| `core/static/core/sw.js` (servi à `/sw.js`) | Service worker : garde les fichiers de l'application et la page `/accueil/hors-connexion/` ; sans réseau, cette page remplace toute page demandée. Aucune donnée de participant dans son cache. |
-| `accueil/static/accueil/hors-connexion.js` | Sur toutes les pages : garde les séances du jour et les prénoms et noms des inscrits (`/accueil/hors-connexion/donnees/`, jamais de coordonnées) dans le stockage local ; file des pointages validés hors connexion ; bandeau ; envoi automatique (`/accueil/hors-connexion/envoyer/`, jeton CSRF frais) ; effacement après envoi et à la déconnexion (avertissement s'il reste des envois). |
+| `core/static/core/sw.js` (servi à `/sw.js`) | Service worker : garde les fichiers de l'application et la page `/accueil/hors-connexion/` ; sans réseau, cette page remplace toute page demandée. Message `garder-page` : recharge cette page (cookies du site, en-tête `X-Seniors-Automatique`) et la range seulement si la réponse est correcte et non redirigée. Message `oublier` (déconnexion) : abandonne une remise en cache encore en route et vide le cache. Aucune donnée de participant dans son cache. |
+| `accueil/static/accueil/hors-connexion.js` | Sur toutes les pages : garde les séances du jour et les prénoms et noms des inscrits (`/accueil/hors-connexion/donnees/`, jamais de coordonnées) dans le stockage local ; après chaque rafraîchissement réussi, demande au service worker de remettre en cache la page hors connexion pour l'agent connecté (`garder-page`) ; file des pointages validés hors connexion ; bandeau ; envoi automatique (`/accueil/hors-connexion/envoyer/`, jeton CSRF frais) ; effacement après envoi et à la déconnexion (avertissement s'il reste des envois). Les éléments `[data-hors-ligne-seulement]` (bouton de l'Accueil) ne sont visibles que si `navigator.onLine` est faux. Page hors connexion : ordre et affichage des noms mémorisés par l'écran de pointage ; si le réseau est là, « Faire le pointage » mène à l'écran habituel `/accueil/pointage/<uuid>/` ; un pointage en cours de saisie n'est jamais redessiné. |
+| `accueil/static/accueil/pointage.js` | Écran de pointage : le pointage validé part par `fetch` (formulaire et jeton CSRF), avec un délai d'attente de 15 s. Échec réseau ou délai dépassé (réseau faible resté « en ligne ») : le pointage va dans la file, comme hors connexion ; un double envoi est sans danger (« identique »). Les choix en cours (`sessionStorage`) ne sont effacés qu'après une réponse du serveur. Les messages de la page reçue sont recopiés pour la page suivante ; une page d'erreur (même en code 200) signale que rien n'est enregistré. Navigateur déjà hors ligne : file directe. |
 | `core/services/hors_connexion.py` | Réception : applique, ou constate « identique », ou garde les deux versions en cas d'écart (`EnvoiHorsConnexion`) ; l'agent choisit ensuite (`/accueil/ecarts-hors-connexion/`). |
 
 À la déconnexion (« Quitter »), la page efface les données du mode hors connexion (séances du jour, noms, pointages en
 attente — avec un avertissement s'il en reste), la session de l'onglet et le cache du service worker ; le serveur
-renvoie `Clear-Site-Data: "cache"`. Les préférences d'affichage du pointage (ordre, « Prénom Nom ») restent mémorisées
+renvoie `Clear-Site-Data: "cache"`. À la connexion suivante, le premier rafraîchissement des données du jour (ouverture
+de l'Accueil) remet la page hors connexion en cache, pour le nouvel agent connecté (aussi après une session expirée
+sans « Quitter »). Les préférences d'affichage du pointage (ordre, « Prénom Nom ») restent mémorisées
 sur l'appareil, comme le demande l'écran 7.2. Toute page ouverte hors session (`core/static/core/seniors.js`) efface
 aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des pointages non envoyés.
 
