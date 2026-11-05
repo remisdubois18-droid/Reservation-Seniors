@@ -1,16 +1,17 @@
 """Fiches des participants et adhésions annuelles (RG-24, RG-25), avec journal."""
 
+import calendar
 import datetime as dt
 
 from django.db import transaction
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import Adhesion, Participant
+from core.models import Adhesion, Parametres, Participant
 from core.services import inscriptions as regles
 
-# RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante.
-DEBUT_RENOUVELLEMENT = (12, 15)
+# RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante. La date exacte
+# (15 décembre par défaut) se règle dans les paramètres (PO-10).
 
 CHAMPS_FICHE = ("nom", "prenom", "email", "telephone", "note")
 
@@ -19,13 +20,16 @@ def annee_courante():
     return timeutils.today().year
 
 
+def date_ouverture_renouvellement(annee=None):
+    annee = annee or annee_courante()
+    p = Parametres.charger()
+    jour = min(p.renouvellement_jour, calendar.monthrange(annee, p.renouvellement_mois)[1])  # 31 juin → 30 juin
+    return dt.date(annee, p.renouvellement_mois, jour)
+
+
 def renouvellement_ouvert(jour=None):
     jour = jour or timeutils.today()
-    return (jour.month, jour.day) >= DEBUT_RENOUVELLEMENT
-
-
-def date_ouverture_renouvellement(annee=None):
-    return dt.date(annee or annee_courante(), *DEBUT_RENOUVELLEMENT)
+    return jour >= date_ouverture_renouvellement(jour.year)
 
 
 def adhesion(participant, annee=None):

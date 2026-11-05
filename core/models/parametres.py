@@ -30,6 +30,20 @@ class Parametres(models.Model):
     a_confirmer_reserve_place = models.BooleanField(
         "une inscription « à confirmer » réserve une place", default=False
     )
+    # Points ouverts (docs/points-ouverts.md) : la valeur par défaut est le comportement retenu en attendant le métier.
+    ajout_sur_place_controle_adhesion = models.BooleanField(
+        "à l'ajout sur place, vérifier l'adhésion et la formule", default=False
+    )
+    attente_valable_apres_seuil = models.BooleanField(
+        "une place en liste d'attente prise avant le seuil d'absences reste valable", default=True
+    )
+    renouvellement_jour = models.PositiveSmallIntegerField(
+        "ouverture du renouvellement : jour", default=15, validators=[MinValueValidator(1), MaxValueValidator(31)]
+    )
+    renouvellement_mois = models.PositiveSmallIntegerField(
+        "ouverture du renouvellement : mois", default=12, validators=[MinValueValidator(1), MaxValueValidator(12)]
+    )
+    reactivation_fiches = models.BooleanField("permettre de réactiver une fiche désactivée", default=False)
     inactivite_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",
         default=60,

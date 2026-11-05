@@ -145,3 +145,71 @@ class DonneesPersonnelles(TestAvecHeure):
         donnees = json.loads(rgpd.exporter_json(self.marie))
         self.assertEqual(donnees["emails"][0]["objet"], "Séance annulée")
         self.assertEqual(donnees["a_contacter"][0]["raison"], "Séance annulée")
+
+
+class PointsOuvertsReglables(TestAvecHeure):
+    """PO-10, PO-11, PO-13 : comportement par défaut inchangé, l'autre choix possible par les paramètres."""
+
+    def test_po10_date_d_ouverture_du_renouvellement(self):
+        from core.models import Parametres
+        from core.services import participants as services
+
+        self.assertEqual(services.date_ouverture_renouvellement(2026), dt.date(2026, 12, 15))
+        self.assertFalse(services.renouvellement_ouvert(dt.date(2026, 12, 14)))
+        Parametres.objects.filter(pk=1).update(renouvellement_jour=31, renouvellement_mois=11)
+        self.assertEqual(services.date_ouverture_renouvellement(2026), dt.date(2026, 11, 30))
+        self.assertTrue(services.renouvellement_ouvert(dt.date(2026, 12, 1)))
+
+    def test_po11_place_en_attente_apres_le_seuil(self):
+        from core.models import Parametres
+        from core.services import inscriptions as regles
+        from core.tests.test_absences_annee import absent_au_pointage
+
+        seance = creer_seance(date=dt.date(2026, 11, 12), capacite=1)
+        occupant, attente = creer_participant(), creer_participant(prenom="Jean")
+        i_occupant = inscrire_direct(occupant, seance)
+        inscrire_direct(attente, seance, statut=S.EN_ATTENTE, position=1)
+        for jour in (1, 2, 5):  # trois absences injustifiées en octobre : seuil atteint
+            absent_au_pointage(attente, creer_seance(date=dt.date(2026, 10, jour)))
+        Parametres.objects.filter(pk=1).update(attente_valable_apres_seuil=False)
+        regles.retirer(None, i_occupant, justifie=True)
+        self.assertEqual(Inscription.objects.get(participant=attente).statut, S.A_CONFIRMER)
+
+    def test_po13_controle_d_adhesion_a_l_ajout_sur_place(self):
+        from core.models import Parametres
+        from core.services import pointage
+
+        self.regler_heure(2026, 11, 10, 10, 15)
+        seance = creer_seance(date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
+        sans_adhesion = creer_participant(annee=2025)
+        pointage.ajouter_sur_place(None, seance, sans_adhesion)  # par défaut : accepté
+        Parametres.objects.filter(pk=1).update(ajout_sur_place_controle_adhesion=True)
+        autre = creer_participant(prenom="Paul", annee=2025)
+        with self.assertRaises(pointage.ErreurPointage):
+            pointage.ajouter_sur_place(None, seance, autre)
+
+
+class PointageSurDeuxAppareils(TestAvecHeure):
+    """PO-17 : une validation faite entre-temps sur un autre appareil n'est pas écrasée sans le montrer."""
+
+    def test_ecart_montre_puis_saisie_gardee_sur_demande(self):
+        from core.models import LignePointage
+        from core.services import pointage
+
+        self.regler_heure(2026, 11, 10, 10, 15)
+        seance = creer_seance(date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
+        marie, jean = creer_participant(prenom="Marie"), creer_participant(prenom="Jean")
+        inscrire_direct(marie, seance)
+        inscrire_direct(jean, seance)
+        client = Client()
+        connecter(client, creer_agent("agent"))
+        page = client.get(f"/accueil/pointage/{seance.uuid}/")
+        self.assertContains(page, 'name="version" value=""')
+        pointage.valider(None, seance, {marie.pk: False, jean.pk: True})  # tablette A : Marie absente
+        envoi = {"version": "", "confirme": "1", f"etat-{marie.uuid}": "present", f"etat-{jean.uuid}": "present"}
+        reponse = client.post(f"/accueil/pointage/{seance.uuid}/", envoi)  # tablette B : tout le monde présent
+        self.assertContains(reponse, "Pointage déjà validé sur un autre appareil")
+        self.assertContains(reponse, "absent → présent")
+        self.assertFalse(LignePointage.objects.get(participant=marie).present)  # rien n'est écrasé
+        client.post(f"/accueil/pointage/{seance.uuid}/", {**envoi, "version": "1", "ecart_vu": "1"})
+        self.assertTrue(LignePointage.objects.get(participant=marie).present)

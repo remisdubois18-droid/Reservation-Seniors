@@ -4,14 +4,18 @@
 {% block contenu %}
 <div class="done">
   <div class="done-ico a">{% ic 'help' %}</div>
-  <h1>{% if correction %}Enregistrer la correction ?{% else %}Valider le pointage ?{% endif %}</h1>
+  <h1>{% if ecart_appareil %}Pointage déjà validé sur un autre appareil{% elif correction %}Enregistrer la correction ?{% else %}Valider le pointage ?{% endif %}</h1>
   <p class="lead">{{ seance.activite.nom }} · {{ seance.date|date_relative }} · {{ seance.heure_debut|heure }}</p>
   <div class="bign"><div class="g"><b>{{ nb_presents }}</b><span>{{ nb_presents|pluriel:"présent,présents" }}</span></div><div class="r"><b>{{ absents|length }}</b><span>{{ absents|length|pluriel:"absent,absents" }}</span></div></div>
+  {% if ecart_appareil %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Pendant que vous pointiez, ce pointage a été validé{% if valide_par %} par {{ valide_par.nom_complet }}{% endif %} sur un autre appareil.
+    {% if changements %}Si vous confirmez, votre saisie remplace la sienne pour : {% for p, avant, apres in changements %}<b>{{ p.prenom }} {{ p.nom }}</b> ({% if avant %}présent{% else %}absent{% endif %} → {% if apres %}présent{% else %}absent{% endif %}){% if not forloop.last %}, {% endif %}{% endfor %}.
+    {% else %}Les deux saisies sont identiques : rien ne changera.{% endif %}</div></div>{% endif %}
   {% if absents %}<p class="lead mt20"><b>{{ absents|length|pluriel:"Absent,Absents" }} :</b> {% for p in absents %}{{ p.prenom }} {{ p.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <form method="post" class="done-actions">{% csrf_token %}
     {% for cle, valeur in post.items %}{% if cle|slice:":5" == "etat-" %}<input type="hidden" name="{{ cle }}" value="{{ valeur }}">{% endif %}{% endfor %}
+    {% if version is not None %}<input type="hidden" name="version" value="{{ version }}">{% endif %}{% if ecart_appareil %}<input type="hidden" name="ecart_vu" value="1">{% endif %}
     <a class="btn btn-quiet btn-lg" href="{% url 'accueil:pointage' seance.uuid %}{% if correction %}?corriger=1{% endif %}">{% ic 'arrowL' %}Revenir</a>
-    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, valider</button>
+    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{% if ecart_appareil %}Oui, garder ma saisie{% else %}Oui, valider{% endif %}</button>
   </form>
 </div>
 {% endblock %}

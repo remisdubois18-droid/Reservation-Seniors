@@ -186,6 +186,11 @@ def ajouter_sur_place(agent, seance, participant):
         raise ErreurPointage("fiche_desactivee", "Cette fiche est désactivée.")
     if seance.inscriptions.filter(participant=participant, statut=Statut.INSCRIT).exists():
         raise ErreurPointage("deja", "Cette personne est déjà sur la liste.")
+    if Parametres.charger().ajout_sur_place_controle_adhesion:
+        # PO-13 réglé à « oui » : mêmes contrôles d'adhésion et de formule qu'à l'inscription (RG-01, RG-02).
+        probleme = regles.motif_inegibilite(participant, seance)
+        if probleme is not None and probleme.code != "conflit":
+            raise ErreurPointage(probleme.code, probleme.message)
     existante = (
         seance.inscriptions.filter(participant=participant, statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER])
         .select_for_update()

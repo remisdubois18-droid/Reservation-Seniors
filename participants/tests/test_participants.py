@@ -5,7 +5,7 @@ import datetime as dt
 
 from django.test import Client
 
-from core.models import AContacter, Adhesion, Evenement, Formule, Inscription, Participant
+from core.models import AContacter, Adhesion, Evenement, Formule, Inscription, Parametres, Participant
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
@@ -145,6 +145,10 @@ class CreationModification(TestAvecHeure):
     def test_reactiver_une_fiche_desactivee(self):
         p = creer_participant(actif=False, annee=2025)
         f1 = Formule.objects.get(nom="Formule 1")
+        # PO-09 : désactivé par défaut (la fiche reste en lecture seule).
+        self.assertEqual(self.client.get(f"/participants/fiche/{p.uuid}/reactiver/").status_code, 403)
+        self.assertNotContains(self.client.get(f"/participants/fiche/{p.uuid}/"), "Réactiver la fiche")
+        Parametres.objects.filter(pk=1).update(reactivation_fiches=True)
         self.client.post(f"/participants/fiche/{p.uuid}/reactiver/", {"formules": [f1.pk]})
         p.refresh_from_db()
         self.assertTrue(p.actif)

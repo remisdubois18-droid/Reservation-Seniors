@@ -174,11 +174,13 @@ class ParametresEtJournal(TestAvecHeure):
         self.client.post("/administration/parametres/", {
             "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
             "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",
-            "creation_rapide_pointage": "on",
+            "creation_rapide_pointage": "on", "attente_valable_apres_seuil": "on",
+            "renouvellement_jour": "10", "renouvellement_mois": "12",
         })
         p = Parametres.charger()
         self.assertEqual((p.delai_retrait_heures, p.seuil_absences, p.inactivite_minutes), (48, 4, 90))
         self.assertTrue(p.creation_rapide_pointage)
+        self.assertEqual((p.renouvellement_jour, p.renouvellement_mois), (10, 12))
         self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
 
     def test_textes_des_emails_modifiables(self):

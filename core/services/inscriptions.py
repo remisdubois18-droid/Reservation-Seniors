@@ -416,6 +416,18 @@ def promouvoir(seance, acteur=None):
                           participant=inscription.participant, seance=seance)
         if candidate is None:
             break
+        if not Parametres.charger().attente_valable_apres_seuil and absences.seuil_atteint(candidate.participant):
+            # PO-11 réglé à « non » : la personne a atteint le seuil depuis son arrivée sur la liste ; sa place
+            # devient une inscription « à confirmer » (RG-22 : sans e-mail), la suivante peut être prise.
+            candidate.statut = Statut.A_CONFIRMER
+            candidate.position = None
+            candidate.place_reservee = Parametres.charger().a_confirmer_reserve_place
+            candidate.save(update_fields=["statut", "position", "place_reservee"])
+            passees.add(candidate.pk)
+            journal.noter(acteur, C.INSCRIPTION, "attente_a_confirmer",
+                          f"Liste d’attente : inscription « à confirmer » (seuil) — {libelle_seance(seance)}",
+                          participant=candidate.participant, seance=seance)
+            continue
         candidate.statut = Statut.INSCRIT
         candidate.position = None
         candidate.depuis_liste_attente = True

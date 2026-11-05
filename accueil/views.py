@@ -152,13 +152,30 @@ def pointage(request, uuid):
         return render(request, "accueil/pointage_fait.html", {**contexte, "feuille": feuille,
                                                                "resume": services.resume(feuille)})
     lignes = services.lignes_a_afficher(seance, feuille)
+    version = str(feuille.version) if feuille is not None else ""
     if request.method == "POST":
         presences = _presences_du_formulaire(request.POST, lignes)
         absents = [ligne.participant for ligne in lignes if not presences[ligne.participant.pk]]
+        if "version" in request.POST and request.POST["version"] != version and request.POST.get("ecart_vu") != "1":
+            # Validé (ou corrigé) sur un autre appareil depuis l'ouverture de cette liste (PO-17) : on n'écrase rien
+            # sans montrer ce qui changerait par rapport au pointage enregistré.
+            enregistre = {ligne.participant_id: ligne.present for ligne in feuille.lignes.all()} if feuille else {}
+            changements = []
+            for ligne in lignes:
+                avant, apres = enregistre.get(ligne.participant.pk), presences[ligne.participant.pk]
+                if avant is not None and avant != apres:
+                    changements.append((ligne.participant, avant, apres))
+            return render(request, "accueil/pointage_confirmer.html", {
+                **contexte, "lignes": lignes, "presences": presences, "absents": absents,
+                "nb_presents": len(lignes) - len(absents), "correction": True, "post": request.POST,
+                "ecart_appareil": True, "changements": changements, "version": version,
+                "valide_par": feuille.valide_par if feuille else None,
+            })
         if request.POST.get("confirme") != "1":
             return render(request, "accueil/pointage_confirmer.html", {
                 **contexte, "lignes": lignes, "presences": presences, "absents": absents,
                 "nb_presents": len(lignes) - len(absents), "correction": correction, "post": request.POST,
+                "version": request.POST.get("version", version),
             })
         try:
             if feuille is None:
@@ -175,6 +192,7 @@ def pointage(request, uuid):
         **contexte,
         "lignes": lignes,
         "correction": correction,
+        "version": version,
         "autres_ouvertures": autres,
         "places_libres": regles.places_libres(seance),
         "peut_ajouter": regles.places_libres(seance) > 0,

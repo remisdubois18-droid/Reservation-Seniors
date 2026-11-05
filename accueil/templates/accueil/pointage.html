@@ -14,7 +14,7 @@
   {% if ajout_autorise %}{% if peut_ajouter %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne</a>
   {% else %}<span class="btn btn-quiet btn-sm is-disabled" title="La séance est complète">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}{% endif %}
 </div>
-<form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}
+<form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
   <div class="pt-list" id="liste-pointage">
     {% for l in lignes %}
     <div class="pt-row{% if not l.present %} is-a{% endif %}" data-ordre="{{ forloop.counter0 }}" data-prenom="{{ l.participant.prenom }}" data-nom="{{ l.participant.nom }}">

@@ -128,6 +128,7 @@ def contexte_fiche(request, participant):
         "coordonnees": request.droits.peut_voir_coordonnees(participant),
         "peut_modifier": request.droits.peut_modifier_participants() and participant.actif,
         "peut_reactiver": request.droits.peut_modifier_participants()
+        and Parametres.charger().reactivation_fiches  # PO-09 : désactivé par défaut
         and not participant.actif
         and not participant.anonymise_le,
         "renouvellement_ouvert": services.renouvellement_ouvert(),
@@ -231,6 +232,8 @@ def reactiver(request, uuid):
     participant = _participant(request, uuid)
     if participant.actif:
         return redirect("participants:fiche", uuid=participant.uuid)
+    if not Parametres.charger().reactivation_fiches:
+        raise PermissionDenied  # PO-09 : la fiche désactivée reste en lecture seule tant que ce n'est pas réglé
     form = FormulesForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         services.reactiver(request.user, participant, form.cleaned_data["formules"])
