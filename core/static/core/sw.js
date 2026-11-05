@@ -88,6 +88,28 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
+  if (requete.mode === 'navigate' && CONFIG.page && url.pathname === CONFIG.page) {
+    // Page hors connexion : réseau d'abord, mais pas plus de 5 secondes (réseau qui reste « en ligne » sans répondre).
+    var reseau = fetch(requete).then(function (reponse) {
+      rangerPage(reponse.clone(), generation).catch(function () { /* rien */ });
+      return reponse;
+    });
+    var enCache = function () {
+      return caches.open(CACHE).then(function (cache) { return cache.match(CONFIG.page); });
+    };
+    event.respondWith(new Promise(function (resoudre) {
+      var fini = false;
+      var servir = function (r) { if (!fini && r) { fini = true; resoudre(r); } };
+      setTimeout(function () { enCache().then(servir); }, 5000);
+      reseau.then(servir, function () {
+        enCache().then(function (page) {
+          servir(page || new Response('<h1>Hors connexion</h1>', { headers: { 'Content-Type': 'text/html' } }));
+        });
+      });
+    }));
+    return;
+  }
+
   if (requete.mode === 'navigate') {
     event.respondWith(
       fetch(requete).then(function (reponse) {

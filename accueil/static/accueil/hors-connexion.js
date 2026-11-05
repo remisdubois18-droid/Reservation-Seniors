@@ -27,6 +27,21 @@
   var URL_POINTAGE = '/accueil/pointage/';
   var agent = document.body && document.body.dataset.agent;
   if (!agent) return;
+  // Autre agent dans le même onglet (session expirée puis nouvelle connexion) : ses choix en cours et messages
+  // ne doivent pas apparaître chez le suivant.
+  try {
+    if (sessionStorage.getItem('seniors.hc.agent') !== agent) {
+      Object.keys(sessionStorage).forEach(function (cle) {
+        if (cle.indexOf('seniors.pointage.encours.') === 0 || cle === 'seniors.hc.annonces') {
+          sessionStorage.removeItem(cle);
+        }
+      });
+      sessionStorage.setItem('seniors.hc.agent', agent);
+    }
+  } catch (e) { /* rien */ }
+  // Vrai dès qu'une requête au serveur a abouti pendant la vie de la page : « en ligne » ne suffit pas (Wi-Fi sans
+  // Internet, réseau qui ne répond pas).
+  var serveurJoint = false;
 
   function lire(cle, defaut) {
     try { var v = JSON.parse(localStorage.getItem(cle)); return v === null ? defaut : v; } catch (e) { return defaut; }
@@ -128,6 +143,7 @@
       })
       .then(function (j) {
         if (j.agent !== agent) throw new Error('session');
+        if (!serveurJoint) { serveurJoint = true; rendrePage(); }
         return mesEnvois().reduce(function (suite, envoi) {
           return suite.then(function () {
             return fetch(URL_ENVOI, {
@@ -182,6 +198,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || depart) return;
+        serveurJoint = true;
         d.agent = agent;
         ecrire(CLE_DONNEES, d);
         ecrire(CLE_RAFRAICHI, Date.now());
@@ -296,8 +313,8 @@
         action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Déjà validé'));
       } else if (!commence) {
         action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Pointage à ' + s.horaire.split(' – ')[0]));
-      } else if (navigator.onLine) {
-        // Réseau présent : l'écran de pointage habituel (ordre, « Ajouter une personne », avertissement si la
+      } else if (navigator.onLine && serveurJoint) {
+        // Réseau présent et serveur joint : l'écran de pointage habituel (ordre, « Ajouter une personne », avertissement si la
         // séance est ouverte sur un autre appareil). Si le réseau ne répond pas, le service worker remontre cette
         // page, qui ouvre alors directement le pointage de la séance demandée.
         var lien = el('a', 'btn btn-primary btn-block', 'Faire le pointage');

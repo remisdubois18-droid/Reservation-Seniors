@@ -106,7 +106,10 @@
       if (texteBouton) texteBouton.nodeValue = oui ? 'Envoi en cours…' : libelleBouton;
     }
     window.addEventListener('pageshow', function (e) {
-      if (e.persisted) { patienter(false); form.dataset.confirme = ''; }
+      if (e.persisted) {
+        patienter(false); form.dataset.confirme = '';
+        form.querySelectorAll('input[type="radio"]').forEach(function (r) { r.disabled = false; });
+      }
     });
 
     // Messages de la page reçue (« Pointage enregistré. », erreur…). fetch a suivi la redirection : le serveur
@@ -120,13 +123,18 @@
     // dans ce cas, le pointage est gardé sur la tablette comme hors connexion. Un double envoi est sans danger :
     // le serveur reconnaît un pointage déjà enregistré à l'identique.
     function envoyerEnLigne(hc) {
+      // Ce qui part est figé : les choix ne changent plus pendant l'envoi (la file recevrait sinon autre chose).
+      var etat = etatCourant();
+      var donnees = new FormData(form);
       patienter(true);
+      form.querySelectorAll('input[type="radio"]').forEach(function (r) { r.disabled = true; });
       var controle = new AbortController();
       var minuterie = setTimeout(function () { controle.abort(); }, DELAI_ENVOI);
       var reponse = null;
       fetch(form.action, {
-        method: 'POST', body: new FormData(form), credentials: 'same-origin', redirect: 'follow',
-        headers: { 'Accept': 'text/html' }, signal: controle.signal
+        method: 'POST', body: donnees, credentials: 'same-origin', redirect: 'follow',
+        // Session terminée : les intergiciels répondent 401 au lieu de rediriger (l'avis de déconnexion reste dû).
+        headers: { 'Accept': 'application/json, text/html;q=0.9' }, signal: controle.signal
       })
         .then(function (r) {
           reponse = r;
@@ -137,15 +145,28 @@
           apresReponse(hc, reponse, html);
         }, function () {
           clearTimeout(minuterie);
-          hc.enregistrerPointage(form, etatCourant(), 'Le réseau ne répond pas : le pointage est gardé sur la ' +
+          hc.enregistrerPointage(form, etat, 'Le réseau ne répond pas : le pointage est gardé sur la ' +
             'tablette. Il partira tout seul dès que la connexion le permettra.', 'warning');
         });
     }
 
     function apresReponse(hc, r, html) {
+      if (r.status === 401) {
+        hc.annoncer('Le pointage n’a pas été enregistré (session terminée).', 'error');
+        window.location.assign(window.location.pathname + window.location.search);
+        return;
+      }
       var page = null;
       try { page = new DOMParser().parseFromString(html || '', 'text/html'); } catch (err) { /* rien */ }
       var adresse = new URL(r.url, window.location.href);
+      if (!r.redirected && r.ok && adresse.pathname === window.location.pathname && page &&
+          page.querySelector('input[name="ecart_vu"]')) {
+        // Validé entre-temps sur un autre appareil (PO-17) : rien n'est enregistré ; l'envoi classique du même
+        // formulaire affiche l'écran qui liste les différences et laisse l'agent choisir.
+        form.querySelectorAll('input[type="radio"]').forEach(function (b) { b.disabled = false; });
+        form.submit();
+        return;
+      }
       if (r.redirected && adresse.pathname === window.location.pathname) {
         // Retour sur l'écran de pointage : le serveur a traité le pointage (enregistré, ou refusé avec un message).
         oublierChoix();
