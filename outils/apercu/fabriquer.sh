@@ -28,7 +28,7 @@ echo "Base seniors_apercu (données de démonstration)…"
 dropdb --if-exists seniors_apercu
 createdb seniors_apercu
 "$PYTHON" manage.py migrate -v 0
-"$PYTHON" manage.py seed_demo >/dev/null
+"$PYTHON" outils/apercu/capture.py --seed  # données créées à l'heure figée
 
 echo "Capture des écrans (quelques minutes)…"
 "$PYTHON" outils/apercu/capture.py "$TRAVAIL/pages.json" 2> "$TRAVAIL/journal.txt" || { cat "$TRAVAIL/journal.txt" >&2; exit 1; }

@@ -288,11 +288,12 @@ def ajouter_etats(client, pages):
          lire=lambda: [f"/participants/absences-repetees/{barbier().uuid}/", f"/participants/fiche/{barbier().uuid}/"],
          attendu="confirmer")
 
-    retrait = lambda: f"/activites/inscription/{Inscription.objects.get(participant=girard(), seance=num6()).uuid}/retirer/"  # noqa: E731
+    # Retrait tardif (moins de 24 h avant la séance de demain) : le premier inscrit de la séance.
+    retrait = lambda: f"/activites/inscription/{num6().inscriptions.filter(statut=Inscription.Statut.INSCRIT).order_by('cree_le').first().uuid}/retirer/"  # noqa: E731
     etat(client, pages, "retrait-tardif", "Retrait tardif non justifié (la liste d'attente avance)",
          retrait, lambda: {"justification": "non", "motif": ""}, suivre=True,
-         lire=lambda: [f"/participants/fiche/{girard().uuid}/", f"/activites/seance/{num6().uuid}/?onglet=attente"],
-         attendu="Retrait tardif")
+         lire=lambda: [f"/activites/seance/{num6().uuid}/?onglet=attente"],
+         attendu="retiré")
     etat(client, pages, "retrait-sans-choix", "Retrait tardif sans choix « Justifié / Non justifié »",
          retrait, lambda: {}, attendu="Justifié")
 
@@ -383,9 +384,9 @@ def ajouter_etats(client, pages):
         for i in v.inscriptions.exclude(statut=Inscription.Statut.RETIRE).filter(seance__date__gt=timeutils.today()):
             regles.retirer(None, i, justifie=True, motif="Adhésion non renouvelée")
         Participant.objects.filter(pk=v.pk).update(actif=False, desactive_le=timeutils.now())
-        return ["/participants/?vue=desactivees", f"/participants/fiche/{v.uuid}/", f"/participants/fiche/{v.uuid}/reactiver/"]
-    etat(client, pages, "fiche-desactivee", "Fiche désactivée (lecture seule, réactivation)", lire=desactivee,
-         attendu="éactiver")
+        return ["/participants/?vue=desactivees", f"/participants/fiche/{v.uuid}/"]
+    etat(client, pages, "fiche-desactivee", "Fiche désactivée (lecture seule)", lire=desactivee,
+         attendu="Désactivée")
 
     # Renouvellement : ouvert à partir du 15 décembre (horloge avancée au 16 décembre, nouvelle session).
     avant = timeutils.now
@@ -461,6 +462,12 @@ def etat_codes_secours(client, pages):
 
 
 def main():
+    if sys.argv[1] == "--seed":
+        # Données de démonstration créées à l'heure figée, comme la capture (séances passées pointées, etc.).
+        from django.core.management import call_command
+
+        call_command("seed_demo", stdout=open(os.devnull, "w"))  # noqa: SIM115
+        return
     sortie = sys.argv[1]
     resultat = {"capture_le": timeutils.now().isoformat(), "profils": []}
     for code, email, libelle in PROFILS:
