@@ -4,7 +4,7 @@
 {% include "accounts/_marque.html" %}
 <h1 class="mb8">Bonjour {{ participant.prenom }}</h1>
 <p class="lead mb20">Vos prochaines activités avec le {{ service }}. Vous ne pourrez pas venir ? Dites-le ici : votre place pourra être proposée à une autre personne.</p>
-{% if annulee %}<div class="notice g mb20" role="status">{% ic 'check' %}<div class="grow"><b>C’est noté, merci de nous avoir prévenus.</b> Votre venue à {{ annulee.seance.activite.nom }} du {{ annulee.seance.date|date:"l j F" }} est annulée.</div></div>{% endif %}
+{% if annulee %}<div class="notice g mb20" role="status">{% ic 'check' %}<div class="grow"><b>C’est noté, merci de nous avoir prévenus.</b> {% if annulee.statut_avant_retrait == 'en_attente' %}Vous n’êtes plus sur la liste d’attente de {{ annulee.seance.activite.nom }} du {{ annulee.seance.date|date_texte }}.{% else %}Votre venue à {{ annulee.seance.activite.nom }} du {{ annulee.seance.date|date_texte }} est annulée.{% endif %}</div></div>{% endif %}
 {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
 {% if annulables %}
 <div class="rows">{% for i in annulables %}

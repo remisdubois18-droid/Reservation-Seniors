@@ -160,3 +160,12 @@ Première version.
   jeton créé avec la fiche (plus effacé par un enregistrement concurrent) et remplacé à la révocation ; essais de
   liens faux comptés à part de la connexion ; un rappel resté en file ne part plus si la séance a commencé, est
   annulée ou si la personne s'est retirée ; une erreur des rappels n'empêche plus l'envoi des autres e-mails.
+- Seconde relecture (contradictoire, quatre angles) : adresse e-mail corrigée → nouveau lien ; rappel encore en file
+  refait après une modification de la séance ; copies au service repérées (ni comptées comme envois, ni « prévenir la
+  personne » si elles échouent) ; objet d'e-mail toujours sur une ligne ; pages d'erreur de `/annuler/` pour la
+  personne ; lien ouvert sur un navigateur où une session d'agent a expiré ; journal d'accès nginx sans l'en-tête
+  Referer ; écran des données personnelles juste (lien envoyé ou non) et révocation qui met à jour les e-mails en
+  file ; textes (« 1er », pluriels, liste d'attente quittée, « À contacter » quand un e-mail est désactivé) ;
+  retrait tardif « sans effet » sur la fiche si la personne est réinscrite ou venue ; hors connexion, une personne
+  inscrite après le chargement de la tablette devient un écart à régler ; pas de rappels vers les adresses fictives
+  de la démonstration. Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).

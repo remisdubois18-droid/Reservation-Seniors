@@ -52,7 +52,7 @@ UTILISER_MICROSOFT = "utiliser_microsoft"
 
 def suite_sure(request, valeur):
     if valeur and url_has_allowed_host_and_scheme(valeur, allowed_hosts={request.get_host()}, require_https=False):
-        if valeur.startswith("/") and not valeur.startswith("//") and not valeur.startswith("/connexion/"):
+        if valeur.startswith("/") and not valeur.startswith(("//", "/connexion/", "/annuler/")):
             return valeur
     return None
 

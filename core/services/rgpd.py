@@ -12,7 +12,7 @@ from django.db import transaction
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import AContacter, EmailEnFile, Evenement, Inscription, LignePointage
+from core.models import AContacter, EmailEnFile, Evenement, Inscription, LignePointage, Parametres
 from core.services import inscriptions as regles
 
 
@@ -32,7 +32,10 @@ def exporter(participant):
             "fiche_active": participant.actif,
             "creee_le": date(participant.cree_le),
             "desactivee_le": date(participant.desactive_le),
-            "lien_personnel_d_annulation": "actif" if participant.jeton_annulation and participant.actif else "inactif",
+            "lien_personnel_d_annulation": (
+                "actif" if participant.jeton_annulation and participant.actif
+                and Parametres.charger().annulation_par_lien else "inactif"
+            ),
         },
         "adhesions": [
             {"annee": a.annee, "statut": a.get_statut_display(), "formules": [f.nom for f in a.formules.all()]}

@@ -174,8 +174,10 @@ class Command(BaseCommand):
         attente = eligibles[seance.capacite : nombre] if nombre > seance.capacite else []
         lignes = []
         for participant in inscrits:
+            # rappel_le rempli : aucun rappel automatique vers les adresses fictives de la démonstration.
             inscription = Inscription.objects.create(
-                participant=participant, seance=seance, statut=Inscription.Statut.INSCRIT, cree_par=agent
+                participant=participant, seance=seance, statut=Inscription.Statut.INSCRIT, cree_par=agent,
+                rappel_le=timeutils.now(),
             )
             lignes.append(inscription)
         for position, participant in enumerate(attente, start=1):

@@ -18,6 +18,7 @@ from core.models import (
     Parametres,
     Participant,
 )
+from core.permissions import Droits
 from core.services import absences, emails, rgpd, seances
 from core.services import inscriptions as regles
 from core.tests.fabriques import (
@@ -252,6 +253,135 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
                                    ("Not Found", f"/annuler/{jeton}/"), None)
         MasquerJetons().filter(record)
         self.assertEqual(record.getMessage(), "Not Found: /annuler/[masqué]/")
+
+
+class SecondeRelecture(TestAvecHeure):
+    """Constats confirmés par la relecture contradictoire."""
+
+    def setUp(self):
+        super().setUp()
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+        self.agent = creer_agent("agent")
+
+    def test_adresse_corrigee_nouveau_lien(self):
+        from core.services import participants as fiches
+
+        ancien = self.marie.jeton_annulation
+        fiches.modifier(self.agent, self.marie, {"email": "marie.dupond@exemple.fr"})
+        self.assertNotEqual(Participant.objects.get(pk=self.marie.pk).jeton_annulation, ancien)
+        self.assertEqual(Client().get(f"/annuler/{ancien}/").status_code, 404)
+
+    def test_rappel_en_file_refait_apres_modification(self):
+        lieu = creer_lieu("Salle 2")
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0), lieu=lieu)
+        inscrire_direct(self.marie, seance)
+        emails.preparer_rappels()  # rappel en file, pas encore parti
+        seances.modifier(self.agent, seance, seance.heure_debut, seance.heure_fin, creer_lieu("Salle 5"), None,
+                         seance.capacite)
+        ancien = EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE, statut=EmailEnFile.Statut.INUTILE)
+        self.assertIn("Salle 2", ancien.corps)
+        self.assertEqual(emails.preparer_rappels(), 1)
+        self.assertIn("Salle 5", EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE,
+                                                          statut=EmailEnFile.Statut.A_ENVOYER).corps)
+
+    def test_copie_non_comptee_et_abandon_sans_appel(self):
+        from unittest import mock
+
+        Parametres.objects.filter(pk=1).update(adresse_service="seniors@exemple.fr")
+        regler_email(Code.INSCRIPTION_CONFIRMEE, copie_service=True)
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 19)))
+        copie = EmailEnFile.objects.get(destinataire="seniors@exemple.fr")
+        self.assertTrue(copie.est_copie)
+        EmailEnFile.objects.filter(pk=copie.pk).update(tentatives=5)
+        EmailEnFile.objects.exclude(pk=copie.pk).update(statut=EmailEnFile.Statut.ENVOYE, envoye_le=self.maintenant)
+        with mock.patch("core.services.emails.EmailMessage.send", side_effect=OSError):
+            emails.envoyer_file()
+        self.assertTrue(Evenement.objects.filter(action="copie_abandonnee").exists())
+        self.assertFalse(Evenement.objects.filter(action="email_abandonne").exists())
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        self.assertContains(client.get("/administration/e-mails/"), "1 envoyé ces 30 derniers jours")
+
+    def test_objet_sur_une_ligne(self):
+        regler_email(Code.INSCRIPTION_CONFIRMEE, sujet="Inscription {seances}")
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
+        email = emails.confirmer_inscriptions(self.marie, [inscrire_direct(self.marie, seance)])
+        self.assertNotIn("\n", email.sujet)
+
+    def test_pages_d_erreur_de_la_page_publique(self):
+        from django.test import override_settings
+
+        client = Client(enforce_csrf_checks=True)
+        reponse = client.post(f"/annuler/{self.marie.jeton_annulation}/", {"inscription": "x"})
+        self.assertContains(reponse, "Page expirée", status_code=403)
+        self.assertNotContains(reponse, 'href="/"', status_code=403)
+        self.assertEqual((reponse["Referrer-Policy"], reponse["Cache-Control"]), ("strict-origin", "no-store"))
+        with override_settings(DEBUG=False):
+            self.assertContains(Client().get("/annuler/a/b/"), "Ce lien n’est plus valable", status_code=404)
+
+    def test_session_d_agent_expiree_le_lien_s_ouvre(self):
+        client = Client()
+        connecter(client, self.agent)
+        self.regler_heure(2026, 11, 10, 15, 0)  # plus d'une heure sans activité
+        self.assertContains(client.get(f"/annuler/{self.marie.jeton_annulation}/"), "Bonjour Marie")
+        from accounts.services import suite_sure
+
+        self.assertIsNone(suite_sure(client.get("/").wsgi_request, f"/annuler/{self.marie.jeton_annulation}/"))
+
+    def test_donnees_personnelles_lien_envoye_ou_non(self):
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        adresse = f"/administration/donnees-personnelles/{self.marie.uuid}/"
+        self.assertContains(client.get(adresse), "Aucun e-mail contenant son lien")
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
+        emails.confirmer_inscriptions(self.marie, [inscrire_direct(self.marie, seance)])
+        self.assertContains(client.get(adresse), "a reçu par e-mail un lien")
+        ancien = self.marie.jeton_annulation
+        client.post(adresse, {"action": "renouveler_lien"})
+        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
+        self.assertNotIn(ancien, email.corps)
+        self.assertIn(nouveau, email.corps)
+
+    def test_quitter_l_attente_message_juste(self):
+        attente = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 12, 1)),
+                                  statut=S.EN_ATTENTE, position=1)
+        adresse = f"/annuler/{self.marie.jeton_annulation}/"
+        reponse = Client().post(adresse, {"inscription": str(attente.uuid), "confirme": "1"}, follow=True)
+        self.assertContains(reponse, "Vous n’êtes plus sur la liste d’attente de Gym douce du mardi 1er décembre")
+
+    def test_fiche_retrait_sans_effet_si_reinscrite(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11))
+        inscrire_direct(self.marie, seance, statut=S.RETIRE, retrait_tardif=True, retrait_justifie=None,
+                        statut_avant_retrait=S.INSCRIT, retire_par_la_personne=True)
+        inscrire_direct(self.marie, seance)
+        client = Client()
+        connecter(client, self.agent)
+        fiche = client.get(f"/participants/fiche/{self.marie.uuid}/")
+        self.assertContains(fiche, "Retrait tardif sans effet")
+        self.assertNotContains(fiche, "Retrait tardif à qualifier")
+
+    def test_hors_connexion_personne_inscrite_apres_le_chargement(self):
+        from core.services import hors_connexion
+
+        self.regler_heure(2026, 11, 10, 10, 15)
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
+        inscrire_direct(self.marie, seance)
+        jean = creer_participant(prenom="Jean")
+        inscrire_direct(jean, seance)  # arrivé(e) après le chargement de la tablette
+        envoi = hors_connexion.recevoir(self.agent, Droits(self.agent), {
+            "id_client": "test-inscrit-apres-chargement", "seance": str(seance.uuid),
+            "presences": {str(self.marie.uuid): True}, "valide_le": self.maintenant.isoformat()})
+        self.assertEqual(envoi.issue, "conflit")
+        self.assertEqual(envoi.donnees["ecart"], [[jean.pk, True, None]])
+
+    def test_demonstration_sans_rappels(self):
+        from core.models import Inscription as I
+
+        call_command("seed_demo", vider=True, stdout=StringIO())
+        self.assertTrue(I.objects.filter(statut=S.INSCRIT).exists())
+        self.assertFalse(I.objects.filter(statut=S.INSCRIT, rappel_le__isnull=True).exists())
 
 
 class ReglagesDesEmailsDInformation(TestAvecHeure):

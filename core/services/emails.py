@@ -81,6 +81,12 @@ def remplacer(texte, valeurs):
     return _REPERE.sub(lambda m: str(valeurs[m.group(1)]) if m.group(1) in valeurs else m.group(0), texte)
 
 
+def objet(texte, valeurs):
+    """Objet de l'e-mail sur une seule ligne (un repère sur plusieurs lignes, comme {seances}, le ferait refuser par
+    le serveur de messagerie à chaque essai)."""
+    return " ".join(remplacer(texte, valeurs).split())[:250]
+
+
 # --- Lien personnel d'annulation -----------------------------------------------------------------------------
 
 
@@ -170,7 +176,7 @@ def mettre_en_file(participant, seance, code, *, modele=None, **extra):
     email = EmailEnFile.objects.create(
         destinataire=participant.email,
         copie="" if avec_lien else copie,
-        sujet=remplacer(modele.sujet, donnees)[:250],
+        sujet=objet(modele.sujet, donnees),
         corps=remplacer(modele.corps, donnees),
         **commun,
     )
@@ -178,8 +184,9 @@ def mettre_en_file(participant, seance, code, *, modele=None, **extra):
         sans_lien = {**donnees, "annulation": PHRASE_COPIE}
         EmailEnFile.objects.create(
             destinataire=copie,
-            sujet=remplacer(modele.sujet, sans_lien)[:250],
+            sujet=objet(modele.sujet, sans_lien),
             corps=remplacer(modele.corps, sans_lien),
+            est_copie=True,
             **commun,
         )
     return email
@@ -279,6 +286,14 @@ def preparer_rappels(limite=500):
         if not maintenant < inscription.seance.debut <= horizon:
             continue
         with transaction.atomic():
+            # Séance relue sous verrou (comme pendant une modification ou une annulation) : le rappel porte
+            # l'horaire et le lieu à jour, jamais ceux d'avant une modification en cours.
+            seance = (
+                Seance.objects.select_for_update(of=("self",)).select_related("activite", "lieu")
+                .filter(pk=inscription.seance_id).first()
+            )
+            if seance is None or seance.statut != Seance.Statut.PREVUE or not maintenant < seance.debut <= horizon:
+                continue
             verrou = (
                 Inscription.objects.select_for_update(skip_locked=True)
                 .filter(pk=inscription.pk, statut=Inscription.Statut.INSCRIT, rappel_le__isnull=True)
@@ -286,16 +301,23 @@ def preparer_rappels(limite=500):
             )
             if verrou is None:
                 continue
-            if mettre_en_file(inscription.participant, inscription.seance, Code.RAPPEL_SEANCE, modele=modele):
+            if mettre_en_file(inscription.participant, seance, Code.RAPPEL_SEANCE, modele=modele):
                 nombre += 1
             Inscription.objects.filter(pk=inscription.pk).update(rappel_le=maintenant)
     return nombre
 
 
-def oublier_rappels(seance):
-    """Horaire de la séance changé : le rappel est refait s'il n'est pas encore dû."""
-    if heure_du_rappel(seance) > _utc(timeutils.now()):
-        seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).update(rappel_le=None)
+def oublier_rappels(seance, horaire_change=True):
+    """Séance modifiée : un rappel encore en file (ancien horaire ou ancien lieu) ne part plus et sera refait ; si
+    l'horaire a changé, le rappel est aussi refait pour tous tant qu'il n'est pas encore dû."""
+    en_file = EmailEnFile.objects.filter(code=Code.RAPPEL_SEANCE, seance=seance, statut=EmailEnFile.Statut.A_ENVOYER)
+    personnes = set(en_file.values_list("participant_id", flat=True))
+    en_file.update(statut=EmailEnFile.Statut.INUTILE)
+    inscrits = seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT)
+    if horaire_change and heure_du_rappel(seance) > _utc(timeutils.now()):
+        inscrits.update(rappel_le=None)
+    elif personnes:
+        inscrits.filter(participant_id__in=personnes).update(rappel_le=None)
 
 
 def rappel_encore_utile(message):
@@ -346,10 +368,16 @@ def envoyer_file(limite=100):
                     message.statut = EmailEnFile.Statut.ECHEC
                     abandons += 1
                     logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
-                    journal.noter(None, C.EMAIL, "email_abandonne",
-                                  f"E-mail abandonné après {message.tentatives} tentatives "
-                                  f"({message.code or 'e-mail'}) : prévenir la personne par téléphone",
-                                  participant=message.participant)
+                    if message.est_copie:
+                        journal.noter(None, C.EMAIL, "copie_abandonnee",
+                                      f"Copie au service non remise après {message.tentatives} tentatives "
+                                      f"({message.code or 'e-mail'}) : vérifier l’adresse du service (la personne a "
+                                      "reçu son e-mail)", participant=message.participant)
+                    else:
+                        journal.noter(None, C.EMAIL, "email_abandonne",
+                                      f"E-mail abandonné après {message.tentatives} tentatives "
+                                      f"({message.code or 'e-mail'}) : prévenir la personne par téléphone",
+                                      participant=message.participant)
                 else:
                     delai = DELAIS_MINUTES[message.tentatives - 1]
                     message.prochaine_tentative = timeutils.now() + dt.timedelta(minutes=delai)

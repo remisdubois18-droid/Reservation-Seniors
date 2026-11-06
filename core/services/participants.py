@@ -8,6 +8,7 @@ from django.db import transaction
 from core import journal, timeutils
 from core.journal import C
 from core.models import Adhesion, Parametres, Participant
+from core.models.participants import nouveau_jeton
 from core.services import inscriptions as regles
 
 # RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante. La date exacte
@@ -72,6 +73,11 @@ def modifier(agent, participant, donnees, formules=None):
             # Le journal garde QUELS champs ont changé, pas leur contenu (données personnelles).
             avant_apres[champ] = "modifié"
             setattr(participant, champ, nouveau)
+    if "email" in avant_apres:
+        # Adresse corrigée ou retirée : le lien envoyé à l'ancienne adresse (peut-être celle de quelqu'un d'autre)
+        # ne fonctionne plus ; un nouveau part avec le prochain e-mail.
+        participant.jeton_annulation = nouveau_jeton()
+        avant_apres["lien_annulation"] = "renouvelé"
     participant.save()
     if formules is not None:
         adh = adhesion(participant)

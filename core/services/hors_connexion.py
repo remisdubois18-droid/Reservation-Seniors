@@ -103,9 +103,11 @@ def recevoir(agent, droits, corps):
                     issue = Issue.REFUSE
                 else:
                     try:
-                        pointage.valider(agent, seance, presences, source=FeuillePointage.Source.HORS_CONNEXION,
-                                         valide_le=valide_le)
-                        issue = Issue.APPLIQUE
+                        feuille = pointage.valider(agent, seance, presences,
+                                                   source=FeuillePointage.Source.HORS_CONNEXION, valide_le=valide_le)
+                        # Inscrit(e) après le chargement de l'appareil (liste d'attente, annulation avec le lien…) :
+                        # noté(e) présent(e) par défaut, mais l'appareil ne l'a pas vu(e) : écart à régler.
+                        issue = None if _ecart(feuille, presences) else Issue.APPLIQUE
                     except pointage.ErreurPointage as erreur:
                         if erreur.code == "deja_valide":
                             # Validé sur un autre appareil pendant cet envoi : comparaison comme ci-dessous.

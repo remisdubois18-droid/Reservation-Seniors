@@ -1,13 +1,13 @@
 {% extends "core/base.html" %}
 {% block titre %}À contacter{% endblock %}
 {% block contenu %}
-<div class="page-head"><div><h1>Personnes à contacter</h1><div class="sub">Personnes sans e-mail concernées par une inscription depuis la liste d’attente, une séance modifiée ou annulée. Prévenez-les par téléphone ou de vive voix.</div></div></div>
+<div class="page-head"><div><h1>Personnes à contacter</h1><div class="sub">Personnes sans e-mail (ou dont l’e-mail correspondant est désactivé dans l’administration) concernées par une inscription depuis la liste d’attente, une séance modifiée ou annulée. Prévenez-les par téléphone ou de vive voix.</div></div></div>
 {% with onglet='contacter' nb_a_contacter=lignes|length %}{% include "participants/_onglets.html" %}{% endwith %}
 <div class="rows">
   {% for l in lignes %}
   <div class="lrow"><span class="avatar a">{{ l.participant.initiales }}</span>
     <div class="grow"><div class="t1">{{ l.participant.nom_affiche }}</div>
-      <div class="t2">{{ l.get_raison_display }}{% if l.seance %} — {{ l.seance.activite.nom }}, {{ l.seance.date|date_texte }} à {{ l.seance.heure_debut|heure }}{% endif %}</div>
+      <div class="t2">{{ l.get_raison_display }}{% if l.seance %} — {{ l.seance.activite.nom }}, {{ l.seance.date|date_texte }} à {{ l.seance.heure_debut|heure }}{% endif %}{% if "désactivé" in l.detail %} · e-mail désactivé dans l’administration{% endif %}</div>
       <div class="t2">{% if l.coordonnees %}{% ic 'phone' %} {{ l.participant.telephone|default:"Pas de téléphone enregistré" }}{% else %}{% ic 'lock' %} Coordonnées non visibles avec votre profil{% endif %}</div></div>
     {% if peut_marquer %}<form method="post" action="{% url 'participants:marquer_prevenu' l.uuid %}" data-confirmer="{{ l.participant.nom_affiche }} a été prévenu(e) ?" data-confirmer-bouton="Oui, prévenu(e)">{% csrf_token %}<button class="btn btn-green">{% ic 'check' %}Prévenu(e)</button></form>{% endif %}
   </div>

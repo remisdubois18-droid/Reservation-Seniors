@@ -73,6 +73,11 @@ def _historique(participant):
         .select_related("feuille__seance__activite")
         .order_by("-feuille__seance__date")[:40]
     ]
+    # Séances où la personne est finalement venue ou réinscrite : un retrait tardif n'y compte jamais (RG-21).
+    sans_effet = set(
+        participant.inscriptions.filter(statut=Statut.INSCRIT).values_list("seance_id", flat=True)
+    ) | set(LignePointage.objects.filter(participant=participant, present=True).values_list("feuille__seance_id",
+                                                                                           flat=True))
     for inscription in (
         participant.inscriptions.filter(statut=Statut.RETIRE)
         .exclude(motif_retrait="Séance annulée")
@@ -87,6 +92,7 @@ def _historique(participant):
                 "type": "retrait",
                 "inscription": inscription,
                 "seance": inscription.seance,
+                "sans_effet": inscription.retrait_tardif and inscription.seance_id in sans_effet,
             }
         )
     lignes.sort(key=lambda x: (x["date"], x["heure"]), reverse=True)

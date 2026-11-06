@@ -9,6 +9,7 @@ import datetime as dt
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -316,7 +317,7 @@ def emails(request):
     modeles = {m.code: m for m in ModeleEmail.objects.all()}
     depuis = timeutils.now() - dt.timedelta(days=30)
     envoyes = dict(
-        EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ENVOYE, envoye_le__gte=depuis)
+        EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ENVOYE, envoye_le__gte=depuis, est_copie=False)
         .values_list("code").annotate(n=Count("id")).values_list("code", "n")
     )
     lignes = [
@@ -452,10 +453,21 @@ def rgpd_fiche(request, uuid):
             "champs": [("action", "anonymiser")],
         })
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
-        # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail.
-        Participant.objects.filter(pk=participant.pk).update(jeton_annulation=nouveau_jeton())
+        # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans
+        # les e-mails encore en file, mis à jour).
+        ancien, nouveau = participant.jeton_annulation, nouveau_jeton()
+        with transaction.atomic():
+            Participant.objects.filter(pk=participant.pk).update(jeton_annulation=nouveau)
+            for message in EmailEnFile.objects.select_for_update().filter(
+                participant=participant, statut=EmailEnFile.Statut.A_ENVOYER, corps__contains=ancien
+            ):
+                message.corps = message.corps.replace(ancien, nouveau)
+                message.save(update_fields=["corps"])
         journal.noter(request, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
                       participant=participant)
         messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
-    return render(request, "administration/rgpd_fiche.html", {"participant": participant})
+    lien_envoye = bool(participant.jeton_annulation) and EmailEnFile.objects.filter(
+        participant=participant, est_copie=False, corps__contains=participant.jeton_annulation
+    ).exists()
+    return render(request, "administration/rgpd_fiche.html", {"participant": participant, "lien_envoye": lien_envoye})

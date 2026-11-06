@@ -106,7 +106,9 @@ données).
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
   justifiée d'office.
 
-Les e-mails partent dans la minute ; une personne sans adresse e-mail n'en reçoit pas.
+Les e-mails partent dans la minute ; une personne sans adresse e-mail n'en reçoit pas. Quand le texte contient le
+lien personnel, la copie au service part dans un message à part, sans le lien (personne d'autre ne peut annuler à la
+place de la personne). Les compteurs « envoyés » ne comptent pas ces copies.
 
 ## Fin d'année : le renouvellement
 
@@ -127,7 +129,8 @@ désactivée), puis **exportez ses données** (demande d'accès : fiche, adhési
 demandes de contact, historique) ou **anonymisez la fiche** (demande d'effacement, définitif : nom, coordonnées, note
 et motifs de retrait, lien personnel d'annulation). Le même écran s'ouvre depuis la fiche (bouton « Données
 personnelles »). Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre
-inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail).
+inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
+d'une fiche renouvelle aussi le lien automatiquement.
 
 ## Règles encore à trancher
 

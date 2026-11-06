@@ -42,6 +42,10 @@ class ClientIpMiddleware:
         return self.get_response(request)
 
 
+def est_publique(path):
+    return path == "/" or path.startswith(PREFIXES_PUBLICS)
+
+
 def est_connecte(request):
     user = request.user
     return bool(user.is_authenticated and user.is_active and request.session.get(SESSION_MFA) is True)
@@ -69,6 +73,10 @@ class IdleTimeoutMiddleware:
             if maintenant - derniere > limite or maintenant - connexion > settings.SESSION_COOKIE_AGE:
                 logout(request)
                 request.session[SESSION_EXPIREE] = True
+                if est_publique(request.path_info):
+                    # Page publique (lien d'annulation d'un participant ouvert sur un navigateur où un agent était
+                    # connecté) : elle s'affiche, sans détour par la connexion (le jeton resterait dans l'adresse).
+                    return self.get_response(request)
                 if request.headers.get("Accept", "").startswith("application/json"):
                     return JsonResponse({"erreur": "session_expiree"}, status=401)
                 return redirect(f"{settings_login_url()}?suite={quote(request.path, safe='/')}")
@@ -89,7 +97,7 @@ class LoginRequiredMiddleware:
 
     def __call__(self, request):
         path = request.path_info
-        if path == "/" or path.startswith(PREFIXES_PUBLICS):
+        if est_publique(path):
             return self.get_response(request)
         if not est_connecte(request):
             if request.user.is_authenticated:
@@ -118,6 +126,11 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
+        if request.path_info.startswith("/annuler/"):
+            # Toute réponse de la page d'annulation, pages d'erreur comprises : le jeton de l'adresse ne part jamais
+            # en référent et la page n'est pas gardée en cache.
+            response["Referrer-Policy"] = "strict-origin"
+            response["Cache-Control"] = "no-store"
         response.setdefault("Content-Security-Policy", self.POLICY)
         response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
         response.setdefault("X-Robots-Tag", "noindex, nofollow")

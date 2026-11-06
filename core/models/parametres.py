@@ -99,7 +99,7 @@ class ModeleEmail(models.Model):
     corps = models.TextField("texte", max_length=4000)
     # Réglages (Administration → Régler les e-mails) : envoyé ou non, adresse du service en copie, délai du rappel.
     actif = models.BooleanField("envoyer cet e-mail", default=True)
-    copie_service = models.BooleanField("mettre l'adresse générique du service en copie", default=True)
+    copie_service = models.BooleanField("mettre l’adresse générique du service en copie", default=True)
     delai_heures = models.PositiveSmallIntegerField(
         "envoyé combien d'heures avant le début de la séance", null=True, blank=True,
         validators=[MinValueValidator(1), MaxValueValidator(168)],
@@ -133,6 +133,9 @@ class EmailEnFile(models.Model):
     # Rappel avant une séance : vérifié juste avant l'envoi (plus envoyé si la séance a commencé, est annulée ou si
     # la personne n'y est plus inscrite).
     seance = models.ForeignKey("core.Seance", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Copie envoyée à part à l'adresse du service (texte sans le lien personnel) : ni comptée comme un envoi au
+    # participant, ni signalée comme « prévenir la personne » si elle échoue.
+    est_copie = models.BooleanField(default=False)
     statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
     tentatives = models.PositiveSmallIntegerField(default=0)
     prochaine_tentative = models.DateTimeField(db_index=True)

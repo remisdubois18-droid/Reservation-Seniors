@@ -4,7 +4,13 @@
 <div class="login">
   {% include "accounts/_marque.html" %}
   <div class="card pad-lg">
-    {% if trop_d_essais %}
+    {% if expiree %}
+    <h1 class="mb8">Page expirée</h1>
+    <p class="lead">Rouvrez le lien de votre e-mail et recommencez. Vous pouvez aussi contacter le {{ service }}.</p>
+    {% elif probleme %}
+    <h1 class="mb8">Un problème est survenu</h1>
+    <p class="lead">Réessayez dans un instant en rouvrant le lien de votre e-mail, ou contactez le {{ service }}.</p>
+    {% elif trop_d_essais %}
     <h1 class="mb8">Trop d’essais</h1>
     <p class="lead">Réessayez dans un quart d’heure, ou contactez le {{ service }}.</p>
     {% elif indisponible %}
