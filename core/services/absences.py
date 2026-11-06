@@ -63,11 +63,20 @@ def retraits_a_qualifier(droits=None):
     seances = Seance.objects.filter(date__gte=debut, date__lte=fin, statut=Seance.Statut.PREVUE)
     if droits is not None:
         seances = droits.filtrer_seances(seances)
+    venue = LignePointage.objects.filter(
+        participant=OuterRef("participant"), feuille__seance=OuterRef("seance"), present=True
+    )
+    reinscrite = Inscription.objects.filter(
+        participant=OuterRef("participant"), seance=OuterRef("seance"), statut=Inscription.Statut.INSCRIT
+    )
     return (
         Inscription.objects.filter(
             statut=Inscription.Statut.RETIRE, retrait_tardif=True, retrait_justifie__isnull=True, seance__in=seances,
             participant__anonymise_le__isnull=True,
         )
+        # Personne finalement venue ou réinscrite : l'annulation ne pourra jamais compter, rien à qualifier.
+        .exclude(Exists(venue))
+        .exclude(Exists(reinscrite))
         .select_related("participant", "seance__activite")
         .order_by("seance__date", "seance__heure_debut")
     )

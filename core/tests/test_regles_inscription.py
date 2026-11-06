@@ -296,11 +296,13 @@ class ListeAttente_RG17_RG20(Base):
         p = creer_participant(prenom="Marie", email="marie@exemple.fr")
         regles.inscrire(self.agent, p, self.seance)
         regles.retirer(self.agent, inscrits[0])
-        email = EmailEnFile.objects.get()
-        self.assertEqual(email.destinataire, "marie@exemple.fr")
-        self.assertEqual(email.copie, "seniors@exemple.fr")
+        email = EmailEnFile.objects.get(destinataire="marie@exemple.fr")
         self.assertIn("Marie", email.corps)
         self.assertIn("Gym douce", email.sujet)
+        # Le texte contient le lien personnel d'annulation : la copie au service part à part, sans le lien.
+        copie = EmailEnFile.objects.get(destinataire="seniors@exemple.fr")
+        self.assertEqual(copie.sujet, email.sujet)
+        self.assertNotIn("/annuler/", copie.corps)
 
     def test_rg20_sans_email_liste_a_contacter(self):
         inscrits = self._remplir()

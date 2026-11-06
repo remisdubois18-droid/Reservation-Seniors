@@ -119,6 +119,7 @@ class EmailEnFile(models.Model):
         A_ENVOYER = "a_envoyer", "À envoyer"
         ENVOYE = "envoye", "Envoyé"
         ECHEC = "echec", "Échec définitif"
+        INUTILE = "inutile", "Plus utile (séance commencée, annulée ou venue annulée)"
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     code = models.CharField(max_length=30, blank=True)
@@ -129,6 +130,9 @@ class EmailEnFile(models.Model):
     participant = models.ForeignKey(
         "core.Participant", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # Rappel avant une séance : vérifié juste avant l'envoi (plus envoyé si la séance a commencé, est annulée ou si
+    # la personne n'y est plus inscrite).
+    seance = models.ForeignKey("core.Seance", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
     tentatives = models.PositiveSmallIntegerField(default=0)
     prochaine_tentative = models.DateTimeField(db_index=True)

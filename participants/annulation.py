@@ -1,8 +1,9 @@
 """Page publique (sans compte) où une personne annule sa venue avec le lien personnel de ses e-mails.
 
-Sécurité : jeton aléatoire de 256 bits, essais de jetons faux limités par adresse IP (comme la connexion), aucune
-annulation sur un simple affichage (les logiciels de messagerie ouvrent parfois les liens d'eux-mêmes) : il faut
-confirmer par un formulaire protégé contre la falsification de requête. Ni cache, ni référent, ni indexation.
+Sécurité : jeton aléatoire de 256 bits, essais de jetons faux limités par adresse IP (compteur séparé de celui de
+la connexion), aucune annulation sur un simple affichage (les logiciels de messagerie ouvrent parfois les liens
+d'eux-mêmes) : il faut confirmer par un formulaire protégé contre la falsification de requête. Ni cache, ni
+indexation ; seule l'origine du site sert de référent ; jeton masqué dans les journaux (core/logs.py).
 """
 
 import uuid as uuid_module
@@ -12,8 +13,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from core import security
-from core.models import Inscription, Parametres
+from core.models import Inscription, Parametres, TentativeConnexion
 from core.services import annulation
+
+ANNULATION = TentativeConnexion.Objet.ANNULATION
 
 
 def _rendu(request, gabarit, contexte, status=200):
@@ -21,9 +24,10 @@ def _rendu(request, gabarit, contexte, status=200):
     reponse = render(request, gabarit, {"service": parametres.nom_service, "page_publique": True, **contexte},
                      status=status)
     reponse["Cache-Control"] = "no-store"
-    reponse["Referrer-Policy"] = "no-referrer"
-    # Django écrit dans le journal l'adresse des réponses en erreur (404, 429) : elle contient le jeton.
-    reponse._has_been_logged = True
+    # « strict-origin » : le navigateur n'envoie que l'origine du site (jamais l'adresse avec le jeton) comme
+    # référent, y compris pour les fichiers statiques ; et il envoie l'en-tête Origin réel à la confirmation, que la
+    # protection contre la falsification de requête exige (« no-referrer » ferait envoyer « Origin: null », refusé).
+    reponse["Referrer-Policy"] = "strict-origin"
     return reponse
 
 
@@ -36,11 +40,11 @@ def _uuid(valeur):
 
 @require_http_methods(["GET", "POST"])
 def page(request, jeton):
-    if security.ip_bloquee(request.client_ip):
+    if security.ip_bloquee(request.client_ip, ANNULATION):
         return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
     participant = annulation.participant_du_jeton(jeton)
     if participant is None:
-        security.noter_echec_ip(request.client_ip)
+        security.noter_echec_ip(request.client_ip, ANNULATION)
         return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
     if not Parametres.charger().annulation_par_lien:
         return _rendu(request, "participants/annulation/invalide.html", {"indisponible": True})

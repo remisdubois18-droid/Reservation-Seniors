@@ -41,6 +41,7 @@ from core.models import (
     Parametres,
     Participant,
 )
+from core.models.participants import nouveau_jeton
 from core.permissions import reglages_differents, resume_reglages
 from core.services import comptes, rgpd
 from core.services import emails as services_emails
@@ -452,7 +453,7 @@ def rgpd_fiche(request, uuid):
         })
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail.
-        Participant.objects.filter(pk=participant.pk).update(jeton_annulation=None)
+        Participant.objects.filter(pk=participant.pk).update(jeton_annulation=nouveau_jeton())
         journal.noter(request, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
                       participant=participant)
         messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")

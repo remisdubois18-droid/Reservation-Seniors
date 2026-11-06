@@ -28,7 +28,9 @@ class Emails(TestAvecHeure):
         participant = creer_participant(prenom="Marie", email="marie@exemple.fr")
         message = emails.prevenir(participant, self.seance, "inscrit_depuis_attente")
         self.assertEqual(message.sujet, "Bonne nouvelle Marie")
-        self.assertEqual(message.copie, "seniors@exemple.fr")
+        self.assertTrue(EmailEnFile.objects.filter(destinataire="seniors@exemple.fr", sujet=message.sujet).exists())
+        modifiee = emails.prevenir(participant, self.seance, "seance_modifiee")  # sans lien : copie dans le message
+        self.assertEqual(modifiee.copie, "seniors@exemple.fr")
         self.assertIn("jeudi 12 novembre", message.corps)
         self.assertIn("Salle 2", message.corps)
 

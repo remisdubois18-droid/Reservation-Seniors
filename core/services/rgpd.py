@@ -32,7 +32,7 @@ def exporter(participant):
             "fiche_active": participant.actif,
             "creee_le": date(participant.cree_le),
             "desactivee_le": date(participant.desactive_le),
-            "lien_personnel_d_annulation": "créé" if participant.jeton_annulation else "aucun",
+            "lien_personnel_d_annulation": "actif" if participant.jeton_annulation and participant.actif else "inactif",
         },
         "adhesions": [
             {"annee": a.annee, "statut": a.get_statut_display(), "formules": [f.nom for f in a.formules.all()]}

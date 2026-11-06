@@ -19,6 +19,7 @@ import secrets
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 
 from core import journal, timeutils
@@ -99,13 +100,22 @@ def lien_annulation(participant):
     return settings.SENIORS_SITE_URL + reverse("annulation:page", args=[jeton_annulation(participant)])
 
 
+def lien_actif(participant, parametres):
+    return parametres.annulation_par_lien and participant.actif
+
+
 def phrase_annulation(participant, parametres):
-    if parametres.annulation_par_lien and participant.actif:
+    if lien_actif(participant, parametres):
         return (
             "Vous ne pourrez pas venir ? Prévenez-nous avec votre lien personnel, sans compte ni mot de passe :\n"
             f"{lien_annulation(participant)}\nVotre place pourra être proposée à une autre personne."
         )
     return f"Vous ne pourrez pas venir ? Merci de prévenir le {parametres.nom_service} au plus vite."
+
+
+# La copie au service ne reproduit pas le lien personnel : quiconque lit la boîte du service pourrait sinon annuler
+# la venue de la personne en son nom.
+PHRASE_COPIE = "[Copie pour le service : la personne a reçu son lien personnel d’annulation, non reproduit ici.]"
 
 
 # --- Préparation des messages ------------------------------------------------------------------------------
@@ -144,20 +154,35 @@ def valeurs(participant, seance, modele=None, **extra):
 
 
 def mettre_en_file(participant, seance, code, *, modele=None, **extra):
-    """Met l'e-mail en file s'il est activé et si la personne a une adresse ; renvoie l'EmailEnFile ou None."""
+    """Met l'e-mail en file s'il est activé et si la personne a une adresse ; renvoie l'EmailEnFile ou None.
+
+    Copie au service : dans le même message, sauf si le texte contient le lien personnel d'annulation ; la copie
+    part alors à part, sans le lien.
+    """
     modele = modele or ModeleEmail.objects.get(code=code)
     if not participant.email or not modele.actif:
         return None
+    parametres = Parametres.charger()
     donnees = valeurs(participant, seance, modele, **extra)
-    return EmailEnFile.objects.create(
-        code=code,
+    copie = parametres.adresse_service if modele.copie_service else ""
+    avec_lien = "annulation" in donnees and lien_actif(participant, parametres)
+    commun = {"code": code, "participant": participant, "seance": seance, "prochaine_tentative": timeutils.now()}
+    email = EmailEnFile.objects.create(
         destinataire=participant.email,
-        copie=Parametres.charger().adresse_service if modele.copie_service else "",
+        copie="" if avec_lien else copie,
         sujet=remplacer(modele.sujet, donnees)[:250],
         corps=remplacer(modele.corps, donnees),
-        participant=participant,
-        prochaine_tentative=timeutils.now(),
+        **commun,
     )
+    if copie and avec_lien:
+        sans_lien = {**donnees, "annulation": PHRASE_COPIE}
+        EmailEnFile.objects.create(
+            destinataire=copie,
+            sujet=remplacer(modele.sujet, sans_lien)[:250],
+            corps=remplacer(modele.corps, sans_lien),
+            **commun,
+        )
+    return email
 
 
 def prevenir(participant, seance, code, detail="", **extra):
@@ -182,12 +207,23 @@ def delai_rappel(modele=None):
     return dt.timedelta(hours=(modele.delai_heures if modele and modele.delai_heures else DELAI_RAPPEL_PAR_DEFAUT))
 
 
+def _utc(instant):
+    # Les calculs de délai se font en temps universel : « 24 h avant » reste 24 h réelles au changement d'heure
+    # (une soustraction sur une heure de Paris garderait l'heure murale).
+    return instant.astimezone(dt.UTC)
+
+
+def heure_du_rappel(seance, delai=None):
+    return _utc(seance.debut) - (delai or delai_rappel())
+
+
 def rappel_deja_du(inscriptions):
     """Inscriptions dont l'heure du rappel est passée : le message qui vient d'être envoyé en tient lieu."""
-    maintenant = timeutils.now()
+    maintenant = _utc(timeutils.now())
     delai = delai_rappel()
     pks = [
-        i.pk for i in inscriptions if i.statut == Inscription.Statut.INSCRIT and i.seance.debut - delai <= maintenant
+        i.pk for i in inscriptions
+        if i.statut == Inscription.Statut.INSCRIT and heure_du_rappel(i.seance, delai) <= maintenant
     ]
     if pks:
         Inscription.objects.filter(pk__in=pks, rappel_le__isnull=True).update(rappel_le=maintenant)
@@ -220,17 +256,20 @@ def preparer_rappels(limite=500):
     modele = ModeleEmail.objects.filter(code=Code.RAPPEL_SEANCE).first()
     if modele is None or not modele.actif:
         return 0
-    maintenant = timeutils.now()
+    maintenant = _utc(timeutils.now())
     horizon = maintenant + delai_rappel(modele)
+    local = maintenant.astimezone(timeutils.PARIS)
     candidates = (
         Inscription.objects.filter(
             statut=Inscription.Statut.INSCRIT,
             rappel_le__isnull=True,
             participant__actif=True,
             seance__statut=Seance.Statut.PREVUE,
-            seance__date__gte=timeutils.today(),
             seance__date__lte=horizon.astimezone(timeutils.PARIS).date(),
         )
+        # Séances pas encore commencées, filtrées en base : celles du jour déjà commencées ne prennent pas la
+        # place des suivantes dans la limite.
+        .filter(Q(seance__date__gt=local.date()) | Q(seance__date=local.date(), seance__heure_debut__gt=local.time()))
         .exclude(participant__email="")
         .select_related("participant", "seance__activite", "seance__lieu")
         .order_by("seance__date", "seance__heure_debut")
@@ -255,8 +294,21 @@ def preparer_rappels(limite=500):
 
 def oublier_rappels(seance):
     """Horaire de la séance changé : le rappel est refait s'il n'est pas encore dû."""
-    if seance.debut - delai_rappel() > timeutils.now():
+    if heure_du_rappel(seance) > _utc(timeutils.now()):
         seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).update(rappel_le=None)
+
+
+def rappel_encore_utile(message):
+    """Un rappel resté en file (serveur de messagerie indisponible…) ne part plus si la séance a commencé ou est
+    annulée, ou si la personne n'y est plus inscrite."""
+    seance = message.seance
+    if seance is None or message.participant_id is None:
+        return False
+    if seance.statut != Seance.Statut.PREVUE or seance.est_commencee():
+        return False
+    return Inscription.objects.filter(
+        participant_id=message.participant_id, seance=seance, statut=Inscription.Statut.INSCRIT
+    ).exists()
 
 
 def envoyer_file(limite=100):
@@ -272,6 +324,10 @@ def envoyer_file(limite=100):
         with transaction.atomic():
             message = EmailEnFile.objects.select_for_update(skip_locked=True).filter(pk=pk).first()
             if message is None or message.statut != EmailEnFile.Statut.A_ENVOYER:
+                continue
+            if message.code == Code.RAPPEL_SEANCE and not rappel_encore_utile(message):
+                message.statut = EmailEnFile.Statut.INUTILE
+                message.save(update_fields=["statut"])
                 continue
             courriel = EmailMessage(
                 subject=message.sujet,

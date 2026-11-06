@@ -3,6 +3,7 @@
 import datetime as dt
 from io import StringIO
 
+from django.conf import settings
 from django.core.management import call_command
 from django.test import Client, TestCase
 from django.urls import get_resolver
@@ -147,6 +148,112 @@ class RappelAvantLaSeance(TestAvecHeure):
         self.assertIn("1 rappel", sortie.getvalue())
 
 
+class CorrectionsDeLaRelecture(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+
+    def test_confirmation_protegee_et_acceptee_en_https(self):
+        # « Referrer-Policy: strict-origin » : le navigateur envoie l'origine réelle à la confirmation ; avec
+        # « no-referrer », il enverrait « Origin: null », refusé par la protection contre la falsification de requête.
+        inscription = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 19)))
+        adresse = f"/annuler/{self.marie.jeton_annulation}/"
+        client = Client(enforce_csrf_checks=True)
+        client.get(adresse, secure=True)
+        envoi = {"csrfmiddlewaretoken": client.cookies[settings.CSRF_COOKIE_NAME].value, "inscription": str(inscription.uuid),
+                 "confirme": "1"}
+        self.assertEqual(client.post(adresse, envoi, secure=True, HTTP_ORIGIN="null").status_code, 403)
+        self.assertEqual(Inscription.objects.get(pk=inscription.pk).statut, S.INSCRIT)
+        reponse = client.post(adresse, envoi, secure=True, HTTP_ORIGIN="https://testserver")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(Inscription.objects.get(pk=inscription.pk).statut, S.RETIRE)
+
+    def test_la_racine_n_accepte_pas_les_connexions(self):
+        self.assertEqual(Client().post("/", {"email": "a@exemple.fr", "mot_de_passe": "x"}).status_code, 405)
+
+    def test_copie_au_service_sans_le_lien(self):
+        Parametres.objects.filter(pk=1).update(adresse_service="seniors@exemple.fr")
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
+        emails.prevenir(self.marie, seance, Code.INSCRIT_DEPUIS_ATTENTE)
+        personne, service = EmailEnFile.objects.order_by("id")
+        self.assertEqual((personne.destinataire, personne.copie), ("marie@exemple.fr", ""))
+        self.assertIn(f"/annuler/{self.marie.jeton_annulation}/", personne.corps)
+        self.assertEqual(service.destinataire, "seniors@exemple.fr")
+        self.assertNotIn("/annuler/", service.corps)
+        self.assertIn("non reproduit ici", service.corps)
+        regler_email(Code.SEANCE_ANNULEE, copie_service=True)
+        self.assertEqual(emails.prevenir(self.marie, seance, Code.SEANCE_ANNULEE).copie, "seniors@exemple.fr")
+
+    def test_vingt_quatre_heures_reelles_au_changement_d_heure(self):
+        # Passage à l'heure d'été le dimanche 29 mars 2026 : 24 h avant 10 h (heure d'été) = samedi 9 h (heure
+        # d'hiver), soit 8 h en temps universel. À 8 h 30 (temps universel), le rappel est dû : la confirmation
+        # envoyée à ce moment en tient lieu, pas de second e-mail.
+        self.maintenant = dt.datetime(2026, 3, 28, 8, 30, tzinfo=dt.UTC)
+        seance = creer_seance(self.gym, date=dt.date(2026, 3, 29), debut=(10, 0), fin=(11, 0))
+        regles.inscrire(creer_agent("agent"), self.marie, seance)
+        self.assertEqual(emails.preparer_rappels(), 0)
+        self.maintenant = dt.datetime(2026, 3, 28, 7, 59, tzinfo=dt.UTC)
+        jean = creer_participant(email="jean@exemple.fr")
+        inscrire_direct(jean, seance)
+        self.assertEqual(emails.preparer_rappels(), 0)  # 24 h 01 réelles avant : pas encore
+        self.maintenant = dt.datetime(2026, 3, 28, 8, 0, tzinfo=dt.UTC)
+        self.assertEqual(emails.preparer_rappels(), 1)
+
+    def test_seances_commencees_ne_bloquent_pas_les_rappels(self):
+        for heure in (8, 9):  # séances du jour déjà commencées, sans rappel noté
+            inscrire_direct(creer_participant(email=f"p{heure}@exemple.fr"),
+                            creer_seance(self.gym, date=dt.date(2026, 11, 10), debut=(heure, 0), fin=(heure, 30)))
+        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0)))
+        self.assertEqual(emails.preparer_rappels(limite=1), 1)
+
+    def test_jeton_cree_avec_la_fiche_et_jamais_efface_par_un_enregistrement(self):
+        ancienne = Participant.objects.get(pk=self.marie.pk)
+        jeton = emails.jeton_annulation(self.marie)
+        ancienne.telephone = "0600000000"
+        ancienne.save()
+        self.assertEqual(Participant.objects.get(pk=self.marie.pk).jeton_annulation, jeton)
+
+    def test_rappel_en_file_qui_n_a_plus_lieu_d_etre(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0))
+        inscription = inscrire_direct(self.marie, seance)
+        emails.preparer_rappels()
+        regles.retirer(None, inscription, justifie=True)
+        emails.envoyer_file()
+        self.assertEqual(EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE).statut, EmailEnFile.Statut.INUTILE)
+
+    def test_commande_envoie_meme_si_les_rappels_echouent(self):
+        from unittest import mock
+
+        from django.core.management.base import CommandError
+
+        EmailEnFile.objects.create(destinataire="marie@exemple.fr", sujet="Test", corps="Bonjour",
+                                   prochaine_tentative=self.maintenant)
+        with mock.patch("core.management.commands.envoyer_emails.preparer_rappels", side_effect=RuntimeError):
+            with self.assertRaises(CommandError):
+                call_command("envoyer_emails", stdout=StringIO())
+        self.assertEqual(EmailEnFile.objects.get().statut, EmailEnFile.Statut.ENVOYE)
+
+    def test_rien_a_qualifier_si_la_personne_est_reinscrite(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11))
+        inscrire_direct(self.marie, seance, statut=S.RETIRE, retrait_tardif=True, retrait_justifie=None,
+                        statut_avant_retrait=S.INSCRIT)
+        self.assertEqual(absences.retraits_a_qualifier().count(), 1)
+        inscrire_direct(self.marie, seance)
+        self.assertEqual(absences.retraits_a_qualifier().count(), 0)
+
+    def test_jeton_masque_dans_les_journaux(self):
+        import logging
+
+        from core.logs import MasquerJetons
+
+        jeton = self.marie.jeton_annulation
+        record = logging.LogRecord("django.request", logging.WARNING, __file__, 1, "%s: %s",
+                                   ("Not Found", f"/annuler/{jeton}/"), None)
+        MasquerJetons().filter(record)
+        self.assertEqual(record.getMessage(), "Not Found: /annuler/[masqué]/")
+
+
 class ReglagesDesEmailsDInformation(TestAvecHeure):
     def test_desactive_la_personne_est_a_contacter(self):
         marie = creer_participant(email="marie@exemple.fr")
@@ -187,7 +294,7 @@ class AnnulationParLaPersonne(TestAvecHeure):
         self.assertContains(page, "Bonjour Marie")
         self.assertContains(page, "Gym douce")
         self.assertEqual(page["Cache-Control"], "no-store")
-        self.assertEqual(page["Referrer-Policy"], "no-referrer")
+        self.assertEqual(page["Referrer-Policy"], "strict-origin")
         self.assertNotContains(page, self.marie.nom)  # seul le prénom est affiché
         self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
         confirmation = self.envoyer(confirme=False)
@@ -282,6 +389,9 @@ class LimitationDesEssais(TestCase):
         for _ in range(20):
             client.get("/annuler/" + "b" * 43 + "/")
         self.assertContains(client.get(adresse), "Trop d’essais", status_code=429)
+        from core.security import ip_bloquee
+
+        self.assertFalse(ip_bloquee("127.0.0.1"))  # la connexion des agents n'est pas bloquée pour autant
 
 
 class LienRenduInutilisable(TestAvecHeure):

@@ -153,3 +153,10 @@ Première version.
   (aucune inscription seul ; premier compte par `createadmin`).
 - Aperçu navigable : départ sur la page de connexion, profil « participante » (exemples d'e-mails, page
   d'annulation), horloge figée au jeudi de la semaine.
+- Relecture indépendante de ces ajouts : confirmation d'annulation acceptée par la protection contre la falsification
+  de requête (`Referrer-Policy: strict-origin` au lieu de `no-referrer`, qui faisait refuser l'envoi) ; « / » en
+  affichage seulement ; copie au service sans le lien personnel ; jeton masqué dans tous les journaux ; « 24 h
+  avant » calculé en temps réel au changement d'heure ; rappels du lendemain jamais bloqués par les séances du jour ;
+  jeton créé avec la fiche (plus effacé par un enregistrement concurrent) et remplacé à la révocation ; essais de
+  liens faux comptés à part de la connexion ; un rappel resté en file ne part plus si la séance a commencé, est
+  annulée ou si la personne s'est retirée ; une erreur des rappels n'empêche plus l'envoi des autres e-mails.

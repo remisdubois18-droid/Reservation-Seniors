@@ -4,9 +4,15 @@ Minimisation (RGPD) : nom, prénom, e-mail et téléphone facultatifs, note inte
 doit d'abord être validé avec le délégué à la protection des données (docs/points-ouverts.md).
 """
 
+import secrets
 import uuid
 
 from django.db import models
+
+
+def nouveau_jeton():
+    """Jeton du lien personnel d'annulation : 256 bits aléatoires (43 caractères)."""
+    return secrets.token_urlsafe(32)
 
 
 class Participant(models.Model):
@@ -19,9 +25,12 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
-    # Lien personnel d'annulation (e-mails de confirmation et de rappel) : créé au premier e-mail qui le contient,
-    # effacé à l'anonymisation. Il ne sert qu'à annuler sa venue aux séances à venir, sans compte.
-    jeton_annulation = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Lien personnel d'annulation (e-mails de confirmation et de rappel) : créé avec la fiche (jamais vide, pour
+    # qu'un enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué, effacé à l'anonymisation. Il ne
+    # sert qu'à annuler sa venue aux séances à venir, sans compte.
+    jeton_annulation = models.CharField(
+        max_length=64, unique=True, null=True, blank=True, editable=False, default=nouveau_jeton
+    )
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)

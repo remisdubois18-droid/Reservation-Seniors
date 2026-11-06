@@ -235,9 +235,15 @@ class CodeSecours(models.Model):
 
 
 class TentativeConnexion(models.Model):
-    """Échecs de connexion par adresse IP, pour limiter les essais (en plus du verrouillage du compte)."""
+    """Échecs par adresse IP, pour limiter les essais : connexion des agents (en plus du verrouillage du compte) et
+    liens d'annulation faux, comptés séparément."""
+
+    class Objet(models.TextChoices):
+        CONNEXION = "connexion", "Connexion"
+        ANNULATION = "annulation", "Lien d'annulation"
 
     ip = models.GenericIPAddressField()
+    objet = models.CharField(max_length=12, choices=Objet.choices, default=Objet.CONNEXION)
     le = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

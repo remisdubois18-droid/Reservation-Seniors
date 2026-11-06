@@ -252,7 +252,11 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"simple": {"format": "%(levelname)s %(name)s %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    # Le jeton du lien personnel d'annulation n'apparaît jamais dans les journaux (core/logs.py).
+    "filters": {"masquer_jetons": {"()": "core.logs.MasquerJetons"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple", "filters": ["masquer_jetons"]}
+    },
     "root": {"handlers": ["console"], "level": env("SENIORS_LOG_LEVEL", "INFO")},
     "loggers": {"django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
 }
