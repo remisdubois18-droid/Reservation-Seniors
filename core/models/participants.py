@@ -19,6 +19,9 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
+    # Lien personnel d'annulation (e-mails de confirmation et de rappel) : créé au premier e-mail qui le contient,
+    # effacé à l'anonymisation. Il ne sert qu'à annuler sa venue aux séances à venir, sans compte.
+    jeton_annulation = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)

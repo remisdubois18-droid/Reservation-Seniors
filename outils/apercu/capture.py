@@ -44,12 +44,12 @@ from core.services import inscriptions as regles  # noqa: E402
 settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"  # aucun e-mail écrit pendant la capture
 import datetime as dt  # noqa: E402
 
-# Horloge figée (APERCU_HEURE=HH:MM, heure de Paris, jour de la capture) : montre une séance en cours.
+# Horloge figée (APERCU_HEURE=HH:MM, heure de Paris) au jeudi de la semaine en cours : la séance du matin est en
+# cours et les exemples préparés (retrait tardif de la séance du lendemain…) ne dépendent pas du jour de la capture.
 if os.environ.get("APERCU_HEURE"):
-    import datetime as dt
-
     _h, _m = (int(x) for x in os.environ["APERCU_HEURE"].split(":"))
-    _instant = timeutils.aware(dt.datetime.combine(timeutils.today(), dt.time(_h, _m)))
+    _jeudi = timeutils.lundi_de(timeutils.today()) + dt.timedelta(days=3)
+    _instant = timeutils.aware(dt.datetime.combine(_jeudi, dt.time(_h, _m)))
     timeutils.now = lambda: _instant
 
 
@@ -85,12 +85,12 @@ PLAFONDS = [
     (r"^/administration/collegues/[0-9a-f-]+/\w+/$", 12),
     (r"^/administration/activites/[0-9a-f-]+/$", 4),
     (r"^/administration/listes/\w+/[0-9a-f-]+/$", 6),
-    (r"^/administration/textes-des-emails/\w+/$", 6),
+    (r"^/administration/e-mails/[\w-]+/$", 8),
     (r"^/administration/profils/\w+/$", 6),
 ]
 PLAFOND_REQUETES = {"/accueil/": 20, "/activites/": 9, "/administration/journal/": 3, "/statistiques/": 8,
                     "/participants/nouvelle-fiche/": 6}
-EXCLUS = re.compile(r"^/(static/|connexion/deconnexion|statistiques/export|sw\.js|manifest|sante|"
+EXCLUS = re.compile(r"^/(static/|connexion/deconnexion|apercu/|statistiques/export|sw\.js|manifest|sante|"
                     r"accueil/hors-connexion/(donnees|jeton|envoyer))")
 TOTAL_MAX = 600
 
@@ -297,6 +297,15 @@ def ajouter_etats(client, pages):
     etat(client, pages, "retrait-sans-choix", "Retrait tardif sans choix « Justifié / Non justifié »",
          retrait, lambda: {}, attendu="Justifié")
 
+    def annulation_par_lien():
+        from core.services import annulation
+
+        inscription = num6().inscriptions.filter(statut=Inscription.Statut.INSCRIT).order_by("cree_le").first()
+        annulation.annuler(inscription.participant, inscription)
+        return ["/accueil/", "/participants/absences-repetees/", f"/participants/fiche/{inscription.participant.uuid}/"]
+    etat(client, pages, "annulation-a-qualifier", "Annulation tardive faite avec le lien de l'e-mail (à qualifier)",
+         lire=annulation_par_lien, attendu="à qualifier")
+
     gym = lambda: seance("Gym douce", 3)  # noqa: E731
 
     def pointage():
@@ -447,6 +456,70 @@ def etats_connexion(pages):
         JOURNAL.append(f"ÉCHEC connexion : {erreur!r}")
 
 
+PAGE_EMAIL = """{% extends "participants/annulation/_base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block contenu %}
+<div class="notice p mb20">{% ic 'info' %}<div class="grow">Aperçu : exemple d’e-mail reçu par la personne (texte réglable dans
+Administration → Choisir les e-mails envoyés aux participants). Le lien ouvre sa page personnelle.</div></div>
+<div class="card pad-lg"><p class="muted small">À : {{ email.destinataire }}{% if email.copie %} · Copie : {{ email.copie }}{% endif %}</p>
+<h1 class="h2 mb16">{{ email.sujet }}</h1><p class="lead">{{ corps }}</p></div>
+{% endblock %}"""
+
+
+def pages_participant():
+    """Ce que voit une participante : e-mails reçus (exemples) et sa page personnelle d'annulation."""
+    from django.template import engines
+    from django.test import RequestFactory
+    from django.utils.html import escape
+    from django.utils.safestring import mark_safe
+
+    from core.models import EmailEnFile, ModeleEmail
+    from core.services import emails
+
+    pages = {}
+    anonyme = Client(HTTP_HOST="localhost")
+    gabarit = engines["django"].from_string(PAGE_EMAIL)
+    try:
+        with transaction.atomic():
+            inscription = (
+                Inscription.objects.filter(statut=Inscription.Statut.INSCRIT, seance__date__gt=timeutils.today(),
+                                           participant__actif=True)
+                .exclude(participant__email="").select_related("participant", "seance__activite")
+                .order_by("seance__date", "seance__heure_debut").first()
+            )
+            personne_ = inscription.participant
+            adresse = f"/annuler/{emails.jeton_annulation(personne_)}/"
+            exemples = [
+                ("confirmation", "E-mail de confirmation d’inscription",
+                 lambda: emails.confirmer_inscriptions(personne_, [inscription])),
+                ("rappel", "E-mail de rappel avant la séance",
+                 lambda: emails.mettre_en_file(personne_, inscription.seance, ModeleEmail.Code.RAPPEL_SEANCE)),
+            ]
+            for nom, titre, creer in exemples:
+                EmailEnFile.objects.filter(participant=personne_).delete()
+                email = creer()
+                lien = emails.lien_annulation(personne_)
+                corps = escape(email.corps).replace(escape(lien), f'<a class="lien" href="{adresse}">{escape(lien)}</a>')
+                html = gabarit.render({"email": email, "titre": titre, "corps": mark_safe(corps.replace("\n", "<br>")),
+                                       "service": Parametres.charger().nom_service},
+                                      RequestFactory().get("/", HTTP_HOST="localhost"))
+                pages[f"/apercu/e-mails/{nom}/"] = {"statut": 200, "html": html, "titre": titre}
+            pages.update(parcourir(anonyme, [adresse], 4))
+            envoi = {"inscription": str(inscription.uuid)}
+            garder(pages, cle_etat(pages, adresse, "confirmer"), anonyme.post(adresse, envoi),
+                   "Confirmer l’annulation", adresse, False, envoi)
+            r = anonyme.post(adresse, {**envoi, "confirme": "1"}, follow=True)
+            garder(pages, cle_etat(pages, adresse + f"?annulee={inscription.uuid}", "annulee"), r,
+                   "Venue annulée (la place est proposée à la liste d’attente)", adresse, True, [*envoi, "confirme"])
+            garder(pages, "/annuler/lien-perime/", anonyme.get("/annuler/" + "x" * 43 + "/"), "Lien plus valable")
+            raise Annuler
+    except Annuler:
+        pass
+    except Exception as erreur:  # noqa: BLE001
+        JOURNAL.append(f"ÉCHEC participant : {erreur!r}")
+    return pages
+
+
 def etat_codes_secours(client, pages):
     from accounts import services as comptes_services
     from accounts import totp
@@ -470,6 +543,13 @@ def main():
         return
     sortie = sys.argv[1]
     resultat = {"capture_le": timeutils.now().isoformat(), "profils": []}
+    # Avant connexion en premier : la page d'accueil du site est la connexion.
+    anonyme = Client(HTTP_HOST="localhost")
+    pages = parcourir(anonyme, ["/", "/connexion/", "/connexion/mot-de-passe-oublie/"], 6)
+    etats_connexion(pages)
+    resultat["profils"].append({"code": "deconnecte", "libelle": "Avant connexion (page d'accueil du site)",
+                                "pages": pages})
+    print(f"{'deconnecte':15} {len(pages):4} pages", file=sys.stderr)
     for code, email, libelle in PROFILS:
         # Chaque profil part des mêmes données : ce que la visite enregistre (ouverture d'un pointage…) est annulé.
         try:
@@ -484,12 +564,11 @@ def main():
             pass
         resultat["profils"].append({"code": code, "libelle": libelle, "pages": pages})
         print(f"{code:15} {len(pages):4} pages", file=sys.stderr)
-    anonyme = Client(HTTP_HOST="localhost")
-    pages = parcourir(anonyme, ["/connexion/", "/connexion/mot-de-passe-oublie/"], 6)
-    etats_connexion(pages)
-    resultat["profils"].append({"code": "deconnecte", "libelle": "Avant connexion", "pages": pages})
+    pages = pages_participant()
+    resultat["profils"].append({"code": "participant", "libelle": "Participante (lien de ses e-mails, sans compte)",
+                                "pages": pages})
+    print(f"{'participant':15} {len(pages):4} pages", file=sys.stderr)
     print("\n".join(JOURNAL), file=sys.stderr)
-    print(f"{'deconnecte':15} {len(pages):4} pages", file=sys.stderr)
     with open(sortie, "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False)
 

@@ -54,6 +54,10 @@ class Inscription(models.Model):
     # Statut avant le retrait (inscrit, en attente, à confirmer) : seul un retrait d'inscrit peut compter
     # comme absence (RG-09).
     statut_avant_retrait = models.CharField(max_length=12, blank=True)
+    # Retrait fait par la personne elle-même avec le lien de ses e-mails (sans agent).
+    retire_par_la_personne = models.BooleanField("annulé par la personne (lien de l'e-mail)", default=False)
+    # Rappel avant la séance envoyé (ou inutile : inscription faite après l'heure du rappel, déjà confirmée).
+    rappel_le = models.DateTimeField("rappel traité le", null=True, blank=True)
 
     class Meta:
         ordering = ["cree_le", "id"]
@@ -69,6 +73,11 @@ class Inscription(models.Model):
 
     def __str__(self):
         return f"{self.participant} → {self.seance} ({self.get_statut_display()})"
+
+    @property
+    def a_qualifier(self):
+        """Retrait tardif dont la justification reste à choisir par un agent (annulation avec le lien)."""
+        return self.statut == self.Statut.RETIRE and self.retrait_tardif and self.retrait_justifie is None
 
     @property
     def compte_comme_absence(self):

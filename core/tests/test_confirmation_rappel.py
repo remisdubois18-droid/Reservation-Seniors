@@ -1,0 +1,372 @@
+"""E-mails de confirmation et de rappel, lien personnel d'annulation, réglages des e-mails, connexion en accueil."""
+
+import datetime as dt
+from io import StringIO
+
+from django.core.management import call_command
+from django.test import Client, TestCase
+from django.urls import get_resolver
+
+from core.models import (
+    AContacter,
+    Agent,
+    EmailEnFile,
+    Evenement,
+    Inscription,
+    ModeleEmail,
+    Parametres,
+    Participant,
+)
+from core.services import absences, emails, rgpd, seances
+from core.services import inscriptions as regles
+from core.tests.fabriques import (
+    TestAvecHeure,
+    connecter,
+    creer_activite,
+    creer_agent,
+    creer_lieu,
+    creer_participant,
+    creer_seance,
+    inscrire_direct,
+)
+
+S = Inscription.Statut
+Code = ModeleEmail.Code
+
+
+def regler_email(code, **valeurs):
+    ModeleEmail.objects.filter(code=code).update(**valeurs)
+
+
+class ConfirmationDInscription(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.agent = creer_agent("agent")
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+
+    def test_un_e_mail_avec_le_lien_personnel(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 19), lieu=creer_lieu("Salle 2"))
+        regles.inscrire(self.agent, self.marie, seance)
+        email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
+        self.assertEqual(email.destinataire, "marie@exemple.fr")
+        self.assertEqual(email.copie, "")  # pas de copie au service par défaut pour ce message
+        self.assertIn("jeudi 19 novembre de 10h00 à 11h00, Salle 2", email.corps)
+        self.marie.refresh_from_db()
+        self.assertIn(f"/annuler/{self.marie.jeton_annulation}/", email.corps)
+        self.assertEqual(len(self.marie.jeton_annulation), 43)
+
+    def test_pas_d_e_mail_en_liste_d_attente_ni_sans_adresse(self):
+        seance = creer_seance(self.gym, capacite=1)
+        inscrire_direct(creer_participant(), seance)
+        regles.inscrire(self.agent, self.marie, seance)  # complet : liste d'attente
+        sans_email = creer_participant()
+        regles.inscrire(self.agent, sans_email, creer_seance(self.gym, date=dt.date(2026, 11, 13)))
+        self.assertFalse(EmailEnFile.objects.exists())
+        self.assertFalse(AContacter.objects.exists())  # une confirmation n'est pas à faire par téléphone
+
+    def test_desactive_dans_l_administration(self):
+        regler_email(Code.INSCRIPTION_CONFIRMEE, actif=False)
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym))
+        self.assertFalse(EmailEnFile.objects.exists())
+
+    def test_un_seul_e_mail_pour_une_inscription_chaque_semaine(self):
+        premiere = creer_seance(self.gym, date=dt.date(2026, 11, 12), capacite=1)
+        creer_seance(self.gym, date=dt.date(2026, 11, 19), capacite=1)
+        inscrire_direct(creer_participant(), creer_seance(self.gym, date=dt.date(2026, 11, 26), capacite=1))
+        regles.inscrire_serie(self.agent, self.marie, premiere, dt.date(2026, 11, 30))
+        email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
+        self.assertIn("jeudi 12 novembre", email.corps)
+        self.assertIn("jeudi 19 novembre", email.corps)
+        self.assertIn("jeudi 26 novembre de 10h00 à 11h00, lieu à confirmer (liste d’attente, position 1", email.corps)
+
+    def test_a_la_confirmation_d_une_inscription_a_confirmer(self):
+        inscription = inscrire_direct(self.marie, creer_seance(self.gym), statut=S.A_CONFIRMER)
+        regles.confirmer(self.agent, inscription)
+        self.assertTrue(EmailEnFile.objects.filter(code=Code.INSCRIPTION_CONFIRMEE).exists())
+
+
+class RappelAvantLaSeance(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+
+    def test_envoye_24_heures_avant_une_seule_fois(self):
+        demain = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 30), fin=(10, 30))
+        plus_tard = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(10, 0), fin=(11, 0))
+        for seance in (demain, plus_tard):
+            inscrire_direct(self.marie if seance is demain else creer_participant(email="jean@exemple.fr"), seance)
+        self.assertEqual(emails.preparer_rappels(), 1)  # 9h30 demain : dans les 24 h ; 10h00 : pas encore
+        email = EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE)
+        self.assertEqual(email.sujet, "Rappel : Gym douce le mercredi 11 novembre à 9h30")
+        self.assertIn("/annuler/", email.corps)
+        self.assertEqual(emails.preparer_rappels(), 0)  # pas deux fois
+        self.regler_heure(2026, 11, 10, 10, 1)
+        self.assertEqual(emails.preparer_rappels(), 1)
+
+    def test_delai_reglable_et_desactivable(self):
+        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12), debut=(9, 0), fin=(10, 0)))
+        self.assertEqual(emails.preparer_rappels(), 0)
+        regler_email(Code.RAPPEL_SEANCE, delai_heures=48)
+        regler_email(Code.RAPPEL_SEANCE, actif=False)
+        self.assertEqual(emails.preparer_rappels(), 0)
+        regler_email(Code.RAPPEL_SEANCE, actif=True)
+        self.assertEqual(emails.preparer_rappels(), 1)
+
+    def test_ni_seance_annulee_ni_commencee_ni_attente_ni_sans_adresse(self):
+        demain = dt.date(2026, 11, 11)
+        inscrire_direct(self.marie, creer_seance(self.gym, date=demain, debut=(8, 0), fin=(9, 0), statut="annulee"))
+        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 10), debut=(9, 0), fin=(10, 0)))
+        inscrire_direct(self.marie, creer_seance(self.gym, date=demain, debut=(7, 0), fin=(8, 0)),
+                        statut=S.EN_ATTENTE, position=1)
+        inscrire_direct(creer_participant(), creer_seance(self.gym, date=demain, debut=(6, 0), fin=(7, 0)))
+        self.assertEqual(emails.preparer_rappels(), 0)
+
+    def test_inutile_apres_une_confirmation_dans_les_24_heures(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0))
+        regles.inscrire(creer_agent("agent"), self.marie, seance)
+        self.assertEqual(emails.preparer_rappels(), 0)
+        self.assertEqual(EmailEnFile.objects.count(), 1)
+
+    def test_refait_apres_un_changement_d_horaire(self):
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0))
+        inscrire_direct(self.marie, seance)
+        emails.preparer_rappels()
+        seances.modifier(creer_agent("agent"), seance, dt.time(15, 0), dt.time(16, 0), seance.lieu, None,
+                         seance.capacite)
+        self.assertIsNone(Inscription.objects.get(participant=self.marie).rappel_le)
+        self.regler_heure(2026, 11, 10, 15, 0)
+        self.assertEqual(emails.preparer_rappels(), 1)
+
+    def test_commande_d_envoi(self):
+        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0)))
+        sortie = StringIO()
+        call_command("envoyer_emails", stdout=sortie)
+        self.assertEqual(EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE).statut, EmailEnFile.Statut.ENVOYE)
+        self.assertIn("1 rappel", sortie.getvalue())
+
+
+class ReglagesDesEmailsDInformation(TestAvecHeure):
+    def test_desactive_la_personne_est_a_contacter(self):
+        marie = creer_participant(email="marie@exemple.fr")
+        seance = creer_seance(date=dt.date(2026, 11, 12))
+        inscrire_direct(marie, seance)
+        regler_email(Code.SEANCE_ANNULEE, actif=False)
+        seances.annuler(creer_agent("agent"), seance)
+        self.assertFalse(EmailEnFile.objects.exists())
+        self.assertIn("e-mail désactivé", AContacter.objects.get(participant=marie).detail.lower())
+
+    def test_copie_au_service_reglable(self):
+        Parametres.objects.filter(pk=1).update(adresse_service="seniors@exemple.fr")
+        marie = creer_participant(email="marie@exemple.fr")
+        seance = creer_seance(date=dt.date(2026, 11, 12))
+        regler_email(Code.SEANCE_MODIFIEE, copie_service=False)
+        self.assertEqual(emails.prevenir(marie, seance, Code.SEANCE_MODIFIEE).copie, "")
+        self.assertEqual(emails.prevenir(marie, seance, Code.SEANCE_ANNULEE).copie, "seniors@exemple.fr")
+
+
+class AnnulationParLaPersonne(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+        self.seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
+        self.inscription = inscrire_direct(self.marie, self.seance)
+        self.adresse = f"/annuler/{emails.jeton_annulation(self.marie)}/"
+
+    def envoyer(self, inscription=None, confirme=True):
+        donnees = {"inscription": str((inscription or self.inscription).uuid)}
+        if confirme:
+            donnees["confirme"] = "1"
+        return self.client.post(self.adresse, donnees)
+
+    def test_page_sans_compte_qui_n_annule_rien_a_l_affichage(self):
+        page = self.client.get(self.adresse)
+        self.assertContains(page, "Bonjour Marie")
+        self.assertContains(page, "Gym douce")
+        self.assertEqual(page["Cache-Control"], "no-store")
+        self.assertEqual(page["Referrer-Policy"], "no-referrer")
+        self.assertNotContains(page, self.marie.nom)  # seul le prénom est affiché
+        self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
+        confirmation = self.envoyer(confirme=False)
+        self.assertContains(confirmation, "Oui, j’annule")
+        self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
+
+    def test_annulation_libere_la_place_et_est_journalisee(self):
+        attente = creer_participant(email="jean@exemple.fr")
+        self.seance.capacite = 1
+        self.seance.save()
+        inscrire_direct(attente, self.seance, statut=S.EN_ATTENTE, position=1)
+        reponse = self.envoyer()
+        self.assertRedirects(reponse, f"{self.adresse}?annulee={self.inscription.uuid}")
+        self.assertContains(self.client.get(reponse["Location"]), "C’est noté")
+        retrait = Inscription.objects.get(pk=self.inscription.pk)
+        self.assertEqual((retrait.statut, retrait.retire_par_la_personne, retrait.retrait_justifie),
+                         (S.RETIRE, True, True))
+        evenement = Evenement.objects.get(action="retrait")
+        self.assertEqual(evenement.agent_libelle, "La personne (lien de l’e-mail)")
+        self.assertIsNone(evenement.ip)
+        self.assertEqual(Inscription.objects.get(participant=attente).statut, S.INSCRIT)
+        self.assertTrue(EmailEnFile.objects.filter(code=Code.INSCRIT_DEPUIS_ATTENTE, destinataire="jean@exemple.fr"))
+
+    def test_annulation_tardive_a_qualifier_par_un_agent(self):
+        self.regler_heure(2026, 11, 18, 18, 0)  # moins de 24 h avant
+        self.assertContains(self.envoyer(confirme=False), "le service verra si cette annulation compte")
+        self.envoyer()
+        retrait = Inscription.objects.get(pk=self.inscription.pk)
+        self.assertTrue(retrait.a_qualifier)
+        self.assertEqual(absences.nombre_absences(self.marie), 0)
+        agent = Client()
+        connecter(agent, creer_agent("agent"))
+        self.assertContains(agent.get("/accueil/"), "1 annulation tardive à qualifier")
+        self.assertContains(agent.get("/participants/absences-repetees/"), "Annulations tardives à qualifier")
+        fiche = agent.get(f"/participants/fiche/{self.marie.uuid}/")
+        self.assertContains(fiche, "Retrait tardif à qualifier · annulé par la personne")
+        agent.post(f"/activites/inscription/{retrait.uuid}/justification/", {"justifie": "non"})
+        self.assertEqual(absences.nombre_absences(self.marie), 1)
+
+    def test_reglage_non_justifiee_d_office(self):
+        Parametres.objects.filter(pk=1).update(annulation_tardive_lien="non_justifiee")
+        self.regler_heure(2026, 11, 18, 18, 0)
+        self.envoyer()
+        self.assertEqual(absences.nombre_absences(self.marie), 1)
+
+    def test_quitter_une_liste_d_attente(self):
+        attente = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 26)),
+                                  statut=S.EN_ATTENTE, position=1)
+        self.assertContains(self.client.get(self.adresse), "Ne plus attendre")
+        self.envoyer(attente)
+        self.assertEqual(Inscription.objects.get(pk=attente.pk).statut, S.RETIRE)
+
+    def test_on_ne_peut_annuler_que_ses_propres_seances_a_venir(self):
+        autre = inscrire_direct(creer_participant(), self.seance)
+        commencee = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 10), debut=(9, 0),
+                                                              fin=(10, 0)))
+        for inscription in (autre, commencee):
+            self.assertContains(self.envoyer(inscription), "ne peut plus être annulée en ligne")
+        self.assertEqual(Inscription.objects.filter(statut=S.RETIRE).count(), 0)
+        self.assertNotContains(self.client.get(self.adresse), "10 novembre")
+
+    def test_jeton_faux(self):
+        self.assertEqual(self.client.get("/annuler/pas-un-jeton/").status_code, 404)
+        self.assertEqual(self.client.get("/annuler/" + "a" * 43 + "/").status_code, 404)
+
+    def test_fiche_desactivee_ou_anonymisee(self):
+        Participant.objects.filter(pk=self.marie.pk).update(actif=False)
+        self.assertContains(self.client.get(self.adresse), "Ce lien n’est plus valable", status_code=404)
+        Participant.objects.filter(pk=self.marie.pk).update(actif=True)
+        rgpd.anonymiser(None, Participant.objects.get(pk=self.marie.pk))
+        self.assertIsNone(Participant.objects.get(pk=self.marie.pk).jeton_annulation)
+        self.assertEqual(self.client.get(self.adresse).status_code, 404)
+
+    def test_annulation_en_ligne_desactivee(self):
+        Parametres.objects.filter(pk=1).update(annulation_par_lien=False)
+        self.assertContains(self.client.get(self.adresse), "Annulation en ligne indisponible")
+        self.envoyer()
+        self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
+        texte = emails.phrase_annulation(self.marie, Parametres.charger())
+        self.assertNotIn("/annuler/", texte)
+        self.assertIn("Merci de prévenir le Service Seniors", texte)
+
+
+class LimitationDesEssais(TestCase):
+    """Sans heure figée : la limitation compte les essais des 15 dernières minutes, à l'heure réelle."""
+
+    def test_trop_de_jetons_faux_depuis_une_adresse(self):
+        marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        adresse = f"/annuler/{emails.jeton_annulation(marie)}/"
+        client = Client()
+        self.assertEqual(client.get(adresse).status_code, 200)
+        for _ in range(20):
+            client.get("/annuler/" + "b" * 43 + "/")
+        self.assertContains(client.get(adresse), "Trop d’essais", status_code=429)
+
+
+class LienRenduInutilisable(TestAvecHeure):
+    def test_par_les_donnees_personnelles(self):
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        marie = creer_participant(email="marie@exemple.fr")
+        adresse = f"/annuler/{emails.jeton_annulation(marie)}/"
+        page = client.get(f"/administration/donnees-personnelles/{marie.uuid}/")
+        self.assertContains(page, "Rendre inutilisable son lien d’annulation")
+        client.post(f"/administration/donnees-personnelles/{marie.uuid}/", {"action": "renouveler_lien"})
+        self.assertEqual(Client().get(adresse).status_code, 404)
+        self.assertTrue(Evenement.objects.filter(action="lien_annulation_renouvele").exists())
+        self.assertNotEqual(emails.jeton_annulation(Participant.objects.get(pk=marie.pk)), adresse.split("/")[2])
+
+
+class EcransDesReglages(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        connecter(self.client, creer_agent("administrateur"))
+
+    def test_liste_et_reglages_d_un_e_mail(self):
+        page = self.client.get("/administration/e-mails/")
+        for code in Code:
+            self.assertContains(page, code.label)
+        self.assertContains(page, "24 heures avant le début")
+        modele = ModeleEmail.objects.get(code=Code.RAPPEL_SEANCE)
+        self.client.post("/administration/e-mails/rappel_seance/", {
+            "copie_service": "on", "delai_heures": "48", "sujet": modele.sujet, "corps": modele.corps})
+        modele.refresh_from_db()
+        self.assertEqual((modele.actif, modele.copie_service, modele.delai_heures), (False, True, 48))
+        self.assertIsNone(modele.modifie_par)  # le texte n'a pas changé
+        details = Evenement.objects.get(action="reglage_email_modifie").details
+        self.assertEqual(details["actif"], [True, False])
+        self.assertContains(self.client.get("/administration/e-mails/"), "Pas envoyé")
+
+    def test_delai_obligatoire_pour_le_rappel(self):
+        modele = ModeleEmail.objects.get(code=Code.RAPPEL_SEANCE)
+        reponse = self.client.post("/administration/e-mails/rappel_seance/", {
+            "actif": "on", "delai_heures": "", "sujet": modele.sujet, "corps": modele.corps})
+        self.assertContains(reponse, "Ce champ est obligatoire")
+
+    def test_reglage_du_lien(self):
+        self.assertContains(self.client.get("/administration/"), "Choisir les e-mails envoyés aux participants")
+        self.client.post("/administration/e-mails/lien-d-annulation/", {"annulation_tardive_lien": "justifiee"})
+        parametres = Parametres.charger()
+        self.assertEqual((parametres.annulation_par_lien, parametres.annulation_tardive_lien), (False, "justifiee"))
+        self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
+
+    def test_reserve_aux_parametres(self):
+        client = Client()
+        connecter(client, creer_agent("agent", parametres=False))
+        self.assertEqual(client.get("/administration/e-mails/").status_code, 403)
+
+
+class ConnexionEnAccueil(TestAvecHeure):
+    def test_la_racine_est_la_page_de_connexion(self):
+        page = Client().get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Se connecter")
+        self.assertContains(page, "Il n’est pas possible d’en créer un ici")
+        client = Client()
+        connecter(client, creer_agent("agent"))
+        self.assertRedirects(client.get("/"), "/accueil/")
+
+    def test_aucune_page_sans_compte(self):
+        for adresse in ("/accueil/", "/activites/", "/participants/", "/administration/", "/statistiques/"):
+            self.assertRedirects(Client().get(adresse), f"/connexion/?suite={adresse}", fetch_redirect_response=False)
+
+    def test_pas_d_inscription_seul(self):
+        from accounts.urls import urlpatterns
+
+        pages_de_connexion = {motif.name for motif in urlpatterns}
+        self.assertEqual(pages_de_connexion, {
+            "login", "code", "activation", "logout", "mot_de_passe_oublie", "choisir_mot_de_passe", "oidc_depart",
+            "oidc_retour", "mon_compte", "changer_mot_de_passe", "nouveaux_codes"})
+        noms = {motif.name for motif in get_resolver().url_patterns if getattr(motif, "name", None)}
+        self.assertEqual(noms, {"racine", "sante"})
+        avant = Agent.objects.count()
+        reponse = Client().post("/connexion/", {"email": "nouveau@exemple.fr", "mot_de_passe": "Nimporte-quoi-12"})
+        self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect.")
+        self.assertEqual(Agent.objects.count(), avant)
+
+    def test_le_premier_compte_par_la_commande_d_installation(self):
+        call_command("createadmin", email="premiere@exemple.fr", nom="Première Admin", sans_email=True,
+                     stdout=StringIO())
+        self.assertTrue(Agent.objects.get(email="premiere@exemple.fr").comptes)

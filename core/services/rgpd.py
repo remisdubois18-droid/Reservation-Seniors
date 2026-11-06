@@ -32,6 +32,7 @@ def exporter(participant):
             "fiche_active": participant.actif,
             "creee_le": date(participant.cree_le),
             "desactivee_le": date(participant.desactive_le),
+            "lien_personnel_d_annulation": "créé" if participant.jeton_annulation else "aucun",
         },
         "adhesions": [
             {"annee": a.annee, "statut": a.get_statut_display(), "formules": [f.nom for f in a.formules.all()]}
@@ -46,6 +47,7 @@ def exporter(participant):
                 "retiree_le": date(i.retire_le),
                 "motif_retrait": i.motif_retrait,
                 "retrait_justifie": i.retrait_justifie if i.retrait_tardif else None,
+                "annulee_par_la_personne": i.retire_par_la_personne,
             }
             for i in participant.inscriptions.select_related("seance__activite").order_by("seance__date")
         ],
@@ -97,6 +99,7 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.email = ""
     participant.telephone = ""
     participant.note = ""
+    participant.jeton_annulation = None  # le lien personnel des e-mails ne fonctionne plus
     participant.actif = False
     participant.desactive_le = participant.desactive_le or timeutils.now()
     participant.anonymise_le = timeutils.now()

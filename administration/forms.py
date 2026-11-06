@@ -99,7 +99,7 @@ class DroitsForm(forms.Form):
     statistiques = forms.BooleanField(label="Voir les statistiques et les exporter", required=False)
     referentiels = forms.BooleanField(label="Créer et modifier les activités, formules, lieux et ensembles",
                                       required=False)
-    parametres = forms.BooleanField(label="Régler les paramètres et les textes des e-mails", required=False)
+    parametres = forms.BooleanField(label="Régler les paramètres et les e-mails", required=False)
     journal = forms.BooleanField(label="Voir qui a modifié quoi (journal)", required=False)
     comptes = forms.BooleanField(label="Gérer les comptes et les droits des collègues", required=False)
     donnees_personnelles = forms.BooleanField(label="Exporter ou anonymiser une fiche (données personnelles)",
@@ -173,7 +173,8 @@ class ParametresForm(forms.ModelForm):
         ]
         widgets = {"periode_absences": forms.RadioSelect}
         help_texts = {
-            "adresse_service": "Mise en copie des e-mails envoyés aux participants. Adresse encore à créer.",
+            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ». Adresse encore "
+            "à créer.",
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
@@ -196,10 +197,44 @@ class ParametresForm(forms.ModelForm):
 
 
 class ModeleEmailForm(forms.ModelForm):
+    """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
+
     class Meta:
         model = ModeleEmail
-        fields = ["sujet", "corps"]
+        fields = ["actif", "copie_service", "delai_heures", "sujet", "corps"]
         widgets = {"corps": forms.Textarea(attrs={"rows": 12})}
+
+    def __init__(self, *args, information=False, adresse_service="", **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.code == ModeleEmail.Code.RAPPEL_SEANCE:
+            champ = self.fields["delai_heures"]
+            champ.required = True
+            champ.label = "Envoyé combien d’heures avant le début de la séance ?"
+            champ.help_text = "Entre 1 et 168 heures (une semaine). Par défaut : 24 heures."
+        else:
+            del self.fields["delai_heures"]
+        self.fields["actif"].help_text = (
+            "Si cet e-mail n’est pas envoyé, les personnes concernées sont ajoutées à la liste « À contacter » "
+            "pour être prévenues par téléphone." if information else "Si cet e-mail n’est pas envoyé, rien ne le "
+            "remplace."
+        )
+        self.fields["copie_service"].help_text = (
+            f"Adresse du service : {adresse_service}." if adresse_service
+            else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
+        )
+
+
+class AnnulationParLienForm(forms.ModelForm):
+    class Meta:
+        model = Parametres
+        fields = ["annulation_par_lien", "annulation_tardive_lien"]
+        widgets = {"annulation_tardive_lien": forms.RadioSelect}
+        help_texts = {
+            "annulation_par_lien": "Le lien figure dans les e-mails de confirmation et de rappel. Désactivé, il "
+            "affiche « Annulation en ligne indisponible » et les e-mails invitent à prévenir le service.",
+            "annulation_tardive_lien": "Point ouvert PO-22. Par défaut : à qualifier par un agent, qui choisit "
+            "ensuite « Justifié » ou « Non justifié » (comme pour un retrait fait par un agent).",
+        }
 
 
 DATE = {"type": "date"}

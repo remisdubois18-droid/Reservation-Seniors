@@ -254,6 +254,9 @@ def absences_repetees(request):
     _section(request)
     parametres = Parametres.charger()
     debut, fin = absences.periode()
+    a_qualifier = list(absences.retraits_a_qualifier(request.droits))
+    for inscription in a_qualifier:
+        inscription.peut_justifier = request.droits.peut_gerer_seance(inscription.seance)
     return render(
         request,
         "participants/absences.html",
@@ -262,6 +265,8 @@ def absences_repetees(request):
             "seuil": parametres.seuil_absences,
             "periode": (debut, fin),
             "voir_fiches": request.droits.peut_voir_participants(),
+            "a_qualifier": a_qualifier,
+            "delai": parametres.delai_retrait_heures,
         },
     )
 

@@ -484,3 +484,4 @@ a.lien{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font
 details.suite > summary{list-style:none;display:inline-flex}
 details.suite > summary::-webkit-details-marker{display:none}
 details.suite[open] > summary{display:none}
+.reperes{margin:8px 0 0 20px;padding:0}.reperes li{margin:3px 0}

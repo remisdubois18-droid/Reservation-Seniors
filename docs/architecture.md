@@ -26,7 +26,7 @@ pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de
 | `activites/` | Calendrier de la semaine, séance en onglets, création de séances, parcours d'inscription, retraits. |
 | `participants/` | Liste et fiche, adhésions, renouvellement, absences répétées, « À contacter ». |
 | `statistiques/` | Calculs (`calculs.py`), écran, export `.xlsx` (`xlsx.py`, bibliothèque standard). |
-| `administration/` | « Je veux… », comptes et droits, référentiels, paramètres, textes des e-mails, journal, RGPD. |
+| `administration/` | « Je veux… », comptes et droits, référentiels, paramètres, e-mails aux participants (envoi, copie, délai du rappel, textes, lien d'annulation), journal, RGPD. |
 
 Règle de dépendance : les vues appellent les **services** (`core/services/*.py`) qui portent les règles de gestion et
 écrivent le journal ; les vues ne modifient jamais directement une inscription, un pointage ou un compte.
@@ -37,7 +37,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `pointage.py` | RG-12 à RG-16 |
 | `absences.py` | RG-21 à RG-23 |
 | `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-27, droits des personnes |
-| `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, « À contacter » |
+| `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
+| `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/`) |
 | `comptes.py`, `hors_connexion.py` | comptes et droits ; pointage hors connexion |
 
 ## 3. Modèle de données
@@ -87,7 +88,7 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 
 | Timer | Commande | Rôle |
 |---|---|---|
-| `seniors-emails.timer` (chaque minute) | `envoyer_emails` | File d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
+| `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
 | `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation, inactive sans durées). |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 

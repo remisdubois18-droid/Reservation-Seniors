@@ -35,7 +35,7 @@ préréglé ») ; cela ne change pas les comptes existants. Réglage de départ 
 | Absences répétées | Oui | Oui | Oui | Oui | Non |
 | Statistiques et export Excel | Oui | Oui | Oui | Non | Non |
 | Activités, formules, lieux et ensembles | Oui | Oui | Oui | Non | Non |
-| Paramètres et textes des e-mails | Oui | Oui | Non | Non | Non |
+| Paramètres et e-mails aux participants | Oui | Oui | Non | Non | Non |
 | Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
 | Comptes et droits des collègues | Oui | Oui | Non | Non | Non |
 | Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non | Non |
@@ -81,8 +81,32 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
 confirmer », déconnexion après inactivité, **durées de conservation** (à fixer avec le délégué à la protection des
-données). « Modifier les textes des e-mails » : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`…) sont
-remplacés automatiquement.
+données).
+
+## E-mails aux participants
+
+« Je veux… » → **Choisir les e-mails envoyés aux participants et leur texte**. Pour chaque e-mail :
+
+| E-mail | Quand | Par défaut |
+|---|---|---|
+| Confirmation d'inscription | Quand un agent inscrit la personne (un seul e-mail pour « Inscrire chaque semaine ») ou confirme une inscription « à confirmer » | Envoyé, sans copie au service |
+| Rappel avant la séance | Avant chaque séance où la personne est inscrite | Envoyé **24 heures avant** (réglable de 1 à 168 h), sans copie |
+| Inscription depuis la liste d'attente | Quand une place se libère | Envoyé, copie au service |
+| Modification de séance | Quand l'horaire, le lieu ou l'intervenant change | Envoyé, copie au service |
+| Annulation de séance | Quand une séance est annulée | Envoyé, copie au service |
+
+- **Envoyer cet e-mail** : décochez pour ne plus l'envoyer. Pour les trois messages d'information (liste d'attente,
+  séance modifiée ou annulée), les personnes concernées sont alors ajoutées à la liste « À contacter » : elles sont
+  toujours prévenues.
+- **Copie au service** : l'adresse générique (Régler les paramètres) reçoit une copie.
+- **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`…) sont remplacés
+  automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation.
+- **Régler le lien d'annulation** : chaque personne a un lien personnel (dans la confirmation et le rappel) pour voir
+  ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
+  devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
+  justifiée d'office.
+
+Les e-mails partent dans la minute ; une personne sans adresse e-mail n'en reçoit pas.
 
 ## Fin d'année : le renouvellement
 
@@ -101,7 +125,9 @@ Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des f
 « Je veux… » → **Répondre à une demande sur les données personnelles** : cherchez la personne (fiche active ou
 désactivée), puis **exportez ses données** (demande d'accès : fiche, adhésions, inscriptions, présences, e-mails reçus,
 demandes de contact, historique) ou **anonymisez la fiche** (demande d'effacement, définitif : nom, coordonnées, note
-et motifs de retrait). Le même écran s'ouvre depuis la fiche (bouton « Données personnelles »).
+et motifs de retrait, lien personnel d'annulation). Le même écran s'ouvre depuis la fiche (bouton « Données
+personnelles »). Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre
+inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail).
 
 ## Règles encore à trancher
 

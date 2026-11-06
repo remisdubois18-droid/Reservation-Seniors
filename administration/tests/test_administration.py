@@ -38,7 +38,7 @@ class JeVeux(TestAvecHeure):
         self.assertNotContains(reponse, "Régler les paramètres")
         self.assertContains(reponse, "Préparer le renouvellement")
         for adresse in ("/administration/collegues/", "/administration/parametres/", "/administration/journal/",
-                        "/administration/acces-intervenant/", "/administration/textes-des-emails/"):
+                        "/administration/acces-intervenant/", "/administration/e-mails/"):
             self.assertEqual(client.get(adresse).status_code, 403, adresse)
 
     def test_animateur_et_intervenant_sans_administration(self):
@@ -184,8 +184,9 @@ class ParametresEtJournal(TestAvecHeure):
         self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
 
     def test_textes_des_emails_modifiables(self):
-        self.client.post("/administration/textes-des-emails/seance_annulee/", {
-            "sujet": "Annulation : {activite}", "corps": "Bonjour {prenom}, c'est annulé.",
+        self.client.post("/administration/e-mails/seance_annulee/", {
+            "sujet": "Annulation : {activite}", "corps": "Bonjour {prenom}, c'est annulé.", "actif": "on",
+            "copie_service": "on",
         })
         self.assertEqual(ModeleEmail.objects.get(code="seance_annulee").sujet, "Annulation : {activite}")
 

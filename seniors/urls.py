@@ -1,10 +1,14 @@
 from django.urls import include, path
-from django.views.generic import RedirectView
 
+from accounts import views as accounts_views
 from core import views as core_views
 
 urlpatterns = [
-    path("", RedirectView.as_view(pattern_name="accueil:jour", permanent=False)),
+    # La page d'accueil du site est la connexion : rien n'est accessible sans compte, et aucun compte ne se crée
+    # depuis le site (seul un administrateur en crée ; le premier par la commande createadmin à l'installation).
+    path("", accounts_views.connexion, name="racine"),
+    # Seule page publique hors connexion : la personne annule sa venue avec le lien personnel de ses e-mails.
+    path("annuler/", include("participants.urls_annulation")),
     path("", include("accounts.urls")),
     path("", include("core.urls")),
     path("accueil/", include("accueil.urls")),

@@ -8,7 +8,8 @@
 
 | Mesure | Détail | Où |
 |---|---|---|
-| Aucune page publique | Tout exige un agent connecté, sauf la connexion, `/sante`, les fichiers statiques, le manifeste et le service worker. | `core/middleware.py` |
+| Une seule page publique | Tout exige un agent connecté, sauf la connexion (qui est aussi la page d'accueil `/`), `/sante`, les fichiers statiques, le manifeste, le service worker et la page personnelle d'annulation (ligne suivante). Aucun compte ne se crée depuis le site. | `core/middleware.py` |
+| Page personnelle d'annulation (`/annuler/<jeton>/`) | Lien des e-mails de confirmation et de rappel. Jeton aléatoire de 256 bits par fiche ; montre seulement le prénom et les séances à venir ; seule action : annuler sa venue ou quitter une liste d'attente, après confirmation par un formulaire protégé (rien ne change sur un simple affichage, que les messageries font parfois d'elles-mêmes). Jetons faux limités par adresse IP (20 en 15 min, compteur commun avec la connexion) et par nginx (30/min) ; ni cache, ni référent, ni indexation ; absent du journal d'accès nginx et des journaux d'erreurs. Inutilisable si la fiche est désactivée ou anonymisée, ou si l'annulation par lien est désactivée. Action journalisée « La personne (lien de l'e-mail) », sans adresse IP. | `participants/annulation.py`, `core/services/annulation.py`, `deploy/nginx/` |
 | Double authentification obligatoire | Code TOTP (application d'authentification) ou code de secours, à chaque connexion ; activée à la première connexion. | `accounts/` |
 | Secret TOTP chiffré | Chiffré en base avec `SENIORS_TOTP_KEY` (hors base) ; codes de secours stockés en empreinte HMAC ; anti-rejeu des codes. | `core/chiffrement.py`, `accounts/codes_secours.py` |
 | Mots de passe | Argon2 ; 12 caractères et trois sortes au moins ; comparaison à durée constante pour un compte inconnu. | `seniors/settings.py` |
@@ -25,7 +26,7 @@
 | Politique de sécurité du contenu | `default-src 'self'`, aucun script ni style en ligne, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`. |
 | Autres en-têtes | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` restrictive, `noindex`. |
 | CSRF | Jeton sur tout formulaire ; envoi hors connexion avec un jeton frais. |
-| Aucune donnée personnelle dans les adresses | Identifiants internes non devinables ; recherche de personnes filtrée sur l'appareil, jamais dans l'adresse. |
+| Aucune donnée personnelle dans les adresses | Identifiants internes non devinables ; recherche de personnes filtrée sur l'appareil, jamais dans l'adresse. Seule l'adresse de la page personnelle d'annulation contient un secret (le jeton) : elle n'est pas journalisée. |
 | Pages des agents non mises en cache | `Cache-Control: no-store`. |
 | Déconnexion | La page efface les données du mode hors connexion et le cache du service worker (les réponses réseau arrivées après coup ne réécrivent plus rien) ; le serveur renvoie `Clear-Site-Data: "cache"`. Seules restent les préférences d'affichage du pointage ; la page de connexion remet ensuite en cache la feuille de style et le script communs, sans aucune donnée personnelle. |
 
@@ -51,6 +52,11 @@ fiches, comptes, droits, paramètres, connexions, exports, anonymisations) avec 
 consultable dans l'administration (droit séparé). Le texte du journal ne contient pas le nom des participants.
 
 ## 6. Limites connues
+
+- Le lien personnel d'annulation est valable tant que la fiche est active : un e-mail transféré permet à son
+  destinataire de voir le prénom et les activités à venir de la personne et d'annuler sa venue. En cas de doute :
+  Administration → données personnelles de la personne → « Rendre inutilisable son lien d'annulation » (un nouveau
+  lien part avec le prochain e-mail), ou désactiver l'annulation par lien pour tous.
 
 - Quelqu'un qui lit à la fois la base **et** `/etc/seniors/seniors.env` peut fabriquer les codes de double
   authentification : protéger le serveur et ses sauvegardes.

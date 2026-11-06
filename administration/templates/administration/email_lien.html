@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block titre %}Lien d’annulation{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:emails' %}">{% ic 'arrowL' %}E-mails aux participants</a>
+<div class="page-head"><div><h1>Lien personnel d’annulation</h1><div class="sub">Chaque fiche a son propre lien : la personne voit ses prochaines activités et peut annuler sa venue, sans compte ni mot de passe.</div></div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "core/_champ.html" with champ=form.annulation_par_lien %}
+  <p class="muted mb16">Délai de retrait actuel : {{ delai_retrait }} heures (Régler les paramètres). Avant ce délai, l’annulation libère la place sans compter comme une absence.</p>
+  {% include "core/_choix.html" with champ=form.annulation_tardive_lien %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% endblock %}

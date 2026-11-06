@@ -16,7 +16,16 @@ from django.views.decorators.http import require_POST
 
 from core import timeutils
 from core.feries import ferie
-from core.models import AContacter, EnvoiHorsConnexion, FeuillePointage, Inscription, Participant, Seance
+from core.models import (
+    AContacter,
+    EnvoiHorsConnexion,
+    FeuillePointage,
+    Inscription,
+    Parametres,
+    Participant,
+    Seance,
+)
+from core.services import absences
 from core.services import hors_connexion as hors_ligne
 from core.services import inscriptions as regles
 from core.services import pointage as services
@@ -83,6 +92,7 @@ def jour(request):
         # Une personne peut avoir plusieurs messages en attente : on compte les personnes.
         a_contacter = (AContacter.objects.filter(prevenu_le__isnull=True)
                        .values("participant").distinct().count())
+    a_qualifier = absences.retraits_a_qualifier(request.droits).count() if request.droits.peut_voir_absences() else 0
     # Pointage hors connexion : seulement pour un compte qui peut pointer une séance prévue aujourd'hui.
     aujourdhui = request.droits.filtrer_seances(
         Seance.objects.filter(date=timeutils.today(), statut=Seance.Statut.PREVUE).select_related("activite")
@@ -100,6 +110,8 @@ def jour(request):
             "suivante": lundi + dt.timedelta(weeks=1),
             "ferie": ferie(choisi),
             "a_contacter": a_contacter,
+            "a_qualifier": a_qualifier,
+            "delai_retrait": Parametres.charger().delai_retrait_heures,
             "maintenant": maintenant,
             "hors_connexion": hors_connexion,
         },

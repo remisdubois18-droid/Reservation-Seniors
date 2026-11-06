@@ -136,3 +136,20 @@ Première version.
   convention de mise à disposition et mentions des composants tiers jointes.
 - Textes et écrans : accords singulier / pluriel, années affichées, bandeau des jours sur 7 jours le week-end,
   séances passées lisibles ; licence, mentions tierces et convention mises en cohérence.
+
+### E-mails de confirmation et de rappel, page de connexion en accueil (avant livraison)
+- E-mail de **confirmation d'inscription** (un seul pour « Inscrire chaque semaine », séances en liste d'attente
+  citées ; aussi à la confirmation d'une inscription « à confirmer ») et **rappel avant chaque séance** (24 h avant
+  par défaut, une seule fois, refait si l'horaire change), préparé chaque minute par `envoyer_emails`.
+- **Lien personnel d'annulation** dans ces e-mails : sans compte, la personne voit ses séances à venir et annule sa
+  venue ou quitte une liste d'attente, après confirmation ; la place libérée va à la liste d'attente. Une annulation
+  après le délai de retrait est « à qualifier » par un agent (accueil, page « Absences répétées », fiche) ; réglable
+  (PO-22). Jeton de 256 bits par fiche, essais limités, absent des journaux, effacé à l'anonymisation, révocable
+  depuis l'écran des données personnelles.
+- Administration → **« Choisir les e-mails envoyés aux participants et leur texte »** : chaque e-mail envoyé ou non,
+  copie au service ou non, délai du rappel, texte (repères `{seances}` et `{annulation}` en plus) ; réglage du lien
+  d'annulation ; envois des 30 derniers jours. Un e-mail d'information désactivé ajoute la personne à « À contacter ».
+- La **page d'accueil du site est la connexion** (`/`) ; mention « pas de compte : demandez-le à un administrateur »
+  (aucune inscription seul ; premier compte par `createadmin`).
+- Aperçu navigable : départ sur la page de connexion, profil « participante » (exemples d'e-mails, page
+  d'annulation), horloge figée au jeudi de la semaine.

@@ -39,7 +39,7 @@ def transformer(html):
     for motif in RETIRER:
         html = re.sub(motif, "", html)
     html, n = re.subn(r'<link rel="stylesheet" href="/static/core/seniors\.css">', "<!--APERCU:CSS-->", html)
-    assert n == 1, "feuille de style introuvable"
+    assert n == 1, f"feuille de style introuvable : {html[:300]}"
     scripts = []
     for nom, motif in (("seniors", r'<script src="/static/core/seniors\.js"[^>]*></script>\s*'),
                        ("pointage", r'<script src="/static/accueil/pointage\.js"[^>]*></script>\s*')):

@@ -6,9 +6,10 @@
 #
 # Crée une base séparée « seniors_apercu » avec les données de démonstration (la base de développement n'est pas
 # touchée), capture les écrans des quatre profils, l'écran de connexion et des exemples d'états après une action
-# (récapitulatifs, séance annulée…), puis écrit dist/apercu-activites-seniors.html. L'horloge est figée à l'heure
-# donnée (10:15 par défaut : la séance du matin est en cours). Le fichier s'ouvre sans serveur dans un navigateur
-# récent ; rien n'y est enregistré, sauf les remarques, gardées dans le navigateur.
+# (récapitulatifs, séance annulée…), la page d'annulation d'une participante et des exemples d'e-mails, puis écrit
+# dist/apercu-activites-seniors.html. L'horloge est figée au jeudi de la semaine en cours, à l'heure donnée (10:15
+# par défaut : la séance du matin est en cours). Le fichier s'ouvre sans serveur dans un navigateur récent ; rien
+# n'y est enregistré, sauf les remarques, gardées dans le navigateur.
 # Connexion à PostgreSQL : variables SENIORS_DB_HOST, SENIORS_DB_USER, SENIORS_DB_PASSWORD et SENIORS_DB_PORT.
 # =============================================================================
 set -Eeuo pipefail

@@ -56,6 +56,23 @@ def _retraits_non_justifies(debut, fin):
     ).exclude(Exists(venue)).exclude(Exists(reinscrite))
 
 
+def retraits_a_qualifier(droits=None):
+    """Retraits tardifs sans choix « Justifié / Non justifié » (annulations faites avec le lien de l'e-mail) de la
+    période, sur les séances que l'agent voit. Ils ne comptent pas comme absences tant qu'un agent n'a pas choisi."""
+    debut, fin = periode()
+    seances = Seance.objects.filter(date__gte=debut, date__lte=fin, statut=Seance.Statut.PREVUE)
+    if droits is not None:
+        seances = droits.filtrer_seances(seances)
+    return (
+        Inscription.objects.filter(
+            statut=Inscription.Statut.RETIRE, retrait_tardif=True, retrait_justifie__isnull=True, seance__in=seances,
+            participant__anonymise_le__isnull=True,
+        )
+        .select_related("participant", "seance__activite")
+        .order_by("seance__date", "seance__heure_debut")
+    )
+
+
 def nombre_absences(participant, reference=None):
     debut, fin = periode(reference)
     return (

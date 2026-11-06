@@ -1,8 +1,23 @@
 {% extends "core/base.html" %}
-{% block titre %}Textes des e-mails{% endblock %}
+{% block titre %}E-mails aux participants{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
-<div class="page-head"><div><h1>Textes des e-mails</h1><div class="sub">Messages envoyés aux participants. L’adresse générique du service est mise en copie.</div></div></div>
-<div class="rows">{% for m in modeles %}<a class="lrow" href="{% url 'administration:email' m.code %}"><span class="aico sm c-prune">{% ic 'mail' %}</span><div class="grow"><div class="t1">{{ m.get_code_display }}</div><div class="t2">{{ m.sujet }}</div></div>{% ic 'edit' 'chev' %}</a>{% endfor %}</div>
+<div class="page-head"><div><h1>E-mails aux participants</h1><div class="sub">Choisissez les e-mails envoyés, quand, avec ou sans copie au service, et leur texte.</div></div></div>
+<div class="rows mb24">{% for l in lignes %}{% with m=l.modele %}
+  <a class="lrow" href="{% url 'administration:email' m.code %}"><span class="aico sm {% if m.actif %}c-prune{% else %}c-ardoise{% endif %}">{% ic 'mail' %}</span>
+    <div class="grow"><div class="t1">{{ m.get_code_display }}</div>
+      <div class="t2">{% if m.code == 'rappel_seance' %}{{ m.delai_heures|default:24 }} heures avant le début de chaque séance où la personne est inscrite.{% else %}{{ l.quand }}{% endif %}</div>
+      <div class="mt8">{% if m.actif %}<span class="pill pill-green">{% ic 'check' %}Envoyé</span>{% else %}<span class="pill pill-grey">Pas envoyé{% if l.information %} : à contacter par téléphone{% endif %}</span>{% endif %}
+        {% if m.copie_service %}<span class="pill pill-blue">Copie au service</span>{% endif %}
+        <span class="muted small">{{ l.envoyes }} envoyé{{ l.envoyes|pluriel:",s" }} ces 30 derniers jours</span></div>
+    </div>{% ic 'edit' 'chev' %}</a>
+{% endwith %}{% endfor %}</div>
+
+<div class="card pad-lg mb20"><h2 class="h2">{% ic 'mail' %}Lien personnel d’annulation</h2>
+  <p class="mb12">{% if parametres.annulation_par_lien %}<span class="pill pill-green">{% ic 'check' %}Activé</span> Les participants annulent leur venue avec le lien de leurs e-mails, sans compte. Après le délai de retrait ({{ parametres.delai_retrait_heures }} h), l’annulation est : <b>{{ parametres.get_annulation_tardive_lien_display|lower }}</b>.{% else %}<span class="pill pill-grey">Désactivé</span> Les e-mails invitent à prévenir le service.{% endif %}</p>
+  <a class="btn btn-secondary" href="{% url 'administration:email_lien' %}">{% ic 'sliders' %}Régler le lien d’annulation</a>
+</div>
+
+<div class="notice p">{% ic 'info' %}<div class="grow">Les e-mails partent dans la minute, avec de nouvelles tentatives en cas d’échec.{% if file.a_envoyer %} {{ file.a_envoyer }} en attente d’envoi.{% endif %}{% if file.echecs %} <b>{{ file.echecs }} en échec définitif ces 30 derniers jours</b> (voir le journal).{% endif %} Une personne sans adresse e-mail n’en reçoit pas : pour les messages d’information, elle est ajoutée à la liste « À contacter ».</div></div>
 {% endblock %}

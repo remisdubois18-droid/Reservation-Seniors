@@ -2,11 +2,19 @@
 {% block titre %}{{ modele.get_code_display }}{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
-<a class="back" href="{% url 'administration:emails' %}">{% ic 'arrowL' %}Textes des e-mails</a>
-<h1 class="mb20">{{ modele.get_code_display }}</h1>
-<div class="notice p mb20">{% ic 'info' %}<div class="grow">Repères remplacés automatiquement : {% for r in reperes %}<code>{ {{ r }} }</code>{% if not forloop.last %}, {% endif %}{% endfor %} (sans les espaces).</div></div>
-<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
-  {% include "core/_champ.html" with champ=form.sujet %}{% include "core/_champ.html" with champ=form.corps %}
+<a class="back" href="{% url 'administration:emails' %}">{% ic 'arrowL' %}E-mails aux participants</a>
+<div class="page-head"><div><h1>{{ modele.get_code_display }}</h1><div class="sub">{{ quand }}</div></div></div>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  <div class="card pad-lg mb20"><h2 class="h2">Envoi</h2>
+    {% include "core/_champ.html" with champ=form.actif %}{% include "core/_champ.html" with champ=form.copie_service %}
+    {% if form.delai_heures %}{% include "core/_champ.html" with champ=form.delai_heures %}
+    {% if modele.delai_heures and modele.delai_heures <= delai_retrait %}<div class="notice a">{% ic 'clock' %}<div class="grow">Le délai de retrait est de {{ delai_retrait }} heures : une annulation faite avec le lien après ce rappel est tardive (voir « Régler le lien d’annulation »).</div></div>{% endif %}{% endif %}
+  </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Texte</h2>
+    <div class="notice p mb16">{% ic 'info' %}<div class="grow">Repères remplacés automatiquement :<ul class="reperes">{% for r, aide in reperes %}<li><code>{{ "{" }}{{ r }}{{ "}" }}</code> : {{ aide }}</li>{% endfor %}</ul></div></div>
+    {% include "core/_champ.html" with champ=form.sujet %}{% include "core/_champ.html" with champ=form.corps %}
+  </div>
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

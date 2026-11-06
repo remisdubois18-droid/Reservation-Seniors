@@ -12,7 +12,8 @@ Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py tes
 |---|---|---|
 | 7.1 Accueil « Activités du jour » | Avec le choix du jour (bandeau des jours de la semaine) | `accueil/views.py` (`jour`) |
 | 7.2 Pointage | Présent par défaut, deux boutons par ligne, barre fixe, confirmation | `accueil/views.py` (`pointage`), `accueil/static/accueil/pointage.js` |
-| 7.3 Activités | Calendrier de la semaine ; l'agent inscrit (pas d'espace usager) | `activites/views.py` (`semaine`, `inscrire_*`) |
+| Page d'accueil du site | La connexion (`/`) : rien n'est accessible sans compte ; aucun compte ne se crée depuis le site (un administrateur crée les comptes ; le premier par la commande `createadmin` à l'installation). | `seniors/urls.py`, `core/middleware.py` |
+| 7.3 Activités | Calendrier de la semaine ; l'agent inscrit (pas d'espace usager). Seule exception, à la demande de l'auteur : la page personnelle d'annulation ouverte par le lien des e-mails (section 11 ci-dessous). | `activites/views.py` (`semaine`, `inscrire_*`) |
 | 7.4 Gestion d'une séance | Onglets : Inscrits, Liste d'attente, La séance. À la demande de l'auteur, « Modifier la séance » et « Annuler la séance » sont aussi visibles au-dessus des onglets pour une séance à venir. | `activites/views.py` (`seance`) |
 | 7.5 Participants | Liste et fiche ; absences répétées en liste simple | `participants/views.py` |
 | 7.6 Statistiques | Questions et réponses + une carte par activité ; export Excel | `statistiques/` |
@@ -104,6 +105,16 @@ lire :
 | Taux de remplissage | Places occupées par des inscrits ÷ places proposées (somme des capacités). |
 | Activité qui attire le plus de monde | Activité qui a le plus de présences. |
 | Personnes en attente | Inscriptions en liste d'attente des séances à venir. |
+
+### 11. E-mails aux participants (ajouts à la demande de l'auteur)
+
+| Règle | Énoncé | Mise en œuvre | Tests |
+|---|---|---|---|
+| MAIL-01 | Confirmation d'inscription à la personne inscrite par un agent (un seul e-mail pour « Inscrire chaque semaine », séances en liste d'attente citées) et à la confirmation d'une inscription « à confirmer ». Pas d'e-mail en liste d'attente ni sans adresse (rien à « À contacter »). | `emails.confirmer_inscriptions` | `ConfirmationDInscription` |
+| MAIL-02 | Rappel avant chaque séance où la personne est inscrite (24 h avant par défaut, réglable), une seule fois ; pas pour une séance annulée ou commencée ; refait si l'horaire change ; inutile si la confirmation ou le passage depuis la liste d'attente arrive après l'heure du rappel. | `emails.preparer_rappels` (commande `envoyer_emails`) | `RappelAvantLaSeance` |
+| MAIL-03 | Lien personnel d'annulation dans ces e-mails : sans compte, la personne voit ses séances à venir et annule sa venue ou quitte une liste d'attente, après confirmation. Une annulation après le délai de retrait est « à qualifier » par un agent (PO-22). | `core/services/annulation.py`, `participants/annulation.py` | `AnnulationParLaPersonne`, `LimitationDesEssais` |
+| MAIL-04 | Administration → « Choisir les e-mails envoyés aux participants » : chaque e-mail envoyé ou non, adresse du service en copie ou non, délai du rappel, texte ; lien d'annulation activé ou non. Un e-mail d'information désactivé (liste d'attente, séance modifiée ou annulée) ajoute la personne à « À contacter ». Réglages journalisés. | `administration/views.py` (`emails`, `email`, `email_lien`) | `EcransDesReglages`, `ReglagesDesEmailsDInformation` |
+| MAIL-05 | Page d'accueil du site = connexion ; pas d'inscription seul. | `accounts.views.connexion` | `ConnexionEnAccueil` |
 
 ## 3. Droits (section 9)
 

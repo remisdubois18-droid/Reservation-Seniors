@@ -3,6 +3,13 @@
 {% block contenu %}
 <div class="page-head"><div><h1>Absences répétées</h1><div class="sub">{{ seuil }} absences injustifiées ou plus, toutes activités confondues, du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}.</div></div></div>
 {% with onglet='absences' %}{% include "participants/_onglets.html" %}{% endwith %}
+{% if a_qualifier %}<div class="card pad-lg mb24" id="a-qualifier"><h2 class="h2">{% ic 'clock' %}Annulations tardives à qualifier</h2>
+  <p class="muted mb16">Annulées avec le lien de l’e-mail moins de {{ delai }} heures avant la séance. Choisissez si l’annulation est justifiée ; tant que ce n’est pas fait, elle ne compte pas comme une absence.</p>
+  <div class="rows">{% for i in a_qualifier %}
+    <div class="lrow"><span class="avatar a">{{ i.participant.initiales }}</span>
+      <div class="grow"><div class="t1">{% if voir_fiches %}<a class="lien" href="{% url 'participants:fiche' i.participant.uuid %}">{{ i.participant.nom_affiche }}</a>{% else %}{{ i.participant.nom_affiche }}{% endif %}</div><div class="t2">{{ i.seance.activite.nom }} · {{ i.seance.date|date:"l j F" }} {{ i.seance.heure_debut|heure }} · annulé le {{ i.retire_le|date:"d/m à H:i" }}</div></div>
+      {% if i.peut_justifier %}<form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="justifie" value="oui"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-secondary btn-sm">Justifié</button></form><form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline" data-confirmer="Non justifié ?" data-confirmer-texte="L’annulation comptera comme une absence." data-confirmer-bouton="Oui, non justifié">{% csrf_token %}<input type="hidden" name="justifie" value="non"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Non justifié</button></form>{% else %}<span class="muted small">À qualifier par un agent de l’activité</span>{% endif %}
+    </div>{% endfor %}</div></div>{% endif %}
 <p class="muted mb16">Aucune action automatique n’est faite envers ces personnes. Leurs nouvelles inscriptions sont « à confirmer » par un agent.</p>
 <div class="rows">
   {% for p in personnes %}

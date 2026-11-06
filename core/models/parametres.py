@@ -13,6 +13,11 @@ class Parametres(models.Model):
         ANNEE_CIVILE = "annee_civile", "Année civile (1er janvier – 31 décembre)"
         DOUZE_MOIS = "douze_mois", "Les 12 derniers mois"
 
+    class AnnulationTardive(models.TextChoices):
+        A_QUALIFIER = "a_qualifier", "À qualifier par un agent (justifiée ou non)"
+        JUSTIFIEE = "justifiee", "Justifiée d’office"
+        NON_JUSTIFIEE = "non_justifiee", "Non justifiée d’office (compte comme une absence)"
+
     nom_service = models.CharField("nom du service", max_length=120, default="Service Seniors")
     delai_retrait_heures = models.PositiveSmallIntegerField(
         "délai de retrait justifié (heures)", default=24, validators=[MaxValueValidator(720)]
@@ -44,6 +49,15 @@ class Parametres(models.Model):
         "ouverture du renouvellement : mois", default=12, validators=[MinValueValidator(1), MaxValueValidator(12)]
     )
     reactivation_fiches = models.BooleanField("permettre de réactiver une fiche désactivée", default=False)
+    # Lien personnel d'annulation envoyé dans les e-mails (confirmation, rappel) : la personne annule sa venue sans
+    # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09, PO-22).
+    annulation_par_lien = models.BooleanField(
+        "les participants peuvent annuler leur venue avec le lien personnel de leurs e-mails", default=True
+    )
+    annulation_tardive_lien = models.CharField(
+        "annulation avec le lien après le délai de retrait", max_length=14, choices=AnnulationTardive.choices,
+        default=AnnulationTardive.A_QUALIFIER,
+    )
     inactivite_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",
         default=60,
@@ -74,13 +88,22 @@ class ModeleEmail(models.Model):
     """Texte d'un e-mail envoyé aux participants, modifiable dans l'administration."""
 
     class Code(models.TextChoices):
-        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d'attente"
+        INSCRIPTION_CONFIRMEE = "inscription_confirmee", "Confirmation d’inscription"
+        RAPPEL_SEANCE = "rappel_seance", "Rappel avant la séance"
+        INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d’attente"
         SEANCE_MODIFIEE = "seance_modifiee", "Modification de séance"
         SEANCE_ANNULEE = "seance_annulee", "Annulation de séance"
 
     code = models.CharField(max_length=30, choices=Code.choices, unique=True)
     sujet = models.CharField("objet", max_length=200)
     corps = models.TextField("texte", max_length=4000)
+    # Réglages (Administration → Régler les e-mails) : envoyé ou non, adresse du service en copie, délai du rappel.
+    actif = models.BooleanField("envoyer cet e-mail", default=True)
+    copie_service = models.BooleanField("mettre l'adresse générique du service en copie", default=True)
+    delai_heures = models.PositiveSmallIntegerField(
+        "envoyé combien d'heures avant le début de la séance", null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(168)],
+    )
     modifie_le = models.DateTimeField(auto_now=True)
     modifie_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 

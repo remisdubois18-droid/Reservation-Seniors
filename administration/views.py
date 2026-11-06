@@ -17,6 +17,7 @@ from django.urls import reverse
 from accounts.services import reinitialiser_double_authentification
 from administration.forms import (
     AccesIntervenantForm,
+    AnnulationParLienForm,
     DroitsForm,
     IdentiteForm,
     JournalFiltreForm,
@@ -31,6 +32,7 @@ from core.models import (
     CHAMPS_DROITS,
     AContacter,
     Agent,
+    EmailEnFile,
     EnvoiHorsConnexion,
     Evenement,
     Intervenant,
@@ -41,7 +43,7 @@ from core.models import (
 )
 from core.permissions import reglages_differents, resume_reglages
 from core.services import comptes, rgpd
-from core.services.emails import REPERES
+from core.services import emails as services_emails
 
 
 def _section(request):
@@ -77,7 +79,8 @@ def accueil(request):
     if d.peut_gerer_parametres():
         taches += [
             ("sliders", "Régler les paramètres", reverse("administration:parametres"), ""),
-            ("mail", "Modifier les textes des e-mails", reverse("administration:emails"), ""),
+            ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
+             ""),
         ]
     if d.peut_gerer_donnees_personnelles():
         taches.append(("shield", "Répondre à une demande sur les données personnelles",
@@ -307,24 +310,79 @@ def parametres(request):
 
 @exige(lambda d: d.peut_gerer_parametres())
 def emails(request):
+    """Régler les e-mails : lesquels sont envoyés, quand, avec ou sans copie au service ; lien d'annulation."""
     _section(request)
-    return render(request, "administration/emails.html", {"modeles": ModeleEmail.objects.all()})
+    modeles = {m.code: m for m in ModeleEmail.objects.all()}
+    depuis = timeutils.now() - dt.timedelta(days=30)
+    envoyes = dict(
+        EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ENVOYE, envoye_le__gte=depuis)
+        .values_list("code").annotate(n=Count("id")).values_list("code", "n")
+    )
+    lignes = [
+        {"modele": modeles[code], "quand": services_emails.QUAND[code], "envoyes": envoyes.get(code, 0),
+         "information": code in services_emails.INFORMATION}
+        for code in services_emails.ORDRE if code in modeles
+    ]
+    file = {
+        "a_envoyer": EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER).count(),
+        "echecs": EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC, cree_le__gte=depuis).count(),
+    }
+    return render(request, "administration/emails.html",
+                  {"lignes": lignes, "parametres": Parametres.charger(), "file": file})
+
+
+REGLAGES_EMAIL = ("actif", "copie_service", "delai_heures")
 
 
 @exige(lambda d: d.peut_gerer_parametres())
 def email(request, code):
     _section(request)
     instance = get_object_or_404(ModeleEmail, code=code)
-    form = ModeleEmailForm(request.POST or None, instance=instance)
+    parametres = Parametres.charger()
+    avant = {champ: getattr(instance, champ) for champ in (*REGLAGES_EMAIL, "sujet", "corps")}
+    form = ModeleEmailForm(request.POST or None, instance=instance,
+                           information=code in services_emails.INFORMATION, adresse_service=parametres.adresse_service)
     if request.method == "POST" and form.is_valid():
         objet = form.save(commit=False)
-        objet.modifie_par = request.user
+        reglages = {champ: [avant[champ], getattr(objet, champ)] for champ in REGLAGES_EMAIL
+                    if avant[champ] != getattr(objet, champ)}
+        texte_change = (avant["sujet"], avant["corps"]) != (objet.sujet, objet.corps)
+        if texte_change:
+            objet.modifie_par = request.user
         objet.save()
-        journal.noter(request, C.PARAMETRES, "texte_email_modifie",
-                      f"Texte de l’e-mail « {instance.get_code_display()} » modifié")
-        messages.success(request, "Texte enregistré.")
+        nom = instance.get_code_display()
+        if reglages:
+            journal.noter(request, C.PARAMETRES, "reglage_email_modifie", f"Réglages de l’e-mail « {nom} » modifiés",
+                          details=reglages)
+        if texte_change:
+            journal.noter(request, C.PARAMETRES, "texte_email_modifie", f"Texte de l’e-mail « {nom} » modifié")
+        messages.success(request, f"E-mail « {nom} » enregistré.")
         return redirect("administration:emails")
-    return render(request, "administration/email.html", {"modele": instance, "form": form, "reperes": REPERES})
+    return render(request, "administration/email.html", {
+        "modele": instance, "form": form, "quand": services_emails.QUAND.get(code, ""),
+        "reperes": [(r, services_emails.AIDE_REPERES[r]) for r in services_emails.REPERES],
+        "delai_retrait": parametres.delai_retrait_heures,
+    })
+
+
+@exige(lambda d: d.peut_gerer_parametres())
+def email_lien(request):
+    """Lien personnel d'annulation : activé ou non, et sort d'une annulation faite après le délai de retrait."""
+    _section(request)
+    parametres = Parametres.charger()
+    avant = {"annulation_par_lien": parametres.annulation_par_lien,
+             "annulation_tardive_lien": parametres.annulation_tardive_lien}
+    form = AnnulationParLienForm(request.POST or None, instance=parametres)
+    if request.method == "POST" and form.is_valid():
+        objet = form.save()
+        changes = {cle: [valeur, getattr(objet, cle)] for cle, valeur in avant.items() if valeur != getattr(objet, cle)}
+        if changes:
+            journal.noter(request, C.PARAMETRES, "parametres_modifies", "Lien d’annulation des e-mails réglé",
+                          details=changes)
+        messages.success(request, "Réglage enregistré.")
+        return redirect("administration:emails")
+    return render(request, "administration/email_lien.html",
+                  {"form": form, "delai_retrait": parametres.delai_retrait_heures})
 
 
 @exige(lambda d: d.peut_voir_journal())
@@ -392,4 +450,11 @@ def rgpd_fiche(request, uuid):
             "retour": reverse("administration:rgpd_fiche", args=[participant.uuid]),
             "champs": [("action", "anonymiser")],
         })
+    if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
+        # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail.
+        Participant.objects.filter(pk=participant.pk).update(jeton_annulation=None)
+        journal.noter(request, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
+                      participant=participant)
+        messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
+        return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     return render(request, "administration/rgpd_fiche.html", {"participant": participant})

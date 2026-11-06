@@ -65,11 +65,12 @@ migration, `participants/forms.py` (`FicheForm`), `core/services/participants.py
 ## Aperçu navigable (relecture sans serveur)
 
 `outils/apercu/fabriquer.sh` produit `dist/apercu-activites-seniors.html`, un seul fichier qui montre l'application
-telle qu'elle tourne en local : écrans des quatre profils de démonstration, écran de connexion et exemples d'états
-après une action (récapitulatifs, séance annulée, « à contacter »…). Il s'ouvre dans un navigateur récent, sans
+telle qu'elle tourne en local : la page de connexion (page d'accueil du site, écran de départ), les écrans des quatre
+profils de démonstration, ce que voit une participante (exemples d'e-mails reçus, page personnelle d'annulation) et des
+exemples d'états après une action (récapitulatifs, séance annulée, « à contacter », annulation à qualifier…). Il s'ouvre dans un navigateur récent, sans
 serveur ; les remarques saisies dans l'aperçu se copient ou se téléchargent. Le script crée une base séparée
-`seniors_apercu` (la base de développement n'est pas touchée) et fige l'horloge à 10 h 15 (autre heure :
-`outils/apercu/fabriquer.sh 15:30`). Le dossier `outils/` n'est pas dans l'archive de livraison.
+`seniors_apercu` (la base de développement n'est pas touchée) et fige l'horloge au jeudi de la semaine en cours, à
+10 h 15 (autre heure : `outils/apercu/fabriquer.sh 15:30`). Le dossier `outils/` n'est pas dans l'archive de livraison.
 
 ## Livrer une version
 

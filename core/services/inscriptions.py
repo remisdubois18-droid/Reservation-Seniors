@@ -13,7 +13,15 @@ from django.db.models import Max, Q
 
 from core import journal, timeutils
 from core.journal import C, libelle_seance
-from core.models import Adhesion, Inscription, ModeleEmail, Parametres, Seance, SerieInscriptions
+from core.models import (
+    Adhesion,
+    EmailEnFile,
+    Inscription,
+    ModeleEmail,
+    Parametres,
+    Seance,
+    SerieInscriptions,
+)
 from core.services import absences, emails
 
 Statut = Inscription.Statut
@@ -187,17 +195,22 @@ def _creer(agent, participant, seance, *, serie=None, ajoute_sur_place=False, fo
 
 
 @transaction.atomic
-def inscrire(agent, participant, seance, *, serie=None):
+def inscrire(agent, participant, seance, *, serie=None, confirmation=True):
     """Inscrit (ou met en liste d'attente, ou « à confirmer ») ; lève Refus si c'est impossible.
 
     Une place restée libre revient d'abord aux personnes de la liste d'attente qui peuvent désormais l'occuper
-    (RG-03 : ordre d'arrivée) : le passage automatique est tenté avant d'inscrire un nouveau venu.
+    (RG-03 : ordre d'arrivée) : le passage automatique est tenté avant d'inscrire un nouveau venu. Une personne
+    inscrite reçoit l'e-mail de confirmation (s'il est activé) ; `confirmation=False` pour une série, qui envoie
+    un seul e-mail récapitulatif.
     """
     seance = _verrouiller(seance)
     verifier_inscription_possible(participant, seance)
     if places_libres(seance) > 0 and liste_attente(seance).exists():
         promouvoir(seance, agent)
-    return _creer(agent, participant, seance, serie=serie)
+    inscription = _creer(agent, participant, seance, serie=serie)
+    if confirmation:
+        emails.confirmer_inscriptions(participant, [inscription])
+    return inscription
 
 
 # --- Inscription répétée (RG-06, RG-07) -------------------------------------------------------------
@@ -258,14 +271,17 @@ def inscrire_serie(agent, participant, seance, date_fin):
         participant=participant, activite=seance.activite, date_fin=date_fin, cree_par=agent
     )
     lignes = []
+    creees = []
     for s in seances_de_la_serie(seance, date_fin):
         try:
-            inscription = inscrire(agent, participant, s, serie=serie)
+            inscription = inscrire(agent, participant, s, serie=serie, confirmation=False)
         except Refus as erreur:
             issue = {"conflit": "conflit", "deja_inscrit": "deja"}.get(erreur.code, "impossible")
             lignes.append(LignePrevision(s, issue, erreur.message))
         else:
+            creees.append(inscription)
             lignes.append(LignePrevision(s, inscription.statut))
+    emails.confirmer_inscriptions(participant, creees)
     journal.noter(agent, C.INSCRIPTION, "serie_creee",
                   f"Inscription chaque semaine — {seance.activite.nom} jusqu’au {date_fin:%d/%m/%Y}",
                   participant=participant, seance=seance, details={"serie": str(serie.uuid)})
@@ -286,8 +302,10 @@ def justification_requise(inscription):
 
 
 @transaction.atomic
-def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=True):
-    """Retire une inscription. Retrait tardif d'un inscrit : `justifie` (True/False) est obligatoire (RG-09)."""
+def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=True, par_la_personne=False):
+    """Retire une inscription. Retrait tardif d'un inscrit : `justifie` (True/False) est obligatoire (RG-09),
+    sauf pour une annulation faite par la personne avec son lien (`par_la_personne`) : sans réglage contraire,
+    elle reste « à qualifier » (justifie=None) jusqu'au choix d'un agent."""
     seance = _verrouiller(inscription.seance)
     inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
     if inscription.statut == Statut.RETIRE:
@@ -295,7 +313,7 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     if seance.est_commencee():
         raise Refus("seance_commencee", "La séance a commencé : notez plutôt l’absence au pointage.")
     tardif = inscription.statut == Statut.INSCRIT and est_tardif(seance)
-    if tardif and justifie is None:
+    if tardif and justifie is None and not par_la_personne:
         raise Refus("justification_requise", "Choisissez « Justifié » ou « Non justifié ».")
     avant = inscription.statut
     occupait = occupe_une_place(inscription)
@@ -306,19 +324,28 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     inscription.retire_par = agent
     inscription.motif_retrait = (motif or "")[:250]
     inscription.retrait_tardif = tardif
-    inscription.retrait_justifie = bool(justifie) if tardif else True
+    if not tardif:
+        inscription.retrait_justifie = True
+    else:
+        inscription.retrait_justifie = None if justifie is None else bool(justifie)
+    inscription.retire_par_la_personne = par_la_personne
     inscription.place_reservee = False
     inscription.save()
-    if tardif:
+    if tardif and inscription.retrait_justifie is None:
+        texte = "Retrait tardif à qualifier (justifié ou non)"
+    elif tardif:
         texte = "Retrait tardif " + ("justifié" if justifie else "NON justifié (compte comme absence)")
     elif avant == Statut.EN_ATTENTE:
         texte = "Retrait de la liste d’attente"
     else:
         texte = "Retrait"
+    if par_la_personne:
+        texte = f"Annulation par la personne (lien de l’e-mail) : {texte[0].lower()}{texte[1:]}"
     journal.noter(agent, C.INSCRIPTION, "retrait", f"{texte} — {libelle_seance(seance)}",
                   participant=inscription.participant, seance=seance,
                   details={"avant": avant, "tardif": tardif, "justifie": inscription.retrait_justifie,
-                           "motif": inscription.motif_retrait})
+                           "motif": inscription.motif_retrait, "par_la_personne": par_la_personne},
+                  libelle="La personne (lien de l’e-mail)" if par_la_personne else None)
     if avant == Statut.EN_ATTENTE:
         renumeroter(seance)
     elif occupait and promouvoir_apres:
@@ -435,8 +462,10 @@ def promouvoir(seance, acteur=None):
         journal.noter(acteur, C.INSCRIPTION, "inscription_depuis_attente",
                       f"Inscription automatique depuis la liste d’attente — {libelle_seance(seance)}",
                       participant=candidate.participant, seance=seance)
-        emails.prevenir(candidate.participant, seance, ModeleEmail.Code.INSCRIT_DEPUIS_ATTENTE,
-                        detail=f"Inscrit(e) depuis la liste d’attente : {libelle_seance(seance)}")
+        message = emails.prevenir(candidate.participant, seance, ModeleEmail.Code.INSCRIT_DEPUIS_ATTENTE,
+                                  detail=f"Inscrit(e) depuis la liste d’attente : {libelle_seance(seance)}")
+        if isinstance(message, EmailEnFile):
+            emails.rappel_deja_du([candidate])
         promues.append(candidate)
     renumeroter(seance)
     return promues
@@ -470,6 +499,7 @@ def confirmer(agent, inscription):
     journal.noter(agent, C.INSCRIPTION, "inscription_confirmee",
                   f"Inscription confirmée ({inscription.get_statut_display().lower()}) — {libelle_seance(seance)}",
                   participant=inscription.participant, seance=seance)
+    emails.confirmer_inscriptions(inscription.participant, [inscription])
     return inscription
 
 

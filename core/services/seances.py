@@ -134,6 +134,7 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
             prevenus += 1
     regles.promouvoir(seance, agent)  # places en plus : la liste d'attente avance
     if horaire_change:
+        emails.oublier_rappels(seance)  # le rappel suivra le nouvel horaire s'il n'est pas encore dû
         # Le créneau a bougé : un conflit d'horaire qui bloquait un inscrit ailleurs a pu disparaître (RG-18).
         for inscription in seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).select_related("participant"):
             regles.relancer_attentes(inscription.participant, agent, date=seance.date)

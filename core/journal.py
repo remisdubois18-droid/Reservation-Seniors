@@ -20,11 +20,14 @@ def _agent_et_ip(acteur):
     return acteur, None
 
 
-def noter(acteur, categorie, action, resume, *, participant=None, seance=None, cible_agent=None, details=None):
+def noter(acteur, categorie, action, resume, *, participant=None, seance=None, cible_agent=None, details=None,
+          libelle=None):
+    """`libelle` remplace « Tâche automatique » quand l'action ne vient pas d'un agent (par exemple la personne
+    qui annule avec le lien de son e-mail)."""
     agent, ip = _agent_et_ip(acteur)
     return Evenement.objects.create(
         agent=agent,
-        agent_libelle=(agent.nom_complet if agent else "Tâche automatique"),
+        agent_libelle=(agent.nom_complet if agent else (libelle or "Tâche automatique")),
         categorie=categorie,
         action=action,
         resume=resume[:400],

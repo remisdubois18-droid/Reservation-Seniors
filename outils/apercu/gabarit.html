@@ -179,7 +179,8 @@ button { cursor: pointer; }
   var GROUPES = [
     ['/accueil/', 'Accueil et pointage'], ['/activites/', 'Activités et séances'], ['/participants/', 'Participants'],
     ['/statistiques/', 'Statistiques'], ['/administration/', 'Administration'], ['/mon-compte/', 'Mon compte'],
-    ['/connexion/', 'Connexion']
+    ['/connexion/', 'Connexion'], ['/apercu/e-mails/', 'E-mails reçus (exemples)'],
+    ['/annuler/', 'Annuler sa venue (lien des e-mails)']
   ];
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
               'novembre', 'décembre'];
@@ -397,7 +398,7 @@ button { cursor: pointer; }
       var action = form.getAttribute('action') || chemin;
       var methode = (form.getAttribute('method') || 'get').toLowerCase();
       var cible = versChemin(action);
-      if (cible === '/connexion/deconnexion/') { changerProfil('deconnecte', '/connexion/'); return; }
+      if (cible === '/connexion/deconnexion/') { changerProfil('deconnecte', '/'); return; }
       if (cible.split('?')[0] === '/connexion/' && profil.code === 'deconnecte' && methode === 'post') {
         message('Aperçu : connexion simulée avec le profil administratrice.'); changerProfil('administrateur', '/accueil/'); return;
       }
@@ -554,7 +555,7 @@ button { cursor: pointer; }
     if (lireStockage(CLE_BANDEAU, 0)) $('bandeau').hidden = true;
     $('chargement').remove(); $('cadre').hidden = false;
     evenements(); ajuster();
-    changerProfil('administrateur');
+    changerProfil('deconnecte', '/');
   }).catch(function (erreur) { $('chargement').textContent = erreur.message; });
 })();
 </script>

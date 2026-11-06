@@ -5,7 +5,8 @@ ou sur l'ordinateur.
 
 ## 1. Se connecter
 
-1. Ouvrez l'application (l'icône « Seniors » sur la tablette, ou l'adresse donnée par le service).
+1. Ouvrez l'application (l'icône « Seniors » sur la tablette, ou l'adresse donnée par le service) : la première page
+   est la connexion. Il n'est pas possible de créer un compte soi-même : demandez-le à un administrateur.
 2. Tapez votre **adresse e-mail** et votre **mot de passe**, puis touchez « Se connecter ».
 3. Ouvrez l'application d'authentification de votre téléphone et tapez le **code à 6 chiffres** affiché pour
    « Activités Seniors ».
@@ -60,6 +61,9 @@ version à garder.
 
 ## 4. Inscrire une personne
 
+La personne inscrite reçoit un **e-mail de confirmation** (si elle a une adresse), puis un **rappel** avant chaque
+séance, avec son lien personnel pour annuler sa venue.
+
 1. Menu **Activités** : la semaine s'affiche. Changez de semaine avec les boutons.
 2. Touchez la **séance**.
 3. Touchez **« Inscrire une personne »**, tapez le début du **nom ou du prénom**, touchez la personne.
@@ -85,6 +89,11 @@ Dans la séance, onglet **Inscrits**, touchez **« Retirer »** à côté du nom
 
 La place libérée est donnée **automatiquement** à la première personne de la liste d'attente, qui reçoit un e-mail.
 Si elle n'a pas d'e-mail, elle apparaît dans la liste **« À contacter »**.
+
+**La personne peut aussi annuler elle-même** avec le lien de ses e-mails (confirmation d'inscription, rappel la
+veille), sans compte. Si elle le fait moins de 24 heures avant, l'annulation est **« à qualifier »** : l'accueil
+l'indique, et la page **Absences répétées** (ou sa fiche) propose **« Justifié »** ou **« Non justifié »**. Tant que ce
+n'est pas choisi, elle ne compte pas comme une absence.
 
 ## 6. La séance : modifier ou annuler
 
