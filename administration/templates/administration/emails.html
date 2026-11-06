@@ -7,7 +7,7 @@
 <div class="rows mb24">{% for l in lignes %}{% with m=l.modele %}
   <a class="lrow" href="{% url 'administration:email' m.code %}"><span class="aico sm {% if m.actif %}c-prune{% else %}c-ardoise{% endif %}">{% ic 'mail' %}</span>
     <div class="grow"><div class="t1">{{ m.get_code_display }}</div>
-      <div class="t2">{% if m.code == 'rappel_seance' %}{{ m.delai_heures|default:24 }} {{ m.delai_heures|default:24|pluriel:"heure,heures" }} avant le début de chaque séance où la personne est inscrite.{% else %}{{ l.quand }}{% endif %}</div>
+      <div class="t2">{% if m.code == 'rappel_seance' %}{{ m.delai_heures|default:48 }} {{ m.delai_heures|default:48|pluriel:"heure,heures" }} avant le début de chaque séance où la personne est inscrite.{% else %}{{ l.quand }}{% endif %}</div>
       <div class="mt8">{% if m.actif %}<span class="pill pill-green">{% ic 'check' %}Envoyé</span>{% else %}<span class="pill pill-grey">Pas envoyé{% if l.information %} : à contacter par téléphone{% endif %}</span>{% endif %}
         {% if m.copie_service and parametres.adresse_service %}<span class="pill pill-blue">Copie au service</span>{% elif m.copie_service %}<span class="pill pill-grey">Copie : adresse du service non renseignée</span>{% endif %}
         <span class="muted small">{{ l.envoyes }} envoyé{{ l.envoyes|pluriel:",s" }} ces 30 derniers jours</span></div>

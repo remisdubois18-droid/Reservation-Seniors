@@ -93,8 +93,8 @@ Dans la séance, onglet **Inscrits**, touchez **« Retirer »** à côté du nom
 La place libérée est donnée **automatiquement** à la première personne de la liste d'attente, qui reçoit un e-mail.
 Si elle n'a pas d'e-mail, elle apparaît dans la liste **« À contacter »**.
 
-**La personne peut aussi annuler elle-même** avec le lien de ses e-mails (confirmation d'inscription, rappel la
-veille), sans compte. Si elle le fait moins de 24 heures avant, l'annulation est **« à qualifier »** : l'accueil
+**La personne peut aussi annuler elle-même** avec le lien de ses e-mails (confirmation d'inscription, rappel deux
+jours avant), sans compte. Si elle le fait moins de 24 heures avant, l'annulation est **« à qualifier »** : l'accueil
 l'indique, et la page **Absences répétées** (ou sa fiche) propose **« Justifié »** ou **« Non justifié »**. Tant que ce
 n'est pas choisi, elle ne compte pas comme une absence.
 

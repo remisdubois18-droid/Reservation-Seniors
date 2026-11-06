@@ -95,23 +95,24 @@ class RappelAvantLaSeance(TestAvecHeure):
         self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
         self.gym = creer_activite("Gym douce")
 
-    def test_envoye_24_heures_avant_une_seule_fois(self):
-        demain = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 30), fin=(10, 30))
-        plus_tard = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(10, 0), fin=(11, 0))
-        for seance in (demain, plus_tard):
-            inscrire_direct(self.marie if seance is demain else creer_participant(email="jean@exemple.fr"), seance)
-        self.assertEqual(emails.preparer_rappels(), 1)  # 9h30 demain : dans les 24 h ; 10h00 : pas encore
+    def test_envoye_48_heures_avant_une_seule_fois(self):
+        self.assertEqual(ModeleEmail.objects.get(code=Code.RAPPEL_SEANCE).delai_heures, 48)  # migration 0012
+        jeudi = creer_seance(self.gym, date=dt.date(2026, 11, 12), debut=(9, 30), fin=(10, 30))
+        plus_tard = creer_seance(self.gym, date=dt.date(2026, 11, 12), debut=(10, 0), fin=(11, 0))
+        for seance in (jeudi, plus_tard):
+            inscrire_direct(self.marie if seance is jeudi else creer_participant(email="jean@exemple.fr"), seance)
+        self.assertEqual(emails.preparer_rappels(), 1)  # 9h30 jeudi : dans les 48 h ; 10h00 : pas encore
         email = EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE)
-        self.assertEqual(email.sujet, "Rappel : Gym douce le mercredi 11 novembre à 9h30")
+        self.assertEqual(email.sujet, "Rappel : Gym douce le jeudi 12 novembre à 9h30")
         self.assertIn("/annuler/", email.corps)
         self.assertEqual(emails.preparer_rappels(), 0)  # pas deux fois
         self.regler_heure(2026, 11, 10, 10, 1)
         self.assertEqual(emails.preparer_rappels(), 1)
 
     def test_delai_reglable_et_desactivable(self):
-        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12), debut=(9, 0), fin=(10, 0)))
-        self.assertEqual(emails.preparer_rappels(), 0)
-        regler_email(Code.RAPPEL_SEANCE, delai_heures=48)
+        inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 13), debut=(9, 0), fin=(10, 0)))
+        self.assertEqual(emails.preparer_rappels(), 0)  # dans 71 h : pas encore avec 48 h
+        regler_email(Code.RAPPEL_SEANCE, delai_heures=72)
         regler_email(Code.RAPPEL_SEANCE, actif=False)
         self.assertEqual(emails.preparer_rappels(), 0)
         regler_email(Code.RAPPEL_SEANCE, actif=True)
@@ -133,6 +134,7 @@ class RappelAvantLaSeance(TestAvecHeure):
         self.assertEqual(EmailEnFile.objects.count(), 1)
 
     def test_refait_apres_un_changement_d_horaire(self):
+        regler_email(Code.RAPPEL_SEANCE, delai_heures=24)
         seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0))
         inscrire_direct(self.marie, seance)
         emails.preparer_rappels()
@@ -191,6 +193,7 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
         # Passage à l'heure d'été le dimanche 29 mars 2026 : 24 h avant 10 h (heure d'été) = samedi 9 h (heure
         # d'hiver), soit 8 h en temps universel. À 8 h 30 (temps universel), le rappel est dû : la confirmation
         # envoyée à ce moment en tient lieu, pas de second e-mail.
+        regler_email(Code.RAPPEL_SEANCE, delai_heures=24)
         self.maintenant = dt.datetime(2026, 3, 28, 8, 30, tzinfo=dt.UTC)
         seance = creer_seance(self.gym, date=dt.date(2026, 3, 29), debut=(10, 0), fin=(11, 0))
         regles.inscrire(creer_agent("agent"), self.marie, seance)
@@ -603,7 +606,7 @@ class EcransDesReglages(TestAvecHeure):
         page = self.client.get("/administration/e-mails/")
         for code in Code:
             self.assertContains(page, code.label)
-        self.assertContains(page, "24 heures avant le début")
+        self.assertContains(page, "48 heures avant le début")
         modele = ModeleEmail.objects.get(code=Code.RAPPEL_SEANCE)
         self.client.post("/administration/e-mails/rappel_seance/", {
             "copie_service": "on", "delai_heures": "48", "sujet": modele.sujet, "corps": modele.corps})

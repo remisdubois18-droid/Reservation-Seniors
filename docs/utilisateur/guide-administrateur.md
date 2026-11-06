@@ -90,7 +90,7 @@ données).
 | E-mail | Quand | Par défaut |
 |---|---|---|
 | Confirmation d'inscription | Quand un agent inscrit la personne (un seul e-mail pour « Inscrire chaque semaine ») ou confirme une inscription « à confirmer » | Envoyé, sans copie au service |
-| Rappel avant la séance | Avant chaque séance où la personne est inscrite | Envoyé **24 heures avant** (réglable de 1 à 168 h), sans copie |
+| Rappel avant la séance | Avant chaque séance où la personne est inscrite | Envoyé **48 heures avant** (réglable de 1 à 168 h), sans copie : la personne a encore 24 h pour annuler sans retrait tardif |
 | Inscription depuis la liste d'attente | Quand une place se libère | Envoyé, copie au service |
 | Modification de séance | Quand l'horaire, le lieu ou l'intervenant change | Envoyé, copie au service |
 | Annulation de séance | Quand une séance est annulée | Envoyé, copie au service |

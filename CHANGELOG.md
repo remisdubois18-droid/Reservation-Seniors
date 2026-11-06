@@ -171,3 +171,5 @@ Première version.
   journal : pointage à vérifier) ; pas de rappels vers les adresses fictives de la démonstration ; adresse e-mail
   corrigée : les e-mails encore en file partent à la nouvelle adresse avec le nouveau lien (adresse retirée : « À
   contacter ») ; étape de confirmation de la page d'annulation par simple adresse (retour arrière sans erreur). Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
+- Rappel avant la séance **48 h avant** par défaut (au lieu de 24 h, migration 0012) : une annulation faite avec le
+  lien du rappel dans les 24 h qui suivent reste avant le délai de retrait. Point ouvert PO-24 tranché.

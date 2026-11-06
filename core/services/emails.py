@@ -51,7 +51,7 @@ AIDE_REPERES = {
 _REPERE = re.compile(r"\{(\w+)\}")
 # Délais avant chaque nouvelle tentative (minutes) ; au-delà, l'e-mail est marqué en échec définitif.
 DELAIS_MINUTES = (5, 15, 60, 180, 720)
-DELAI_RAPPEL_PAR_DEFAUT = 24
+DELAI_RAPPEL_PAR_DEFAUT = 48  # deux jours avant : une annulation après le rappel n'est pas tardive
 
 # Ordre d'affichage dans l'administration et moment de l'envoi.
 ORDRE = (
@@ -255,7 +255,7 @@ def confirmer_inscriptions(participant, inscriptions):
 
 
 def preparer_rappels(limite=500):
-    """Met en file les rappels dus : séances prévues qui commencent dans le délai réglé (24 h par défaut).
+    """Met en file les rappels dus : séances prévues qui commencent dans le délai réglé (48 h par défaut).
 
     Un rappel par inscription (champ `rappel_le`), seulement pour les inscrits qui ont une adresse e-mail ; une
     séance déjà commencée n'en reçoit plus. Renvoie le nombre de rappels mis en file.

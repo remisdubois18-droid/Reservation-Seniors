@@ -210,7 +210,10 @@ class ModeleEmailForm(forms.ModelForm):
             champ = self.fields["delai_heures"]
             champ.required = True
             champ.label = "Envoyé combien d’heures avant le début de la séance ?"
-            champ.help_text = "Entre 1 et 168 heures (une semaine). Par défaut : 24 heures."
+            champ.help_text = (
+                "Entre 1 et 168 heures (une semaine). Par défaut : 48 heures, pour qu’une annulation faite après le "
+                "rappel reste avant le délai de retrait."
+            )
         else:
             del self.fields["delai_heures"]
         self.fields["actif"].help_text = (
