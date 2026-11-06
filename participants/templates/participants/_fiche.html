@@ -24,7 +24,7 @@
   <div class="grid g2 mt24 al-start">
     <div><div class="card-title">{% ic 'calendar' %}À venir</div>
       {% if a_venir %}<div class="upc">{% for i in a_venir %}{% if i.lien %}<a class="upc-item" href="{% url 'activites:seance' i.seance.uuid %}">{% else %}<div class="upc-item">{% endif %}{% aico i.seance.activite 'sm' %}<div><b>{{ i.seance.activite.nom }}</b><span>{{ i.seance.date|date_relative }} · {{ i.seance.heure_debut|heure }}{% if i.statut != 'inscrit' %} · {{ i.get_statut_display }}{% if i.position %} (n° {{ i.position }}){% endif %}{% endif %}</span></div>{% if i.lien %}</a>{% else %}</div>{% endif %}{% endfor %}</div>
-        {% if a_venir_suite %}<details class="suite mt12"><summary class="btn btn-quiet btn-sm">Voir les {{ a_venir_suite|length }} autres séances à venir</summary>
+        {% if a_venir_suite %}<details class="suite mt12"><summary class="btn btn-quiet btn-sm">{% if a_venir_suite|length == 1 %}Voir l’autre séance à venir{% else %}Voir les {{ a_venir_suite|length }} autres séances à venir{% endif %}</summary>
           <div class="upc mt12">{% for i in a_venir_suite %}{% if i.lien %}<a class="upc-item" href="{% url 'activites:seance' i.seance.uuid %}">{% else %}<div class="upc-item">{% endif %}{% aico i.seance.activite 'sm' %}<div><b>{{ i.seance.activite.nom }}</b><span>{{ i.seance.date|date_relative }} · {{ i.seance.heure_debut|heure }}{% if i.statut != 'inscrit' %} · {{ i.get_statut_display }}{% if i.position %} (n° {{ i.position }}){% endif %}{% endif %}</span></div>{% if i.lien %}</a>{% else %}</div>{% endif %}{% endfor %}</div></details>{% endif %}
       {% else %}<p class="muted">Rien de prévu.</p>{% endif %}</div>
     <div><div class="card-title">{% ic 'check' %}Présences</div>
@@ -48,7 +48,7 @@
         {% elif h.type == 'absent' %}<span class="pill pill-red">{% ic 'x' %}Absent(e)</span>
         {% else %}{% with i=h.inscription %}
           {% if i.statut_avant_retrait == 'en_attente' %}<span class="pill pill-grey">Retiré(e) de la liste d’attente</span>
-          {% elif h.sans_effet %}<span class="pill pill-grey">Retrait tardif sans effet (réinscrit(e) ou venu(e) ensuite)</span>
+          {% elif h.sans_effet %}<span class="pill pill-grey">Retrait tardif sans effet (séance annulée, réinscrit(e) ou venu(e) ensuite)</span>
           {% elif i.a_qualifier %}<span class="pill pill-amber">Retrait tardif à qualifier{% if i.retire_par_la_personne %} · annulé par la personne{% endif %}</span>
             {% if peut_modifier and h.peut_justifier %}<form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="justifie" value="oui"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Justifié</button></form><form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline" data-confirmer="Non justifié ?" data-confirmer-texte="Le retrait comptera comme une absence." data-confirmer-bouton="Oui, non justifié">{% csrf_token %}<input type="hidden" name="justifie" value="non"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Non justifié</button></form>{% endif %}
           {% elif i.retrait_tardif %}<span class="pill {% if i.retrait_justifie %}pill-blue{% else %}pill-red{% endif %}">Retrait tardif {% if i.retrait_justifie %}justifié{% else %}non justifié{% endif %}{% if i.retire_par_la_personne %} · annulé par la personne{% endif %}</span>

@@ -506,8 +506,8 @@ def pages_participant():
                 pages[f"/apercu/e-mails/{nom}/"] = {"statut": 200, "html": html, "titre": titre}
             pages.update(parcourir(anonyme, [adresse], 4))
             envoi = {"inscription": str(inscription.uuid)}
-            garder(pages, cle_etat(pages, adresse, "confirmer"), anonyme.post(adresse, envoi),
-                   "Confirmer l’annulation", adresse, False, envoi)
+            garder(pages, f"{adresse}?confirmer={inscription.uuid}", anonyme.get(f"{adresse}?confirmer={inscription.uuid}"),
+                   "Confirmer l’annulation")
             r = anonyme.post(adresse, {**envoi, "confirme": "1"}, follow=True)
             garder(pages, cle_etat(pages, adresse + f"?annulee={inscription.uuid}", "annulee"), r,
                    "Venue annulée (la place est proposée à la liste d’attente)", adresse, True, [*envoi, "confirme"])

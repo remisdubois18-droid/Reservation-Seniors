@@ -11,7 +11,7 @@
 <form method="post" class="card pad-lg mt20" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   {% if requise %}
-  <div class="notice a mb20">{% ic 'clock' %}<div class="grow">La séance commence dans moins de {{ delai }} heures. Indiquez si le retrait est justifié. Un retrait <b>non justifié</b> compte comme une absence.</div></div>
+  <div class="notice a mb20">{% ic 'clock' %}<div class="grow">La séance commence dans moins de {{ delai }} {{ delai|pluriel:"heure,heures" }}. Indiquez si le retrait est justifié. Un retrait <b>non justifié</b> compte comme une absence.</div></div>
   {% include "core/_choix.html" with champ=form.justification classe="justif rouge" %}
   {% endif %}
   {% include "core/_champ.html" with champ=form.motif %}

@@ -4,12 +4,12 @@
 {% include "accounts/_marque.html" %}
 <h1 class="mb8">Bonjour {{ participant.prenom }}</h1>
 <p class="lead mb20">Vos prochaines activités avec le {{ service }}. Vous ne pourrez pas venir ? Dites-le ici : votre place pourra être proposée à une autre personne.</p>
-{% if annulee %}<div class="notice g mb20" role="status">{% ic 'check' %}<div class="grow"><b>C’est noté, merci de nous avoir prévenus.</b> {% if annulee.statut_avant_retrait == 'en_attente' %}Vous n’êtes plus sur la liste d’attente de {{ annulee.seance.activite.nom }} du {{ annulee.seance.date|date_texte }}.{% else %}Votre venue à {{ annulee.seance.activite.nom }} du {{ annulee.seance.date|date_texte }} est annulée.{% endif %}</div></div>{% endif %}
+{% if annulee %}<div class="notice g mb20" role="status">{% ic 'check' %}<div class="grow"><b>C’est noté, merci de nous avoir prévenus.</b> {% if annulee.statut_avant_retrait == 'en_attente' %}Vous n’êtes plus sur la liste d’attente de l’activité « {{ annulee.seance.activite.nom }} » du {{ annulee.seance.date|date_texte }}.{% else %}Votre venue à l’activité « {{ annulee.seance.activite.nom }} » du {{ annulee.seance.date|date_texte }} est annulée.{% endif %}</div></div>{% endif %}
 {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
 {% if annulables %}
 <div class="rows">{% for i in annulables %}
   <div class="lrow"><span class="aico sm c-prune">{% ic 'calendar' %}</span>{% include "participants/annulation/_seance.html" %}
-    <form method="post" action="{% url 'annulation:page' jeton %}" class="inline">{% csrf_token %}<input type="hidden" name="inscription" value="{{ i.uuid }}"><button class="btn btn-secondary" type="submit">{% if i.statut == 'en_attente' %}Ne plus attendre{% else %}Je ne pourrai pas venir{% endif %}</button></form>
+    <form method="get" action="{% url 'annulation:page' jeton %}" class="inline"><input type="hidden" name="confirmer" value="{{ i.uuid }}"><button class="btn btn-secondary" type="submit">{% if i.statut == 'en_attente' %}Ne plus attendre{% else %}Je ne pourrai pas venir{% endif %}</button></form>
   </div>{% endfor %}</div>
 {% else %}
 <div class="card pad-lg"><p class="lead">Vous n’avez pas d’activité à venir.</p></div>

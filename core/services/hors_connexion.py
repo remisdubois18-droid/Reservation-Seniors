@@ -81,6 +81,21 @@ def _ecart(feuille, presences_par_id):
     return differences
 
 
+def _a_verifier(feuille, presences_par_id):
+    """Personnes que l'appareil n'a pas vues comme la feuille : inscrites après son chargement (liste d'attente qui
+    avance…), donc notées présentes par défaut ; ou retirées entre-temps (annulation avec le lien…) mais notées
+    présentes sur l'appareil, donc absentes de la feuille. Rien n'est changé : l'agent vérifie le pointage."""
+    lignes = {ligne.participant_id: ligne for ligne in feuille.lignes.all()}
+    non_vues = [pid for pid, ligne in lignes.items() if pid not in presences_par_id and not ligne.ajoute_sur_place]
+    retirees_vues = [pid for pid, present in presences_par_id.items() if present and pid not in lignes]
+    resultat = {}
+    if non_vues:
+        resultat["presentes_par_defaut"] = sorted(non_vues)
+    if retirees_vues:
+        resultat["retirees_vues_presentes"] = sorted(retirees_vues)
+    return resultat
+
+
 def recevoir(agent, droits, corps):
     """Traite un pointage envoyé par un appareil. Renvoie l'EnvoiHorsConnexion (issue : appliqué, identique…)."""
     identifiant, seance_uuid, presences_uuid, valide_le = _lire(corps)
@@ -105,9 +120,10 @@ def recevoir(agent, droits, corps):
                     try:
                         feuille = pointage.valider(agent, seance, presences,
                                                    source=FeuillePointage.Source.HORS_CONNEXION, valide_le=valide_le)
-                        # Inscrit(e) après le chargement de l'appareil (liste d'attente, annulation avec le lien…) :
-                        # noté(e) présent(e) par défaut, mais l'appareil ne l'a pas vu(e) : écart à régler.
-                        issue = None if _ecart(feuille, presences) else Issue.APPLIQUE
+                        issue = Issue.APPLIQUE
+                        a_verifier = _a_verifier(feuille, presences)
+                        if a_verifier:
+                            donnees["a_verifier"] = a_verifier
                     except pointage.ErreurPointage as erreur:
                         if erreur.code == "deja_valide":
                             # Validé sur un autre appareil pendant cet envoi : comparaison comme ci-dessous.
@@ -124,6 +140,10 @@ def recevoir(agent, droits, corps):
             )
     except IntegrityError:  # même envoi reçu deux fois en même temps
         return EnvoiHorsConnexion.objects.get(identifiant_client=identifiant)
+    if donnees.get("a_verifier"):
+        journal.noter(agent, C.POINTAGE, "pointage_hors_connexion_a_verifier",
+                      f"Pointage hors connexion : liste des inscrits changée après le chargement de l’appareil, "
+                      f"pointage à vérifier — {libelle_seance(seance)}", seance=seance, details=donnees["a_verifier"])
     if issue == Issue.CONFLIT:
         journal.noter(agent, C.POINTAGE, "pointage_hors_connexion_ecart",
                       f"Pointage hors connexion différent du pointage déjà validé — {libelle_seance(seance)}",

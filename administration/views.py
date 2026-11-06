@@ -467,7 +467,11 @@ def rgpd_fiche(request, uuid):
                       participant=participant)
         messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
-    lien_envoye = bool(participant.jeton_annulation) and EmailEnFile.objects.filter(
-        participant=participant, est_copie=False, corps__contains=participant.jeton_annulation
-    ).exists()
-    return render(request, "administration/rgpd_fiche.html", {"participant": participant, "lien_envoye": lien_envoye})
+    avec_lien = EmailEnFile.objects.filter(
+        participant=participant, est_copie=False, corps__contains=participant.jeton_annulation or "-"
+    )
+    return render(request, "administration/rgpd_fiche.html", {
+        "participant": participant,
+        "lien_envoye": avec_lien.filter(statut=EmailEnFile.Statut.ENVOYE).exists(),
+        "lien_en_file": avec_lien.filter(statut=EmailEnFile.Statut.A_ENVOYER).exists(),
+    })

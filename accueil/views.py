@@ -291,9 +291,24 @@ def envoyer(request):
         "différences : choisissez la version à garder.",
         EnvoiHorsConnexion.Issue.REFUSE: "Ce pointage n’a pas pu être enregistré (séance pas encore commencée).",
     }
+    message = messages_issue.get(envoi.issue, "Déjà traité.")
+    a_verifier = envoi.donnees.get("a_verifier") or {}
+    if envoi.issue == EnvoiHorsConnexion.Issue.APPLIQUE and a_verifier:
+        nb = len(a_verifier.get("presentes_par_defaut", []))
+        parties = []
+        if nb:
+            parties.append(f"{nb} personne{'s' if nb > 1 else ''} inscrite{'s' if nb > 1 else ''} après le "
+                           f"chargement de la tablette, notée{'s' if nb > 1 else ''} présente{'s' if nb > 1 else ''} "
+                           "par défaut")
+        nb = len(a_verifier.get("retirees_vues_presentes", []))
+        if nb:
+            parties.append(f"{nb} personne{'s' if nb > 1 else ''} retirée{'s' if nb > 1 else ''} entre-temps mais "
+                           "cochée" + ("s" if nb > 1 else "") + " présente" + ("s" if nb > 1 else "")
+                           + " sur la tablette (à ajouter sur place si elle est venue)")
+        message += " À vérifier dans le pointage de la séance : " + " ; ".join(parties) + "."
     return JsonResponse({
         "issue": envoi.issue,
-        "message": messages_issue.get(envoi.issue, "Déjà traité."),
+        "message": message,
         "ecart": reverse("accueil:ecart", args=[envoi.uuid]) if envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT
         else "",
     })

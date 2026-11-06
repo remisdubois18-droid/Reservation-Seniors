@@ -13,7 +13,7 @@ from django.urls import reverse
 from core import journal, timeutils
 from core.decorators import exige
 from core.journal import C
-from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant
+from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant, Seance
 from core.services import absences
 from core.services import participants as services
 from participants.forms import FicheForm, FormulesForm
@@ -92,7 +92,9 @@ def _historique(participant):
                 "type": "retrait",
                 "inscription": inscription,
                 "seance": inscription.seance,
-                "sans_effet": inscription.retrait_tardif and inscription.seance_id in sans_effet,
+                "sans_effet": inscription.retrait_tardif and (
+                    inscription.seance_id in sans_effet or inscription.seance.statut != Seance.Statut.PREVUE
+                ),
             }
         )
     lignes.sort(key=lambda x: (x["date"], x["heure"]), reverse=True)

@@ -57,9 +57,10 @@ page hors connexion est ouverte alors que le réseau est là, « Faire le pointa
 
 **Ne touchez pas « Quitter » tant qu'un pointage attend** : il serait effacé (l'application vous prévient).
 Si la séance avait déjà été pointée sur une autre tablette avec des différences, un message vous propose de choisir la
-version à garder. De même, si une personne a été inscrite (liste d'attente qui avance…) ou s'est retirée après le
-chargement de la tablette, l'écart apparaît dans « Régler les écarts de pointage hors connexion » : vérifiez-la, et
-corrigez le pointage si besoin.
+version à garder. Si une personne a été inscrite (liste d'attente qui avance…) ou s'est retirée après le chargement de la tablette, le
+message d'envoi le signale (« À vérifier dans le pointage de la séance… ») : la personne inscrite entre-temps est
+notée présente par défaut ; ouvrez le pointage de la séance et corrigez-le si besoin (ou ajoutez sur place une personne
+retirée qui est finalement venue). Le journal le garde aussi.
 
 ## 4. Inscrire une personne
 

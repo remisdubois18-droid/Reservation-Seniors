@@ -369,10 +369,15 @@ def envoyer_file(limite=100):
                     abandons += 1
                     logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
                     if message.est_copie:
+                        recu = EmailEnFile.objects.filter(
+                            code=message.code, participant_id=message.participant_id, seance_id=message.seance_id,
+                            est_copie=False, statut=EmailEnFile.Statut.ENVOYE,
+                        ).exists()
                         journal.noter(None, C.EMAIL, "copie_abandonnee",
                                       f"Copie au service non remise après {message.tentatives} tentatives "
-                                      f"({message.code or 'e-mail'}) : vérifier l’adresse du service (la personne a "
-                                      "reçu son e-mail)", participant=message.participant)
+                                      f"({message.code or 'e-mail'}) : vérifier l’adresse du service"
+                                      + (" (la personne a reçu son e-mail)" if recu else ""),
+                                      participant=message.participant)
                     else:
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "

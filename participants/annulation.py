@@ -50,13 +50,16 @@ def page(request, jeton):
         return _rendu(request, "participants/annulation/invalide.html", {"indisponible": True})
     annulables = annulation.inscriptions_annulables(participant)
     contexte = {"participant": participant, "annulables": annulables, "jeton": jeton}
-    if request.method == "POST":
-        choisie = _uuid(request.POST.get("inscription"))
+    # Étape de confirmation affichée par une simple adresse (?confirmer=…) : le retour arrière du navigateur après
+    # l'annulation ne redemande pas un envoi de formulaire. Seul l'envoi « Oui, j'annule » change quelque chose.
+    a_confirmer = request.POST.get("inscription") if request.method == "POST" else request.GET.get("confirmer")
+    if a_confirmer is not None:
+        choisie = _uuid(a_confirmer)
         inscription = next((i for i in annulables if i.uuid == choisie), None)
         if inscription is None:
             contexte["erreur"] = "Cette venue ne peut plus être annulée en ligne (déjà annulée, ou séance commencée)."
             return _rendu(request, "participants/annulation/page.html", contexte)
-        if request.POST.get("confirme") != "1":
+        if request.method != "POST" or request.POST.get("confirme") != "1":
             contexte.update({"inscription": inscription, "consequence": annulation.consequence(inscription),
                              "delai": Parametres.charger().delai_retrait_heures})
             return _rendu(request, "participants/annulation/confirmer.html", contexte)

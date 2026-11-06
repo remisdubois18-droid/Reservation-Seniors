@@ -7,7 +7,7 @@ from django.db import transaction
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import Adhesion, Parametres, Participant
+from core.models import AContacter, Adhesion, EmailEnFile, Parametres, Participant
 from core.models.participants import nouveau_jeton
 from core.services import inscriptions as regles
 
@@ -59,6 +59,27 @@ def creer(agent, donnees, formules):
     return participant
 
 
+def _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien_jeton):
+    """E-mails pas encore partis : vers la nouvelle adresse, avec le nouveau lien ; adresse retirée : plus envoyés,
+    et la personne passe à « À contacter » pour les messages d'information."""
+    from core.services import emails
+
+    for message in EmailEnFile.objects.select_for_update().filter(
+        participant=participant, est_copie=False, statut=EmailEnFile.Statut.A_ENVOYER
+    ):
+        if participant.email:
+            message.destinataire = participant.email
+            if ancien_jeton:
+                message.corps = message.corps.replace(ancien_jeton, participant.jeton_annulation)
+            message.save(update_fields=["destinataire", "corps"])
+            continue
+        message.statut = EmailEnFile.Statut.INUTILE
+        message.save(update_fields=["statut"])
+        if message.code in emails.INFORMATION:
+            AContacter.objects.create(participant=participant, seance=message.seance,
+                                      raison=emails.RAISON_DU_CODE[message.code], detail="Adresse e-mail retirée")
+
+
 @transaction.atomic
 def modifier(agent, participant, donnees, formules=None):
     """Modifie la fiche (et les formules de l'adhésion de l'année) ; journalise avant / après."""
@@ -76,8 +97,10 @@ def modifier(agent, participant, donnees, formules=None):
     if "email" in avant_apres:
         # Adresse corrigée ou retirée : le lien envoyé à l'ancienne adresse (peut-être celle de quelqu'un d'autre)
         # ne fonctionne plus ; un nouveau part avec le prochain e-mail.
+        ancien = participant.jeton_annulation
         participant.jeton_annulation = nouveau_jeton()
         avant_apres["lien_annulation"] = "renouvelé"
+        _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien)
     participant.save()
     if formules is not None:
         adh = adhesion(participant)

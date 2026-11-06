@@ -1,6 +1,7 @@
 """E-mails de confirmation et de rappel, lien personnel d'annulation, réglages des e-mails, connexion en accueil."""
 
 import datetime as dt
+import json
 from io import StringIO
 
 from django.conf import settings
@@ -161,7 +162,7 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
         inscription = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 19)))
         adresse = f"/annuler/{self.marie.jeton_annulation}/"
         client = Client(enforce_csrf_checks=True)
-        client.get(adresse, secure=True)
+        client.get(f"{adresse}?confirmer={inscription.uuid}", secure=True)  # étape de confirmation (formulaire protégé)
         envoi = {"csrfmiddlewaretoken": client.cookies[settings.CSRF_COOKIE_NAME].value, "inscription": str(inscription.uuid),
                  "confirme": "1"}
         self.assertEqual(client.post(adresse, envoi, secure=True, HTTP_ORIGIN="null").status_code, 403)
@@ -336,7 +337,10 @@ class SecondeRelecture(TestAvecHeure):
         self.assertContains(client.get(adresse), "Aucun e-mail contenant son lien")
         seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
         emails.confirmer_inscriptions(self.marie, [inscrire_direct(self.marie, seance)])
+        self.assertContains(client.get(adresse), "en cours d’envoi")
+        EmailEnFile.objects.update(statut=EmailEnFile.Statut.ENVOYE)
         self.assertContains(client.get(adresse), "a reçu par e-mail un lien")
+        EmailEnFile.objects.update(statut=EmailEnFile.Statut.A_ENVOYER)
         ancien = self.marie.jeton_annulation
         client.post(adresse, {"action": "renouveler_lien"})
         nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
@@ -349,7 +353,8 @@ class SecondeRelecture(TestAvecHeure):
                                   statut=S.EN_ATTENTE, position=1)
         adresse = f"/annuler/{self.marie.jeton_annulation}/"
         reponse = Client().post(adresse, {"inscription": str(attente.uuid), "confirme": "1"}, follow=True)
-        self.assertContains(reponse, "Vous n’êtes plus sur la liste d’attente de Gym douce du mardi 1er décembre")
+        self.assertContains(reponse, "Vous n’êtes plus sur la liste d’attente de l’activité « Gym douce » du mardi 1er "
+                            "décembre")
 
     def test_fiche_retrait_sans_effet_si_reinscrite(self):
         seance = creer_seance(self.gym, date=dt.date(2026, 11, 11))
@@ -370,11 +375,60 @@ class SecondeRelecture(TestAvecHeure):
         inscrire_direct(self.marie, seance)
         jean = creer_participant(prenom="Jean")
         inscrire_direct(jean, seance)  # arrivé(e) après le chargement de la tablette
-        envoi = hors_connexion.recevoir(self.agent, Droits(self.agent), {
+        paul = creer_participant(prenom="Paul")
+        inscrire_direct(paul, seance, statut=S.RETIRE)  # retiré après le chargement, coché présent sur l'appareil
+        client = Client()
+        connecter(client, self.agent)
+        reponse = client.post("/accueil/hors-connexion/envoyer/", json.dumps({
             "id_client": "test-inscrit-apres-chargement", "seance": str(seance.uuid),
+            "presences": {str(self.marie.uuid): True, str(paul.uuid): True},
+            "valide_le": self.maintenant.isoformat()}), content_type="application/json").json()
+        self.assertEqual(reponse["issue"], "applique")
+        self.assertIn("1 personne inscrite après le chargement de la tablette", reponse["message"])
+        self.assertIn("1 personne retirée entre-temps", reponse["message"])
+        envoi = hors_connexion.EnvoiHorsConnexion.objects.get(identifiant_client="test-inscrit-apres-chargement")
+        self.assertEqual(envoi.donnees["a_verifier"],
+                         {"presentes_par_defaut": [jean.pk], "retirees_vues_presentes": [paul.pk]})
+        self.assertTrue(Evenement.objects.filter(action="pointage_hors_connexion_a_verifier").exists())
+
+    def test_hors_connexion_ajout_sur_place_pas_a_verifier(self):
+        from core.services import hors_connexion
+
+        self.regler_heure(2026, 11, 10, 10, 15)
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
+        inscrire_direct(self.marie, seance)
+        inscrire_direct(creer_participant(), seance, ajoute_sur_place=True)
+        envoi = hors_connexion.recevoir(self.agent, Droits(self.agent), {
+            "id_client": "test-sur-place", "seance": str(seance.uuid),
             "presences": {str(self.marie.uuid): True}, "valide_le": self.maintenant.isoformat()})
-        self.assertEqual(envoi.issue, "conflit")
-        self.assertEqual(envoi.donnees["ecart"], [[jean.pk, True, None]])
+        self.assertEqual(envoi.issue, "applique")
+        self.assertNotIn("a_verifier", envoi.donnees)
+
+    def test_adresse_corrigee_e_mails_en_file(self):
+        from core.services import participants as fiches
+
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
+        regles.inscrire(self.agent, self.marie, seance)  # confirmation en file
+        fiches.modifier(self.agent, self.marie, {"email": "marie.dupond@exemple.fr"})
+        email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
+        self.assertEqual(email.destinataire, "marie.dupond@exemple.fr")
+        self.assertIn(Participant.objects.get(pk=self.marie.pk).jeton_annulation, email.corps)
+        emails.prevenir(self.marie, seance, Code.SEANCE_MODIFIEE)
+        fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": ""})
+        self.assertEqual(EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER).count(), 0)
+        self.assertEqual(AContacter.objects.get(participant=self.marie).detail, "Adresse e-mail retirée")
+
+    def test_page_d_erreur_publique_sans_base(self):
+        from unittest import mock
+
+        from core.views import erreur_500
+
+        requete = Client().get("/").wsgi_request
+        requete.path = f"/annuler/{self.marie.jeton_annulation}/"
+        with mock.patch("core.models.Parametres.charger", side_effect=RuntimeError):
+            reponse = erreur_500(requete)
+        self.assertEqual(reponse.status_code, 500)
+        self.assertIn("Un problème est survenu", reponse.content.decode())
 
     def test_demonstration_sans_rappels(self):
         from core.models import Inscription as I
@@ -427,8 +481,9 @@ class AnnulationParLaPersonne(TestAvecHeure):
         self.assertEqual(page["Referrer-Policy"], "strict-origin")
         self.assertNotContains(page, self.marie.nom)  # seul le prénom est affiché
         self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
-        confirmation = self.envoyer(confirme=False)
+        confirmation = self.client.get(f"{self.adresse}?confirmer={self.inscription.uuid}")
         self.assertContains(confirmation, "Oui, j’annule")
+        self.assertContains(self.envoyer(confirme=False), "Oui, j’annule")
         self.assertEqual(Inscription.objects.get(pk=self.inscription.pk).statut, S.INSCRIT)
 
     def test_annulation_libere_la_place_et_est_journalisee(self):

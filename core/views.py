@@ -26,8 +26,11 @@ def _page_publique(request, status, **cas):
     des agents."""
     from core.models import Parametres
 
-    return render(request, "participants/annulation/invalide.html",
-                  {"service": Parametres.charger().nom_service, **cas}, status=status)
+    try:
+        service = Parametres.charger().nom_service
+    except Exception:  # noqa: BLE001 — base indisponible (erreur 500) : la page s'affiche quand même
+        service = "Service Seniors"
+    return render(request, "participants/annulation/invalide.html", {"service": service, **cas}, status=status)
 
 
 def csrf_failure(request, reason=""):

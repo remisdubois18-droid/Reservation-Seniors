@@ -166,6 +166,8 @@ Première version.
   personne ; lien ouvert sur un navigateur où une session d'agent a expiré ; journal d'accès nginx sans l'en-tête
   Referer ; écran des données personnelles juste (lien envoyé ou non) et révocation qui met à jour les e-mails en
   file ; textes (« 1er », pluriels, liste d'attente quittée, « À contacter » quand un e-mail est désactivé) ;
-  retrait tardif « sans effet » sur la fiche si la personne est réinscrite ou venue ; hors connexion, une personne
-  inscrite après le chargement de la tablette devient un écart à régler ; pas de rappels vers les adresses fictives
-  de la démonstration. Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
+  retrait tardif « sans effet » sur la fiche si la personne est réinscrite ou venue, ou si la séance est annulée ;
+  hors connexion, une personne inscrite ou retirée après le chargement de la tablette est signalée (message d'envoi et
+  journal : pointage à vérifier) ; pas de rappels vers les adresses fictives de la démonstration ; adresse e-mail
+  corrigée : les e-mails encore en file partent à la nouvelle adresse avec le nouveau lien (adresse retirée : « À
+  contacter ») ; étape de confirmation de la page d'annulation par simple adresse (retour arrière sans erreur). Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
