@@ -1,8 +1,27 @@
-"""Formulaires des référentiels administrables (activités, formules, lieux, ensembles, intervenants)."""
+"""Formulaires des référentiels administrables (activités, formules, sites, lieux, intervenants)."""
 
 from django import forms
 
 from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu
+
+
+class LieuxAvecSites(forms.RadioSelect):
+    """Boutons des lieux portant les sites de chaque lieu (data-sites) : seuls ceux du site choisi s'affichent
+    (core/static/core/seniors.js). Le serveur vérifie de toute façon que le lieu appartient au site."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        cle = getattr(value, "value", value)
+        if cle not in ("", None):
+            option["attrs"]["data-sites"] = " ".join(str(pk) for pk in getattr(self, "sites_par_lieu", {}).get(cle, []))
+        return option
+
+
+def sites_par_lieu(lieux):
+    resultat = {}
+    for lieu in lieux.prefetch_related("sites"):
+        resultat[lieu.pk] = [site.pk for site in lieu.sites.all()]
+    return resultat
 
 
 class ActiviteForm(forms.ModelForm):
@@ -14,7 +33,7 @@ class ActiviteForm(forms.ModelForm):
         ]
         widgets = {
             "ensemble": forms.RadioSelect,
-            "lieu_defaut": forms.RadioSelect,
+            "lieu_defaut": LieuxAvecSites,
             "intervenant_defaut": forms.RadioSelect,
             "pictogramme": forms.RadioSelect,
             "couleur": forms.RadioSelect,
@@ -25,8 +44,12 @@ class ActiviteForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["ensemble"].queryset = Ensemble.objects.filter(actif=True)
         self.fields["ensemble"].empty_label = None
-        self.fields["lieu_defaut"].queryset = Lieu.objects.filter(actif=True)
+        self.fields["ensemble"].label = "Site"
+        lieux = Lieu.objects.filter(actif=True)
+        self.fields["lieu_defaut"].queryset = lieux
         self.fields["lieu_defaut"].empty_label = "Aucun"
+        self.fields["lieu_defaut"].help_text = "Seuls les lieux du site choisi sont proposés (Sites et lieux)."
+        self.fields["lieu_defaut"].widget.sites_par_lieu = sites_par_lieu(lieux)
         self.fields["intervenant_defaut"].queryset = Intervenant.objects.filter(actif=True)
         self.fields["intervenant_defaut"].empty_label = "Aucun"
         self.fields["formules"].queryset = Formule.objects.filter(actif=True)
@@ -39,6 +62,14 @@ class ActiviteForm(forms.ModelForm):
             raise forms.ValidationError("Cochez au moins une formule.")
         return formules
 
+    def clean(self):
+        donnees = super().clean()
+        site, lieu = donnees.get("ensemble"), donnees.get("lieu_defaut")
+        if site and lieu and not lieu.sites.filter(pk=site.pk).exists():
+            self.add_error("lieu_defaut", f"Ce lieu n’est pas rattaché au site « {site} » : choisissez un lieu de ce "
+                                          "site, ou rattachez-le dans Sites et lieux.")
+        return donnees
+
 
 class FormuleForm(forms.ModelForm):
     class Meta:
@@ -49,13 +80,25 @@ class FormuleForm(forms.ModelForm):
 class LieuForm(forms.ModelForm):
     class Meta:
         model = Lieu
-        fields = ["nom", "actif"]
+        fields = ["nom", "sites", "actif"]
+        widgets = {"sites": forms.CheckboxSelectMultiple}
+        labels = {"nom": "Nom du lieu"}
+        help_texts = {"nom": "Salle, parc, gymnase…", "sites": "Un lieu partagé peut servir à plusieurs sites."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        actifs = Ensemble.objects.filter(actif=True)
+        if self.instance.pk:  # un site désactivé déjà coché reste visible
+            actifs = actifs | Ensemble.objects.filter(pk__in=self.instance.sites.values("pk"))
+        self.fields["sites"].queryset = actifs.distinct()
+        self.fields["sites"].error_messages["required"] = "Cochez au moins un site."
 
 
 class EnsembleForm(forms.ModelForm):
     class Meta:
         model = Ensemble
-        fields = ["nom", "ordre", "actif"]
+        fields = ["nom", "adresse", "ordre", "actif"]
+        help_texts = {"ordre": "Les sites s’affichent du plus petit au plus grand nombre."}
 
 
 class IntervenantForm(forms.ModelForm):

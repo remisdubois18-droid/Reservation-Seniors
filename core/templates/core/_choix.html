@@ -1,6 +1,6 @@
 <fieldset class="field">
   <legend>{{ champ.label }}{% if not champ.field.required %} <span class="muted">(facultatif)</span>{% endif %}</legend>
-  <div class="choix {{ classe }}">{% for option in champ %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+  <div class="choix {{ classe }}"{% if lieux_du_site %} data-lieux-du-site="{{ lieux_du_site }}"{% endif %}>{% for option in champ %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
   {% if champ.help_text %}<span class="aide">{{ champ.help_text }}</span>{% endif %}
   {% for e in champ.errors %}<span class="erreur">{{ e }}</span>{% endfor %}
 </fieldset>

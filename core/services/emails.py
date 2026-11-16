@@ -41,7 +41,7 @@ AIDE_REPERES = {
     "date": "date de la séance (« mardi 10 novembre »)",
     "heure": "heure de début",
     "heure_fin": "heure de fin",
-    "lieu": "lieu de la séance",
+    "lieu": "lieu de la séance, avec son site et l’adresse du site",
     "service": "nom du service",
     "changements": "ce qui a changé (modification de séance)",
     "motif": "motif de l’annulation",
@@ -130,7 +130,7 @@ PHRASE_COPIE = "[Copie pour le service : la personne a reçu son lien personnel 
 def ligne_seance(seance, inscription=None):
     texte = (
         f"- {timeutils.date_longue(seance.date)} de {timeutils.heure_courte(seance.heure_debut)} à "
-        f"{timeutils.heure_courte(seance.heure_fin)}, {seance.lieu if seance.lieu else 'lieu à confirmer'}"
+        f"{timeutils.heure_courte(seance.heure_fin)}, {seance.lieu_complet}"
     )
     if inscription is not None and inscription.statut == Inscription.Statut.EN_ATTENTE:
         texte += f" (liste d’attente, position {inscription.position} : vous serez prévenu(e) si une place se libère)"
@@ -146,7 +146,7 @@ def valeurs(participant, seance, modele=None, **extra):
         "date": timeutils.date_longue(seance.date),
         "heure": timeutils.heure_courte(seance.heure_debut),
         "heure_fin": timeutils.heure_courte(seance.heure_fin),
-        "lieu": str(seance.lieu) if seance.lieu else "lieu à confirmer",
+        "lieu": seance.lieu_complet,
         "service": parametres.nom_service,
         "changements": "",
         "motif": "",

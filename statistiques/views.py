@@ -1,4 +1,4 @@
-"""Statistiques (7.6) : période libre (raccourcis : ce mois, mois dernier, cette année), filtre par ensemble,
+"""Statistiques (7.6) : période libre (raccourcis : ce mois, mois dernier, cette année), filtre par site,
 chiffres présentés comme des réponses à des questions, une carte par activité, export pour Excel."""
 
 import datetime as dt
@@ -29,7 +29,7 @@ def _parametres(request):
         debut, fin = calculs.periode_prereglee("mois")
     if fin < debut:
         debut, fin = fin, debut
-    valeur = request.GET.get("ensemble")
+    valeur = request.GET.get("site")
     ensemble = Ensemble.objects.filter(uuid=valeur).first() if _uuid(valeur) else None
     return debut, fin, ensemble, (raccourci or ("" if request.GET.get("debut") else "mois"))
 
@@ -45,7 +45,7 @@ def _uuid(valeur):
 def _requete(debut, fin, ensemble):
     parties = [f"debut={debut.isoformat()}", f"fin={fin.isoformat()}"]
     if ensemble:
-        parties.append(f"ensemble={ensemble.uuid}")
+        parties.append(f"site={ensemble.uuid}")
     return "&".join(parties)
 
 
@@ -80,11 +80,11 @@ def exporter(request):
     """Fichier .xlsx : un onglet de synthèse et un onglet de détail par activité."""
     debut, fin, ensemble, _ = _parametres(request)
     stats = calculs.calculer(debut, fin, request.droits.activites_lisibles, ensemble, avec_detail=True)
-    perimetre = ensemble.nom if ensemble else "Tous les ensembles"
+    perimetre = ensemble.nom if ensemble else "Tous les sites"
     synthese = [
         [Cellule("Statistiques — Activités Seniors", TITRE)],
         ["Période", Cellule(debut, DATE), Cellule(fin, DATE)],
-        ["Ensemble", perimetre],
+        ["Site", perimetre],
         [],
         [Cellule("Question", GRAS), Cellule("Réponse", GRAS)],
         ["Combien de présences sur la période ?", stats.presents],
@@ -95,7 +95,7 @@ def exporter(request):
         ["Combien de séances ?", stats.nb_seances],
         ["Combien de personnes attendent une place (séances à venir) ?", stats.en_attente],
         [],
-        [Cellule(t, GRAS) for t in ("Activité", "Ensemble", "Séances", "Places", "Inscrits", "Remplissage",
+        [Cellule(t, GRAS) for t in ("Activité", "Site", "Séances", "Places", "Inscrits", "Remplissage",
                                     "Présents", "Absents", "Taux de présence", "Personnes différentes")],
     ]
     for a in stats.activites:

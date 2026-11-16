@@ -77,7 +77,7 @@ class Droits(models.Model):
         help_text="Intervenant : ne voit que les séances qu'il anime et ne peut que pointer.",
     )
     statistiques = models.BooleanField("statistiques et export", default=True)
-    referentiels = models.BooleanField("activités, formules, lieux et ensembles", default=True)
+    referentiels = models.BooleanField("activités, formules, sites, lieux et intervenants", default=True)
     parametres = models.BooleanField("paramètres et textes des e-mails", default=True)
     journal = models.BooleanField("journal (qui a modifié quoi)", default=True)
     comptes = models.BooleanField("comptes et droits des collègues", default=True)

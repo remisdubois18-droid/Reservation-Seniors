@@ -1,4 +1,4 @@
 <div class="grow"><div class="t1">{{ i.seance.activite.nom }}</div>
-  <div class="t2">{{ i.seance.date|date_longue }} · {{ i.seance.heure_debut|heure }} – {{ i.seance.heure_fin|heure }}{% if i.seance.lieu %} · {{ i.seance.lieu }}{% endif %}</div>
+  <div class="t2">{{ i.seance.date|date_longue }} · {{ i.seance.heure_debut|heure }} – {{ i.seance.heure_fin|heure }} · {{ i.seance.lieu_complet }}</div>
   <div class="mt8">{% if i.statut == 'en_attente' %}<span class="pill pill-amber">Liste d’attente, position {{ i.position }}</span>{% elif i.statut == 'a_confirmer' %}<span class="pill pill-grey">En attente de confirmation par le service</span>{% else %}<span class="pill pill-green">{% ic 'check' %}Inscrit(e)</span>{% endif %}</div>
 </div>

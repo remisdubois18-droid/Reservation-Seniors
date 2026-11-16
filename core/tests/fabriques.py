@@ -58,8 +58,11 @@ def creer_activite(nom=None, ens=None, formules=None, capacite=15, **extra):
     return activite
 
 
-def creer_lieu(nom=None):
-    return Lieu.objects.create(nom=nom or f"Salle {next(_compteur)}")
+def creer_lieu(nom=None, sites=None):
+    """Lieu rattaché aux sites donnés (par défaut : tous les sites)."""
+    lieu = Lieu.objects.create(nom=nom or f"Salle {next(_compteur)}")
+    lieu.sites.set(sites if sites is not None else Ensemble.objects.all())
+    return lieu
 
 
 def creer_intervenant(nom=None, compte=None, exterieur=True):

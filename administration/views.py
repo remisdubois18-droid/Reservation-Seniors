@@ -69,7 +69,8 @@ def accueil(request):
         taches += [
             ("calendar", "Créer ou modifier une activité", reverse("administration:activites"), ""),
             ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]), ""),
-            ("pin", "Gérer les lieux et les ensembles", reverse("administration:lieux_ensembles"), ""),
+            ("pin", "Gérer les sites et les lieux", reverse("administration:sites"), ""),
+            ("user", "Gérer les intervenants", reverse("administration:referentiel", args=["intervenants"]), ""),
         ]
     if d.peut_voir_a_contacter():
         nb = AContacter.objects.filter(prevenu_le__isnull=True).count()
@@ -94,12 +95,6 @@ def accueil(request):
             taches.append(("wifiOff", "Régler les écarts de pointage hors connexion",
                            reverse("accueil:ecarts"), f"{conflits} à régler"))
     return render(request, "administration/accueil.html", {"taches": taches})
-
-
-@exige(lambda d: d.peut_gerer_referentiels())
-def lieux_ensembles(request):
-    _section(request)
-    return render(request, "administration/lieux_ensembles.html")
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------

@@ -25,7 +25,7 @@ class JeVeux(TestAvecHeure):
         reponse = client.get("/administration/")
         for tache in ("Ajouter un collègue", "Changer les droits d’une personne",
                       "Donner un accès « pointage seul » à un intervenant", "Créer ou modifier une activité",
-                      "Gérer les formules", "Gérer les lieux et les ensembles",
+                      "Gérer les formules", "Gérer les sites et les lieux", "Gérer les intervenants",
                       "Voir les personnes à contacter (sans e-mail)", "Préparer le renouvellement de fin d’année",
                       "Régler les paramètres", "Voir qui a modifié quoi (journal)"):
             self.assertContains(reponse, tache)

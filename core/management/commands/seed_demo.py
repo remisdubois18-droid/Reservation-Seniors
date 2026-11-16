@@ -45,6 +45,10 @@ PARTICIPANTS = [
     ("Daniel", "Fontaine"), ("Nicole", "Dumas"),
 ]
 
+ADRESSES_SITES = {
+    "Maison des Aînés": "12 rue des Tilleuls",
+    "Université du Temps de Vivre": "3 place de la Mairie",
+}
 # nom, ensemble, lieu, intervenant (extérieur ?), capacité, pictogramme, couleur, description, formules,
 # créneaux (jour de semaine 0 = lundi, début, fin)
 ACTIVITES = [
@@ -117,9 +121,12 @@ class Command(BaseCommand):
             agent.save()
             agents[profil] = agent
 
+        for nom_site, adresse in ADRESSES_SITES.items():  # adresses fictives
+            Ensemble.objects.filter(nom=nom_site).update(adresse=adresse)
         intervenants, lieux, activites = {}, {}, []
         for nom, ens, lieu, (interv, ext), cap, picto, couleur, desc, formules, creneaux in ACTIVITES:
             lieux.setdefault(lieu, Lieu.objects.get_or_create(nom=lieu)[0])
+            lieux[lieu].sites.add(Ensemble.objects.get(nom=ens))
             if interv not in intervenants:
                 compte = agents["intervenant"] if interv == "Sophie Lambert" else None
                 intervenants[interv] = Intervenant.objects.create(nom=interv, exterieur=ext, compte=compte)

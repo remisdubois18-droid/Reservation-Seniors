@@ -56,6 +56,14 @@ class Seance(models.Model):
     def annulee(self):
         return self.statut == self.Statut.ANNULEE
 
+    @property
+    def lieu_complet(self):
+        """Lieu indiqué aux participants (e-mails, page d'annulation) : la salle, le site de l'activité et son
+        adresse — « Salle 2 – Maison des Aînés, 12 rue des Lilas »."""
+        site = self.activite.ensemble
+        site_texte = f"{site}, {site.adresse}" if site.adresse else str(site)
+        return f"{self.lieu} – {site_texte}" if self.lieu else f"{site_texte} (salle à confirmer)"
+
     def est_commencee(self, maintenant=None):
         return (maintenant or timeutils.now()) >= self.debut
 

@@ -1,8 +1,8 @@
-"""Administration des référentiels (activités, formules, lieux, ensembles, intervenants)."""
+"""Administration des référentiels (activités, formules, sites, lieux, intervenants)."""
 
 from django.test import Client, TestCase
 
-from core.models import Activite, Evenement, Formule
+from core.models import Activite, Ensemble, Evenement, Formule
 from core.tests.fabriques import connecter, creer_activite, creer_agent, ensemble
 
 
@@ -44,10 +44,11 @@ class Referentiels(TestCase):
         self.assertFalse(f1.actif)
         self.assertContains(self.client.get("/administration/listes/formules/"), "Formule Découverte")
 
-    def test_lieux_ensembles_intervenants(self):
+    def test_sites_lieux_intervenants(self):
+        site = Ensemble.objects.first()
         for code, donnees in (
-            ("lieux", {"nom": "Salle 4", "actif": "on"}),
-            ("ensembles", {"nom": "Nouvel ensemble", "ordre": "3", "actif": "on"}),
+            ("lieux", {"nom": "Salle 4", "sites": [site.pk], "actif": "on"}),
+            ("sites", {"nom": "Piscine municipale", "adresse": "1 avenue du Stade", "ordre": "3", "actif": "on"}),
             ("intervenants", {"nom": "Anne Vidal", "exterieur": "on", "compte": "", "actif": "on"}),
         ):
             reponse = self.client.post(f"/administration/listes/{code}/nouveau/", donnees)

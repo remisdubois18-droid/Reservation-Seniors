@@ -16,7 +16,7 @@ from core.models import (
 )
 
 CHOIX_SECTEUR = [("", "Comme le niveau général"), *Niveau.choices]
-CHOIX_SECTEUR_ACTIVITE = [("", "Comme son ensemble"), *Niveau.choices]
+CHOIX_SECTEUR_ACTIVITE = [("", "Comme son site"), *Niveau.choices]
 
 
 def modes_disponibles(actuel=None):
@@ -97,7 +97,7 @@ class DroitsForm(forms.Form):
         label="Pointage seul, sur ses propres séances (intervenant extérieur)", required=False
     )
     statistiques = forms.BooleanField(label="Voir les statistiques et les exporter", required=False)
-    referentiels = forms.BooleanField(label="Créer et modifier les activités, formules, lieux et ensembles",
+    referentiels = forms.BooleanField(label="Créer et modifier les activités, formules, sites, lieux et intervenants",
                                       required=False)
     parametres = forms.BooleanField(label="Régler les paramètres et les e-mails", required=False)
     journal = forms.BooleanField(label="Voir qui a modifié quoi (journal)", required=False)

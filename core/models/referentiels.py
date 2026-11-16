@@ -1,4 +1,12 @@
-"""Référentiels administrables : ensembles, formules, lieux, intervenants, activités."""
+"""Référentiels administrables : sites, lieux, formules, intervenants, activités.
+
+Deux niveaux pour savoir où se passent les activités :
+- le **site** (modèle `Ensemble`, mot du cahier des charges, affiché « site ») : Maison des Aînés, Université du Temps
+  de Vivre, ou un site extérieur, avec son adresse. Chaque activité appartient à un site ; les droits des collègues
+  et les statistiques peuvent se régler par site ;
+- le **lieu** : salle, parc, gymnase…, rattaché à un ou plusieurs sites (une salle partagée sert à plusieurs). Pour
+  une activité, on ne choisit que parmi les lieux de son site.
+"""
 
 import uuid
 
@@ -9,15 +17,20 @@ from core.charte import COULEUR_CHOICES, PICTOGRAMMES
 
 
 class Ensemble(models.Model):
-    """Maison des Aînés, Université du Temps de Vivre… (liste administrable)."""
+    """Site : Maison des Aînés, Université du Temps de Vivre, site extérieur… (liste administrable)."""
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    nom = models.CharField("nom", max_length=80, unique=True)
-    ordre = models.PositiveSmallIntegerField("ordre", default=0)
+    nom = models.CharField("nom du site", max_length=80, unique=True)
+    adresse = models.CharField(
+        "adresse", max_length=250, blank=True,
+        help_text="Facultative. Indiquée aux participants dans les e-mails, avec le lieu de la séance.",
+    )
+    ordre = models.PositiveSmallIntegerField("ordre d’affichage", default=0)
     actif = models.BooleanField("actif", default=True)
 
     class Meta:
         ordering = ["ordre", "nom"]
+        verbose_name = "site"
 
     def __str__(self):
         return self.nom
@@ -39,8 +52,11 @@ class Formule(models.Model):
 
 
 class Lieu(models.Model):
+    """Salle, parc, gymnase… : rattaché à un ou plusieurs sites."""
+
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nom = models.CharField("nom", max_length=120, unique=True)
+    sites = models.ManyToManyField(Ensemble, verbose_name="sites", related_name="lieux")
     actif = models.BooleanField("actif", default=True)
 
     class Meta:
@@ -75,7 +91,7 @@ class Intervenant(models.Model):
 class Activite(models.Model):
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nom = models.CharField("nom", max_length=120)
-    ensemble = models.ForeignKey(Ensemble, on_delete=models.PROTECT, related_name="activites")
+    ensemble = models.ForeignKey(Ensemble, verbose_name="site", on_delete=models.PROTECT, related_name="activites")
     description = models.CharField("description courte", max_length=250, blank=True)
     lieu_defaut = models.ForeignKey(
         Lieu, verbose_name="lieu par défaut", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

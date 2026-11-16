@@ -2,13 +2,14 @@
 {% block titre %}{{ ref.titre }}{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
-<a class="back" href="{% url 'administration:referentiel' ref.code %}">{% ic 'arrowL' %}{{ ref.titre }}</a>
-<h1 class="mb20">{% if instance %}Modifier « {{ instance }} »{% else %}Ajouter : {{ ref.singulier }}{% endif %}</h1>
+{% if ref.retour == 'administration:sites' %}<a class="back" href="{% url 'administration:sites' %}">{% ic 'arrowL' %}Sites et lieux</a>{% else %}<a class="back" href="{% url 'administration:referentiel' ref.code %}">{% ic 'arrowL' %}{{ ref.titre }}</a>{% endif %}
+<h1 class="mb8">{% if instance %}Modifier « {{ instance }} »{% else %}Ajouter un {{ ref.singulier }}{% endif %}</h1>
+<p class="muted mb20">{{ ref.aide }}</p>
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   {% for champ in form %}
-    {% if champ.field.widget.input_type == 'radio' %}{% include "core/_choix.html" %}{% else %}{% include "core/_champ.html" %}{% endif %}
+    {% if champ.field.widget.input_type == 'radio' or champ.field.widget.allow_multiple_selected %}{% include "core/_choix.html" %}{% else %}{% include "core/_champ.html" %}{% endif %}
   {% endfor %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:referentiel' ref.code %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if ref.retour == 'administration:sites' %}{% url 'administration:sites' %}{% else %}{% url 'administration:referentiel' ref.code %}{% endif %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

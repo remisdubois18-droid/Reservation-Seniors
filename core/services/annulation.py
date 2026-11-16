@@ -43,7 +43,7 @@ def inscriptions_annulables(participant):
         participant.inscriptions.filter(
             statut__in=STATUTS_ANNULABLES, seance__statut=Seance.Statut.PREVUE, seance__date__gte=timeutils.today()
         )
-        .select_related("seance__activite", "seance__lieu")
+        .select_related("seance__activite__ensemble", "seance__lieu")
         .order_by("seance__date", "seance__heure_debut", "id")
     )
     return [i for i in inscriptions if not i.seance.est_commencee()]

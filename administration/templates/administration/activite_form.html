@@ -9,7 +9,7 @@
   {% include "core/_champ.html" with champ=form.nom %}
   {% include "core/_choix.html" with champ=form.ensemble %}
   {% include "core/_champ.html" with champ=form.description %}
-  {% include "core/_choix.html" with champ=form.lieu_defaut %}
+  {% include "core/_choix.html" with champ=form.lieu_defaut lieux_du_site="ensemble" %}
   {% include "core/_choix.html" with champ=form.intervenant_defaut %}
   {% include "core/_champ.html" with champ=form.capacite_defaut %}
   <fieldset class="field"><legend>Pictogramme</legend>

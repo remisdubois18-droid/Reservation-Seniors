@@ -81,7 +81,8 @@ class ConfirmationDInscription(TestAvecHeure):
         email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
         self.assertIn("jeudi 12 novembre", email.corps)
         self.assertIn("jeudi 19 novembre", email.corps)
-        self.assertIn("jeudi 26 novembre de 10h00 à 11h00, lieu à confirmer (liste d’attente, position 1", email.corps)
+        self.assertIn("jeudi 26 novembre de 10h00 à 11h00, Maison des Aînés (salle à confirmer) (liste d’attente, "
+                      "position 1", email.corps)
 
     def test_a_la_confirmation_d_une_inscription_a_confirmer(self):
         inscription = inscrire_direct(self.marie, creer_seance(self.gym), statut=S.A_CONFIRMER)

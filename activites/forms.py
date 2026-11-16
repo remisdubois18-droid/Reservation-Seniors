@@ -25,6 +25,24 @@ class ChoixLieu(forms.ModelChoiceField):
         )
 
 
+class LieuxDuSiteMixin:
+    """Le lieu se choisit parmi ceux du site de l'activité (et le lieu actuel de la séance, s'il n'en fait plus
+    partie, reste proposé pour ne rien changer sans le vouloir)."""
+
+    def __init__(self, *args, activite=None, lieu_actuel=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if activite is not None:
+            lieux = Lieu.objects.filter(actif=True, sites=activite.ensemble_id)
+            if lieu_actuel is not None:
+                lieux = lieux | Lieu.objects.filter(pk=lieu_actuel.pk)
+            self.fields["lieu"].queryset = lieux.distinct().order_by("nom")
+            self.fields["lieu"].help_text = (
+                f"Lieux du site « {activite.ensemble} » (Administration → Sites et lieux)." if lieux.exists()
+                else f"Aucun lieu n’est rattaché au site « {activite.ensemble} » : ajoutez-en un dans Administration → "
+                "Sites et lieux."
+            )
+
+
 class ChoixIntervenant(forms.ModelChoiceField):
     def __init__(self, **kwargs):
         super().__init__(
@@ -47,7 +65,7 @@ class HorairesMixin:
         return donnees
 
 
-class SeanceForm(HorairesMixin, forms.Form):
+class SeanceForm(LieuxDuSiteMixin, HorairesMixin, forms.Form):
     date = ChampDate(label="Date")
     heure_debut = ChampHeure(label="Heure de début")
     heure_fin = ChampHeure(label="Heure de fin")
@@ -58,7 +76,7 @@ class SeanceForm(HorairesMixin, forms.Form):
     )
 
 
-class SeancesRepeteesForm(HorairesMixin, forms.Form):
+class SeancesRepeteesForm(LieuxDuSiteMixin, HorairesMixin, forms.Form):
     premier_jour = ChampDate(label="Première séance le")
     dernier_jour = ChampDate(label="Jusqu’au")
     heure_debut = ChampHeure(label="Heure de début")
@@ -79,7 +97,7 @@ class SeancesRepeteesForm(HorairesMixin, forms.Form):
         return donnees
 
 
-class ModifierSeanceForm(HorairesMixin, forms.Form):
+class ModifierSeanceForm(LieuxDuSiteMixin, HorairesMixin, forms.Form):
     heure_debut = ChampHeure(label="Heure de début")
     heure_fin = ChampHeure(label="Heure de fin")
     lieu = ChoixLieu()

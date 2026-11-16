@@ -88,6 +88,31 @@
     });
   }
 
+  // Lieux d'une activité : seuls ceux du site choisi s'affichent. Le bloc des lieux porte data-lieux-du-site="<nom
+  // des boutons du site>" et chaque lieu data-sites="<identifiants des sites>". Sans JavaScript, tous les lieux
+  // restent affichés et le serveur vérifie.
+  function lieuxDuSite() {
+    document.querySelectorAll('[data-lieux-du-site]').forEach(function (bloc) {
+      var form = bloc.closest('form');
+      var nom = bloc.dataset.lieuxDuSite;
+      if (!form) return;
+      function appliquer() {
+        var site = form.querySelector('input[name="' + nom + '"]:checked');
+        bloc.querySelectorAll('input[data-sites]').forEach(function (input) {
+          var visible = !site || input.dataset.sites.split(' ').indexOf(site.value) >= 0;
+          input.closest('label').hidden = !visible;
+          if (!visible && input.checked) {
+            input.checked = false;
+            var aucun = bloc.querySelector('input[value=""]');
+            if (aucun) aucun.checked = true;
+          }
+        });
+      }
+      form.querySelectorAll('input[name="' + nom + '"]').forEach(function (r) { r.addEventListener('change', appliquer); });
+      appliquer();
+    });
+  }
+
   // Boutons « Imprimer »
   function impressions() {
     document.querySelectorAll('[data-imprimer]').forEach(function (b) {
@@ -99,6 +124,7 @@
     fondreMessages();
     confirmations();
     filtres();
+    lieuxDuSite();
     impressions();
   });
 })();

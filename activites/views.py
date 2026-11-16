@@ -200,7 +200,7 @@ def _valeurs_par_defaut(activite, jour=None):
 def nouvelle_seance(request, uuid):
     _section(request)
     activite = _activite_modifiable(request, uuid)
-    form = SeanceForm(request.POST or None, initial=_valeurs_par_defaut(activite))
+    form = SeanceForm(request.POST or None, initial=_valeurs_par_defaut(activite), activite=activite)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         seance = services_seances.creer(
@@ -218,7 +218,7 @@ def seances_repetees(request, uuid):
     activite = _activite_modifiable(request, uuid)
     initial = _valeurs_par_defaut(activite)
     initial["dernier_jour"] = dt.date(timeutils.today().year, 12, 31)
-    form = SeancesRepeteesForm(request.POST or None, initial=initial)
+    form = SeancesRepeteesForm(request.POST or None, initial=initial, activite=activite)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         dates, sautees = services_seances.dates_repetees(d["premier_jour"], d["dernier_jour"], d["sauter_feries"])
@@ -260,7 +260,8 @@ def modifier_seance(request, uuid):
         "intervenant": seance.intervenant,
         "capacite": seance.capacite,
     }
-    form = ModifierSeanceForm(request.POST or None, initial=initial, minimum=minimum)
+    form = ModifierSeanceForm(request.POST or None, initial=initial, minimum=minimum, activite=seance.activite,
+                              lieu_actuel=seance.lieu)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         lignes = services_seances.changements(

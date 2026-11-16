@@ -282,7 +282,7 @@ def resume_reglages(r, exceptions=0):
         ("absences", "Absences répétées", "Absences répétées", oui_non(not seul)),
         ("statistiques", "Statistiques et export Excel", "Statistiques",
          oui_non(not seul and r.statistiques and lit_des_seances)),
-        ("referentiels", "Activités, formules, lieux et ensembles", "Activités et listes",
+        ("referentiels", "Activités, formules, sites, lieux et intervenants", "Activités et listes",
          oui_non(not seul and r.referentiels)),
         ("parametres", "Paramètres et textes des e-mails", "Paramètres", oui_non(not seul and r.parametres)),
         ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(not seul and r.journal)),

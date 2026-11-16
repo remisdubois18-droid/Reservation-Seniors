@@ -87,7 +87,7 @@ class Ecran(TestAvecHeure):
         self.assertContains(reponse, "Gym douce")
         self.assertContains(reponse, "Exporter pour Excel")
         self.assertEqual(client.get("/statistiques/?debut=2026-01-01&fin=2026-03-31").status_code, 200)
-        self.assertEqual(client.get("/statistiques/?debut=n-importe&fin=quoi&ensemble=x").status_code, 200)
+        self.assertEqual(client.get("/statistiques/?debut=n-importe&fin=quoi&site=x").status_code, 200)
 
     def test_reserve_a_qui_en_a_le_droit(self):
         for profil in ("animateur", "intervenant"):
