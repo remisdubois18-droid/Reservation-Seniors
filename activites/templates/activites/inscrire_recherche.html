@@ -4,6 +4,7 @@
 {% block contenu %}
 <a class="back" href="{% url 'activites:seance' seance.uuid %}">{% ic 'arrowL' %}Retour à la séance</a>
 <div class="page-head"><div><h1>Qui voulez-vous inscrire ?</h1><div class="sub">{{ seance.activite.nom }} · {{ seance.date|date_longue }} · {{ seance.heure_debut|heure }}</div></div></div>
+<p class="muted mb12">Seules les personnes dont l’adhésion {{ seance.date.year }} comprend {% if formules|length > 1 %}l’une des formules{% else %}la formule{% endif %} de l’activité ({% for f in formules %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}) sont proposées.</p>
 <div class="card pad">
   <div class="search mb12"><label class="sr" for="recherche">Nom ou prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Tapez un nom ou un prénom…" autocomplete="off" data-filtre="#liste-personnes" data-filtre-vide="#aucune" autofocus></div>
   <div class="rows md-liste-scroll" id="liste-personnes">
@@ -15,6 +16,6 @@
     {% endif %}
     {% endfor %}
   </div>
-  <p class="muted mt12" id="aucune" hidden>Aucune personne trouvée.{% if request.droits.peut_modifier_participants %} <a class="lien" href="{% url 'participants:creer' %}?suite={{ request.path }}">Créer une fiche</a>{% endif %}</p>
+  <p class="muted mt12" id="aucune" hidden>Aucune personne trouvée avec cette formule.{% if request.droits.peut_modifier_participants %} <a class="lien" href="{% url 'participants:creer' %}?suite={{ request.path }}">Créer une fiche</a>{% endif %}</p>
 </div>
 {% endblock %}

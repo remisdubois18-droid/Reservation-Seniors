@@ -326,11 +326,23 @@ def inscrire_recherche(request, uuid):
     if seance.annulee or seance.est_commencee():
         raise PermissionDenied
     deja = set(seance.inscriptions.exclude(statut=Statut.RETIRE).values_list("participant_id", flat=True))
-    participants = Participant.objects.filter(actif=True).order_by("nom", "prenom")
+    # RG-01 / RG-02 : seules les personnes qui ont, pour l'année de la séance, une adhésion valable avec l'une des
+    # formules de l'activité sont proposées (les autres ne pourraient pas être inscrites).
+    formules = list(seance.activite.formules.all())
+    participants = (
+        Participant.objects.filter(
+            actif=True,
+            adhesions__annee=seance.date.year,
+            adhesions__formules__in=formules,
+            adhesions__statut__in=[Adhesion.Statut.ACTIVE, Adhesion.Statut.RENOUVELEE],
+        )
+        .distinct()
+        .order_by("nom", "prenom")
+    )
     return render(
         request,
         "activites/inscrire_recherche.html",
-        {"seance": seance, "participants": participants, "deja": deja},
+        {"seance": seance, "participants": participants, "deja": deja, "formules": formules},
     )
 
 

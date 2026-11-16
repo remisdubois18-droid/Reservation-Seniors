@@ -4,7 +4,7 @@ import datetime as dt
 
 from django.test import Client
 
-from core.models import AContacter, EmailEnFile, Evenement, Inscription, Seance
+from core.models import AContacter, EmailEnFile, Evenement, Formule, Inscription, Seance
 from core.services import absences
 from core.tests.fabriques import (
     TestAvecHeure,
@@ -233,3 +233,23 @@ class ModificationAnnulation(TestAvecHeure):
         self.assertEqual(absences.nombre_absences(self.avec_email), 0)
         # Une séance annulée n'est plus modifiable.
         self.assertEqual(self.client.get(f"/activites/seance/{self.seance.uuid}/modifier/").status_code, 302)
+
+
+class RechercheSelonLaFormule(TestAvecHeure):
+    def test_rg02_seules_les_personnes_avec_une_formule_de_l_activite(self):
+        from core.models import Adhesion
+
+        activite = creer_activite("Yoga", formules=Formule.objects.filter(nom="Formule 1"))
+        seance = creer_seance(activite, date=dt.date(2026, 11, 19))
+        bonne = creer_participant(nom="Avecformule", formules=("Formule 1",))
+        autre = creer_participant(nom="Sansformule", formules=("Formule 2",))
+        ancienne = creer_participant(nom="Adhesion2025", annee=2025)
+        desactivee = creer_participant(nom="Desactivee", formules=("Formule 1",))
+        Adhesion.objects.filter(participant=desactivee).update(statut=Adhesion.Statut.DESACTIVEE)
+        client = Client()
+        connecter(client, creer_agent("agent"))
+        page = client.get(f"/activites/seance/{seance.uuid}/inscrire/")
+        self.assertContains(page, bonne.nom)
+        for absent in (autre, ancienne, desactivee):
+            self.assertNotContains(page, absent.nom)
+        self.assertContains(page, "(Formule 1) sont proposées")

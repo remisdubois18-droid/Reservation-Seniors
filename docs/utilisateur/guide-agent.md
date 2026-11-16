@@ -69,7 +69,9 @@ séance, avec son lien personnel pour annuler sa venue.
 
 1. Menu **Activités** : la semaine s'affiche. Changez de semaine avec les boutons.
 2. Touchez la **séance**.
-3. Touchez **« Inscrire une personne »**, tapez le début du **nom ou du prénom**, touchez la personne.
+3. Touchez **« Inscrire une personne »**, tapez le début du **nom ou du prénom**, touchez la personne. Seules les
+   personnes dont l'adhésion de l'année comprend une formule de l'activité sont proposées : si quelqu'un manque,
+   vérifiez sa fiche (adhésion, formule).
 4. Sa fiche apparaît : formule, adhésion, autres inscriptions. Si vous le souhaitez, cochez
    **« Inscrire chaque semaine »** (un récapitulatif s'affiche avant de confirmer).
 5. Touchez **« Oui, inscrire »**.

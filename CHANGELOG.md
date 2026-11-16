@@ -193,4 +193,6 @@ Première version.
   n'est pas du site de l'activité ; lieu par défaut conservé au chargement du formulaire ; nom de lieu déjà pris
   expliqué ; message clair si la validation par lien échoue au dernier moment ; pastilles tactiles de 48 px ;
   libellé du droit « comptes » qui cite les liens de pointage.
+- « Inscrire une personne » : seules les personnes dont l'adhésion de l'année de la séance (active ou renouvelée)
+  comprend l'une des formules de l'activité sont proposées ; l'écran rappelle les formules acceptées.
 
