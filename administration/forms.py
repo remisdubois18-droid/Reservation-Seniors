@@ -93,9 +93,6 @@ class DroitsForm(forms.Form):
     )
     participants = forms.ChoiceField(label="Fiches des participants", choices=Niveau.choices, widget=forms.RadioSelect)
     peut_pointer = forms.BooleanField(label="Faire le pointage", required=False)
-    seulement_ses_seances = forms.BooleanField(
-        label="Pointage seul, sur ses propres séances (intervenant extérieur)", required=False
-    )
     statistiques = forms.BooleanField(label="Voir les statistiques et les exporter", required=False)
     referentiels = forms.BooleanField(label="Créer et modifier les activités, formules, sites, lieux et intervenants",
                                       required=False)
@@ -144,21 +141,6 @@ class DroitsForm(forms.Form):
 
     def champs_activites(self):
         return [(a, self[f"act_{a.id}"]) for a in self.activites]
-
-
-class AccesIntervenantForm(forms.Form):
-    intervenant = forms.ChoiceField(label="Quel intervenant ?", widget=forms.RadioSelect)
-    email = forms.EmailField(label="Son adresse e-mail")
-
-    def __init__(self, *args, intervenants=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["intervenant"].choices = [(str(i.uuid), i.nom) for i in intervenants]
-
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
-        if Agent.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("Un compte existe déjà avec cette adresse.")
-        return email
 
 
 class ParametresForm(forms.ModelForm):

@@ -30,11 +30,13 @@ def _page_publique(request, status, **cas):
         service = Parametres.charger().nom_service
     except Exception:  # noqa: BLE001 — base indisponible (erreur 500) : la page s'affiche quand même
         service = "Service Seniors"
-    return render(request, "participants/annulation/invalide.html", {"service": service, **cas}, status=status)
+    gabarit = ("accueil/lien/invalide.html" if request.path.startswith("/pointage/")
+               else "participants/annulation/invalide.html")
+    return render(request, gabarit, {"service": service, **cas}, status=status)
 
 
 def csrf_failure(request, reason=""):
-    if request.path.startswith("/annuler/"):
+    if request.path.startswith(("/annuler/", "/pointage/")):
         return _page_publique(request, 403, expiree=True)
     return render(request, "core/erreur.html", {"titre": "Page expirée", "texte": "La page était ouverte depuis "
                   "trop longtemps. Revenez en arrière, rechargez la page et recommencez."}, status=403)
@@ -54,7 +56,7 @@ def erreur_403(request, exception=None):
 
 
 def erreur_404(request, exception=None):
-    if request.path.startswith("/annuler/"):
+    if request.path.startswith(("/annuler/", "/pointage/")):
         return _page_publique(request, 404)
     return render(
         request,
@@ -65,7 +67,7 @@ def erreur_404(request, exception=None):
 
 
 def erreur_500(request):
-    if request.path.startswith("/annuler/"):
+    if request.path.startswith(("/annuler/", "/pointage/")):
         return _page_publique(request, 500, probleme=True)
     return render(
         request,

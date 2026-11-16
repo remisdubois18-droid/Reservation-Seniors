@@ -7,7 +7,6 @@ from core.permissions import Droits
 from core.tests.fabriques import (
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
     creer_seance,
     ensemble,
@@ -47,39 +46,6 @@ class ProfilsPreregles(TestCase):
         self.assertFalse(d.peut_voir_statistiques())
         self.assertFalse(d.peut_voir_participants())
         self.assertNotIn("statistiques", [m[0] for m in d.menu()])
-
-    def test_droit_04_intervenant_seulement_ses_seances_et_pointage(self):
-        agent = creer_agent("intervenant")
-        interv = creer_intervenant(compte=agent)
-        sienne = creer_seance(self.gym, intervenant=interv)
-        autre = creer_seance(self.gym)
-        d = Droits(agent)
-        self.assertTrue(d.peut_pointer(sienne))
-        self.assertFalse(d.peut_voir_seance(autre))
-        self.assertFalse(d.peut_pointer(autre))
-        self.assertFalse(d.peut_gerer_seance(sienne))
-        self.assertFalse(d.peut_voir_participants())
-        self.assertFalse(d.peut_voir_coordonnees(creer_participant()))
-        self.assertFalse(d.peut_voir_statistiques())
-        self.assertFalse(d.peut_voir_absences())
-        self.assertFalse(d.peut_administrer())
-        self.assertEqual([m[0] for m in d.menu()], ["accueil"])
-        from core.models import Seance
-
-        self.assertEqual(list(d.filtrer_seances(Seance.objects.all())), [sienne])
-
-    def test_droit_05_intervenant_sans_intervenant_associe_ne_voit_rien(self):
-        d = Droits(creer_agent("intervenant"))
-        from core.models import Seance
-
-        self.assertFalse(d.filtrer_seances(Seance.objects.all()).exists())
-
-    def test_droit_06_intervenant_meme_avec_autres_cases_cochees(self):
-        """« Pointage seul » l'emporte sur tout autre réglage."""
-        d = Droits(creer_agent("intervenant", statistiques=True, comptes=True, participants=Niveau.MODIFICATION))
-        self.assertFalse(d.peut_voir_statistiques())
-        self.assertFalse(d.peut_gerer_comptes())
-        self.assertFalse(d.peut_voir_participants())
 
     def test_droit_07_compte_desactive_aucun_droit(self):
         agent = creer_agent("administrateur")

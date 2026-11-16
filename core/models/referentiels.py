@@ -68,18 +68,21 @@ class Lieu(models.Model):
 
 
 class Intervenant(models.Model):
+    """Personne qui anime des séances (affichée sur la séance). Un intervenant extérieur peut recevoir un lien de
+    pointage personnel, sans compte : il ouvre seulement le pointage des séances du jour des activités cochées."""
+
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nom = models.CharField("nom", max_length=120)
     exterieur = models.BooleanField("intervenant extérieur", default=False)
-    compte = models.OneToOneField(
-        "core.Agent",
-        verbose_name="compte associé",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="intervenant",
-    )
     actif = models.BooleanField("actif", default=True)
+    # Lien de pointage (intervenant extérieur seulement).
+    email = models.EmailField("e-mail", blank=True)
+    activites_pointees = models.ManyToManyField(
+        "core.Activite", verbose_name="activités qu’il pointe", blank=True, related_name="intervenants_pointage"
+    )
+    jeton_pointage = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    lien_valable_jusqu_au = models.DateField("lien valable jusqu’au", null=True, blank=True)
+    lien_envoye_le = models.DateTimeField("lien envoyé le", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["nom"]

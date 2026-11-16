@@ -65,8 +65,8 @@ def creer_lieu(nom=None, sites=None):
     return lieu
 
 
-def creer_intervenant(nom=None, compte=None, exterieur=True):
-    return Intervenant.objects.create(nom=nom or f"Intervenant {next(_compteur)}", compte=compte, exterieur=exterieur)
+def creer_intervenant(nom=None, exterieur=True, **extra):
+    return Intervenant.objects.create(nom=nom or f"Intervenant {next(_compteur)}", exterieur=exterieur, **extra)
 
 
 def creer_seance(activite=None, date=None, debut=(10, 0), fin=(11, 0), capacite=None, **extra):

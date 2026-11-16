@@ -13,7 +13,6 @@ from core.tests.fabriques import (
     connecter,
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
     creer_seance,
     inscrire_direct,
@@ -60,15 +59,6 @@ class DonneesGardeesSurLAppareil(Base):
         self.assertNotIn("marie@exemple.fr", brut)
         self.assertNotIn("06 12", brut)
         self.assertNotIn(str(demain.uuid), brut)
-
-    def test_intervenant_seulement_ses_seances(self):
-        compte = creer_agent("intervenant")
-        interv = creer_intervenant(compte=compte)
-        sienne = creer_seance(creer_activite("Marche"), date=MARDI, debut=(11, 0), fin=(12, 0), intervenant=interv)
-        client = Client()
-        connecter(client, compte)
-        donnees = client.get("/accueil/hors-connexion/donnees/", HTTP_ACCEPT="application/json").json()
-        self.assertEqual([s["uuid"] for s in donnees["seances"]], [str(sienne.uuid)])
 
     def test_session_fermee_reponse_json(self):
         reponse = Client().get("/accueil/hors-connexion/donnees/", HTTP_ACCEPT="application/json")
@@ -145,7 +135,7 @@ class EnvoiDiffere(Base):
         self.assertFalse(FeuillePointage.objects.exists())
 
     def test_seance_d_un_autre_secteur_refusee(self):
-        compte = creer_agent("intervenant")
+        compte = creer_agent("agent", niveau_general="aucun")
         client = Client(enforce_csrf_checks=True)
         connecter(client, compte)
         jeton = client.get("/accueil/hors-connexion/jeton/", HTTP_ACCEPT="application/json").json()["jeton"]

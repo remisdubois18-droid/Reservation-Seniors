@@ -7,7 +7,7 @@
   <h1>{% if ecart_appareil %}Pointage déjà validé sur un autre appareil{% elif correction %}Enregistrer la correction ?{% else %}Valider le pointage ?{% endif %}</h1>
   <p class="lead">{{ seance.activite.nom }} · {{ seance.date|date_relative }} · {{ seance.heure_debut|heure }}</p>
   <div class="bign"><div class="g"><b>{{ nb_presents }}</b><span>{{ nb_presents|pluriel:"présent,présents" }}</span></div><div class="r"><b>{{ absents|length }}</b><span>{{ absents|length|pluriel:"absent,absents" }}</span></div></div>
-  {% if ecart_appareil %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Pendant que vous pointiez, ce pointage a été validé{% if valide_par %} par {{ valide_par.nom_complet }}{% endif %} sur un autre appareil.
+  {% if ecart_appareil %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Pendant que vous pointiez, ce pointage a été validé{% if valide_par %} par {{ valide_par }}{% endif %} sur un autre appareil.
     {% if changements %}Si vous confirmez, votre saisie remplace la sienne pour : {% for p, avant, apres in changements %}<b>{{ p.prenom }} {{ p.nom }}</b> ({% if avant %}présent{% else %}absent{% endif %} → {% if apres %}présent{% else %}absent{% endif %}){% if not forloop.last %}, {% endif %}{% endfor %}.
     {% else %}Les deux saisies sont identiques : rien ne changera.{% endif %}</div></div>{% endif %}
   {% if absents %}<p class="lead mt20"><b>{{ absents|length|pluriel:"Absent,Absents" }} :</b> {% for p in absents %}{{ p.prenom }} {{ p.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}

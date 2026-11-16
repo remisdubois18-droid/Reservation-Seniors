@@ -41,7 +41,6 @@ CHAMPS_DROITS = (
     "acces_coordonnees",
     "participants",
     "peut_pointer",
-    "seulement_ses_seances",
     "statistiques",
     "referentiels",
     "parametres",
@@ -71,11 +70,6 @@ class Droits(models.Model):
         "fiches des participants", max_length=12, choices=Niveau.choices, default=Niveau.MODIFICATION
     )
     peut_pointer = models.BooleanField("faire le pointage", default=True)
-    seulement_ses_seances = models.BooleanField(
-        "pointage seul, sur ses propres séances",
-        default=False,
-        help_text="Intervenant : ne voit que les séances qu'il anime et ne peut que pointer.",
-    )
     statistiques = models.BooleanField("statistiques et export", default=True)
     referentiels = models.BooleanField("activités, formules, sites, lieux et intervenants", default=True)
     parametres = models.BooleanField("paramètres et textes des e-mails", default=True)
@@ -127,7 +121,8 @@ class AgentManager(BaseUserManager):
 
 
 class Agent(AbstractBaseUser, Droits):
-    """Compte d'un agent du service (ou d'un intervenant avec accès « pointage seul »)."""
+    """Compte d'un agent du service. (Un intervenant extérieur n'a pas de compte : il pointe avec un lien
+    personnel, voir core/services/lien_pointage.py.)"""
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     email = models.EmailField("e-mail", unique=True)
@@ -241,6 +236,7 @@ class TentativeConnexion(models.Model):
     class Objet(models.TextChoices):
         CONNEXION = "connexion", "Connexion"
         ANNULATION = "annulation", "Lien d'annulation"
+        POINTAGE = "pointage", "Lien de pointage"
 
     ip = models.GenericIPAddressField()
     objet = models.CharField(max_length=12, choices=Objet.choices, default=Objet.CONNEXION)

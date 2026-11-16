@@ -1,0 +1,13 @@
+{% extends "accueil/lien/_base.html" %}
+{% block titre %}Pointage{% endblock %}
+{% block contenu %}
+<div class="login">
+  {% include "accounts/_marque.html" %}
+  <div class="card pad-lg">
+    {% if expiree %}<h1 class="mb8">Page expirée</h1><p class="lead">Rouvrez le lien de votre e-mail et recommencez.</p>
+    {% elif probleme %}<h1 class="mb8">Un problème est survenu</h1><p class="lead">Réessayez dans un instant en rouvrant le lien de votre e-mail, ou prévenez le {{ service }}.</p>
+    {% elif trop_d_essais %}<h1 class="mb8">Trop d’essais</h1><p class="lead">Réessayez dans un quart d’heure, ou prévenez le {{ service }}.</p>
+    {% else %}<h1 class="mb8">Ce lien de pointage n’est plus valable</h1><p class="lead">Vérifiez que l’adresse est complète, ou demandez un nouveau lien au {{ service }}.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

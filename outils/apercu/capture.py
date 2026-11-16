@@ -60,7 +60,6 @@ PROFILS = [
     ("administrateur", "admin@exemple.fr", "Hélène Administratrice — administratrice"),
     ("agent", "agent@exemple.fr", "Claire Fabre — agent d'accueil"),
     ("animateur", "animateur@exemple.fr", "Julien Rey — animateur"),
-    ("intervenant", "intervenant@exemple.fr", "Sophie Lambert — intervenante (pointage seul)"),
 ]
 DEPARTS = [
     "/accueil/", "/activites/", "/participants/", "/statistiques/", "/administration/", "/mon-compte/",
@@ -86,6 +85,8 @@ PLAFONDS = [
     (r"^/administration/activites/[0-9a-f-]+/$", 4),
     (r"^/administration/listes/\w+/[0-9a-f-]+/$", 6),
     (r"^/administration/e-mails/[\w-]+/$", 8),
+    (r"^/administration/intervenants/[0-9a-f-]+/$", 8),
+    (r"^/administration/listes/(lieux|sites)/[0-9a-f-]+/$", 12),
     (r"^/administration/profils/\w+/$", 6),
 ]
 PLAFOND_REQUETES = {"/accueil/": 20, "/activites/": 9, "/administration/journal/": 3, "/statistiques/": 8,
@@ -357,11 +358,11 @@ def ajouter_etats(client, pages):
          lambda: "/administration/collegues/ajouter/", collegue, attendu="Marc Durand")
     etat(client, pages, "collegue-cree", "Collègue ajouté (lien d'accès envoyé)",
          lambda: "/administration/collegues/ajouter/", lambda: collegue(confirme="1"), attendu="Marc Durand")
-    intervenant = Intervenant.objects.filter(compte__isnull=True).order_by("nom").first()
-    if intervenant:
-        etat(client, pages, "acces-intervenant-cree", "Accès « pointage seul » créé",
-             lambda: "/administration/acces-intervenant/",
-             lambda: {"intervenant": str(intervenant.uuid), "email": "intervenant.apercu@exemple.fr"})
+    sophie = Intervenant.objects.filter(nom="Sophie Lambert").first()
+    if sophie:
+        etat(client, pages, "lien-pointage-envoye", "Lien de pointage envoyé à une intervenante extérieure",
+             lambda: f"/administration/intervenants/{sophie.uuid}/", lambda: {"action": "envoyer_lien"}, suivre=True,
+             attendu="Lien de pointage envoyé")
 
     def rapide():
         Parametres.objects.filter(pk=1).update(creation_rapide_pointage=True)
@@ -520,6 +521,36 @@ def pages_participant():
     return pages
 
 
+def pages_intervenant():
+    """Ce que voit une intervenante extérieure avec son lien de pointage (sans compte) : ses séances du jour, le
+    pointage d'une séance commencée, la confirmation et le pointage enregistré."""
+    pages = {}
+    anonyme = Client(HTTP_HOST="localhost")
+    try:
+        with transaction.atomic():
+            sophie = Intervenant.objects.get(nom="Sophie Lambert")
+            adresse = f"/pointage/{sophie.jeton_pointage}/"
+            pages.update(parcourir(anonyme, [adresse], 6))
+            seance_ = next(s for s in Seance.objects.filter(
+                date=timeutils.today(), activite__in=sophie.activites_pointees.all()).order_by("heure_debut")
+                if s.est_commencee() and not hasattr(s, "feuille"))
+            page = f"{adresse}{seance_.uuid}/"
+            inscrits = list(seance_.inscriptions.filter(statut=Inscription.Statut.INSCRIT).select_related("participant"))
+            envoi = {f"etat-{i.participant.uuid}": ("absent" if n == 0 else "present") for n, i in enumerate(inscrits)}
+            garder(pages, cle_etat(pages, page, "confirmer"), anonyme.post(page, envoi), "Confirmer le pointage",
+                   page, False, envoi)
+            r = anonyme.post(page, {**envoi, "confirme": "1"}, follow=True)
+            garder(pages, cle_etat(pages, page, "enregistre"), r, "Pointage enregistré", page, True,
+                   [*envoi, "confirme"])
+            garder(pages, "/pointage/lien-perime/", anonyme.get("/pointage/" + "x" * 43 + "/"), "Lien plus valable")
+            raise Annuler
+    except Annuler:
+        pass
+    except Exception as erreur:  # noqa: BLE001
+        JOURNAL.append(f"ÉCHEC intervenant : {erreur!r}")
+    return pages
+
+
 def etat_codes_secours(client, pages):
     from accounts import services as comptes_services
     from accounts import totp
@@ -568,6 +599,10 @@ def main():
     resultat["profils"].append({"code": "participant", "libelle": "Participante (lien de ses e-mails, sans compte)",
                                 "pages": pages})
     print(f"{'participant':15} {len(pages):4} pages", file=sys.stderr)
+    pages = pages_intervenant()
+    resultat["profils"].append({"code": "intervenant", "libelle": "Intervenante extérieure (lien de pointage, sans "
+                                "compte)", "pages": pages})
+    print(f"{'intervenant':15} {len(pages):4} pages", file=sys.stderr)
     print("\n".join(JOURNAL), file=sys.stderr)
     with open(sortie, "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False)

@@ -11,11 +11,11 @@ from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
-from administration.forms_referentiels import ActiviteForm, EnsembleForm, FormuleForm, IntervenantForm, LieuForm
+from administration.forms_referentiels import ActiviteForm, EnsembleForm, FormuleForm, LieuForm
 from core import journal
 from core.decorators import exige
 from core.journal import C
-from core.models import Activite, Ensemble, Formule, Intervenant, Lieu
+from core.models import Activite, Ensemble, Formule, Lieu
 
 
 def _section(request):
@@ -78,8 +78,6 @@ REFERENTIELS = {
                     "activité appartient à un site ; les droits des collègues et les statistiques peuvent se régler "
                     "par site.",
                     "administration:sites"),
-        Referentiel("intervenants", "Intervenants", "intervenant", Intervenant, IntervenantForm,
-                    "Personnes qui animent les séances. Un intervenant peut être relié à un compte « pointage seul »."),
     )
 }
 

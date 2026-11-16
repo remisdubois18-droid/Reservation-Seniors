@@ -1,6 +1,6 @@
 from django.urls import path
 
-from administration import views, views_referentiels
+from administration import views, views_intervenants, views_referentiels
 
 app_name = "administration"
 
@@ -12,7 +12,6 @@ urlpatterns = [
     path("collegues/<uuid:uuid>/droits/", views.compte_droits, name="compte_droits"),
     path("collegues/<uuid:uuid>/identite/", views.compte_identite, name="compte_identite"),
     path("collegues/<uuid:uuid>/<slug:action>/", views.compte_action, name="compte_action"),
-    path("acces-intervenant/", views.acces_intervenant, name="acces_intervenant"),
     path("profils/", views.modeles, name="modeles"),
     path("profils/<slug:code>/", views.modele, name="modele"),
     path("parametres/", views.parametres, name="parametres"),
@@ -21,6 +20,9 @@ urlpatterns = [
     path("e-mails/<slug:code>/", views.email, name="email"),
     path("journal/", views.journal_liste, name="journal"),
     path("sites-et-lieux/", views_referentiels.sites, name="sites"),
+    path("intervenants/", views_intervenants.liste, name="intervenants"),
+    path("intervenants/nouveau/", views_intervenants.intervenant, name="intervenant_creer"),
+    path("intervenants/<uuid:uuid>/", views_intervenants.intervenant, name="intervenant"),
     path("activites/", views_referentiels.activites, name="activites"),
     path("activites/nouvelle/", views_referentiels.activite, name="activite_creer"),
     path("activites/<uuid:uuid>/", views_referentiels.activite, name="activite"),

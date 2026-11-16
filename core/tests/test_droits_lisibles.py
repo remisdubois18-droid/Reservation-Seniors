@@ -11,7 +11,6 @@ from core.tests.fabriques import (
     connecter,
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
     creer_seance,
     inscrire_direct,
@@ -27,16 +26,14 @@ class ResumeFideleAuxRegles(TestCase):
         for modele in ModeleDroits.objects.all():
             with self.subTest(profil=modele.code):
                 agent = creer_agent(modele.code)
-                if agent.seulement_ses_seances:
-                    creer_intervenant(compte=agent)
                 d = Droits(agent)
                 resume = {ligne["cle"]: ligne["etat"] for ligne in resume_reglages(agent)}
                 accorde = {"oui": True, "partiel": True, "non": False}
                 attendus = {
-                    "seances": d.peut_voir_activites() or d.restreint,
-                    "pointage": agent.peut_pointer and (d.restreint or d.peut_lire_activite(activite)),
+                    "seances": d.peut_voir_activites(),
+                    "pointage": agent.peut_pointer and d.peut_lire_activite(activite),
                     "ajout_sur_place": agent.peut_pointer and d.peut_voir_participants(),
-                    "confirmer": not d.restreint and bool(d.activites_modifiables),
+                    "confirmer": bool(d.activites_modifiables),
                     "participants": d.peut_voir_participants(),
                     "a_contacter": d.peut_voir_a_contacter(),
                     "renouvellement": d.peut_preparer_renouvellement(),
@@ -52,14 +49,6 @@ class ResumeFideleAuxRegles(TestCase):
                 }
                 for cle, valeur in attendus.items():
                     self.assertEqual(accorde[resume[cle]], valeur, f"{modele.code} : {cle}")
-
-    def test_pointage_seul_l_emporte_sur_les_autres_reglages(self):
-        agent = creer_agent("intervenant", statistiques=True, comptes=True, participants=Niveau.MODIFICATION)
-        resume = {ligne["cle"]: ligne["reponse"] for ligne in resume_reglages(agent)}
-        self.assertEqual(resume["seances"], "Seulement celles qu’il anime")
-        self.assertEqual(resume["pointage"], "Sur ses séances")
-        for cle in ("participants", "coordonnees", "statistiques", "comptes", "absences"):
-            self.assertEqual(resume[cle], "Non", cle)
 
     def test_exceptions_qui_ferment_tout(self):
         # Lecture générale, mais aucun accès sur les deux ensembles : ni pointage ni statistiques en réalité.
@@ -97,7 +86,6 @@ class EcransDesDroits(TestCase):
         self.assertContains(reponse, "Qui peut faire quoi ?")
         for modele in ModeleDroits.objects.all():
             self.assertContains(reponse, modele.nom)
-        self.assertContains(reponse, "Seulement celles qu’il anime")
         self.assertContains(reponse, "Comptes et droits des collègues")
 
     def test_tache_visible_dans_je_veux(self):

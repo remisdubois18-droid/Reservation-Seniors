@@ -90,7 +90,7 @@ class Ecran(TestAvecHeure):
         self.assertEqual(client.get("/statistiques/?debut=n-importe&fin=quoi&site=x").status_code, 200)
 
     def test_reserve_a_qui_en_a_le_droit(self):
-        for profil in ("animateur", "intervenant"):
+        for profil in ("animateur",):
             client = Client()
             connecter(client, creer_agent(profil))
             self.assertEqual(client.get("/statistiques/").status_code, 403, profil)

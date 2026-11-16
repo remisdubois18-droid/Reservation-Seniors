@@ -74,10 +74,6 @@ class Calendrier(TestAvecHeure):
         self.assertNotContains(reponse, "Atelier numérique")
         self.assertNotContains(reponse, "Créer une séance")
 
-    def test_intervenant_pas_d_ecran_activites(self):
-        client = Client()
-        connecter(client, creer_agent("intervenant"))
-        self.assertEqual(client.get("/activites/").status_code, 403)
 
 
 class GestionSeance(TestAvecHeure):

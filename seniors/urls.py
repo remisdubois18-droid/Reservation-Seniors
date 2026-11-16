@@ -9,8 +9,10 @@ urlpatterns = [
     # depuis le site (seul un administrateur en crée ; le premier par la commande createadmin à l'installation).
     # Affichage seulement : le formulaire envoie vers /connexion/ (essais limités aussi par nginx).
     path("", require_safe(accounts_views.connexion), name="racine"),
-    # Seule page publique hors connexion : la personne annule sa venue avec le lien personnel de ses e-mails.
+    # Pages publiques hors connexion, ouvertes par un lien personnel reçu par e-mail : le participant annule sa venue.
     path("annuler/", include("participants.urls_annulation")),
+    # Lien de pointage d'un intervenant extérieur (sans compte) : séances du jour de ses activités seulement.
+    path("pointage/", include("accueil.urls_lien")),
     path("", include("accounts.urls")),
     path("", include("core.urls")),
     path("accueil/", include("accueil.urls")),

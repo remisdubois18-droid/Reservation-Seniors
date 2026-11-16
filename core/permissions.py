@@ -4,14 +4,12 @@ Toutes les vues passent par l'objet `Droits` (posé sur chaque requête : `reque
 `core.decorators.exige`. Le menu est construit à partir des mêmes fonctions : on n'affiche jamais une fonction à
 laquelle l'agent n'a pas accès, et une adresse directe vers un écran interdit renvoie un refus propre (403).
 
-Secteurs : un ensemble (Maison des Aînés, Université du Temps de Vivre…) ou une activité.
-Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur son ensemble, sinon niveau général.
+Secteurs : un site (modèle Ensemble : Maison des Aînés, Université du Temps de Vivre…) ou une activité.
+Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur son site, sinon niveau général.
 
 - lecture : voir les séances et leurs inscrits ; modification : inscrire, retirer, créer et modifier les séances.
 - Pointage : réglage « faire le pointage » ET au moins la lecture sur l'activité.
-- « Pointage seul, sur ses propres séances » (intervenant extérieur) : ne voit que les séances qu'il anime
-  (compte associé à l'intervenant de la séance) et ne peut que pointer ; aucun accès aux fiches, coordonnées,
-  statistiques, absences ni à l'administration, quels que soient ses autres réglages.
+- Un intervenant extérieur n'a pas de compte : il pointe avec un lien personnel (core/services/lien_pointage.py).
 - Coordonnées des participants : aucune / celles de ses secteurs (personne inscrite, ou l'ayant été, à une séance
   d'une activité que l'agent peut lire) / toutes.
 """
@@ -25,7 +23,6 @@ from core.models import (
     Activite,
     DroitSecteur,
     Inscription,
-    Intervenant,
     Niveau,
 )
 
@@ -41,22 +38,6 @@ class Droits:
         self.user = user
         self.actif = est_actif(user)
 
-    # --- Profil « intervenant » ------------------------------------------------------------
-
-    @property
-    def restreint(self):
-        """Accès « pointage seul » sur ses propres séances."""
-        return self.actif and self.user.seulement_ses_seances
-
-    @functools.cached_property
-    def intervenant_id(self):
-        if not self.actif:
-            return None
-        return Intervenant.objects.filter(compte=self.user).values_list("id", flat=True).first()
-
-    def anime(self, seance):
-        return self.intervenant_id is not None and seance.intervenant_id == self.intervenant_id
-
     # --- Secteurs ----------------------------------------------------------------------------
 
     @functools.cached_property
@@ -71,7 +52,7 @@ class Droits:
         return par_activite, par_ensemble
 
     def niveau_activite(self, activite):
-        if not self.actif or self.restreint:
+        if not self.actif:
             return Niveau.AUCUN
         par_activite, par_ensemble = self._exceptions
         if activite.id in par_activite:
@@ -103,43 +84,37 @@ class Droits:
     def filtrer_seances(self, queryset):
         if not self.actif:
             return queryset.none()
-        if self.restreint:
-            if self.intervenant_id is None:
-                return queryset.none()
-            return queryset.filter(intervenant_id=self.intervenant_id)
         return queryset.filter(activite_id__in=self.activites_lisibles)
 
     def peut_voir_seance(self, seance):
         if not self.actif:
             return False
-        if self.restreint:
-            return self.anime(seance)
         return self.peut_lire_activite(seance.activite)
 
     def peut_gerer_seance(self, seance):
         """Inscrire, retirer, gérer la liste d'attente, modifier ou annuler la séance."""
-        return self.actif and not self.restreint and self.peut_modifier_activite(seance.activite)
+        return self.actif and self.peut_modifier_activite(seance.activite)
 
     def peut_pointer(self, seance):
         return self.actif and self.user.peut_pointer and self.peut_voir_seance(seance)
 
     def peut_creer_seances(self):
-        return self.actif and not self.restreint and bool(self.activites_modifiables)
+        return self.actif and bool(self.activites_modifiables)
 
     def peut_voir_activites(self):
         """Écran « Activités » (calendrier de la semaine)."""
-        return self.actif and not self.restreint and bool(self.activites_lisibles)
+        return self.actif and bool(self.activites_lisibles)
 
     # --- Participants -------------------------------------------------------------------------
 
     def peut_voir_participants(self):
-        return self.actif and not self.restreint and self.user.participants != Niveau.AUCUN
+        return self.actif and self.user.participants != Niveau.AUCUN
 
     def peut_modifier_participants(self):
-        return self.actif and not self.restreint and self.user.participants == Niveau.MODIFICATION
+        return self.actif and self.user.participants == Niveau.MODIFICATION
 
     def peut_voir_coordonnees(self, participant):
-        if not self.actif or self.restreint:
+        if not self.actif:
             return False
         acces = self.user.acces_coordonnees
         if acces == AccesCoordonnees.TOUTES:
@@ -153,11 +128,12 @@ class Droits:
     def peut_saisir_coordonnees_nouvelle_fiche(self):
         """Une fiche sans inscription n'appartient à aucun secteur : seuls les comptes « toutes » en verront les
         coordonnées après sa création ; les autres ne les saisissent pas (ils ne pourraient plus les corriger)."""
-        return self.actif and not self.restreint and self.user.acces_coordonnees == AccesCoordonnees.TOUTES
+        return self.actif and self.user.acces_coordonnees == AccesCoordonnees.TOUTES
 
     def peut_voir_absences(self):
-        """RG-23 : liste des absences répétées visible de tous les agents, sauf profil intervenant."""
-        return self.actif and not self.restreint
+        """RG-23 : liste des absences répétées visible de tous les agents (l'intervenant extérieur n'a pas de
+        compte)."""
+        return self.actif
 
     def peut_confirmer_inscription(self, inscription):
         return self.peut_gerer_seance(inscription.seance)
@@ -171,7 +147,7 @@ class Droits:
     # --- Statistiques et administration -----------------------------------------------------
 
     def _reglage(self, nom):
-        return self.actif and not self.restreint and bool(getattr(self.user, nom))
+        return self.actif and bool(getattr(self.user, nom))
 
     def peut_voir_statistiques(self):
         return self._reglage("statistiques") and bool(self.activites_lisibles)
@@ -225,7 +201,7 @@ class Droits:
 
 # --- Lecture des droits par un administrateur -------------------------------------------------------------
 # Traduit des réglages (profil préréglé ou compte) en ce que la personne peut réellement faire, avec les mêmes
-# règles que la classe Droits (en particulier : « pointage seul » l'emporte sur tous les autres réglages).
+# règles que la classe Droits.
 # Les tests vérifient que ce résumé et la classe Droits disent la même chose pour chaque profil.
 
 OUI, PARTIEL, NON = "oui", "partiel", "non"
@@ -234,10 +210,9 @@ OUI, PARTIEL, NON = "oui", "partiel", "non"
 def resume_reglages(r, exceptions=0):
     """Liste de dict (cle, question, court, reponse, etat) pour l'objet `r` (Agent ou ModeleDroits).
 
-    `exceptions` : nombre de réglages par secteur (ensemble ou activité) propres au compte. Pour un compte réel,
+    `exceptions` : nombre de réglages par secteur (site ou activité) propres au compte. Pour un compte réel,
     l'accès effectif aux activités est calculé par la classe Droits (exceptions comprises).
     """
-    seul = r.seulement_ses_seances
     niveaux = {Niveau.MODIFICATION: ("Voir et modifier", OUI), Niveau.LECTURE: ("Voir seulement", PARTIEL),
                Niveau.AUCUN: ("Non", NON)}
     coordonnees = {AccesCoordonnees.TOUTES: ("Toutes", OUI), AccesCoordonnees.SECTEURS: ("De ses secteurs", PARTIEL),
@@ -246,24 +221,18 @@ def resume_reglages(r, exceptions=0):
     def oui_non(valeur):
         return ("Oui", OUI) if valeur else ("Non", NON)
 
-    if seul:
-        seances = ("Seulement celles qu’il anime", PARTIEL)
-    else:
-        seances = niveaux[r.niveau_general]
-        if exceptions:
-            seances = (f"{seances[0]}, sauf {exceptions} exception{'s' if exceptions > 1 else ''}", PARTIEL)
+    seances = niveaux[r.niveau_general]
+    if exceptions:
+        seances = (f"{seances[0]}, sauf {exceptions} exception{'s' if exceptions > 1 else ''}", PARTIEL)
     if getattr(r, "is_authenticated", False) and r.pk:  # compte réel : droits effectifs
         effectifs = Droits(r)
-        lit_des_seances = seul or bool(effectifs.activites_lisibles)
-        modifie_des_seances = not seul and bool(effectifs.activites_modifiables)
+        lit_des_seances = bool(effectifs.activites_lisibles)
+        modifie_des_seances = bool(effectifs.activites_modifiables)
     else:  # profil préréglé : pas d'exception par secteur
-        lit_des_seances = seul or r.niveau_general != Niveau.AUCUN
-        modifie_des_seances = not seul and r.niveau_general == Niveau.MODIFICATION
-    fiches = Niveau.AUCUN if seul else r.participants
-    if not r.peut_pointer or not lit_des_seances:
-        pointage = ("Non", NON)
-    else:
-        pointage = ("Sur ses séances", PARTIEL) if seul else ("Oui", OUI)
+        lit_des_seances = r.niveau_general != Niveau.AUCUN
+        modifie_des_seances = r.niveau_general == Niveau.MODIFICATION
+    fiches = r.participants
+    pointage = ("Oui", OUI) if r.peut_pointer and lit_des_seances else ("Non", NON)
     lignes = [
         ("seances", "Séances et inscrits (inscrire, créer, modifier, annuler)", "Séances", seances),
         ("pointage", "Faire le pointage", "Pointage", pointage),
@@ -279,16 +248,16 @@ def resume_reglages(r, exceptions=0):
           Niveau.AUCUN: ("Non", NON)}[fiches]),
         ("renouvellement", "Préparer le renouvellement de fin d’année", "Renouvellement",
          oui_non(fiches == Niveau.MODIFICATION)),
-        ("absences", "Absences répétées", "Absences répétées", oui_non(not seul)),
+        ("absences", "Absences répétées", "Absences répétées", oui_non(True)),
         ("statistiques", "Statistiques et export Excel", "Statistiques",
-         oui_non(not seul and r.statistiques and lit_des_seances)),
+         oui_non(r.statistiques and lit_des_seances)),
         ("referentiels", "Activités, formules, sites, lieux et intervenants", "Activités et listes",
-         oui_non(not seul and r.referentiels)),
-        ("parametres", "Paramètres et textes des e-mails", "Paramètres", oui_non(not seul and r.parametres)),
-        ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(not seul and r.journal)),
-        ("comptes", "Comptes et droits des collègues", "Comptes et droits", oui_non(not seul and r.comptes)),
+         oui_non(r.referentiels)),
+        ("parametres", "Paramètres et textes des e-mails", "Paramètres", oui_non(r.parametres)),
+        ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(r.journal)),
+        ("comptes", "Comptes et droits des collègues", "Comptes et droits", oui_non(r.comptes)),
         ("donnees_personnelles", "Données personnelles : export et anonymisation d’une fiche",
-         "Données personnelles", oui_non(not seul and r.donnees_personnelles)),
+         "Données personnelles", oui_non(r.donnees_personnelles)),
     ]
     return [{"cle": cle, "question": question, "court": court, "reponse": reponse, "etat": etat}
             for cle, question, court, (reponse, etat) in lignes]

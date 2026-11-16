@@ -4,7 +4,7 @@
 {% block contenu %}
 <a class="back" href="{% url 'administration:comptes' %}">{% ic 'arrowL' %}Collègues et droits</a>
 <div class="pid mb24"><span class="avatar xl{% if not agent.is_active %} grey{% endif %}">{{ agent.initiales }}</span><div><h1>{{ agent.nom_complet }}</h1>
-  <div class="pills"><span class="pill pill-plum pill-lg">{{ agent.libelle_profil }}</span>{% if not agent.is_active %}<span class="pill pill-grey pill-lg">Désactivé</span>{% endif %}{% if intervenant %}<span class="pill pill-blue pill-lg">Intervenant : {{ intervenant.nom }}</span>{% endif %}</div></div></div>
+  <div class="pills"><span class="pill pill-plum pill-lg">{{ agent.libelle_profil }}</span>{% if not agent.is_active %}<span class="pill pill-grey pill-lg">Désactivé</span>{% endif %}</div></div></div>
 <div class="card pad">
   <div class="param"><div class="grow"><b>E-mail et connexion</b><span class="d">{{ agent.email }} · {{ agent.get_mode_connexion_display }}</span></div><a class="btn btn-secondary" href="{% url 'administration:compte_identite' agent.uuid %}">{% ic 'edit' %}Modifier</a></div>
   <div class="param"><div class="grow"><b>Droits</b><span class="d">{% if not agent.profil %}Droits personnalisés (aucun profil).{% elif ajuste %}Ajustés par rapport au profil « {{ agent.profil.nom }} ».{% else %}Ceux du profil « {{ agent.profil.nom }} ».{% endif %}</span>

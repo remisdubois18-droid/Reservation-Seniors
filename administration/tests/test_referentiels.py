@@ -49,10 +49,12 @@ class Referentiels(TestCase):
         for code, donnees in (
             ("lieux", {"nom": "Salle 4", "sites": [site.pk], "actif": "on"}),
             ("sites", {"nom": "Piscine municipale", "adresse": "1 avenue du Stade", "ordre": "3", "actif": "on"}),
-            ("intervenants", {"nom": "Anne Vidal", "exterieur": "on", "compte": "", "actif": "on"}),
         ):
             reponse = self.client.post(f"/administration/listes/{code}/nouveau/", donnees)
             self.assertEqual(reponse.status_code, 302, code)
+        reponse = self.client.post("/administration/intervenants/nouveau/",
+                                   {"nom": "Anne Vidal", "exterieur": "on", "actif": "on"})
+        self.assertEqual(reponse.status_code, 302)
         self.assertEqual(self.client.get("/administration/listes/inconnu/").status_code, 404)
 
     def test_reserve_a_qui_en_a_le_droit(self):

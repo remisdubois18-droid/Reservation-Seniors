@@ -11,17 +11,30 @@ class FeuillePointage(models.Model):
     class Source(models.TextChoices):
         EN_LIGNE = "en_ligne", "En ligne"
         HORS_CONNEXION = "hors_connexion", "Hors connexion"
+        LIEN = "lien", "Lien de pointage (intervenant extérieur)"
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     seance = models.OneToOneField("core.Seance", on_delete=models.CASCADE, related_name="feuille")
     valide_le = models.DateTimeField("validé le")
     valide_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Pointage fait par un intervenant extérieur avec son lien (sans compte).
+    valide_par_intervenant = models.ForeignKey(
+        "core.Intervenant", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     source = models.CharField(max_length=16, choices=Source.choices, default=Source.EN_LIGNE)
     version = models.PositiveIntegerField(default=1)
     modifie_le = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "feuille de pointage"
+
+    @property
+    def valide_par_libelle(self):
+        if self.valide_par_id:
+            return str(self.valide_par)
+        if self.valide_par_intervenant_id:
+            return f"{self.valide_par_intervenant.nom} (intervenant extérieur, lien de pointage)"
+        return ""
 
 
 class LignePointage(models.Model):

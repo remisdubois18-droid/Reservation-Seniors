@@ -1,0 +1,81 @@
+"""Intervenants (personnes qui animent les séances) et lien de pointage des intervenants extérieurs.
+
+Le nom et le statut se gèrent avec le droit « activités et listes » ; le lien de pointage (e-mail, activités, date
+de fin, envoi, révocation) avec le droit « comptes et droits », car il donne accès aux noms des inscrits.
+"""
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+
+from administration.forms_referentiels import IntervenantForm
+from core import journal
+from core.decorators import exige
+from core.journal import C
+from core.models import Intervenant
+from core.services import lien_pointage
+
+
+def _section(request):
+    request.section = "administration"
+
+
+def _peut(d):
+    return d.peut_gerer_referentiels() or d.peut_gerer_comptes()
+
+
+@exige(_peut)
+def liste(request):
+    _section(request)
+    intervenants = list(Intervenant.objects.prefetch_related("activites_pointees").order_by("-actif", "nom"))
+    for i in intervenants:
+        i.lien_ok = lien_pointage.lien_utilisable(i)
+    return render(request, "administration/intervenants.html", {
+        "intervenants": intervenants,
+        "peut_base": request.droits.peut_gerer_referentiels(),
+        "peut_lien": request.droits.peut_gerer_comptes(),
+    })
+
+
+@exige(_peut)
+def intervenant(request, uuid=None):
+    _section(request)
+    instance = get_object_or_404(Intervenant, uuid=uuid) if uuid else None
+    peut_base, peut_lien = request.droits.peut_gerer_referentiels(), request.droits.peut_gerer_comptes()
+    if instance is None and not peut_base:
+        raise PermissionDenied
+    action = request.POST.get("action") if request.method == "POST" else None
+    if action in ("envoyer_lien", "rendre_inutilisable"):
+        if instance is None or not peut_lien:
+            raise PermissionDenied
+        if action == "envoyer_lien":
+            try:
+                lien_pointage.envoyer(request, instance)
+            except lien_pointage.LienImpossible as erreur:
+                messages.error(request, erreur.message)
+            else:
+                messages.success(request, f"Lien de pointage envoyé à {instance.email}.")
+        else:
+            lien_pointage.rendre_inutilisable(request, instance)
+            messages.success(request, "Le lien ne fonctionne plus. Pour en donner un nouveau : « Envoyer le lien ».")
+        return redirect("administration:intervenant", uuid=instance.uuid)
+
+    avant_email = instance.email if instance else ""
+    form = IntervenantForm(request.POST or None, instance=instance, base=peut_base, lien=peut_lien)
+    if request.method == "POST" and form.is_valid():
+        objet = form.save()
+        journal.noter(request, C.PARAMETRES, "intervenant_modifie" if instance else "intervenant_cree",
+                      f"Intervenant « {objet.nom} » {'modifié' if instance else 'créé'}",
+                      details={champ: str(form.cleaned_data.get(champ)) for champ in form.changed_data
+                               if champ != "email"})
+        if instance and objet.email != avant_email:
+            # Adresse changée : le lien envoyé à l'ancienne adresse ne fonctionne plus.
+            lien_pointage.rendre_inutilisable(request, objet, raison="adresse e-mail changée")
+        if not objet.exterieur or not objet.actif:
+            lien_pointage.rendre_inutilisable(request, objet, raison="intervenant désactivé ou non extérieur")
+        messages.success(request, "Enregistré.")
+        return redirect("administration:intervenant", uuid=objet.uuid)
+    return render(request, "administration/intervenant_form.html", {
+        "form": form, "instance": instance, "peut_lien": peut_lien,
+        "lien_ok": bool(instance) and lien_pointage.lien_utilisable(instance),
+    })

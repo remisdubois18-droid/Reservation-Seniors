@@ -53,12 +53,6 @@ class ListeEtFiche(TestAvecHeure):
         self.assertEqual(client.get(f"/participants/fiche/{self.p.uuid}/").status_code, 403)
         self.assertEqual(client.get("/participants/absences-repetees/").status_code, 200)
 
-    def test_intervenant_aucun_acces(self):
-        client = Client()
-        connecter(client, creer_agent("intervenant"))
-        self.assertEqual(client.get("/participants/").status_code, 403)
-        self.assertEqual(client.get("/participants/absences-repetees/").status_code, 403)
-
     def test_fiche_desactivee_lecture_seule(self):
         p = creer_participant(actif=False)
         reponse = self.client.get(f"/participants/fiche/{p.uuid}/")

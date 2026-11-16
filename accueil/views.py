@@ -181,7 +181,7 @@ def pointage(request, uuid):
                 **contexte, "lignes": lignes, "presences": presences, "absents": absents,
                 "nb_presents": len(lignes) - len(absents), "correction": True, "post": request.POST,
                 "ecart_appareil": True, "changements": changements, "version": version,
-                "valide_par": feuille.valide_par if feuille else None,
+                "valide_par": feuille.valide_par_libelle if feuille else None,
             })
         if request.POST.get("confirme") != "1":
             return render(request, "accueil/pointage_confirmer.html", {

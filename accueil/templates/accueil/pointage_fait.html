@@ -8,7 +8,7 @@
   <p class="lead">{{ seance.activite.nom }} · {{ seance.date|date_relative }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}</p>
   <div class="bign"><div class="g"><b>{{ resume.nb_presents }}</b><span>{{ resume.nb_presents|pluriel:"présent,présents" }}</span></div><div class="r"><b>{{ resume.nb_absents }}</b><span>{{ resume.nb_absents|pluriel:"absent,absents" }}</span></div></div>
   {% if resume.absents %}<p class="mt20 lead"><b>{{ resume.nb_absents|pluriel:"Absent,Absents" }} :</b> {% for p in resume.absents %}{{ p.prenom }} {{ p.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-  <p class="muted mt12">Validé le {{ feuille.valide_le|date_heure }}{% if feuille.valide_par %} par {{ feuille.valide_par }}{% endif %}{% if feuille.source == 'hors_connexion' %} (hors connexion){% endif %}{% if feuille.version > 1 %} · corrigé {{ feuille.version|add:"-1" }} fois{% endif %}.</p>
+  <p class="muted mt12">Validé le {{ feuille.valide_le|date_heure }}{% if feuille.valide_par_libelle %} par {{ feuille.valide_par_libelle }}{% endif %}{% if feuille.source == 'hors_connexion' %} (hors connexion){% endif %}{% if feuille.version > 1 %} · corrigé {{ feuille.version|add:"-1" }} fois{% endif %}.</p>
   <div class="done-actions"><a class="btn btn-primary btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Retour aux activités du jour</a><a class="btn btn-secondary btn-lg" href="?corriger=1">{% ic 'edit' %}Corriger le pointage</a></div>
 </div>
 {% endblock %}

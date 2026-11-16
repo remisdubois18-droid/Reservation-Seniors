@@ -5,7 +5,7 @@
 <a class="back" href="{% url 'accueil:ecarts' %}">{% ic 'arrowL' %}Écarts de pointage</a>
 <div class="row mb20">{% aico envoi.seance.activite 'lg' %}<div><div class="eyebrow">Écart de pointage</div><h1>{{ envoi.seance.activite.nom }}</h1><div class="lead mt8">{{ envoi.seance.date|date_longue }} · {{ envoi.seance.heure_debut|heure }}</div></div></div>
 <div class="grid g2 mb20">
-  <div class="card pad"><div class="card-title">{% ic 'check' %}Déjà validé</div><p>{% if feuille %}Le {{ feuille.valide_le|date_heure }} par {{ feuille.valide_par|default:"—" }}{% endif %}</p></div>
+  <div class="card pad"><div class="card-title">{% ic 'check' %}Déjà validé</div><p>{% if feuille %}Le {{ feuille.valide_le|date_heure }} par {{ feuille.valide_par_libelle|default:"—" }}{% endif %}</p></div>
   <div class="card pad"><div class="card-title">{% ic 'tablet' %}Cet appareil (hors connexion)</div><p>Validé le {{ envoi.valide_sur_appareil_le|date_heure }} par {{ envoi.agent|default:"—" }}</p></div>
 </div>
 <div class="card pad"><div class="card-title">Différences</div><div class="hist">

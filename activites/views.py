@@ -37,7 +37,7 @@ def _section(request):
 
 def _seance_visible(request, uuid):
     seance = get_object_or_404(Seance.objects.select_related("activite", "lieu", "intervenant"), uuid=uuid)
-    if not request.droits.peut_voir_seance(seance) or request.droits.restreint:
+    if not request.droits.peut_voir_seance(seance):
         raise PermissionDenied
     return seance
 
@@ -178,7 +178,7 @@ def choisir_activite(request):
 
 def _activite_modifiable(request, uuid):
     activite = get_object_or_404(Activite, uuid=uuid, actif=True)
-    if not request.droits.peut_modifier_activite(activite) or request.droits.restreint:
+    if not request.droits.peut_modifier_activite(activite):
         raise PermissionDenied
     return activite
 

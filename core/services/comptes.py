@@ -9,7 +9,7 @@ from django.db import transaction
 from accounts.mails import envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
 from core import journal
 from core.journal import C
-from core.models import CHAMPS_DROITS, Agent, DroitSecteur, Intervenant, ModeConnexion, ModeleDroits, Niveau
+from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, Niveau
 
 
 class ErreurCompte(Exception):
@@ -23,7 +23,7 @@ def _gestionnaires_restants(sauf):
     la transaction : deux retraits de droits simultanés ne peuvent pas laisser zéro gestionnaire."""
     autres = list(
         Agent.objects.select_for_update()
-        .filter(is_active=True, comptes=True, seulement_ses_seances=False)
+        .filter(is_active=True, comptes=True)
         .exclude(pk=sauf.pk)
         .order_by("pk")
         .values_list("pk", flat=True)
@@ -57,19 +57,6 @@ def envoyer_acces(agent):
 
 
 @transaction.atomic
-def creer_acces_intervenant(par, intervenant, email):
-    """« Donner un accès pointage seul à un intervenant » : compte au profil intervenant, relié à l'intervenant."""
-    if intervenant.compte_id:
-        raise ErreurCompte("Cet intervenant a déjà un compte.")
-    agent = creer(par, email, intervenant.nom, ModeleDroits.objects.get(code="intervenant"))
-    intervenant.compte = agent
-    intervenant.save(update_fields=["compte"])
-    journal.noter(par, C.COMPTE, "acces_intervenant",
-                  f"Accès « pointage seul » donné à l’intervenant {intervenant.nom}", cible_agent=agent)
-    return agent
-
-
-@transaction.atomic
 def regler_droits(par, agent, droits, secteurs, modele=None):
     """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None}."""
     agent = Agent.objects.select_for_update().get(pk=agent.pk)
@@ -77,7 +64,7 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
     for champ in CHAMPS_DROITS:
         if champ in droits:
             setattr(agent, champ, droits[champ])
-    perd_gestion = avant["comptes"] and (not agent.comptes or agent.seulement_ses_seances)
+    perd_gestion = avant["comptes"] and not agent.comptes
     if perd_gestion and not _gestionnaires_restants(agent):
         raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
     if modele is not None:
@@ -115,7 +102,7 @@ def activer(par, agent, actif):
     if not actif:
         if agent.pk == getattr(par, "pk", None):
             raise ErreurCompte("Vous ne pouvez pas désactiver votre propre compte.")
-        if agent.comptes and not agent.seulement_ses_seances and not _gestionnaires_restants(agent):
+        if agent.comptes and not _gestionnaires_restants(agent):
             raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
     agent.is_active = actif
     agent.save(update_fields=["is_active"])
@@ -157,6 +144,3 @@ def modifier_modele(par, modele, droits):
                       details=changements)
     return changements
 
-
-def intervenants_sans_compte():
-    return Intervenant.objects.filter(actif=True, compte__isnull=True)

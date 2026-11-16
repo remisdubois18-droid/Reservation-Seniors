@@ -108,15 +108,17 @@ def _verrouiller(seance):
 
 
 @transaction.atomic
-def valider(agent, seance, presences, source=FeuillePointage.Source.EN_LIGNE, valide_le=None):
-    """Enregistre le pointage. `presences` : {participant_id: bool} ; un inscrit absent du dictionnaire est présent."""
+def valider(agent, seance, presences, source=FeuillePointage.Source.EN_LIGNE, valide_le=None, intervenant=None):
+    """Enregistre le pointage. `presences` : {participant_id: bool} ; un inscrit absent du dictionnaire est présent.
+    `intervenant` : intervenant extérieur qui pointe avec son lien (sans compte, `agent` vaut alors None)."""
     seance = _verrouiller(seance)
     if not ouvert(seance):
         raise ErreurPointage("ferme", "Le pointage de cette séance n’est pas ouvert.")
     if FeuillePointage.objects.filter(seance=seance).exists():
         raise ErreurPointage("deja_valide", "Ce pointage a déjà été validé : utilisez « Corriger le pointage ».")
     feuille = FeuillePointage.objects.create(
-        seance=seance, valide_le=valide_le or timeutils.now(), valide_par=agent, source=source
+        seance=seance, valide_le=valide_le or timeutils.now(), valide_par=agent, source=source,
+        valide_par_intervenant=intervenant,
     )
     lignes = [
         LignePointage(
@@ -135,7 +137,8 @@ def valider(agent, seance, presences, source=FeuillePointage.Source.EN_LIGNE, va
                   f"Pointage validé ({len(lignes) - nb_absents} présents, {nb_absents} absents"
                   f"{', hors connexion' if source == FeuillePointage.Source.HORS_CONNEXION else ''}) — "
                   f"{libelle_seance(seance)}",
-                  seance=seance, details={"absents": [ligne.participant_id for ligne in lignes if not ligne.present]})
+                  seance=seance, details={"absents": [ligne.participant_id for ligne in lignes if not ligne.present]},
+                  libelle=f"{intervenant.nom} (lien de pointage)" if intervenant else None)
     return feuille
 
 

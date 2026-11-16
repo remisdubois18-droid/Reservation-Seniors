@@ -3,7 +3,7 @@
 from django.core import mail
 from django.test import Client
 
-from core.models import Agent, DroitSecteur, Evenement, Intervenant, ModeleDroits, ModeleEmail, Parametres
+from core.models import Agent, DroitSecteur, Evenement, ModeleDroits, ModeleEmail, Parametres
 from core.permissions import Droits
 from core.services import comptes
 from core.tests.fabriques import (
@@ -11,9 +11,7 @@ from core.tests.fabriques import (
     connecter,
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
-    creer_seance,
     ensemble,
 )
 
@@ -24,7 +22,7 @@ class JeVeux(TestAvecHeure):
         connecter(client, creer_agent("administrateur"))
         reponse = client.get("/administration/")
         for tache in ("Ajouter un collègue", "Changer les droits d’une personne",
-                      "Donner un accès « pointage seul » à un intervenant", "Créer ou modifier une activité",
+                      "Envoyer un lien de pointage à un intervenant extérieur", "Créer ou modifier une activité",
                       "Gérer les formules", "Gérer les sites et les lieux", "Gérer les intervenants",
                       "Voir les personnes à contacter (sans e-mail)", "Préparer le renouvellement de fin d’année",
                       "Régler les paramètres", "Voir qui a modifié quoi (journal)"):
@@ -38,11 +36,11 @@ class JeVeux(TestAvecHeure):
         self.assertNotContains(reponse, "Régler les paramètres")
         self.assertContains(reponse, "Préparer le renouvellement")
         for adresse in ("/administration/collegues/", "/administration/parametres/", "/administration/journal/",
-                        "/administration/acces-intervenant/", "/administration/e-mails/"):
+                        "/administration/e-mails/"):
             self.assertEqual(client.get(adresse).status_code, 403, adresse)
 
-    def test_animateur_et_intervenant_sans_administration(self):
-        for profil in ("animateur", "intervenant"):
+    def test_animateur_sans_administration(self):
+        for profil in ("animateur",):
             client = Client()
             connecter(client, creer_agent(profil))
             self.assertEqual(client.get("/administration/").status_code, 403, profil)
@@ -132,18 +130,6 @@ class Collegues(TestAvecHeure):
         self.client.post(f"/administration/collegues/{agent.uuid}/reactiver/")
         agent.refresh_from_db()
         self.assertTrue(agent.is_active)
-
-    def test_acces_pointage_seul_pour_un_intervenant(self):
-        interv = creer_intervenant("Sophie Lambert")
-        reponse = self.client.post("/administration/acces-intervenant/", {
-            "intervenant": str(interv.uuid), "email": "sophie@exemple.fr",
-        })
-        self.assertContains(reponse, "pourra seulement pointer")
-        agent = Agent.objects.get(email="sophie@exemple.fr")
-        self.assertTrue(agent.seulement_ses_seances)
-        self.assertEqual(Intervenant.objects.get(pk=interv.pk).compte, agent)
-        sienne = creer_seance(creer_activite(), intervenant=interv)
-        self.assertTrue(Droits(agent).peut_pointer(sienne))
 
     def test_modifier_un_profil_prereglé(self):
         self.client.post("/administration/profils/agent/", {

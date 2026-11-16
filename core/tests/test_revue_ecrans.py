@@ -4,13 +4,12 @@ import datetime as dt
 
 from django.test import Client
 
-from core.models import Agent, DroitSecteur, Inscription, Parametres
+from core.models import Agent, DroitSecteur, Inscription
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
     creer_seance,
     ensemble,
@@ -19,24 +18,6 @@ from core.tests.fabriques import (
 
 S = Inscription.Statut
 MARDI = dt.date(2026, 11, 10)
-
-
-class IntervenantPointageSeul(TestAvecHeure):
-    def test_droit_08_intervenant_sans_ajout_ni_liste_des_fiches(self):
-        Parametres.objects.filter(pk=1).update(creation_rapide_pointage=True)
-        compte = creer_agent("intervenant")
-        interv = creer_intervenant(compte=compte)
-        seance = creer_seance(creer_activite(), date=MARDI, debut=(9, 30), fin=(10, 30), intervenant=interv)
-        inscrire_direct(creer_participant(prenom="Inscrite", nom="Ici"), seance)
-        creer_participant(prenom="Etrangere", nom="Ailleurs")
-        client = Client()
-        connecter(client, compte)
-        page = client.get(f"/accueil/pointage/{seance.uuid}/")
-        self.assertContains(page, "Inscrite Ici")
-        self.assertNotContains(page, "Ajouter une personne")
-        self.assertEqual(client.get(f"/accueil/pointage/{seance.uuid}/ajouter/").status_code, 403)
-        client.post(f"/accueil/pointage/{seance.uuid}/ajouter/", {"rapide": "1", "nom": "X", "prenom": "Y"})
-        self.assertFalse(Inscription.objects.filter(participant__nom="X").exists())
 
 
 class CoordonneesDansLeFormulaire(TestAvecHeure):

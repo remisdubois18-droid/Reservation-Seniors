@@ -2,7 +2,8 @@
 
 from django import forms
 
-from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu
+from core import timeutils
+from core.models import Activite, Ensemble, Formule, Intervenant, Lieu
 
 
 class LieuxAvecSites(forms.RadioSelect):
@@ -102,18 +103,39 @@ class EnsembleForm(forms.ModelForm):
 
 
 class IntervenantForm(forms.ModelForm):
+    """Intervenant : nom et statut (droit « activités et listes ») ; pour un intervenant extérieur, lien de pointage :
+    e-mail, activités qu'il pointe, date de fin (droit « comptes et droits », car le lien donne accès aux noms des
+    inscrits)."""
+
+    CHAMPS_BASE = ("nom", "exterieur", "actif")
+    CHAMPS_LIEN = ("email", "activites_pointees", "lien_valable_jusqu_au")
+
     class Meta:
         model = Intervenant
-        fields = ["nom", "exterieur", "compte", "actif"]
-        widgets = {"compte": forms.RadioSelect}
+        fields = ["nom", "exterieur", "actif", "email", "activites_pointees", "lien_valable_jusqu_au"]
+        widgets = {
+            "activites_pointees": forms.CheckboxSelectMultiple,
+            "lien_valable_jusqu_au": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+        labels = {"exterieur": "Intervenant extérieur (sans compte)", "email": "Son adresse e-mail"}
+        help_texts = {
+            "email": "Le lien de pointage lui est envoyé à cette adresse.",
+            "activites_pointees": "Le lien ouvre le pointage des séances du jour de ces activités, et rien d’autre.",
+            "lien_valable_jusqu_au": "Après cette date, le lien ne fonctionne plus.",
+        }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, base=True, lien=True, **kwargs):
         super().__init__(*args, **kwargs)
-        libres = Agent.objects.filter(is_active=True, intervenant__isnull=True)
-        if self.instance.pk and self.instance.compte_id:
-            libres = libres | Agent.objects.filter(pk=self.instance.compte_id)
-        self.fields["compte"].queryset = libres.order_by("nom_complet")
-        self.fields["compte"].empty_label = "Aucun compte"
-        self.fields["compte"].help_text = (
-            "Compte qui pourra pointer les séances de cet intervenant (accès « pointage seul »)."
-        )
+        for champ in (() if base else self.CHAMPS_BASE) + (() if lien else self.CHAMPS_LIEN):
+            del self.fields[champ]
+        if "activites_pointees" in self.fields:
+            actives = Activite.objects.filter(actif=True)
+            if self.instance.pk:
+                actives = actives | Activite.objects.filter(pk__in=self.instance.activites_pointees.values("pk"))
+            self.fields["activites_pointees"].queryset = actives.distinct().order_by("nom")
+        if "lien_valable_jusqu_au" in self.fields and not self.initial.get("lien_valable_jusqu_au"):
+            # Date de fin proposée : le 31 décembre (les adhésions vont du 1er janvier au 31 décembre).
+            self.initial["lien_valable_jusqu_au"] = timeutils.fin_annee(timeutils.today().year)
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()

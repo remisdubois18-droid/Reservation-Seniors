@@ -1,0 +1,21 @@
+{% extends "accueil/lien/_base.html" %}
+{% block titre %}Pointage — {{ seance.activite.nom }}{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'lien_pointage:accueil' jeton %}">{% ic 'arrowL' %}Mes séances du jour</a>
+<div class="row mb20">{% aico seance.activite 'lg' %}<div><h1>{{ seance.activite.nom }}</h1><div class="lead">{{ seance.date|date_longue }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}{% if seance.lieu %} · {{ seance.lieu }}{% endif %}</div></div></div>
+{% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
+{% if feuille %}
+<div class="notice g" role="status">{% ic 'check' %}<div class="grow"><b>Pointage enregistré :</b> {{ nb_presents }} {{ nb_presents|pluriel:"présent,présents" }}, {{ nb_absents }} {{ nb_absents|pluriel:"absent,absents" }}.{% if feuille.valide_par_libelle %} Validé par {{ feuille.valide_par_libelle }}.{% endif %} Pour une correction, prévenez le {{ service }}.</div></div>
+{% elif pas_ouvert %}
+<div class="notice a" role="status">{% ic 'clock' %}<div class="grow">Le pointage s’ouvre à l’heure de début de la séance ({{ seance.heure_debut|heure }}).</div></div>
+{% elif inscrits %}
+<form method="post" action="{% url 'lien_pointage:seance' jeton seance.uuid %}" novalidate>{% csrf_token %}
+  <p class="lead mb16">{{ inscrits|length }} {{ inscrits|length|pluriel:"personne inscrite,personnes inscrites" }}. Tout le monde est « Présent » au départ : touchez « Absent » pour une personne qui n’est pas venue.</p>
+  <div class="rows">{% for i in inscrits %}
+    <div class="lrow"><div class="grow"><div class="t1">{{ i.participant.prenom }} {{ i.participant.nom }}</div></div>
+      <div class="choix" role="group" aria-label="{{ i.participant.prenom }} {{ i.participant.nom }}"><label><input type="radio" name="etat-{{ i.participant.uuid }}" value="present"{% if i.present %} checked{% endif %}><span>Présent</span></label><label><input type="radio" name="etat-{{ i.participant.uuid }}" value="absent"{% if not i.present %} checked{% endif %}><span>Absent</span></label></div></div>
+  {% endfor %}</div>
+  <div class="form-foot"><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Valider le pointage</button></div>
+</form>
+{% else %}<div class="card pad-lg"><p class="lead">Personne n’est inscrit à cette séance.</p></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "accueil/lien/_base.html" %}
+{% block titre %}Valider le pointage{% endblock %}
+{% block contenu %}
+<h1 class="mb8">Valider le pointage ?</h1>
+<p class="lead mb20">{{ seance.activite.nom }} · {{ seance.heure_debut|heure }} — {{ nb_presents }} {{ nb_presents|pluriel:"présent,présents" }}, {{ absents|length }} {{ absents|length|pluriel:"absent,absents" }}.</p>
+{% if absents %}<div class="card pad-lg mb20"><div class="card-title">Absents</div><ul>{% for i in absents %}<li>{{ i.participant.prenom }} {{ i.participant.nom }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="{% url 'lien_pointage:seance' jeton seance.uuid %}">{% csrf_token %}
+  {% for i in inscrits %}<input type="hidden" name="etat-{{ i.participant.uuid }}" value="{% if i.present %}present{% else %}absent{% endif %}">{% endfor %}
+  <div class="form-foot"><button class="btn btn-quiet btn-lg" type="submit" name="modifier" value="1">Modifier</button><button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, valider</button></div>
+</form>
+{% endblock %}

@@ -9,6 +9,7 @@ Refusée en production. Toutes les personnes sont inventées ; les adresses sont
 
 import datetime as dt
 import random
+import secrets
 import unicodedata
 
 from django.conf import settings
@@ -76,7 +77,6 @@ COMPTES = [
     ("admin@exemple.fr", "Hélène Administratrice", "administrateur"),
     ("agent@exemple.fr", "Claire Fabre", "agent"),
     ("animateur@exemple.fr", "Julien Rey", "animateur"),
-    ("intervenant@exemple.fr", "Sophie Lambert", "intervenant"),
 ]
 MOT_DE_PASSE_DEMO = "Demo-Seniors-2026!"
 
@@ -128,14 +128,23 @@ class Command(BaseCommand):
             lieux.setdefault(lieu, Lieu.objects.get_or_create(nom=lieu)[0])
             lieux[lieu].sites.add(Ensemble.objects.get(nom=ens))
             if interv not in intervenants:
-                compte = agents["intervenant"] if interv == "Sophie Lambert" else None
-                intervenants[interv] = Intervenant.objects.create(nom=interv, exterieur=ext, compte=compte)
+                intervenants[interv] = Intervenant.objects.create(nom=interv, exterieur=ext)
             activite = Activite.objects.create(
                 nom=nom, ensemble=Ensemble.objects.get(nom=ens), description=desc, lieu_defaut=lieux[lieu],
                 intervenant_defaut=intervenants[interv], capacite_defaut=cap, pictogramme=picto, couleur=couleur,
             )
             activite.formules.set(Formule.objects.filter(nom__in=formules))
             activites.append((activite, creneaux))
+            if ext:  # intervenant extérieur : lien de pointage pour ses activités, valable jusqu'au 31 décembre
+                intervenant = intervenants[interv]
+                intervenant.activites_pointees.add(activite)
+                if not intervenant.jeton_pointage:
+                    simple = unicodedata.normalize("NFKD", interv).encode("ascii", "ignore").decode()
+                    intervenant.email = f"{simple.lower().replace(' ', '.')}@exemple.fr"
+                    intervenant.jeton_pointage = secrets.token_urlsafe(32)
+                    intervenant.lien_valable_jusqu_au = timeutils.fin_annee(annee)
+                    intervenant.lien_envoye_le = timeutils.now()
+                    intervenant.save()
 
         participants = []
         for i, (prenom, nom) in enumerate(PARTICIPANTS, start=1):

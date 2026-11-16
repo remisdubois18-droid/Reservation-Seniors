@@ -19,11 +19,15 @@ from core.security import client_ip
 PREFIXES_PUBLICS = (
     "/connexion/",
     "/annuler/",
+    "/pointage/",
     "/static/",
     "/sante",
     "/manifest.webmanifest",
     "/sw.js",
 )
+
+# Pages dont l'adresse contient un jeton personnel (lien reçu par e-mail).
+PREFIXES_A_JETON = ("/annuler/", "/pointage/")
 
 SESSION_MFA = "mfa_verifie"
 SESSION_CONNEXION_LE = "connexion_le"
@@ -126,9 +130,9 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path_info.startswith("/annuler/"):
-            # Toute réponse de la page d'annulation, pages d'erreur comprises : le jeton de l'adresse ne part jamais
-            # en référent et la page n'est pas gardée en cache.
+        if request.path_info.startswith(PREFIXES_A_JETON):
+            # Toute réponse des pages ouvertes par un lien personnel (annulation, pointage), pages d'erreur
+            # comprises : le jeton de l'adresse ne part jamais en référent et la page n'est pas gardée en cache.
             response["Referrer-Policy"] = "strict-origin"
             response["Cache-Control"] = "no-store"
         response.setdefault("Content-Security-Policy", self.POLICY)

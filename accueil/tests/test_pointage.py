@@ -21,7 +21,6 @@ from core.tests.fabriques import (
     connecter,
     creer_activite,
     creer_agent,
-    creer_intervenant,
     creer_participant,
     creer_seance,
     inscrire_direct,
@@ -67,22 +66,6 @@ class Accueil(TestAvecHeure):
         AContacter.objects.create(participant=creer_participant(), raison="seance_annulee")
         self.assertContains(self.client.get("/accueil/"), "1 personne à contacter")
 
-    def test_intervenant_voit_seulement_ses_seances(self):
-        compte = creer_agent("intervenant")
-        interv = creer_intervenant(compte=compte)
-        sienne = creer_seance(creer_activite("Marche santé"), date=MARDI, debut=(11, 0), fin=(12, 0),
-                              intervenant=interv)
-        client = Client()
-        connecter(client, compte)
-        reponse = client.get("/accueil/")
-        self.assertContains(reponse, "Marche santé")
-        self.assertNotContains(reponse, "Gym douce")
-        self.assertEqual(client.get(f"/accueil/pointage/{self.en_cours.uuid}/").status_code, 403)
-        self.regler_heure(2026, 11, 10, 11, 5)
-        connecter(client, compte)
-        self.assertEqual(client.get(f"/accueil/pointage/{sienne.uuid}/").status_code, 200)
-        # Pas d'ajout de fiche ni d'accès aux autres écrans.
-        self.assertEqual(client.get("/participants/").status_code, 403)
 
 
 class Pointage(TestAvecHeure):

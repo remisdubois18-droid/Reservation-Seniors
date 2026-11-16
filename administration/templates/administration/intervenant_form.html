@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if instance %}{{ instance.nom }}{% else %}Ajouter un intervenant{% endif %}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:intervenants' %}">{% ic 'arrowL' %}Intervenants</a>
+<h1 class="mb20">{% if instance %}{{ instance.nom }}{% else %}Ajouter un intervenant{% endif %}</h1>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% if form.nom %}<div class="card pad-lg mb20"><h2 class="h2">L’intervenant</h2>
+    {% include "core/_champ.html" with champ=form.nom %}{% include "core/_champ.html" with champ=form.exterieur %}{% include "core/_champ.html" with champ=form.actif %}</div>{% endif %}
+  {% if form.email %}<div class="card pad-lg mb20"><h2 class="h2">{% ic 'tablet' %}Lien de pointage (intervenant extérieur)</h2>
+    <p class="muted mb16">Sans compte ni mot de passe : le lien ouvre seulement le pointage des séances du jour des activités cochées (prénoms et noms des inscrits). Il ne sert que si « Intervenant extérieur » est coché.</p>
+    {% include "core/_champ.html" with champ=form.email %}{% include "core/_choix.html" with champ=form.activites_pointees %}{% include "core/_champ.html" with champ=form.lien_valable_jusqu_au %}</div>{% endif %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:intervenants' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% if instance and peut_lien and instance.exterieur %}
+<div class="card pad-lg mt24"><h2 class="h2">Envoyer le lien</h2>
+  {% if lien_ok %}<p class="mb16"><span class="pill pill-green">{% ic 'check' %}Lien valable jusqu’au {{ instance.lien_valable_jusqu_au|date:"d/m/Y" }}</span>{% if instance.lien_envoye_le %} <span class="muted small">envoyé le {{ instance.lien_envoye_le|date_heure }}</span>{% endif %}</p>
+  {% else %}<p class="muted mb16">Pas de lien valable pour l’instant. Enregistrez d’abord l’e-mail, les activités et la date de fin, puis envoyez le lien.</p>{% endif %}
+  <div class="row">
+    <form method="post" data-confirmer="Envoyer le lien de pointage ?" data-confirmer-texte="Un e-mail avec son lien personnel part à {{ instance.email|default:'son adresse' }}." data-confirmer-bouton="Oui, envoyer">{% csrf_token %}<input type="hidden" name="action" value="envoyer_lien"><button class="btn btn-green" type="submit">{% ic 'mail' %}{% if lien_ok %}Renvoyer le lien{% else %}Envoyer le lien de pointage{% endif %}</button></form>
+    {% if instance.jeton_pointage %}<form method="post" data-confirmer="Rendre le lien inutilisable ?" data-confirmer-texte="Le lien déjà envoyé ne fonctionnera plus." data-confirmer-bouton="Oui, le rendre inutilisable">{% csrf_token %}<input type="hidden" name="action" value="rendre_inutilisable"><button class="btn btn-quiet" type="submit">{% ic 'lock' %}Rendre le lien inutilisable</button></form>{% endif %}
+  </div></div>
+{% endif %}
+{% endblock %}

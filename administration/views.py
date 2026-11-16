@@ -17,7 +17,6 @@ from django.urls import reverse
 
 from accounts.services import reinitialiser_double_authentification
 from administration.forms import (
-    AccesIntervenantForm,
     AnnulationParLienForm,
     DroitsForm,
     IdentiteForm,
@@ -36,7 +35,6 @@ from core.models import (
     EmailEnFile,
     EnvoiHorsConnexion,
     Evenement,
-    Intervenant,
     ModeleDroits,
     ModeleEmail,
     Parametres,
@@ -62,15 +60,15 @@ def accueil(request):
             ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"), ""),
             ("shield", "Changer les droits d’une personne", reverse("administration:comptes"), ""),
             ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"), ""),
-            ("tablet", "Donner un accès « pointage seul » à un intervenant",
-             reverse("administration:acces_intervenant"), ""),
+            ("tablet", "Envoyer un lien de pointage à un intervenant extérieur",
+             reverse("administration:intervenants"), ""),
         ]
     if d.peut_gerer_referentiels():
         taches += [
             ("calendar", "Créer ou modifier une activité", reverse("administration:activites"), ""),
             ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]), ""),
             ("pin", "Gérer les sites et les lieux", reverse("administration:sites"), ""),
-            ("user", "Gérer les intervenants", reverse("administration:referentiel", args=["intervenants"]), ""),
+            ("user", "Gérer les intervenants", reverse("administration:intervenants"), ""),
         ]
     if d.peut_voir_a_contacter():
         nb = AContacter.objects.filter(prevenu_le__isnull=True).count()
@@ -147,7 +145,6 @@ def compte(request, uuid):
         "secteurs": secteurs,
         "resume": resume_reglages(agent, len(secteurs)),
         "ajuste": reglages_differents(agent),
-        "intervenant": Intervenant.objects.filter(compte=agent).first(),
         "est_moi": agent.pk == request.user.pk,
     })
 
@@ -242,24 +239,6 @@ def compte_action(request, uuid, action):
         "question": question, "texte": f"{agent.nom_complet} — {texte}", "bouton": bouton, "icone": icone,
         "retour": retour, "classe_bouton": "btn-red" if action == "desactiver" else "btn-green",
     })
-
-
-@exige(lambda d: d.peut_gerer_comptes())
-def acces_intervenant(request):
-    """Donner un accès « pointage seul » à un intervenant : il ne voit que ses séances et ne peut que pointer."""
-    _section(request)
-    intervenants = list(comptes.intervenants_sans_compte())
-    form = AccesIntervenantForm(request.POST or None, intervenants=intervenants)
-    if request.method == "POST" and form.is_valid():
-        intervenant = get_object_or_404(Intervenant, uuid=form.cleaned_data["intervenant"])
-        try:
-            agent = comptes.creer_acces_intervenant(request.user, intervenant, form.cleaned_data["email"])
-        except comptes.ErreurCompte as erreur:
-            form.add_error(None, erreur.message)
-        else:
-            comptes.envoyer_acces(agent)
-            return render(request, "administration/collegue_cree.html", {"agent": agent, "intervenant": intervenant})
-    return render(request, "administration/acces_intervenant.html", {"form": form, "intervenants": intervenants})
 
 
 @exige(lambda d: d.peut_gerer_comptes())

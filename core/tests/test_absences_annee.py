@@ -142,9 +142,9 @@ class AbsencesRepetees(TestAvecHeure):
         inscription.refresh_from_db()
         self.assertEqual(inscription.statut, S.INSCRIT)
 
-    def test_rg23_visible_de_tous_les_agents_sauf_intervenant(self):
+    def test_rg23_visible_de_tous_les_agents(self):
         self._absences(3)
-        for profil, attendu in (("agent", 200), ("animateur", 200), ("gestionnaire", 200), ("intervenant", 403)):
+        for profil, attendu in (("agent", 200), ("animateur", 200), ("gestionnaire", 200)):
             client = Client()
             connecter(client, creer_agent(profil))
             reponse = client.get("/participants/absences-repetees/")
