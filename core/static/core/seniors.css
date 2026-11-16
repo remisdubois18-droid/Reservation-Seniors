@@ -488,3 +488,4 @@ details.suite[open] > summary{display:none}
 .choix label[hidden]{display:none}
 a.pill{min-height:48px;display:inline-flex;align-items:center}
 .lrow .pill{white-space:normal}
+.role-droits{margin-top:8px;font-size:15px;line-height:1.45;color:var(--ink)}.role-droits div{margin-top:3px}.role-droits .oui{color:var(--green)}.role-droits .non{color:var(--red)}.role-droits .ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}

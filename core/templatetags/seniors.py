@@ -108,3 +108,42 @@ def pourcent(valeur):
 @register.filter
 def lookup(dictionnaire, cle):
     return dictionnaire.get(cle) if dictionnaire else None
+
+
+# Ce que permet chaque droit, en langage courant (écran « Ajouter un collègue »).
+DROITS_EN_CLAIR = {
+    "seances": "gérer les séances et les inscriptions",
+    "pointage": "faire le pointage",
+    "ajout_sur_place": "ajouter quelqu’un au pointage",
+    "confirmer": "valider les inscriptions en attente de confirmation",
+    "participants": "voir et modifier les fiches des participants",
+    "coordonnees": "voir leur téléphone et leur e-mail",
+    "a_contacter": "voir les personnes à appeler",
+    "renouvellement": "préparer le renouvellement de fin d’année",
+    "absences": "voir les absences répétées",
+    "statistiques": "voir les statistiques",
+    "referentiels": "créer les activités, sites, lieux et intervenants",
+    "parametres": "régler les paramètres et les e-mails",
+    "journal": "consulter le journal",
+    "comptes": "ajouter des collègues et régler leurs droits",
+    "donnees_personnelles": "répondre aux demandes sur les données personnelles",
+}
+DROITS_PARTIELS = {"seances": "voir les séances et les inscrits", "participants": "voir les fiches des participants"}
+
+
+@register.filter
+def droits_du_role(modele):
+    """Ce que permet un profil préréglé, en deux listes en langage courant (calculées par le module des droits) :
+    {"tout": bool, "peut": [...], "ne_peut_pas": [...]}."""
+    from core.permissions import NON, PARTIEL, resume_reglages
+
+    peut, ne_peut_pas = [], []
+    for ligne in resume_reglages(modele):
+        texte = DROITS_EN_CLAIR.get(ligne["cle"], ligne["court"].lower())
+        if ligne["etat"] == NON:
+            ne_peut_pas.append(texte)
+        elif ligne["etat"] == PARTIEL:
+            peut.append(DROITS_PARTIELS.get(ligne["cle"], f"{texte} ({ligne['reponse'].lower()})"))
+        else:
+            peut.append(texte)
+    return {"tout": not ne_peut_pas, "peut": peut, "ne_peut_pas": ne_peut_pas}

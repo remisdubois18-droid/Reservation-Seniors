@@ -110,8 +110,11 @@ class EcransDesDroits(TestCase):
 
     def test_role_explique_a_l_ajout_d_un_collegue(self):
         reponse = self.client.get("/administration/collegues/ajouter/")
-        self.assertContains(reponse, "Organise les activités au quotidien")
-        self.assertContains(reponse, "Qui peut faire quoi avec chaque rôle ?")
+        self.assertContains(reponse, "organise les activités au quotidien")
+        self.assertContains(reponse, "tout faire dans l’application")  # administrateur
+        self.assertContains(reponse, "Ne peut pas :")
+        self.assertContains(reponse, "ajouter des collègues et régler leurs droits")
+        self.assertContains(reponse, "Comparer les rôles dans un tableau")
         gestionnaire = ModeleDroits.objects.get(code="gestionnaire")
         recap = self.client.post("/administration/collegues/ajouter/", {
             "nom_complet": "Marc Durand", "email": "marc.durand@exemple.fr", "profil": gestionnaire.pk,

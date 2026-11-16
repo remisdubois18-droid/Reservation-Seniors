@@ -195,4 +195,7 @@ Première version.
   libellé du droit « comptes » qui cite les liens de pointage.
 - « Inscrire une personne » : seules les personnes dont l'adhésion de l'année de la séance (active ou renouvelée)
   comprend l'une des formules de l'activité sont proposées ; l'écran rappelle les formules acceptées.
+- « Ajouter un collègue » : chaque rôle dit pour qui il est fait et ce qu'il **peut** / **ne peut pas** faire, en
+  langage courant (calculé par le module des droits, donc toujours juste) ; descriptions des rôles réécrites
+  (migration 0017, seulement si elles n'avaient pas été modifiées).
 
