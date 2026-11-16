@@ -98,7 +98,10 @@ class DroitsForm(forms.Form):
                                       required=False)
     parametres = forms.BooleanField(label="Régler les paramètres et les e-mails", required=False)
     journal = forms.BooleanField(label="Voir qui a modifié quoi (journal)", required=False)
-    comptes = forms.BooleanField(label="Gérer les comptes et les droits des collègues", required=False)
+    comptes = forms.BooleanField(
+        label="Gérer les comptes et les droits des collègues, et les liens de pointage des intervenants extérieurs",
+        required=False,
+    )
     donnees_personnelles = forms.BooleanField(label="Exporter ou anonymiser une fiche (données personnelles)",
                                               required=False)
 

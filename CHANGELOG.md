@@ -188,4 +188,9 @@ Première version.
   protections que le lien d'annulation. Point ouvert PO-19 sans objet (les activités sont choisies par
   l'administration).
 - Installation existante : reprendre `deploy/nginx/seniors.conf` (`location ~ ^/(annuler|pointage)/`).
+- Relecture contradictoire : anciens comptes « pointage seul » désactivés et vidés de leurs droits (une réactivation
+  ne rend rien) ; seul un intervenant relié à un tel compte devient « extérieur » ; adresse de la salle quand elle
+  n'est pas du site de l'activité ; lieu par défaut conservé au chargement du formulaire ; nom de lieu déjà pris
+  expliqué ; message clair si la validation par lien échoue au dernier moment ; pastilles tactiles de 48 px ;
+  libellé du droit « comptes » qui cite les liens de pointage.
 

@@ -96,10 +96,11 @@
       var form = bloc.closest('form');
       var nom = bloc.dataset.lieuxDuSite;
       if (!form) return;
-      function appliquer() {
+      function appliquer(changement) {
         var site = form.querySelector('input[name="' + nom + '"]:checked');
         bloc.querySelectorAll('input[data-sites]').forEach(function (input) {
-          var visible = !site || input.dataset.sites.split(' ').indexOf(site.value) >= 0;
+          // Au chargement, le lieu déjà choisi reste visible et coché (même s'il n'est plus du site).
+          var visible = !site || input.dataset.sites.split(' ').indexOf(site.value) >= 0 || (!changement && input.checked);
           input.closest('label').hidden = !visible;
           if (!visible && input.checked) {
             input.checked = false;
@@ -108,8 +109,10 @@
           }
         });
       }
-      form.querySelectorAll('input[name="' + nom + '"]').forEach(function (r) { r.addEventListener('change', appliquer); });
-      appliquer();
+      form.querySelectorAll('input[name="' + nom + '"]').forEach(function (r) {
+        r.addEventListener('change', function () { appliquer(true); });
+      });
+      appliquer(false);
     });
   }
 

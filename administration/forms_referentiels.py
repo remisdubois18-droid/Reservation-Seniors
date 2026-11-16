@@ -66,7 +66,9 @@ class ActiviteForm(forms.ModelForm):
     def clean(self):
         donnees = super().clean()
         site, lieu = donnees.get("ensemble"), donnees.get("lieu_defaut")
-        if site and lieu and not lieu.sites.filter(pk=site.pk).exists():
+        inchange = self.instance.pk and self.instance.lieu_defaut_id == getattr(lieu, "pk", None) \
+            and self.instance.ensemble_id == getattr(site, "pk", None)
+        if site and lieu and not inchange and not lieu.sites.filter(pk=site.pk).exists():
             self.add_error("lieu_defaut", f"Ce lieu n’est pas rattaché au site « {site} » : choisissez un lieu de ce "
                                           "site, ou rattachez-le dans Sites et lieux.")
         return donnees
@@ -93,6 +95,16 @@ class LieuForm(forms.ModelForm):
             actifs = actifs | Ensemble.objects.filter(pk__in=self.instance.sites.values("pk"))
         self.fields["sites"].queryset = actifs.distinct()
         self.fields["sites"].error_messages["required"] = "Cochez au moins un site."
+
+    def clean_nom(self):
+        nom = self.cleaned_data["nom"].strip()
+        autre = Lieu.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk).first()
+        if autre:
+            sites = ", ".join(s.nom for s in autre.sites.all()) or "aucun site"
+            raise forms.ValidationError(
+                f"Le lieu « {autre.nom} » existe déjà (sites : {sites}). S’il s’agit de la même salle, ouvrez-le "
+                "dans Sites et lieux et cochez aussi ce site ; sinon, donnez-lui un autre nom.")
+        return nom
 
 
 class EnsembleForm(forms.ModelForm):

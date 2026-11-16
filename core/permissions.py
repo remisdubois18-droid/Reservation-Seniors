@@ -255,7 +255,8 @@ def resume_reglages(r, exceptions=0):
          oui_non(r.referentiels)),
         ("parametres", "Paramètres et textes des e-mails", "Paramètres", oui_non(r.parametres)),
         ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(r.journal)),
-        ("comptes", "Comptes et droits des collègues", "Comptes et droits", oui_non(r.comptes)),
+        ("comptes", "Comptes et droits des collègues, liens de pointage des intervenants extérieurs",
+         "Comptes et droits", oui_non(r.comptes)),
         ("donnees_personnelles", "Données personnelles : export et anonymisation d’une fiche",
          "Données personnelles", oui_non(r.donnees_personnelles)),
     ]

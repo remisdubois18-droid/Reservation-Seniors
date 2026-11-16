@@ -13,7 +13,10 @@ def convertir_acces_pointage_seul(apps, schema_editor):
     Activite = apps.get_model("core", "Activite")
     Seance = apps.get_model("core", "Seance")
     ModeleDroits = apps.get_model("core", "ModeleDroits")
-    for intervenant in Intervenant.objects.filter(compte__isnull=False).select_related("compte"):
+    DroitSecteur = apps.get_model("core", "DroitSecteur")
+    for intervenant in Intervenant.objects.filter(
+        compte__isnull=False, compte__seulement_ses_seances=True
+    ).select_related("compte"):
         if not intervenant.email:
             intervenant.email = intervenant.compte.email.lower()
         intervenant.exterieur = True
@@ -21,7 +24,15 @@ def convertir_acces_pointage_seul(apps, schema_editor):
         activites = set(Activite.objects.filter(intervenant_defaut=intervenant).values_list("pk", flat=True))
         activites |= set(Seance.objects.filter(intervenant=intervenant).values_list("activite_id", flat=True))
         intervenant.activites_pointees.set(activites)
-    Agent.objects.filter(seulement_ses_seances=True).update(is_active=False)
+    # Comptes « pointage seul » : désactivés ET sans aucun droit, pour qu'une réactivation ne leur rende pas des
+    # droits que « pointage seul » bloquait.
+    aucun = {"niveau_general": "aucun", "acces_coordonnees": "aucune", "participants": "aucun", "peut_pointer": False,
+             "statistiques": False, "referentiels": False, "parametres": False, "journal": False, "comptes": False,
+             "donnees_personnelles": False}
+    anciens = Agent.objects.filter(seulement_ses_seances=True)
+    DroitSecteur.objects.filter(agent__in=anciens).delete()
+    anciens.update(is_active=False, profil=None, **aucun)
+    ModeleDroits.objects.filter(seulement_ses_seances=True).exclude(code="intervenant").update(**aucun)
     ModeleDroits.objects.filter(code="intervenant").delete()
 
 

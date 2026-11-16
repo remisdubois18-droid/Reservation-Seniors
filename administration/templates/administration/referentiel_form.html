@@ -3,7 +3,7 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 {% if ref.retour == 'administration:sites' %}<a class="back" href="{% url 'administration:sites' %}">{% ic 'arrowL' %}Sites et lieux</a>{% else %}<a class="back" href="{% url 'administration:referentiel' ref.code %}">{% ic 'arrowL' %}{{ ref.titre }}</a>{% endif %}
-<h1 class="mb8">{% if instance %}Modifier « {{ instance }} »{% else %}Ajouter un {{ ref.singulier }}{% endif %}</h1>
+<h1 class="mb8">{% if instance %}Modifier « {{ instance }} »{% else %}Ajouter : {{ ref.singulier }}{% endif %}</h1>
 <p class="muted mb20">{{ ref.aide }}</p>
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}

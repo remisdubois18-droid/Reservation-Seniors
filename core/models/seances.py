@@ -61,6 +61,9 @@ class Seance(models.Model):
         """Lieu indiqué aux participants (e-mails, page d'annulation) : la salle, le site de l'activité et son
         adresse — « Salle 2 – Maison des Aînés, 12 rue des Lilas »."""
         site = self.activite.ensemble
+        if self.lieu and not self.lieu.sites.filter(pk=site.pk).exists():
+            # Salle d'un autre site (activité changée de site…) : l'adresse est celle de la salle.
+            site = self.lieu.sites.order_by("ordre", "nom").first() or site
         site_texte = f"{site}, {site.adresse}" if site.adresse else str(site)
         return f"{self.lieu} – {site_texte}" if self.lieu else f"{site_texte} (salle à confirmer)"
 

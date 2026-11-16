@@ -85,3 +85,35 @@ class SitesEtLieux(TestAvecHeure):
         page = self.client.get("/statistiques/")
         self.assertContains(page, "Tous les sites")
         self.assertNotContains(page, "ensemble")
+
+
+class CorrectionsRelecture(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        connecter(self.client, creer_agent("administrateur"))
+        self.mda = Ensemble.objects.get(nom="Maison des Aînés")
+        self.utv = Ensemble.objects.get(nom="Université du Temps de Vivre")
+        self.utv.adresse = "3 place de la Mairie"
+        self.utv.save()
+
+    def test_adresse_de_la_salle_si_hors_du_site_de_l_activite(self):
+        amphi = creer_lieu("Amphithéâtre", sites=[self.utv])
+        seance = creer_seance(creer_activite("Gym", ens=self.mda), date=dt.date(2026, 11, 19), lieu=amphi)
+        self.assertEqual(seance.lieu_complet, "Amphithéâtre – Université du Temps de Vivre, 3 place de la Mairie")
+
+    def test_nom_de_lieu_deja_pris(self):
+        creer_lieu("Salle 1", sites=[self.mda])
+        reponse = self.client.post("/administration/listes/lieux/nouveau/",
+                                   {"nom": "salle 1", "sites": [self.utv.pk], "actif": "on"})
+        self.assertContains(reponse, "existe déjà (sites : Maison des Aînés)")
+
+    def test_lieu_par_defaut_inchange_accepte(self):
+        salle = creer_lieu("Salle MDA", sites=[self.mda])
+        activite = creer_activite("Gym", ens=self.mda, lieu_defaut=salle)
+        salle.sites.set([self.utv])
+        reponse = self.client.post(f"/administration/activites/{activite.uuid}/", {
+            "nom": "Gym douce", "ensemble": self.mda.pk, "lieu_defaut": salle.pk, "capacite_defaut": "12",
+            "pictogramme": "a_gym", "couleur": "vert", "formules": [1], "actif": "on"})
+        self.assertEqual(reponse.status_code, 302)
+        self.assertContains(self.client.get("/administration/listes/formules/nouveau/"), "Ajouter : formule")

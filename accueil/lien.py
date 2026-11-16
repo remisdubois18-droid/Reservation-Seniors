@@ -49,6 +49,11 @@ def accueil(request, jeton):
                                                          "jeton": jeton, "aujourdhui": timeutils.today()})
 
 
+def _compteurs(feuille):
+    return {"feuille": feuille, "nb_presents": feuille.lignes.filter(present=True).count(),
+            "nb_absents": feuille.lignes.filter(present=False).count()}
+
+
 def _presences(request, inscrits):
     return {i.participant_id: request.POST.get(f"etat-{i.participant.uuid}") != "absent" for i in inscrits}
 
@@ -70,9 +75,7 @@ def seance(request, jeton, uuid):
             "erreur": "Cette séance ne fait pas partie de vos séances du jour."}, status=404)
     feuille = pointage.feuille_de(seance)
     if feuille is not None:
-        contexte.update({"feuille": feuille, "nb_presents": feuille.lignes.filter(present=True).count(),
-                         "nb_absents": feuille.lignes.filter(present=False).count()})
-        return _rendu(request, "accueil/lien/seance.html", contexte)
+        return _rendu(request, "accueil/lien/seance.html", {**contexte, **_compteurs(feuille)})
     if not pointage.ouvert(seance):
         return _rendu(request, "accueil/lien/seance.html", {**contexte, "pas_ouvert": True})
     inscrits = pointage.inscrits_a_pointer(seance)
@@ -84,12 +87,14 @@ def seance(request, jeton, uuid):
             try:
                 lien_pointage.pointer(intervenant, seance, presences)
             except pointage.ErreurPointage as probleme:
-                contexte["erreur"] = (
-                    "Ce pointage vient d’être validé par quelqu’un d’autre : il n’a pas été remplacé."
-                    if probleme.code == "deja_valide" else probleme.message
-                )
-                return _rendu(request, "accueil/lien/seance.html", {
-                    **contexte, "feuille": pointage.feuille_de(seance)})
+                feuille = pointage.feuille_de(seance)
+                if probleme.code == "deja_valide" and feuille is not None:
+                    return _rendu(request, "accueil/lien/seance.html", {
+                        **contexte, **_compteurs(feuille),
+                        "erreur": "Ce pointage vient d’être validé par quelqu’un d’autre : il n’a pas été remplacé."})
+                return _rendu(request, "accueil/lien/accueil.html", {
+                    **contexte, "seances": list(lien_pointage.seances_du_jour(intervenant)),
+                    "aujourdhui": timeutils.today(), "erreur": probleme.message})
             return redirect("lien_pointage:seance", jeton=jeton, uuid=seance.uuid)
         if request.POST.get("modifier") != "1":
             absents = [i for i in inscrits if not i.present]

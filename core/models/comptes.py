@@ -74,7 +74,7 @@ class Droits(models.Model):
     referentiels = models.BooleanField("activités, formules, sites, lieux et intervenants", default=True)
     parametres = models.BooleanField("paramètres et textes des e-mails", default=True)
     journal = models.BooleanField("journal (qui a modifié quoi)", default=True)
-    comptes = models.BooleanField("comptes et droits des collègues", default=True)
+    comptes = models.BooleanField("comptes et droits des collègues, liens de pointage", default=True)
     donnees_personnelles = models.BooleanField(
         "données personnelles (export, anonymisation)", default=True
     )

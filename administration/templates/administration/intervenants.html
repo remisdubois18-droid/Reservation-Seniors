@@ -11,7 +11,7 @@
   <a class="lrow" href="{% url 'administration:intervenant' i.uuid %}"><span class="aico sm {% if i.exterieur %}c-ocre{% else %}c-prune{% endif %}">{% ic 'user' %}</span>
     <div class="grow"><div class="t1">{{ i.nom }}</div>
       <div class="t2">{% if i.exterieur %}Intervenant extérieur{% if i.activites_pointees.all %} · pointe : {% for a in i.activites_pointees.all %}{{ a.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% else %}Intervenant du service{% endif %}</div>
-      {% if i.exterieur %}<div class="mt8">{% if i.lien_ok %}<span class="pill pill-green">{% ic 'check' %}Lien de pointage valable jusqu’au {{ i.lien_valable_jusqu_au|date:"d/m/Y" }}</span>{% else %}<span class="pill pill-grey">Pas de lien de pointage valable</span>{% endif %}</div>{% endif %}</div>
+      {% if i.exterieur %}<div class="mt8">{% if i.lien_ok %}<span class="pill pill-green">{% ic 'check' %}Lien valable jusqu’au {{ i.lien_valable_jusqu_au|date:"d/m/Y" }}</span>{% else %}<span class="pill pill-grey">Pas de lien de pointage valable</span>{% endif %}</div>{% endif %}</div>
     {% if not i.actif %}<span class="pill pill-grey">Désactivé</span>{% endif %}{% ic 'edit' 'chev' %}</a>
   {% empty %}<div class="card pad muted">Aucun intervenant pour le moment.</div>{% endfor %}
 </div>
