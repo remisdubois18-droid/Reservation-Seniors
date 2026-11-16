@@ -26,7 +26,7 @@ pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de
 | `activites/` | Calendrier de la semaine, séance en onglets, création de séances, parcours d'inscription, retraits. |
 | `participants/` | Liste et fiche, adhésions, renouvellement, absences répétées, « À contacter ». |
 | `statistiques/` | Calculs (`calculs.py`), écran, export `.xlsx` (`xlsx.py`, bibliothèque standard). |
-| `administration/` | « Je veux… », comptes et droits, référentiels, paramètres, e-mails aux participants (envoi, copie, délai du rappel, textes, lien d'annulation), journal, RGPD. |
+| `administration/` | « Je veux… », comptes et droits, sites et lieux, intervenants et liens de pointage, référentiels, paramètres, e-mails aux participants (envoi, copie, délai du rappel, textes, lien d'annulation), journal, RGPD. |
 
 Règle de dépendance : les vues appellent les **services** (`core/services/*.py`) qui portent les règles de gestion et
 écrivent le journal ; les vues ne modifient jamais directement une inscription, un pointage ou un compte.
@@ -39,6 +39,7 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-27, droits des personnes |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
 | `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/`) |
+| `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) |
 | `comptes.py`, `hors_connexion.py` | comptes et droits ; pointage hors connexion |
 
 ## 3. Modèle de données
@@ -47,9 +48,9 @@ Toutes les entités exposées dans les adresses ont un identifiant interne non d
 sont stockées en UTC et affichées en heure de Paris (`core/timeutils.py`).
 
 ```text
-Ensemble ─< Activite >─< Formule            Agent (compte) ─< DroitSecteur (ensemble | activité, niveau)
-              │                                │    └── profil : ModeleDroits (préréglages modifiables)
-              ├─ lieu_defaut, intervenant_defaut └── Intervenant.compte (accès « pointage seul »)
+Ensemble (« site », adresse) ─< Activite >─< Formule   Agent (compte) ─< DroitSecteur (site | activité, niveau)
+   └─<> Lieu (un ou plusieurs sites)        │          │    └── profil : ModeleDroits (préréglages modifiables)
+              ├─ lieu_defaut, intervenant_defaut  Intervenant ─<> Activite (activités qu'il pointe : lien de pointage)
               └─< Seance (date, horaires, lieu, intervenant, capacité, statut)
                      ├─< Inscription (statut, position, série, retrait, justification) >── Participant
                      └── FeuillePointage ─< LignePointage ; ─< CorrectionPointage

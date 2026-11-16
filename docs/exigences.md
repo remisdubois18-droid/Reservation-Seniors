@@ -18,6 +18,7 @@ Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py tes
 | 7.5 Participants | Liste et fiche ; absences répétées en liste simple | `participants/views.py` |
 | 7.6 Statistiques | Questions et réponses + une carte par activité ; export Excel | `statistiques/` |
 | 7.7 Administration | « Je veux… » | `administration/views.py` (`accueil`) |
+| Sites et lieux | Deux niveaux, à la demande de l'auteur : le **site** (Maison des Aînés, Université du Temps de Vivre, site extérieur ; adresse facultative ; mot « ensemble » du cahier des charges) regroupe les activités et sert aux droits et aux statistiques ; le **lieu** (salle, parc…) est rattaché à un ou plusieurs sites. Pour une activité ou une séance, seuls les lieux de son site sont proposés. Les participants voient « salle – site, adresse ». | `administration/views_referentiels.py` (`sites`), `administration/tests/test_sites.py` |
 
 Principes d'interface appliqués partout : texte de base 18 px, zones tactiles d'au moins 48 px, contrastes AA,
 choix en boutons (aucun menu déroulant), aucun défilement horizontal, aucune action au survol, confirmation de toute
@@ -79,7 +80,7 @@ même »). Ouverture simultanée sur deux appareils : simple avertissement (`tes
 |---|---|---|---|
 | RG-21 | Seuil (3, paramètre) d'absences injustifiées, toutes activités, sur l'année civile (paramètre) : absences au pointage + retraits tardifs non justifiés. | `core/services/absences.py` | `test_rg21_*` |
 | RG-22 | Aucune action automatique ; au seuil, nouvelles inscriptions « à confirmer » (sans place ni e-mail par défaut) ; listées avec les absences répétées. | `statut_previsible`, `confirmer` | `test_rg22_*` |
-| RG-23 | Liste visible de tous les agents, sauf profil intervenant. | `Droits.peut_voir_absences` | `test_rg23_*` |
+| RG-23 | Liste visible de tous les agents (l'intervenant extérieur n'a pas de compte). | `Droits.peut_voir_absences` | `test_rg23_*` |
 
 ### 8.7 Année d'adhésion et renouvellement
 
@@ -127,12 +128,12 @@ profil » (code 403).
 | DROIT-01 | Profil « Agent » (défaut du service) : tout faire comme l'administrateur. | `test_droit_01_*` |
 | DROIT-02 | Administrateur : tout. | `test_droit_02_*` |
 | DROIT-03 | Animateur : pointage et lecture des inscrits, sans coordonnées ni statistiques. | `test_droit_03_*` |
-| DROIT-04 à 06 | Intervenant extérieur : uniquement ses séances, pointage seul, quels que soient ses autres réglages. | `test_droit_04_*` à `test_droit_06_*` |
+| DROIT-04 à 06 | Intervenant extérieur, à la demande de l'auteur : pas de compte, mais un **lien de pointage** personnel envoyé par e-mail (Administration → Intervenants, droit « comptes et droits »). Il ouvre seulement les séances du jour des activités cochées, les prénoms et noms de leurs inscrits et « Présent / Absent » ; ni fiches, ni coordonnées, ni autres jours, ni correction d'un pointage validé. Refusé après la date de fin, si le lien est rendu inutilisable, si l'adresse change, si l'intervenant est désactivé ou n'est plus « extérieur ». | `test_droit_04_*` à `test_droit_06_*` (`core/tests/test_lien_pointage.py`) |
 | DROIT-07 | Compte désactivé : aucun droit. | `test_droit_07_*` |
-| DROIT-10 à 13 | Secteurs (ensemble ou activité), niveaux aucun / lecture / modification, l'activité l'emporte sur l'ensemble. | `test_droit_10_*` à `test_droit_13_*` |
+| DROIT-10 à 13 | Secteurs (site ou activité), niveaux aucun / lecture / modification, l'activité l'emporte sur le site. | `test_droit_10_*` à `test_droit_13_*` |
 | DROIT-14, 15 | Coordonnées : aucune / celles de ses secteurs / toutes. | `test_droit_14_*`, `test_droit_15_*` |
 | DROIT-16 à 18 | Pointage, écrans et fonctions d'administration réglables un par un. | `test_droit_16_*` à `test_droit_18_*` |
-| DROIT-08 | Intervenant : ni liste des fiches ni création de fiche, même au pointage (« Ajouter une personne » masqué et refusé). | `test_droit_08_*` |
+| DROIT-08 | Lien de pointage : ni ajout sur place ni création de fiche, aucun lien vers les fiches. | `test_droit_08_*` |
 | DROIT-19 | Sans accès aux coordonnées d'une personne : ni affichées ni modifiables, même dans « Modifier la fiche ». | `test_droit_19_*` |
 | DROIT-20, 21 | Accueil et fiche : aucun bouton ni lien vers une action interdite (pointage, séance d'un autre secteur, justification). | `test_droit_20_*`, `test_droit_21_*` |
 | DROIT-22 | « Qui peut faire quoi ? » (Administration) : droits réels de chaque profil et résumé de chaque collègue, calculés par le module des droits ; un test vérifie qu'ils disent la même chose que les règles. | `core/tests/test_droits_lisibles.py` |

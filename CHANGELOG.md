@@ -173,3 +173,19 @@ Première version.
   contacter ») ; étape de confirmation de la page d'annulation par simple adresse (retour arrière sans erreur). Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
 - Rappel avant la séance **48 h avant** par défaut (au lieu de 24 h, migration 0012) : une annulation faite avec le
   lien du rappel dans les 24 h qui suivent reste avant le délai de retrait. Point ouvert PO-24 tranché.
+
+### Sites et lieux, lien de pointage des intervenants extérieurs (avant livraison)
+- **Sites et lieux** : « ensemble » devient « site » à l'écran (Maison des Aînés, Université du Temps de Vivre, site
+  extérieur), avec une adresse facultative ; les lieux (salle, parc…) sont rattachés à un ou plusieurs sites
+  (migration 0013). Pour une activité ou une séance, seuls les lieux de son site sont proposés (filtrage immédiat à
+  l'écran, contrôle par le serveur). Écran « Sites et lieux » ; droits et statistiques « par site » ; les
+  participants voient « salle – site, adresse » dans leurs e-mails.
+- **Intervenants extérieurs** : plus de compte « pointage seul » ni de profil « Intervenant » (migrations 0014 et
+  0015 : chaque compte de ce type devient un lien à envoyer, avec son adresse et ses activités). Administration →
+  Intervenants : e-mail, activités pointées, date de fin, « Envoyer le lien de pointage », « Rendre le lien
+  inutilisable » (droit « comptes et droits »). Le lien (`/pointage/<jeton>/`, sans compte) ouvre seulement les
+  séances du jour de ses activités et leur pointage (prénoms et noms, Présent / Absent, confirmation), avec les mêmes
+  protections que le lien d'annulation. Point ouvert PO-19 sans objet (les activités sont choisies par
+  l'administration).
+- Installation existante : reprendre `deploy/nginx/seniors.conf` (`location ~ ^/(annuler|pointage)/`).
+

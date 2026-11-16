@@ -16,10 +16,10 @@ Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
 | | |
 |---|---|
 | Pour les agents | Accueil « Activités du jour » et pointage (présent par défaut, hors connexion possible) ; calendrier de la semaine et séance en onglets (inscrits, liste d'attente, la séance) ; fiches des participants ; absences répétées ; personnes à contacter ; statistiques et export Excel. |
-| Pour l'administration | « Je veux… » : collègues et droits par secteur, accès « pointage seul » des intervenants, activités, formules, lieux, paramètres, e-mails aux participants (lesquels, quand, copie, textes), journal, renouvellement de fin d'année, données personnelles. |
+| Pour l'administration | « Je veux… » : collègues et droits par site, lien de pointage des intervenants extérieurs (sans compte), sites et lieux, activités, formules, paramètres, e-mails aux participants (lesquels, quand, copie, textes), journal, renouvellement de fin d'année, données personnelles. |
 | Sécurité | Double authentification obligatoire, HTTPS, limitation des essais, sessions limitées, en-têtes stricts, aucune donnée personnelle dans les adresses, journal de toutes les actions sensibles. Connexion facultative par l'annuaire (LDAP) ou le compte Microsoft (OIDC). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL 16/17 · gunicorn · nginx · timers systemd · Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
-| Qualité | 354 tests (chaque règle RG-xx, DROIT-xx et MAIL-xx a les siens), 91 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
+| Qualité | 363 tests (chaque règle RG-xx, DROIT-xx et MAIL-xx a les siens), 91 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
 
 ## Licence et propriété du code
 

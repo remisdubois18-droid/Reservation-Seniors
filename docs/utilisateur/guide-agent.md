@@ -115,12 +115,16 @@ Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fi
 
 ## 8. Les statistiques
 
-Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un ensemble ou
-les deux. Touchez **« Exporter pour Excel »** pour obtenir le fichier.
+Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un site ou
+tous. Touchez **« Exporter pour Excel »** pour obtenir le fichier.
 
-## 9. Intervenant extérieur (accès « pointage seul »)
+## 9. Intervenant extérieur (lien de pointage)
 
-Vous ne voyez que **vos séances**, sur l'Accueil, et vous pouvez seulement **faire le pointage** (paragraphes 1 à 3).
+Un intervenant extérieur n'a pas de compte : il reçoit par e-mail un **lien de pointage** personnel (envoyé par
+l'administration). Le jour de la séance, il ouvre ce lien : ses séances du jour s'affichent ; dès l'heure de début, il
+touche la séance, marque **« Absent »** les personnes qui ne sont pas venues (tout le monde est « Présent » au départ),
+puis **« Valider le pointage »** et **« Oui, valider »**. Pour une erreur après validation, il prévient le service :
+un agent corrige le pointage. Le lien ne marche pas sans réseau.
 
 ## 10. En cas de souci
 

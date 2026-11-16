@@ -66,7 +66,8 @@ migration, `participants/forms.py` (`FicheForm`), `core/services/participants.py
 
 `outils/apercu/fabriquer.sh` produit `dist/apercu-activites-seniors.html`, un seul fichier qui montre l'application
 telle qu'elle tourne en local : la page de connexion (page d'accueil du site, écran de départ), les écrans des quatre
-profils de démonstration, ce que voit une participante (exemples d'e-mails reçus, page personnelle d'annulation) et des
+profils de démonstration avec compte, ce que voit une participante (exemples d'e-mails reçus, page personnelle
+d'annulation), ce que voit une intervenante extérieure avec son lien de pointage et des
 exemples d'états après une action (récapitulatifs, séance annulée, « à contacter », annulation à qualifier…). Il s'ouvre dans un navigateur récent, sans
 serveur ; les remarques saisies dans l'aperçu se copient ou se téléchargent. Le script crée une base séparée
 `seniors_apercu` (la base de développement n'est pas touchée) et fige l'horloge au jeudi de la semaine en cours, à

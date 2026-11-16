@@ -20,25 +20,26 @@ rôle choisi permet.
 
 « Je veux… » → **Voir qui peut faire quoi selon le profil** (ou le bouton « Qui peut faire quoi ? » de « Collègues et
 droits ») : un tableau, une ligne par droit, une colonne par profil. On y règle aussi chaque profil (« Régler un profil
-préréglé ») ; cela ne change pas les comptes existants. Réglage de départ :
+préréglé ») ; cela ne change pas les comptes existants. Réglage de départ (un intervenant extérieur n'a pas de compte :
+voir « Intervenants extérieurs : le lien de pointage ») :
 
-| Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur | Intervenant extérieur |
-|---|---|---|---|---|---|
-| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement | Seulement celles qu’il anime |
-| Faire le pointage | Oui | Oui | Oui | Oui | Sur ses séances |
-| Ajouter une personne au pointage | Oui | Oui | Oui | Non | Non |
-| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non | Non |
-| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Non | Non |
-| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non | Non |
-| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non | Non |
-| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non | Non |
-| Absences répétées | Oui | Oui | Oui | Oui | Non |
-| Statistiques et export Excel | Oui | Oui | Oui | Non | Non |
-| Activités, formules, lieux et ensembles | Oui | Oui | Oui | Non | Non |
-| Paramètres et e-mails aux participants | Oui | Oui | Non | Non | Non |
-| Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
-| Comptes et droits des collègues | Oui | Oui | Non | Non | Non |
-| Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non | Non |
+| Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur |
+|---|---|---|---|---|
+| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
+| Faire le pointage | Oui | Oui | Oui | Oui |
+| Ajouter une personne au pointage | Oui | Oui | Oui | Non |
+| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non |
+| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Non |
+| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non |
+| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
+| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non |
+| Absences répétées | Oui | Oui | Oui | Oui |
+| Statistiques et export Excel | Oui | Oui | Oui | Non |
+| Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Non |
+| Paramètres et e-mails aux participants | Oui | Oui | Non | Non |
+| Journal : qui a modifié quoi | Oui | Oui | Non | Non |
+| Comptes et droits des collègues | Oui | Oui | Non | Non |
+| Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non |
 
 Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
 sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
@@ -50,8 +51,8 @@ Touchez la personne, puis « Changer les droits » :
 - **Partir d'un profil préréglé** (bouton) puis ajuster.
 - **Sur toutes les activités** : aucun accès, lecture (voir les séances et les inscrits) ou modification (inscrire,
   retirer, créer et modifier les séances).
-- **Exceptions par secteur** : un autre niveau pour un ensemble entier (Maison des Aînés…) ou pour une seule activité.
-  L'activité l'emporte sur l'ensemble.
+- **Exceptions par secteur** : un autre niveau pour un site entier (Maison des Aînés…) ou pour une seule activité.
+  L'activité l'emporte sur le site.
 - **Participants** : fiches (aucun accès, lecture, modification) et **coordonnées** (aucune, celles de ses secteurs,
   toutes).
 - **Autres fonctions** : pointage, statistiques, activités et listes, paramètres, journal, comptes et droits, données
@@ -60,18 +61,43 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
-## Donner un accès « pointage seul » à un intervenant
+## Intervenants extérieurs : le lien de pointage
 
-« Donner un accès « pointage seul » à un intervenant » : choisissez l'intervenant, tapez son e-mail. Il ne verra que
-les séances qu'il anime, et pourra seulement pointer. L'intervenant doit d'abord exister (« Gérer les lieux et les
-ensembles » → Intervenants).
+Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Envoyer un lien de pointage à
+un intervenant extérieur** (ou « Gérer les intervenants ») → l'intervenant (ou « Ajouter un intervenant ») :
 
-## Activités, formules, lieux, ensembles
+1. Cochez **« Intervenant extérieur »**, puis indiquez **son adresse e-mail**, **les activités qu'il pointe** et la
+   **date de fin** du lien (31 décembre proposé). Enregistrez.
+2. Touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son lien personnel.
+3. Le jour de la séance, le lien lui montre ses séances du jour ; dès l'heure de début, la liste des inscrits
+   (prénoms et noms seulement) avec « Présent / Absent », puis « Valider ». Il ne voit ni fiches, ni coordonnées, ni
+   autres jours, et ne peut pas corriger un pointage validé : les agents le corrigent si besoin. Le pointage indique
+   « validé par … (intervenant extérieur, lien de pointage) ».
 
-- **Créer ou modifier une activité** : nom, ensemble, description, lieu et intervenant par défaut, nombre de places,
-  pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne s'efface).
+**« Rendre le lien inutilisable »** si le lien a pu être transféré ; le lien cesse aussi de fonctionner après sa date
+de fin, si son adresse e-mail change, s'il est désactivé ou si « Intervenant extérieur » est décoché. Le lien se gère
+avec le droit « Comptes et droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de
+l'intervenant, avec le droit « Activités, formules, sites, lieux et intervenants ».
+
+## Sites et lieux
+
+« Je veux… » → **Gérer les sites et les lieux** :
+
+- un **site** regroupe des activités : Maison des Aînés, Université du Temps de Vivre, ou un site extérieur
+  (gymnase, piscine…), avec son **adresse** (facultative). Les droits des collègues et les statistiques peuvent se
+  régler par site ;
+- un **lieu** est l'endroit précis d'une séance (salle, parc…). Il est rattaché à un ou plusieurs sites (une salle
+  partagée sert à plusieurs). « Ajouter un lieu à ce site » le rattache directement.
+
+En créant une activité ou une séance, seuls **les lieux de son site** sont proposés. Les participants voient dans
+leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison des Aînés, 12 rue des Tilleuls »).
+
+## Activités et formules
+
+- **Créer ou modifier une activité** : nom, site, description, lieu (parmi ceux du site) et intervenant par défaut,
+  nombre de places, pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne
+  s'efface).
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
-- **Lieux, ensembles, intervenants** : même principe.
 
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
 même heure chaque semaine, jours fériés sautés si vous le souhaitez).
