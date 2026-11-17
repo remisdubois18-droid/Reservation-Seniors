@@ -19,7 +19,8 @@
 
 {% if onglet == 'inscrits' %}
   <div class="row wrap mb16"><span class="lead">{{ inscrits|length }} {{ inscrits|length|pluriel:"inscrit,inscrits" }} sur {{ seance.capacite }} places</span><span class="spacer"></span>
-    {% if peut_inscrire %}<a class="btn btn-primary" href="{% url 'activites:inscrire' seance.uuid %}">{% ic 'userPlus' %}Inscrire une personne</a>{% endif %}</div>
+    {% if peut_inscrire %}<a class="btn btn-primary" href="{% url 'activites:inscrire' seance.uuid %}">{% ic 'userPlus' %}Inscrire une personne</a>
+    {% elif peut_ajouter_sur_place %}{% if libres > 0 %}<a class="btn btn-primary" href="{% url 'accueil:ajouter' seance.uuid %}">{% ic 'userPlus' %}Ajouter une personne (séance commencée)</a>{% else %}<span class="btn btn-quiet is-disabled">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}{% endif %}</div>
   {% if a_confirmer %}
   <div class="card pad mb20"><div class="card-title">{% ic 'alert' %}À confirmer (absences répétées)</div>
     <p class="muted small mb12">Ces inscriptions ne sont pas encore valables. Sans confirmation, la personne n’est pas inscrite.</p>

@@ -198,4 +198,6 @@ Première version.
 - « Ajouter un collègue » : chaque rôle dit pour qui il est fait et ce qu'il **peut** / **ne peut pas** faire, en
   langage courant (calculé par le module des droits, donc toujours juste) ; descriptions des rôles réécrites
   (migration 0017, seulement si elles n'avaient pas été modifiées).
+- Séance commencée : la séance affiche « Ajouter une personne (séance commencée) » à la place de « Inscrire une
+  personne », pour une inscription de dernière minute (ajout sur place, RG-14 : dans la limite des places).
 

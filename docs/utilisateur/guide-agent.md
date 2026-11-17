@@ -30,7 +30,9 @@ droite (cela efface aussi les données gardées sur la tablette, sauf vos régla
 - Le pointage s'ouvre à l'heure de début de la séance (avant : bouton gris « Pointage le jour même »).
 - Boutons en haut de la liste : **ordre alphabétique** ou **ordre d'inscription**, et **« Prénom Nom »** ou
   **« Nom Prénom »**. La tablette se souvient de votre choix.
-- **Une personne non inscrite est venue ?** Touchez « Ajouter une personne », cherchez son nom, touchez-le. C'est
+- **Une personne non inscrite est venue, ou s'inscrit au dernier moment ?** Touchez « Ajouter une personne » (sur l'écran
+  de pointage, ou dans la séance : « Ajouter une personne (séance commencée) », pendant et après la séance),
+  cherchez son nom, touchez-le. C'est
   possible seulement s'il reste de la place.
 - **Une erreur ?** Rouvrez le pointage, touchez **« Corriger le pointage »**. Chaque correction est gardée.
 - Si une collègue a ouvert le même pointage sur une autre tablette, un message vous prévient. Vous pouvez continuer.

@@ -253,3 +253,19 @@ class RechercheSelonLaFormule(TestAvecHeure):
         for absent in (autre, ancienne, desactivee):
             self.assertNotContains(page, absent.nom)
         self.assertContains(page, "(Formule 1) sont proposées")
+
+
+class AjoutApresLeDebut(TestAvecHeure):
+    def test_rg14_ajouter_une_personne_seance_commencee(self):
+        seance = creer_seance(creer_activite("Gym douce"), date=dt.date(2026, 11, 10), debut=(9, 30), fin=(10, 30))
+        client = Client()
+        connecter(client, creer_agent("agent"))
+        page = client.get(f"/activites/seance/{seance.uuid}/")
+        self.assertNotContains(page, "Inscrire une personne")
+        self.assertContains(page, f"/accueil/pointage/{seance.uuid}/ajouter/")
+        retard = creer_participant(prenom="Retard")
+        client.post(f"/accueil/pointage/{seance.uuid}/ajouter/", {"participant": str(retard.uuid)})
+        self.assertTrue(Inscription.objects.filter(seance=seance, participant=retard, statut="inscrit").exists())
+        animateur = Client()
+        connecter(animateur, creer_agent("animateur"))
+        self.assertNotContains(animateur.get(f"/activites/seance/{seance.uuid}/"), "/ajouter/")

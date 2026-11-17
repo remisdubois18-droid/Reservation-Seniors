@@ -152,6 +152,9 @@ def seance(request, uuid):
             "peut_gerer": gere and not seance.annulee,
             "peut_inscrire": gere and not seance.annulee and not commencee,
             "peut_pointer": request.droits.peut_pointer(seance) and commencee and not seance.annulee,
+            # Séance commencée : une personne arrivée au dernier moment s'ajoute encore (RG-14, ajout sur place).
+            "peut_ajouter_sur_place": commencee and not seance.annulee and request.droits.peut_pointer(seance)
+            and request.droits.peut_voir_participants(),
             "commencee": commencee,
             "ferie": ferie(seance.date),
         },
