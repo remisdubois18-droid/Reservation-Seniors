@@ -200,4 +200,7 @@ Première version.
   (migration 0017, seulement si elles n'avaient pas été modifiées).
 - Séance commencée : la séance affiche « Ajouter une personne (séance commencée) » à la place de « Inscrire une
   personne », pour une inscription de dernière minute (ajout sur place, RG-14 : dans la limite des places).
+- Ajout sur place : séance complète → dépassement des places possible après confirmation, enregistré au nom de l'agent
+  (inscription, séance, journal) ; animateur désigné dans la fiche de l'activité → ajout possible sur ses activités
+  seulement ; intervenant extérieur : jamais (migration 0018). Point ouvert PO-15 tranché.
 

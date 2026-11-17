@@ -27,7 +27,7 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 |---|---|---|---|---|
 | Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
 | Faire le pointage | Oui | Oui | Oui | Oui |
-| Ajouter une personne au pointage | Oui | Oui | Oui | Non |
+| Ajouter une personne au pointage | Oui | Oui | Oui | Sur les activités où il est animateur |
 | Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non |
 | Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Non |
 | Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non |
@@ -97,6 +97,8 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
 - **Créer ou modifier une activité** : nom, site, description, lieu (parmi ceux du site) et intervenant par défaut,
   nombre de places, pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne
   s'efface).
+- **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés peuvent ajouter une personne au
+  pointage des séances de cette activité, même sans accès aux fiches ; sur les autres activités, non.
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
 
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et

@@ -129,7 +129,9 @@ def seance(request, uuid):
     if onglet not in ("inscrits", "attente", "seance"):
         onglet = "inscrits"
     inscrits = list(
-        seance.inscriptions.filter(statut=Statut.INSCRIT).select_related("participant").order_by("cree_le", "id")
+        seance.inscriptions.filter(statut=Statut.INSCRIT)
+        .select_related("participant", "depassement_autorise_par")
+        .order_by("cree_le", "id")
     )
     attente = list(regles.liste_attente(seance).select_related("participant"))
     a_confirmer = list(seance.inscriptions.filter(statut=Statut.A_CONFIRMER).select_related("participant"))
@@ -153,8 +155,8 @@ def seance(request, uuid):
             "peut_inscrire": gere and not seance.annulee and not commencee,
             "peut_pointer": request.droits.peut_pointer(seance) and commencee and not seance.annulee,
             # Séance commencée : une personne arrivée au dernier moment s'ajoute encore (RG-14, ajout sur place).
-            "peut_ajouter_sur_place": commencee and not seance.annulee and request.droits.peut_pointer(seance)
-            and request.droits.peut_voir_participants(),
+            "peut_ajouter_sur_place": commencee and not seance.annulee
+            and request.droits.peut_ajouter_sur_place(seance),
             "commencee": commencee,
             "ferie": ferie(seance.date),
         },

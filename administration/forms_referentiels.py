@@ -3,7 +3,7 @@
 from django import forms
 
 from core import timeutils
-from core.models import Activite, Ensemble, Formule, Intervenant, Lieu
+from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu
 
 
 class LieuxAvecSites(forms.RadioSelect):
@@ -30,7 +30,7 @@ class ActiviteForm(forms.ModelForm):
         model = Activite
         fields = [
             "nom", "ensemble", "description", "lieu_defaut", "intervenant_defaut", "capacite_defaut", "pictogramme",
-            "couleur", "formules", "actif",
+            "couleur", "formules", "animateurs", "actif",
         ]
         widgets = {
             "ensemble": forms.RadioSelect,
@@ -39,6 +39,7 @@ class ActiviteForm(forms.ModelForm):
             "pictogramme": forms.RadioSelect,
             "couleur": forms.RadioSelect,
             "formules": forms.CheckboxSelectMultiple,
+            "animateurs": forms.CheckboxSelectMultiple,
         }
 
     def __init__(self, *args, **kwargs):
@@ -56,6 +57,11 @@ class ActiviteForm(forms.ModelForm):
         self.fields["formules"].queryset = Formule.objects.filter(actif=True)
         self.fields["formules"].required = False  # message plus clair dans clean_formules
         self.fields["formules"].help_text = "Seules les personnes ayant l’une de ces formules pourront s’inscrire."
+        self.fields["animateurs"].queryset = Agent.objects.filter(is_active=True).order_by("nom_complet")
+        self.fields["animateurs"].help_text = (
+            "Collègues qui animent cette activité : même sans accès aux fiches, ils peuvent ajouter une personne au "
+            "pointage de ses séances (et seulement de celles-ci)."
+        )
 
     def clean_formules(self):
         formules = self.cleaned_data["formules"]

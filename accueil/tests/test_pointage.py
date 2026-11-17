@@ -153,14 +153,14 @@ class Pointage(TestAvecHeure):
         self.assertEqual(inscription.statut, S.INSCRIT)
         self.assertContains(self.client.get(self.url), "Ajouté(e) sur place")
 
-    def test_rg14_capacite_jamais_depassee(self):
+    def test_rg14_capacite_depassee_seulement_avec_accord(self):
         for _ in range(2):
             inscrire_direct(creer_participant(), self.seance)
         p = creer_participant()
         with self.assertRaises(services.ErreurPointage) as ctx:
             services.ajouter_sur_place(self.agent, self.seance, p)
         self.assertEqual(ctx.exception.code, "complet")
-        self.assertContains(self.client.get(self.url), "Complet : pas d’ajout possible")
+        self.assertContains(self.client.get(self.url), "Ajouter une personne (complet)")
 
     def test_rg14_ajout_apres_validation_devient_une_correction(self):
         services.valider(self.agent, self.seance, {})
@@ -206,3 +206,47 @@ class Pointage(TestAvecHeure):
         self.seance.statut = "annulee"
         self.seance.save()
         self.assertContains(self.client.get(self.url), "Séance annulée")
+
+
+class AjoutSurPlaceDepassementEtAnimateur(TestAvecHeure):
+    """RG-14 : dépassement des places tracé ; animateur seulement sur ses activités ; intervenant extérieur jamais."""
+
+    def setUp(self):
+        super().setUp()
+        self.gym = creer_activite("Gym douce")
+        self.seance = creer_seance(self.gym, date=MARDI, debut=(9, 30), fin=(10, 30), capacite=1)
+        inscrire_direct(creer_participant(prenom="Deja"), self.seance)
+        self.retard = creer_participant(prenom="Retard", nom="Martin")
+
+    def test_rg14_depassement_autorise_et_trace(self):
+        from core.models import Evenement
+
+        agent = creer_agent("agent", nom="Claire Fabre")
+        client = Client()
+        connecter(client, agent)
+        page = client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/")
+        self.assertContains(page, "La séance est complète.")
+        self.assertContains(page, "Oui, autoriser le dépassement")
+        client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/", {"participant": str(self.retard.uuid)})
+        self.assertFalse(Inscription.objects.filter(participant=self.retard).exists())  # sans accord : refusé
+        client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
+                    {"participant": str(self.retard.uuid), "depasser": "1"})
+        inscription = Inscription.objects.get(participant=self.retard)
+        self.assertEqual(inscription.depassement_autorise_par, agent)
+        evenement = Evenement.objects.get(action="depassement_places")
+        self.assertEqual(evenement.agent_libelle, "Claire Fabre")
+        self.assertIn("2 personnes pour 1 places", evenement.resume)
+        self.assertContains(client.get(f"/activites/seance/{self.seance.uuid}/"),
+                            "dépassement des places autorisé par Claire Fabre")
+
+    def test_animateur_seulement_sur_ses_activites(self):
+        animateur = creer_agent("animateur")
+        autre = creer_seance(creer_activite("Yoga"), date=MARDI, debut=(9, 0), fin=(10, 0))
+        client = Client()
+        connecter(client, animateur)
+        self.assertEqual(client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/").status_code, 403)
+        self.gym.animateurs.add(animateur)
+        self.assertEqual(client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/").status_code, 200)
+        self.assertEqual(client.get(f"/accueil/pointage/{autre.uuid}/ajouter/").status_code, 403)
+        self.assertContains(client.get(f"/accueil/pointage/{self.seance.uuid}/"), "Ajouter une personne")
+        self.assertNotContains(client.get(f"/accueil/pointage/{autre.uuid}/"), "Ajouter une personne")

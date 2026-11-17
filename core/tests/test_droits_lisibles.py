@@ -32,7 +32,8 @@ class ResumeFideleAuxRegles(TestCase):
                 attendus = {
                     "seances": d.peut_voir_activites(),
                     "pointage": agent.peut_pointer and d.peut_lire_activite(activite),
-                    "ajout_sur_place": agent.peut_pointer and d.peut_voir_participants(),
+                    # Sans accès aux fiches : seulement sur les activités où il est désigné animateur (partiel).
+                    "ajout_sur_place": agent.peut_pointer and d.peut_lire_activite(activite),
                     "confirmer": bool(d.activites_modifiables),
                     "participants": d.peut_voir_participants(),
                     "a_contacter": d.peut_voir_a_contacter(),

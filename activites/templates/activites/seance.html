@@ -20,7 +20,7 @@
 {% if onglet == 'inscrits' %}
   <div class="row wrap mb16"><span class="lead">{{ inscrits|length }} {{ inscrits|length|pluriel:"inscrit,inscrits" }} sur {{ seance.capacite }} places</span><span class="spacer"></span>
     {% if peut_inscrire %}<a class="btn btn-primary" href="{% url 'activites:inscrire' seance.uuid %}">{% ic 'userPlus' %}Inscrire une personne</a>
-    {% elif peut_ajouter_sur_place %}{% if libres > 0 %}<a class="btn btn-primary" href="{% url 'accueil:ajouter' seance.uuid %}">{% ic 'userPlus' %}Ajouter une personne (séance commencée)</a>{% else %}<span class="btn btn-quiet is-disabled">{% ic 'userPlus' %}Complet : pas d’ajout possible</span>{% endif %}{% endif %}</div>
+    {% elif peut_ajouter_sur_place %}<a class="btn btn-primary" href="{% url 'accueil:ajouter' seance.uuid %}">{% ic 'userPlus' %}Ajouter une personne (séance commencée{% if libres <= 0 %}, complet{% endif %})</a>{% endif %}</div>
   {% if a_confirmer %}
   <div class="card pad mb20"><div class="card-title">{% ic 'alert' %}À confirmer (absences répétées)</div>
     <p class="muted small mb12">Ces inscriptions ne sont pas encore valables. Sans confirmation, la personne n’est pas inscrite.</p>
@@ -36,7 +36,7 @@
   <div class="rows">
     {% for i in inscrits %}
     <div class="prow"><span class="avatar">{{ i.participant.initiales }}</span>
-      <div class="nm">{{ i.participant.nom_affiche }}<small>{% if i.ajoute_sur_place %}Ajouté(e) sur place{% elif i.depuis_liste_attente %}Depuis la liste d’attente{% elif i.serie_id %}Inscrit(e) chaque semaine{% else %}Inscrit(e) le {{ i.cree_le|date:"d/m/Y" }}{% endif %}</small></div>
+      <div class="nm">{{ i.participant.nom_affiche }}<small>{% if i.ajoute_sur_place %}Ajouté(e) sur place{% if i.depassement_autorise_par %} · dépassement des places autorisé par {{ i.depassement_autorise_par }}{% endif %}{% elif i.depuis_liste_attente %}Depuis la liste d’attente{% elif i.serie_id %}Inscrit(e) chaque semaine{% else %}Inscrit(e) le {{ i.cree_le|date:"d/m/Y" }}{% endif %}</small></div>
       {% if peut_inscrire %}<div class="acts"><a class="btn btn-danger btn-sm" href="{% url 'activites:retirer' i.uuid %}">{% ic 'userMinus' %}Retirer</a></div>{% endif %}
     </div>
     {% empty %}<div class="card pad muted">Personne n’est encore inscrit.</div>{% endfor %}

@@ -98,6 +98,14 @@ class Droits:
     def peut_pointer(self, seance):
         return self.actif and self.user.peut_pointer and self.peut_voir_seance(seance)
 
+    def anime_l_activite(self, activite):
+        return self.actif and activite.animateurs.filter(pk=self.user.pk).exists()
+
+    def peut_ajouter_sur_place(self, seance):
+        """RG-14 : ajouter une personne au pointage. Profils qui voient les fiches, ou animateur désigné pour
+        l'activité (sur ses activités seulement). Jamais l'intervenant extérieur (il n'a pas de compte)."""
+        return self.peut_pointer(seance) and (self.peut_voir_participants() or self.anime_l_activite(seance.activite))
+
     def peut_creer_seances(self):
         return self.actif and bool(self.activites_modifiables)
 
@@ -237,7 +245,8 @@ def resume_reglages(r, exceptions=0):
         ("seances", "Séances et inscrits (inscrire, créer, modifier, annuler)", "Séances", seances),
         ("pointage", "Faire le pointage", "Pointage", pointage),
         ("ajout_sur_place", "Ajouter une personne au pointage", "Ajout sur place",
-         oui_non(pointage[1] != NON and fiches != Niveau.AUCUN)),
+         ("Non", NON) if pointage[1] == NON else ("Oui", OUI) if fiches != Niveau.AUCUN
+         else ("Sur les activités où il est animateur", PARTIEL)),
         ("confirmer", "Confirmer ou non les inscriptions « à confirmer »", "Inscriptions à confirmer",
          oui_non(modifie_des_seances)),
         ("participants", "Fiches des participants", "Fiches", niveaux[fiches]),

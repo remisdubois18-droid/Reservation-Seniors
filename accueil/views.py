@@ -207,8 +207,8 @@ def pointage(request, uuid):
         "version": version,
         "autres_ouvertures": autres,
         "places_libres": regles.places_libres(seance),
-        "peut_ajouter": regles.places_libres(seance) > 0,
-        "ajout_autorise": request.droits.peut_voir_participants(),
+        "complet": regles.places_libres(seance) <= 0,
+        "ajout_autorise": request.droits.peut_ajouter_sur_place(seance),
     })
 
 
@@ -216,8 +216,8 @@ def ajouter(request, uuid):
     """RG-14 / RG-15 : ajouter une personne sur place (fiche existante, s'il reste de la place)."""
     request.section = "accueil"
     seance = _seance_pointable(request, uuid)
-    if not request.droits.peut_voir_participants():
-        raise PermissionDenied  # liste des fiches : jamais pour un intervenant « pointage seul » (section 9)
+    if not request.droits.peut_ajouter_sur_place(seance):
+        raise PermissionDenied  # fiches visibles, ou animateur désigné pour l'activité (RG-14)
     url_pointage = reverse("accueil:pointage", args=[seance.uuid])
     if seance.annulee or not services.ouvert(seance):
         return redirect(url_pointage)
@@ -237,16 +237,22 @@ def ajouter(request, uuid):
                     participant = services.creer_fiche_rapide(request.user, nom, prenom)
                 else:
                     participant = get_object_or_404(Participant, uuid=request.POST.get("participant"))
-                services.ajouter_sur_place(request.user, seance, participant)
+                services.ajouter_sur_place(request.user, seance, participant,
+                                           depasser=request.POST.get("depasser") == "1")
         except services.ErreurPointage as erreur:
             messages.error(request, erreur.message)
         else:
             messages.success(request, f"{participant.nom_affiche} est ajouté(e).")
         return redirect(url_pointage)
     deja = set(seance.inscriptions.filter(statut=Statut.INSCRIT).values_list("participant_id", flat=True))
+    personnes = Participant.objects.filter(actif=True).exclude(pk__in=deja)
+    if not request.droits.peut_voir_participants():
+        # Animateur sans accès aux fiches : seulement les personnes qui ont une formule de l'activité cette année.
+        personnes = personnes.filter(adhesions__annee=seance.date.year,
+                                     adhesions__formules__in=seance.activite.formules.all()).distinct()
     return render(request, "accueil/pointage_ajouter.html", {
         "seance": seance,
-        "personnes": Participant.objects.filter(actif=True).exclude(pk__in=deja).order_by("nom", "prenom"),
+        "personnes": personnes.order_by("nom", "prenom"),
         "places_libres": regles.places_libres(seance),
         "rapide": services.creation_rapide_autorisee() and request.droits.peut_modifier_participants(),
         "retour": url_pointage,

@@ -34,6 +34,11 @@ class Inscription(models.Model):
         SerieInscriptions, null=True, blank=True, on_delete=models.SET_NULL, related_name="inscriptions"
     )
     ajoute_sur_place = models.BooleanField("ajouté sur place", default=False)
+    # Ajout sur place alors que la séance était complète : l'agent qui a autorisé le dépassement des places.
+    depassement_autorise_par = models.ForeignKey(
+        "core.Agent", verbose_name="dépassement des places autorisé par", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
     # PO-01 : avec le paramètre « une inscription à confirmer réserve une place », seule une inscription « à
     # confirmer » créée alors qu'il restait une place la réserve (jamais au-delà de la capacité).
     place_reservee = models.BooleanField("place réservée en attendant la confirmation", default=False)

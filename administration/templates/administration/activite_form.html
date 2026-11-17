@@ -18,6 +18,7 @@
   <fieldset class="field"><legend>Couleur</legend>
     <div class="choix">{% for option in form.couleur %}<label>{{ option.tag }}<span class="aico sm c-{{ option.data.value }}">{% ic 'star' %}</span><span>{{ option.choice_label }}</span></label>{% endfor %}</div></fieldset>
   {% include "core/_choix.html" with champ=form.formules %}
+  {% include "core/_choix.html" with champ=form.animateurs %}
   {% include "core/_champ.html" with champ=form.actif %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:activites' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>

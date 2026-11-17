@@ -114,6 +114,11 @@ class Activite(models.Model):
     couleur = models.CharField("couleur", max_length=12, choices=COULEUR_CHOICES, default="vert")
     actif = models.BooleanField("active", default=True)
     formules = models.ManyToManyField(Formule, verbose_name="formules autorisées", related_name="activites")
+    # Animateurs (comptes du service) désignés pour l'activité : ils peuvent ajouter une personne au pointage de ses
+    # séances, même sans accès aux fiches des participants.
+    animateurs = models.ManyToManyField(
+        "core.Agent", verbose_name="animateurs de l’activité", blank=True, related_name="activites_animees"
+    )
 
     class Meta:
         ordering = ["nom"]

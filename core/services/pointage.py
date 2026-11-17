@@ -180,8 +180,9 @@ def corriger(agent, seance, presences):
 
 
 @transaction.atomic
-def ajouter_sur_place(agent, seance, participant):
-    """RG-14 : une fiche existante, seulement s'il reste de la place ; inscription pour cette séance seulement."""
+def ajouter_sur_place(agent, seance, participant, depasser=False):
+    """RG-14 : une fiche existante ; inscription pour cette séance seulement. Séance complète : refusé, sauf si
+    l'agent autorise le dépassement des places (`depasser`) — noté sur l'inscription et au journal, à son nom."""
     seance = _verrouiller(seance)
     if not ouvert(seance):
         raise ErreurPointage("ferme", "Le pointage de cette séance n’est pas ouvert.")
@@ -212,8 +213,10 @@ def ajouter_sur_place(agent, seance, participant):
                       participant=participant, seance=seance)
         inscription = existante
     else:
-        if regles.places_libres(seance) <= 0:
-            raise ErreurPointage("complet", "La séance est complète : impossible d’ajouter quelqu’un (capacité).")
+        complet = regles.places_libres(seance) <= 0
+        if complet and not depasser:
+            raise ErreurPointage("complet", "La séance est complète : confirmez le dépassement des places pour "
+                                            "ajouter quelqu’un.")
         if existante is not None:
             # Sa place en liste d'attente ou « à confirmer » est remplacée par l'inscription sur place.
             existante.statut_avant_retrait = existante.statut
@@ -226,6 +229,14 @@ def ajouter_sur_place(agent, seance, participant):
             existante.save()
             regles.renumeroter(seance)
         inscription = regles._creer(agent, participant, seance, ajoute_sur_place=True, forcer_statut=Statut.INSCRIT)
+        if complet:
+            inscription.depassement_autorise_par = agent
+            inscription.save(update_fields=["depassement_autorise_par"])
+            occupees = regles.places_occupees(seance)
+            journal.noter(agent, C.INSCRIPTION, "depassement_places",
+                          f"Dépassement des places autorisé : {occupees} personnes pour {seance.capacite} places — "
+                          f"{libelle_seance(seance)}", participant=participant, seance=seance,
+                          details={"capacite": seance.capacite, "inscrits": occupees})
     feuille = feuille_de(seance)
     if feuille is not None:
         corriger(agent, seance, {participant.pk: True})

@@ -32,8 +32,9 @@ droite (cela efface aussi les données gardées sur la tablette, sauf vos régla
   **« Nom Prénom »**. La tablette se souvient de votre choix.
 - **Une personne non inscrite est venue, ou s'inscrit au dernier moment ?** Touchez « Ajouter une personne » (sur l'écran
   de pointage, ou dans la séance : « Ajouter une personne (séance commencée) », pendant et après la séance),
-  cherchez son nom, touchez-le. C'est
-  possible seulement s'il reste de la place.
+  cherchez son nom, touchez-le. Si la
+  séance est complète, l'application demande d'**autoriser le dépassement des places** : c'est enregistré à votre nom
+  (visible dans la séance et dans le journal).
 - **Une erreur ?** Rouvrez le pointage, touchez **« Corriger le pointage »**. Chaque correction est gardée.
 - Si une collègue a ouvert le même pointage sur une autre tablette, un message vous prévient. Vous pouvez continuer.
 
