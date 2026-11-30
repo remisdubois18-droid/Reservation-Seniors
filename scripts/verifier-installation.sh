@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Activités Seniors — vérification d'une installation et rapport à envoyer à l'auteur.
+#
+#     sudo bash verifier-installation.sh seniors.ville.fr
+#
+# Écrit /root/rapport-verification-seniors-<date>.txt. Le rapport ne contient AUCUN secret : ni clé, ni mot de
+# passe, ni donnée de participant (les valeurs sensibles sont remplacées par « renseigné » / « vide »).
+# Ne modifie rien sur le serveur.
+# =============================================================================
+set -u
+NOM="${1:-}"
+if [[ $EUID -ne 0 ]]; then echo "À lancer avec sudo." >&2; exit 1; fi
+if [[ -z "$NOM" ]]; then echo "Usage : sudo bash $0 <nom-de-domaine>   (ex. seniors.ville.fr)" >&2; exit 1; fi
+RAPPORT="/root/rapport-verification-seniors-$(date +%Y%m%d-%H%M).txt"
+ENV=/etc/seniors/seniors.env
+OK=0; KO=0
+
+titre() { printf '\n===== %s =====\n' "$1"; }
+resultat() {  # resultat <libellé> <0|autre>
+    if [[ "$2" == 0 ]]; then printf '[OK]     %s\n' "$1"; OK=$((OK + 1)); else printf '[ÉCHEC]  %s\n' "$1"; KO=$((KO + 1)); fi
+}
+valeur() { grep -E "^$1=" "$ENV" 2>/dev/null | head -1 | cut -d= -f2-; }
+secret() { [[ -n "$(valeur "$1")" ]] && echo "renseigné" || echo "vide"; }
+
+exec > >(tee "$RAPPORT") 2>&1
+echo "Rapport de vérification — Activités Seniors"
+echo "Date : $(date '+%d/%m/%Y %H:%M:%S %Z')   Serveur : $(hostname)   Nom vérifié : $NOM"
+
+titre "1. Système"
+grep -E '^(PRETTY_NAME)=' /etc/os-release
+echo "Mémoire : $(free -h | awk '/^Mem/ {print $2}')   Processeurs : $(nproc)   Disque libre (/) : $(df -h / | awk 'NR==2 {print $4}')"
+echo "Version installée : $(cat /opt/seniors/current/VERSION 2>/dev/null || echo 'introuvable')   ($(readlink -f /opt/seniors/current 2>/dev/null))"
+python3 --version 2>&1; psql --version 2>&1 | head -1; nginx -v 2>&1
+ldconfig -p | grep -q 'libpq\.so\.5 '; resultat "Bibliothèque PostgreSQL libpq5 présente" $?
+
+titre "2. Services"
+for unite in seniors postgresql nginx seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer; do
+    systemctl is-active --quiet "$unite"; resultat "Service $unite actif ($(systemctl is-active "$unite"))" $?
+done
+systemctl is-failed --quiet seniors-emails.service; [[ $? -ne 0 ]]; resultat "Dernier envoi d'e-mails sans erreur (seniors-emails.service)" $?
+systemctl list-timers 'seniors-*' --no-pager 2>/dev/null | head -6
+
+titre "3. Application"
+SANTE=$(curl -fsS --max-time 10 http://127.0.0.1:8000/sante 2>&1); [[ "$SANTE" == "ok" ]]; resultat "Contrôle de santé local (/sante = « $SANTE »)" $?
+seniors-manage check --deploy 2>&1 | tail -15; resultat "Contrôle de sécurité Django (check --deploy)" "${PIPESTATUS[0]}"
+EN_ATTENTE=$(seniors-manage showmigrations --plan 2>/dev/null | grep -c '\[ \]')
+[[ "$EN_ATTENTE" == 0 ]]; resultat "Base de données à jour (migrations en attente : $EN_ATTENTE)" $?
+seniors-manage shell -c "
+from core.models import Agent, EmailEnFile, Ensemble, Activite, Participant
+print('Comptes actifs :', Agent.objects.filter(is_active=True).count(), '| dont gestion des comptes :', Agent.objects.filter(is_active=True, comptes=True).count())
+print('Sites :', Ensemble.objects.count(), '| Activités :', Activite.objects.count(), '| Fiches :', Participant.objects.count())
+print('E-mails : envoyés', EmailEnFile.objects.filter(statut='envoye').count(), '| en attente', EmailEnFile.objects.filter(statut='a_envoyer').count(), '| en échec', EmailEnFile.objects.filter(statut='echec').count())
+" 2>&1 | tail -3
+
+titre "4. Configuration (sans aucun secret)"
+echo "SENIORS_ENV=$(valeur SENIORS_ENV)"
+echo "SENIORS_SITE_URL=$(valeur SENIORS_SITE_URL)"
+echo "SENIORS_ALLOWED_HOSTS=$(valeur SENIORS_ALLOWED_HOSTS)"
+echo "SENIORS_MAIL_FROM=$(valeur SENIORS_MAIL_FROM)"
+echo "SENIORS_SMTP_HOST=$(valeur SENIORS_SMTP_HOST)   SENIORS_SMTP_PORT=$(valeur SENIORS_SMTP_PORT)"
+echo "SENIORS_SMTP_USER : $(secret SENIORS_SMTP_USER)   SENIORS_SMTP_PASSWORD : $(secret SENIORS_SMTP_PASSWORD)"
+echo "SENIORS_SECRET_KEY : $(secret SENIORS_SECRET_KEY)   SENIORS_TOTP_KEY : $(secret SENIORS_TOTP_KEY)"
+echo "SENIORS_LICENSEE_NAME=$(valeur SENIORS_LICENSEE_NAME)"
+stat -c 'Droits de %n : %a %U:%G' "$ENV" 2>&1
+[[ "$(stat -c %a "$ENV" 2>/dev/null)" == 640 ]]; resultat "Fichier de configuration protégé (640)" $?
+[[ "$(valeur SENIORS_SITE_URL)" == "https://$NOM" ]]; resultat "Adresse du site = https://$NOM" $?
+[[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_TOTP_KEY)" ]]; resultat "Clés générées présentes" $?
+
+titre "5. HTTPS et nginx"
+nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
+grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
+EN_TETES=$(curl -sS -I --max-time 15 "https://$NOM/" 2>&1)
+echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
+echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
+echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
+FIN=$(echo | openssl s_client -servername "$NOM" -connect "$NOM:443" 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
+echo "Certificat : ${FIN:-illisible}"
+[[ -n "$FIN" ]]; resultat "Certificat TLS lisible" $?
+curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+
+titre "6. Sauvegardes"
+ls -lh /var/backups/seniors/ 2>&1 | tail -5
+ls /var/backups/seniors/*.dump >/dev/null 2>&1; resultat "Au moins une sauvegarde présente" $?
+
+titre "7. Erreurs récentes (24 h, sans les adresses des liens)"
+journalctl -u seniors -u seniors-emails --since "24 hours ago" -p err --no-pager 2>/dev/null | tail -15 \
+    | sed -E 's#/(annuler|pointage)/[^/ ]+#/\1/[masqué]#g'
+
+titre "BILAN"
+echo "Vérifications réussies : $OK   Échecs : $KO"
+
+chmod 600 "$RAPPORT"
+echo
+echo "Rapport écrit dans : $RAPPORT  (à envoyer à l'auteur, il ne contient aucun secret)"
