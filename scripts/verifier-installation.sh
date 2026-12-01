@@ -42,7 +42,9 @@ systemctl is-failed --quiet seniors-emails.service; [[ $? -ne 0 ]]; resultat "De
 systemctl list-timers 'seniors-*' --no-pager 2>/dev/null | head -6
 
 titre "3. Application"
-SANTE=$(curl -fsS --max-time 10 http://127.0.0.1:8000/sante 2>&1); [[ "$SANTE" == "ok" ]]; resultat "Contrôle de santé local (/sante = « $SANTE »)" $?
+# Directement sur gunicorn : il faut le nom du site (sinon refus 400 « Host ») et l'en-tête HTTPS du frontal.
+SANTE=$(curl -fsS --max-time 10 -H "Host: $NOM" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/sante 2>&1)
+[[ "$SANTE" == "ok" ]]; resultat "Contrôle de santé local (/sante = « $SANTE »)" $?
 seniors-manage check --deploy 2>&1 | tail -15; resultat "Contrôle de sécurité Django (check --deploy)" "${PIPESTATUS[0]}"
 EN_ATTENTE=$(seniors-manage showmigrations --plan 2>/dev/null | grep -c '\[ \]')
 [[ "$EN_ATTENTE" == 0 ]]; resultat "Base de données à jour (migrations en attente : $EN_ATTENTE)" $?
