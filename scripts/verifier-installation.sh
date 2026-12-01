@@ -2,18 +2,22 @@
 # =============================================================================
 # Activités Seniors — vérification d'une installation et rapport à envoyer à l'auteur.
 #
+#     sudo bash verifier-installation.sh            (le nom du site est lu dans /etc/seniors/seniors.env)
 #     sudo bash verifier-installation.sh seniors.ville.fr
+#
+# Les contrôles HTTPS passent par la machine elle-même (127.0.0.1) : ils marchent même si le nom n'existe pas
+# encore dans le DNS (installation de test).
 #
 # Écrit /root/rapport-verification-seniors-<date>.txt. Le rapport ne contient AUCUN secret : ni clé, ni mot de
 # passe, ni donnée de participant (les valeurs sensibles sont remplacées par « renseigné » / « vide »).
 # Ne modifie rien sur le serveur.
 # =============================================================================
 set -u
-NOM="${1:-}"
 if [[ $EUID -ne 0 ]]; then echo "À lancer avec sudo." >&2; exit 1; fi
-if [[ -z "$NOM" ]]; then echo "Usage : sudo bash $0 <nom-de-domaine>   (ex. seniors.ville.fr)" >&2; exit 1; fi
 RAPPORT="/root/rapport-verification-seniors-$(date +%Y%m%d-%H%M).txt"
 ENV=/etc/seniors/seniors.env
+NOM="${1:-$(sed -n 's/^SENIORS_ALLOWED_HOSTS=[[:space:]]*\([^,[:space:]]*\).*/\1/p' "$ENV" 2>/dev/null | head -n 1)}"
+if [[ -z "$NOM" ]]; then echo "Nom du site introuvable dans $ENV. Usage : sudo bash $0 <nom>" >&2; exit 1; fi
 OK=0; KO=0
 
 titre() { printf '\n===== %s =====\n' "$1"; }
@@ -72,14 +76,17 @@ stat -c 'Droits de %n : %a %U:%G' "$ENV" 2>&1
 titre "5. HTTPS et nginx"
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
 grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
-EN_TETES=$(curl -sS -I --max-time 15 "https://$NOM/" 2>&1)
+DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
+echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
+# --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
+EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)
 echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
 echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
 echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
-FIN=$(echo | openssl s_client -servername "$NOM" -connect "$NOM:443" 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
+FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
 echo "Certificat : ${FIN:-illisible}"
 [[ -n "$FIN" ]]; resultat "Certificat TLS lisible" $?
-curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
 
 titre "6. Sauvegardes"
 ls -lh /var/backups/seniors/ 2>&1 | tail -5
