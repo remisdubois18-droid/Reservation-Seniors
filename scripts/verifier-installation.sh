@@ -13,6 +13,8 @@
 # Ne modifie rien sur le serveur.
 # =============================================================================
 set -u
+# « su » sans « - » garde le PATH de l'utilisateur : sans /usr/sbin, nginx et ldconfig sont introuvables.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 if [[ $EUID -ne 0 ]]; then echo "À lancer avec sudo." >&2; exit 1; fi
 RAPPORT="/root/rapport-verification-seniors-$(date +%Y%m%d-%H%M).txt"
 ENV=/etc/seniors/seniors.env
@@ -75,6 +77,11 @@ stat -c 'Droits de %n : %a %U:%G' "$ENV" 2>&1
 
 titre "5. HTTPS et nginx"
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
+ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
+if ! systemctl is-active --quiet nginx; then
+    echo "nginx arrêté — dernières lignes de son journal :"
+    journalctl -u nginx -n 8 --no-pager 2>/dev/null | tail -8
+fi
 grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
