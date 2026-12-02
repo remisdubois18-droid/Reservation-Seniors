@@ -17,7 +17,7 @@ Lancer les tests d'une règle : `SENIORS_ENV=test .venv/bin/python manage.py tes
 | 7.4 Gestion d'une séance | Onglets : Inscrits, Liste d'attente, La séance. À la demande de l'auteur, « Modifier la séance » et « Annuler la séance » sont aussi visibles au-dessus des onglets pour une séance à venir. | `activites/views.py` (`seance`) |
 | 7.5 Participants | Liste et fiche ; absences répétées en liste simple | `participants/views.py` |
 | 7.6 Statistiques | Questions et réponses + une carte par activité ; export Excel | `statistiques/` |
-| 7.7 Administration | « Je veux… » | `administration/views.py` (`accueil`) |
+| 7.7 Administration | « Je veux… », rangé en thèmes (Équipe et accès, Activités et lieux, Participants, E-mails et réglages, Suivi) ; un thème sans action autorisée est masqué | `administration/views.py` (`accueil`) |
 | Sites et lieux | Deux niveaux, à la demande de l'auteur : le **site** (Maison des Aînés, Université du Temps de Vivre, site extérieur ; adresse facultative ; mot « ensemble » du cahier des charges) regroupe les activités et sert aux droits et aux statistiques ; le **lieu** (salle, parc…) est rattaché à un ou plusieurs sites. Pour une activité ou une séance, seuls les lieux de son site sont proposés. Les participants voient « salle – site, adresse ». | `administration/views_referentiels.py` (`sites`), `administration/tests/test_sites.py` |
 
 Principes d'interface appliqués partout : texte de base 18 px, zones tactiles d'au moins 48 px, contrastes AA,

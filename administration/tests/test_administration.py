@@ -39,6 +39,27 @@ class JeVeux(TestAvecHeure):
                         "/administration/e-mails/"):
             self.assertEqual(client.get(adresse).status_code, 403, adresse)
 
+    def test_taches_rangees_par_theme(self):
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        contenu = client.get("/administration/").content.decode()
+        themes = ["Équipe et accès", "Activités et lieux", "Participants", "E-mails et réglages", "Suivi"]
+        positions = [contenu.index(f">{theme}</h2>") for theme in themes]
+        self.assertEqual(positions, sorted(positions))
+        # Chaque tâche sous son thème : comptes avant activités, activités avant fiches, réglages avant journal.
+        self.assertLess(contenu.index("Ajouter un collègue"), positions[1])
+        self.assertTrue(positions[1] < contenu.index("Gérer les formules") < positions[2])
+        self.assertTrue(positions[2] < contenu.index("Rechercher ou créer une fiche") < positions[3])
+        self.assertTrue(positions[3] < contenu.index("Régler les paramètres") < positions[4])
+        self.assertLess(positions[4], contenu.index("Voir qui a modifié quoi"))
+
+    def test_theme_vide_masque(self):
+        client = Client()
+        connecter(client, creer_agent("gestionnaire"))
+        reponse = client.get("/administration/")
+        self.assertNotContains(reponse, "Équipe et accès")
+        self.assertContains(reponse, "Activités et lieux")
+
     def test_animateur_sans_administration(self):
         for profil in ("animateur",):
             client = Client()

@@ -52,47 +52,75 @@ def _section(request):
 
 @exige(lambda d: d.peut_administrer())
 def accueil(request):
+    """« Je veux… » rangé par thème : chaque thème n'apparaît que si la personne y a au moins une action."""
     _section(request)
     d = request.droits
-    taches = []
+    equipe, activites, participants, messages_reglages, suivi = [], [], [], [], []
     if d.peut_gerer_comptes():
-        taches += [
-            ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"), ""),
-            ("shield", "Changer les droits d’une personne", reverse("administration:comptes"), ""),
-            ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"), ""),
+        equipe += [
+            ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"),
+             "Créer son compte et choisir son rôle"),
+            ("shield", "Changer les droits d’une personne", reverse("administration:comptes"),
+             "Rôle, droits, désactiver un compte"),
+            ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"),
+             "Droits de départ de chaque rôle"),
             ("tablet", "Envoyer un lien de pointage à un intervenant extérieur",
-             reverse("administration:intervenants"), ""),
+             reverse("administration:intervenants"), "Sans compte, par e-mail, jusqu’à une date"),
         ]
     if d.peut_gerer_referentiels():
-        taches += [
-            ("calendar", "Créer ou modifier une activité", reverse("administration:activites"), ""),
-            ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]), ""),
-            ("pin", "Gérer les sites et les lieux", reverse("administration:sites"), ""),
-            ("user", "Gérer les intervenants", reverse("administration:intervenants"), ""),
+        activites += [
+            ("calendar", "Créer ou modifier une activité", reverse("administration:activites"),
+             "Nom, site, lieu, places, formules, animateurs"),
+            ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]),
+             "Ce à quoi une personne a droit"),
+            ("pin", "Gérer les sites et les lieux", reverse("administration:sites"),
+             "Sites avec adresse, salles rattachées"),
+            ("user", "Gérer les intervenants", reverse("administration:intervenants"),
+             "Personnes qui animent les activités"),
         ]
+    if d.peut_voir_participants():
+        participants.append(("users", "Rechercher ou créer une fiche", reverse("participants:liste"),
+                             "Fiches des participants et adhésions"))
+    if d.peut_voir_absences():
+        participants.append(("alert", "Voir les absences répétées", reverse("participants:absences"),
+                             "Personnes au-delà du seuil d’absences"))
     if d.peut_voir_a_contacter():
         nb = AContacter.objects.filter(prevenu_le__isnull=True).count()
-        taches.append(("phone", "Voir les personnes à contacter (sans e-mail)", reverse("participants:a_contacter"),
-                       f"{nb} à contacter" if nb else ""))
+        participants.append(("phone", "Voir les personnes à contacter (sans e-mail)",
+                             reverse("participants:a_contacter"),
+                             f"{nb} à contacter" if nb else "Personne à prévenir pour l’instant"))
     if d.peut_preparer_renouvellement():
-        taches.append(("refresh", "Préparer le renouvellement de fin d’année", reverse("participants:renouvellement"),
-                       ""))
-    if d.peut_gerer_parametres():
-        taches += [
-            ("sliders", "Régler les paramètres", reverse("administration:parametres"), ""),
-            ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
-             ""),
-        ]
+        participants.append(("refresh", "Préparer le renouvellement de fin d’année",
+                             reverse("participants:renouvellement"), "Adhésions de l’année suivante"))
     if d.peut_gerer_donnees_personnelles():
-        taches.append(("shield", "Répondre à une demande sur les données personnelles",
-                       reverse("administration:rgpd_recherche"), ""))
+        participants.append(("shield", "Répondre à une demande sur les données personnelles",
+                             reverse("administration:rgpd_recherche"), "Exporter ou anonymiser une fiche"))
+    if d.peut_gerer_parametres():
+        messages_reglages += [
+            ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
+             "Confirmation, rappel, lien d’annulation"),
+            ("sliders", "Régler les paramètres", reverse("administration:parametres"),
+             "Délais, seuil d’absences, renouvellement, conservation"),
+        ]
     if d.peut_voir_journal():
-        taches.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"), ""))
+        suivi.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"),
+                      "Toutes les actions, par date et par personne"))
         conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
         if conflits:
-            taches.append(("wifiOff", "Régler les écarts de pointage hors connexion",
-                           reverse("accueil:ecarts"), f"{conflits} à régler"))
-    return render(request, "administration/accueil.html", {"taches": taches})
+            suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
+                          f"{conflits} à régler"))
+    themes = [
+        ("equipe", "Équipe et accès", "Collègues, rôles et droits, liens des intervenants extérieurs.", "users", "",
+         equipe),
+        ("activites", "Activités et lieux", "Ce que le service propose, où et avec qui.", "calendar", "g", activites),
+        ("participants", "Participants", "Fiches, absences, personnes à prévenir, données personnelles.", "user",
+         "b", participants),
+        ("reglages", "E-mails et réglages", "Ce qui est envoyé aux participants et les règles de l’application.",
+         "sliders", "a", messages_reglages),
+        ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),
+    ]
+    themes = [theme for theme in themes if theme[5]]
+    return render(request, "administration/accueil.html", {"themes": themes})
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------

@@ -2,10 +2,25 @@
 {% block titre %}Administration{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
-<div class="page-head"><div><h1>Je veux…</h1><div class="sub">Touchez ce que vous voulez faire.</div></div></div>
-<div class="grid g2">
-  {% for icone, libelle, adresse, detail in taches %}
-  <a class="bigact" href="{{ adresse }}"><span class="ico">{% ic icone %}</span><span><b>{{ libelle }}</b>{% if detail %}<span class="d">{{ detail }}</span>{% endif %}</span></a>
+<div class="page-head"><div><h1>Je veux…</h1><div class="sub">Choisissez un thème, puis touchez ce que vous voulez faire.</div></div></div>
+{% if themes|length > 1 %}
+<nav class="admin-sommaire" aria-label="Thèmes de l’administration">
+  {% for code, titre, sous_titre, icone, couleur, taches in themes %}
+  <a class="pill pill-lg {% if couleur == 'g' %}pill-green{% elif couleur == 'b' %}pill-blue{% elif couleur == 'a' %}pill-amber{% elif couleur == 'r' %}pill-red{% else %}pill-plum{% endif %}" href="#{{ code }}">{% ic icone %}{{ titre }}</a>
   {% endfor %}
-</div>
+</nav>
+{% endif %}
+{% for code, titre, sous_titre, icone, couleur, taches in themes %}
+<section class="admin-theme" id="{{ code }}" aria-labelledby="titre-{{ code }}">
+  <div class="admin-theme-tete">
+    <span class="admin-theme-ico {{ couleur }}">{% ic icone %}</span>
+    <div><h2 id="titre-{{ code }}">{{ titre }}</h2><div class="sub">{{ sous_titre }}</div></div>
+  </div>
+  <div class="grid g2">
+    {% for icone_tache, libelle, adresse, detail in taches %}
+    <a class="bigact" href="{{ adresse }}"><span class="ico {{ couleur }}">{% ic icone_tache %}</span><span><b>{{ libelle }}</b>{% if detail %}<span class="d">{{ detail }}</span>{% endif %}</span></a>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
 {% endblock %}

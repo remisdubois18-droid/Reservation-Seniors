@@ -489,3 +489,18 @@ details.suite[open] > summary{display:none}
 a.pill{min-height:48px;display:inline-flex;align-items:center}
 .lrow .pill{white-space:normal}
 .role-droits{margin-top:8px;font-size:15px;line-height:1.45;color:var(--ink)}.role-droits div{margin-top:3px}.role-droits .oui{color:var(--green)}.role-droits .non{color:var(--red)}.role-droits .ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
+/* Administration rangée par thème */
+.admin-sommaire{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.admin-sommaire .pill{text-decoration:none}
+.admin-theme{margin-top:34px;scroll-margin-top:90px}
+.admin-theme-tete{display:flex;align-items:center;gap:16px;padding-bottom:14px;margin-bottom:18px;border-bottom:2px solid var(--line)}
+.admin-theme-tete h2{font-size:26px}
+.admin-theme-tete .sub{color:var(--muted);font-size:17px;margin-top:4px}
+.admin-theme-ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--plum);color:#fff}
+.admin-theme-ico .ic{width:26px;height:26px}
+.admin-theme-ico.g{background:var(--green)}
+.admin-theme-ico.b{background:var(--blue)}
+.admin-theme-ico.a{background:var(--amber)}
+.admin-theme-ico.r{background:var(--red)}
+.admin-theme .bigact{min-height:96px}
+.admin-theme .bigact b{font-size:20px}
