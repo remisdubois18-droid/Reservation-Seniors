@@ -5,6 +5,7 @@
 <a class="back" href="{% url 'activites:semaine' %}?semaine={{ seance.date|date:'Y-m-d' }}">{% ic 'arrowL' %}Retour à la semaine</a>
 {% include "activites/_seance_titre.html" %}
 {% if seance.annulee %}<div class="notice r mb20">{% ic 'x' %}<div class="grow">Cette séance est annulée{% if seance.motif_annulation %} ({{ seance.motif_annulation }}){% endif %}.</div></div>{% endif %}
+{% if salle_partagee %}<div class="notice a mb20">{% ic 'alert' %}<div class="grow"><b>Salle partagée :</b> « {{ seance.lieu }} » est aussi prise par {% for s in salle_partagee %}<a href="{% url 'activites:seance' s.uuid %}">{{ s.activite.nom }}</a> ({{ s.heure_debut|heure }}–{{ s.heure_fin|heure }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div></div>{% endif %}
 {% if ferie %}<div class="notice a mb20">{% ic 'star' %}<div class="grow">Jour férié : {{ ferie }}.</div></div>{% endif %}
 {% if peut_pointer %}<div class="notice p mb20">{% ic 'check' %}<div class="grow">Le pointage de cette séance est ouvert.</div><a class="btn btn-primary" href="{% url 'accueil:pointage' seance.uuid %}">{% if seance.feuille %}Voir le pointage{% else %}Faire le pointage{% endif %}</a></div>{% endif %}
 {% if peut_gerer and not commencee and onglet != 'seance' or peut_modifier_activite %}<div class="btns mb20">

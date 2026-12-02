@@ -1,0 +1,9 @@
+{% comment %}Alerte « salle déjà prise » : salle_conflits = [(date, [séances])], cle_salle = ce qui est accepté.{% endcomment %}
+{% if salle_conflits %}
+<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">
+  <b>Attention : la salle est déjà prise à ce moment.</b>
+  <ul class="mt8">{% for date, autres in salle_conflits %}<li>{{ date|date_longue }} {{ date.year }} : {% for s in autres %}<a href="{% url 'activites:seance' s.uuid %}">{{ s.activite.nom }}</a> de {{ s.heure_debut|heure }} à {{ s.heure_fin|heure }}{% if not forloop.last %} ; {% endif %}{% endfor %}</li>{% endfor %}</ul>
+  <p class="mt8">{{ texte_choix }}</p>
+  <label class="row mt12"><input type="checkbox" name="salle_confirmee" value="{{ cle_salle }}"{% if obligatoire %} required{% endif %}><span><b>Je garde cette salle quand même</b> (deux activités en même temps). Ce sera enregistré à mon nom dans le journal.</span></label>
+</div></div>
+{% endif %}

@@ -504,3 +504,4 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 .admin-theme-ico.r{background:var(--red)}
 .admin-theme .bigact{min-height:96px}
 .admin-theme .bigact b{font-size:20px}
+.done-actions .salle-alerte{flex-basis:100%;text-align:left}

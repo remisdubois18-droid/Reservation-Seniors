@@ -161,6 +161,8 @@ def seance(request, uuid):
             "commencee": commencee,
             "peut_modifier_activite": request.droits.peut_gerer_referentiels(),
             "animee_par": animee_par(seance),
+            "salle_partagee": [] if seance.annulee else services_seances.salle_occupee(
+                seance.lieu, seance.date, seance.heure_debut, seance.heure_fin, exclure=seance),
             "ferie": ferie(seance.date),
         },
     )
@@ -217,15 +219,24 @@ def nouvelle_seance(request, uuid):
     _section(request)
     activite = _activite_modifiable(request, uuid)
     form = SeanceForm(request.POST or None, initial=_valeurs_par_defaut(activite), activite=activite)
+    contexte = {"form": form, "activite": activite, "repetees": False}
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
+        autres = services_seances.salle_occupee(d["lieu"], d["date"], d["heure_debut"], d["heure_fin"])
+        cle = services_seances.cle_salle(d["lieu"], d["heure_debut"], d["heure_fin"], d["date"])
+        if autres and request.POST.get("salle_confirmee") != cle:
+            # Salle déjà prise à ce moment : on montre qui l'occupe et on demande de choisir.
+            return render(request, "activites/seance_form.html",
+                          {**contexte, "salle_conflits": [(d["date"], autres)], "cle_salle": cle})
         seance = services_seances.creer(
             request.user, activite, d["date"], d["heure_debut"], d["heure_fin"], d["lieu"], d["intervenant"],
             d["capacite"],
         )
+        if autres:
+            services_seances.noter_salle_partagee(request.user, seance, autres)
         messages.success(request, "Séance créée.")
         return redirect("activites:seance", uuid=seance.uuid)
-    return render(request, "activites/seance_form.html", {"form": form, "activite": activite, "repetees": False})
+    return render(request, "activites/seance_form.html", contexte)
 
 
 @exige(lambda d: d.peut_creer_seances())
@@ -238,7 +249,10 @@ def seances_repetees(request, uuid):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         dates, sautees = services_seances.dates_repetees(d["premier_jour"], d["dernier_jour"], d["sauter_feries"])
-        if request.POST.get("confirme") == "1":
+        conflits = services_seances.salle_occupee_dates(d["lieu"], dates, d["heure_debut"], d["heure_fin"])
+        cle = services_seances.cle_salle(d["lieu"], d["heure_debut"], d["heure_fin"], *[c[0] for c in conflits])
+        salle_ok = not conflits or request.POST.get("salle_confirmee") == cle
+        if request.POST.get("confirme") == "1" and salle_ok:
             try:
                 creees = services_seances.creer_repetees(
                     request.user, activite, d["premier_jour"], d["dernier_jour"], d["heure_debut"], d["heure_fin"],
@@ -247,6 +261,10 @@ def seances_repetees(request, uuid):
             except services_seances.ErreurSeance as erreur:
                 form.add_error(None, erreur.message)
             else:
+                par_date = dict(conflits)
+                for seance in creees:
+                    if seance.date in par_date:
+                        services_seances.noter_salle_partagee(request.user, seance, par_date[seance.date])
                 nb = len(creees)
                 messages.success(request, f"{nb} séance créée." if nb == 1 else f"{nb} séances créées.")
                 return redirect(reverse("activites:semaine") + f"?semaine={creees[0].date.isoformat()}")
@@ -254,7 +272,8 @@ def seances_repetees(request, uuid):
             return render(
                 request,
                 "activites/repetees_recap.html",
-                {"form": form, "activite": activite, "dates": dates, "sautees": sautees, "donnees": d},
+                {"form": form, "activite": activite, "dates": dates, "sautees": sautees, "donnees": d,
+                 "salle_conflits": conflits, "cle_salle": cle},
             )
     return render(request, "activites/seance_form.html", {"form": form, "activite": activite, "repetees": True})
 
@@ -286,7 +305,14 @@ def modifier_seance(request, uuid):
         if not lignes:
             messages.info(request, "Rien n’a changé.")
             return redirect(reverse("activites:seance", args=[seance.uuid]) + "?onglet=seance")
-        if request.POST.get("confirme") == "1":
+        autres = services_seances.salle_occupee(d["lieu"], seance.date, d["heure_debut"], d["heure_fin"],
+                                                exclure=seance)
+        # Déjà accepté si la salle et l'horaire ne changent pas (le conflit existait avant la modification).
+        inchange = d["lieu"] == seance.lieu and d["heure_debut"] == seance.heure_debut \
+            and d["heure_fin"] == seance.heure_fin
+        cle = services_seances.cle_salle(d["lieu"], d["heure_debut"], d["heure_fin"], seance.date)
+        salle_ok = not autres or inchange or request.POST.get("salle_confirmee") == cle
+        if request.POST.get("confirme") == "1" and salle_ok:
             try:
                 lignes, prevenus = services_seances.modifier(
                     request.user, seance, d["heure_debut"], d["heure_fin"], d["lieu"], d["intervenant"], d["capacite"]
@@ -294,6 +320,8 @@ def modifier_seance(request, uuid):
             except services_seances.ErreurSeance as erreur:
                 form.add_error(None, erreur.message)
             else:
+                if autres and not inchange:
+                    services_seances.noter_salle_partagee(request.user, seance, autres)
                 texte = "Séance modifiée."
                 if prevenus:
                     texte += f" {prevenus} inscrit(s) prévenu(s)."
@@ -305,7 +333,8 @@ def modifier_seance(request, uuid):
                 request,
                 "activites/modifier_recap.html",
                 {"seance": seance, "form": form, "lignes": lignes, "a_prevenir": a_prevenir,
-                 "nb_inscrits": seance.inscriptions.filter(statut=Statut.INSCRIT).count()},
+                 "nb_inscrits": seance.inscriptions.filter(statut=Statut.INSCRIT).count(),
+                 "salle_conflits": [] if inchange or not autres else [(seance.date, autres)], "cle_salle": cle},
             )
     return render(request, "activites/modifier_seance.html", {"seance": seance, "form": form, "minimum": minimum})
 

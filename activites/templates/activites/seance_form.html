@@ -6,6 +6,7 @@
 <div class="row mb20">{% aico activite 'lg' %}<div><div class="eyebrow">{% if repetees %}Créer des séances répétées{% else %}Créer une séance{% endif %}</div><h1>{{ activite.nom }}</h1></div></div>
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
+  {% include "activites/_salle_occupee.html" with texte_choix="Choisissez une autre salle ci-dessous, ou cochez la case pour garder celle-ci, puis « Créer la séance »." %}
   {% if repetees %}
     <p class="lead mb20">Une séance chaque semaine, le même jour et à la même heure, jusqu’à la date choisie.</p>
     <div class="grid g2">{% include "core/_champ.html" with champ=form.premier_jour %}{% include "core/_champ.html" with champ=form.dernier_jour %}</div>

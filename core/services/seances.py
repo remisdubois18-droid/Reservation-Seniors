@@ -185,3 +185,51 @@ def seances_a_venir(activite):
     """Séances prévues (non annulées) d'une activité qui n'ont pas encore commencé."""
     seances = activite.seances.filter(statut=Seance.Statut.PREVUE, date__gte=timeutils.today())
     return [s for s in seances.order_by("date", "heure_debut") if not s.est_commencee()]
+
+
+# --- Salle déjà occupée ---------------------------------------------------------------------------------
+
+
+def salle_occupee(lieu, date, debut, fin, exclure=None):
+    """Autres séances non annulées dans la même salle, le même jour, dont l'horaire chevauche."""
+    if lieu is None or date is None or debut is None or fin is None:
+        return []
+    seances = Seance.objects.filter(
+        lieu=lieu, date=date, statut=Seance.Statut.PREVUE, heure_debut__lt=fin, heure_fin__gt=debut
+    ).select_related("activite").order_by("heure_debut")
+    if exclure is not None:
+        seances = seances.exclude(pk=exclure.pk)
+    return list(seances)
+
+
+def salle_occupee_dates(lieu, dates, debut, fin):
+    """Pour des séances répétées : [(date, [séances déjà dans la salle])], seulement les dates concernées."""
+    resultat = []
+    for date in dates:
+        autres = salle_occupee(lieu, date, debut, fin)
+        if autres:
+            resultat.append((date, autres))
+    return resultat
+
+
+def cle_salle(lieu, debut, fin, *dates):
+    """Ce que la personne a accepté : si la salle, l'horaire ou les dates changent, il faut confirmer à nouveau."""
+    if lieu is None:
+        return ""
+    return "|".join([str(lieu.pk), str(debut), str(fin), *(str(d) for d in dates)])
+
+
+def decrire(seances):
+    return ", ".join(
+        f"{s.activite.nom} {timeutils.heure_courte(s.heure_debut)}–{timeutils.heure_courte(s.heure_fin)}"
+        for s in seances
+    )
+
+
+def noter_salle_partagee(agent, seance, autres):
+    """Trace l'accord : qui a gardé la salle malgré une autre séance au même moment."""
+    journal.noter(
+        agent, C.SEANCE, "salle_partagee",
+        f"Salle « {seance.lieu} » gardée alors qu’elle est déjà prise ({decrire(autres)}) — {libelle_seance(seance)}",
+        seance=seance, details={"autres": [str(s.uuid) for s in autres]},
+    )

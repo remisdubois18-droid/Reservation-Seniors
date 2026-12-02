@@ -7,6 +7,7 @@
 {% if sautees %}<div class="notice a mb20">{% ic 'star' %}<div class="grow">Pas de séance les jours fériés : {% for d, nom in sautees %}{{ d|date:"d/m" }} ({{ nom }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div></div>{% endif %}
 <div class="card pad mb20"><div class="recap-liste">{% for d in dates %}<div class="ligne">{% ic 'calendar' %}<span class="grow">{{ d|date_longue }} {{ d.year }}</span></div>{% empty %}<p class="muted">Aucune date.</p>{% endfor %}</div></div>
 <form method="post">{% csrf_token %}
+  {% include "activites/_salle_occupee.html" with texte_choix="Pour changer de salle, revenez au formulaire. Pour la garder, cochez la case." obligatoire=True %}
   {% for champ in form %}{% if champ.name == 'sauter_feries' %}{% if champ.value %}<input type="hidden" name="sauter_feries" value="on">{% endif %}{% else %}<input type="hidden" name="{{ champ.name }}" value="{{ champ.value|default_if_none:'' }}">{% endif %}{% endfor %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seances_repetees' activite.uuid %}">{% ic 'arrowL' %}Revenir</a>
     {% if dates %}<button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, créer ces séances</button>{% endif %}</div>
