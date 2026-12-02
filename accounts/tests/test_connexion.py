@@ -224,6 +224,19 @@ class MonCompte(TestCase):
         self.assertIn("/connexion/mot-de-passe/", sortie.getvalue())
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_lienmotdepasse(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        creer_agent(email="admin2@exemple.fr")
+        sortie = StringIO()
+        call_command("lienmotdepasse", stdout=sortie)
+        self.assertIn("admin2@exemple.fr", sortie.getvalue())
+        sortie = StringIO()
+        call_command("lienmotdepasse", "--email", "ADMIN2@exemple.fr", stdout=sortie)
+        self.assertIn("/connexion/mot-de-passe/", sortie.getvalue())
+
     def test_resetmfa(self):
         from django.core.management import call_command
 
