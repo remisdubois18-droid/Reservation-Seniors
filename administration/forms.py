@@ -82,6 +82,29 @@ class NouveauCompteForm(IdentiteForm):
         return email
 
 
+class ProfilForm(forms.Form):
+    """Nom et description d'un profil préréglé (rôle)."""
+
+    nom = forms.CharField(label="Nom du profil", max_length=60)
+    description = forms.CharField(
+        label="Pour qui ? (une phrase)", max_length=250, required=False,
+        help_text="Affichée quand on choisit le rôle d’un nouveau collègue.",
+    )
+
+    def __init__(self, *args, instance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance = instance
+
+    def clean_nom(self):
+        nom = self.cleaned_data["nom"].strip()
+        autres = ModeleDroits.objects.filter(nom__iexact=nom)
+        if self.instance is not None:
+            autres = autres.exclude(pk=self.instance.pk)
+        if autres.exists():
+            raise forms.ValidationError("Un profil porte déjà ce nom.")
+        return nom
+
+
 class DroitsForm(forms.Form):
     niveau_general = forms.ChoiceField(
         label="Sur toutes les activités", choices=Niveau.choices, widget=forms.RadioSelect

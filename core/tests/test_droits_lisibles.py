@@ -90,7 +90,7 @@ class EcransDesDroits(TestCase):
         self.assertContains(reponse, "Comptes et droits des collègues")
 
     def test_tache_visible_dans_je_veux(self):
-        self.assertContains(self.client.get("/administration/"), "Voir qui peut faire quoi selon le profil")
+        self.assertContains(self.client.get("/administration/"), "Créer, modifier ou supprimer un profil (rôle)")
 
     def test_liste_des_collegues_avec_leurs_droits(self):
         creer_activite("Gym douce")  # sans activité visible, les statistiques ne servent à rien

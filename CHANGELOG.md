@@ -204,3 +204,25 @@ Première version.
   (inscription, séance, journal) ; animateur désigné dans la fiche de l'activité → ajout possible sur ses activités
   seulement ; intervenant extérieur : jamais (migration 0018). Point ouvert PO-15 tranché.
 
+
+### Retours de la première installation (avant mise en service)
+- **Formule toujours contrôlée**, y compris une fois la séance commencée : l'ajout sur place ne propose que les
+  personnes dont l'adhésion de l'année comprend une formule de l'activité, et le refuse sinon ; la création rapide
+  d'une fiche demande la formule (adhésion créée avec elle). Réglage « contrôler l'adhésion à l'ajout sur place »
+  supprimé (migration 0019, PO-13 retiré).
+- **Activités** : « Modifier ou supprimer une activité » depuis le calendrier et la séance (retour à la page de
+  départ) ; suppression seulement sans inscription ni pointage, sinon archivage (refusé tant qu'il reste des séances
+  à venir), journalisé.
+- **Animateurs** : tout compte actif peut animer une activité ; « Animée par … » sur chaque séance ; l'animateur voit
+  et pointe ses séances et voit **en lecture seule** les fiches de ses inscrits (onglet « Mes inscrits »).
+  Intervenants = personnes extérieures sans compte (migration 0020 : un intervenant « du service » qui a un compte
+  devient animateur).
+- **Salle déjà prise** au même moment par une autre activité : alerte à la création, aux séances répétées et à la
+  modification ; la personne coche « Je garde cette salle » ou change de salle ou d'horaire ; l'accord est noté au
+  journal et la séance affiche « Salle partagée » (RG-31).
+- **Profils préréglés** : créer (en partant d'un profil existant), renommer, régler, supprimer ; les comptes d'un
+  profil supprimé gardent leurs droits (« Droits personnalisés ») ; « Administrateur » protégé (DROIT-20).
+- **Administration** rangée par thèmes (Équipe et accès, Activités et lieux, Participants, E-mails et réglages,
+  Suivi) ; une seule entrée « Intervenants et liens de pointage ».
+- Installation : `scripts/verifier-installation.sh` (Host et HTTPS simulés, sans DNS ni sudo), commande
+  `lienmotdepasse`, tailles `proxy_headers_hash_*` dans `deploy/nginx/seniors.conf`.

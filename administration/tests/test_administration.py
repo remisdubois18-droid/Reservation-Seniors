@@ -154,6 +154,7 @@ class Collegues(TestAvecHeure):
 
     def test_modifier_un_profil_prereglé(self):
         self.client.post("/administration/profils/agent/", {
+            "nom": ModeleDroits.objects.get(code="agent").nom,
             "niveau_general": "modification", "acces_coordonnees": "toutes", "participants": "modification",
             "peut_pointer": "on", "statistiques": "on", "referentiels": "on", "parametres": "on", "journal": "on",
             "donnees_personnelles": "on",  # « comptes » décoché : l'administration l'a décidé

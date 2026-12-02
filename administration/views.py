@@ -14,6 +14,7 @@ from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from accounts.services import reinitialiser_double_authentification
 from administration.forms import (
@@ -24,6 +25,7 @@ from administration.forms import (
     ModeleEmailForm,
     NouveauCompteForm,
     ParametresForm,
+    ProfilForm,
 )
 from core import journal, timeutils
 from core.decorators import exige
@@ -37,6 +39,7 @@ from core.models import (
     Evenement,
     ModeleDroits,
     ModeleEmail,
+    Niveau,
     Parametres,
     Participant,
 )
@@ -62,8 +65,8 @@ def accueil(request):
              "Une personne qui se connecte à l’application (agent, animateur du service)"),
             ("shield", "Changer les droits d’une personne", reverse("administration:comptes"),
              "Rôle, droits, désactiver un compte"),
-            ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"),
-             "Droits de départ de chaque rôle"),
+            ("eye", "Créer, modifier ou supprimer un profil (rôle)", reverse("administration:modeles"),
+             "Qui peut faire quoi : droits de départ de chaque rôle"),
         ]
     if d.peut_gerer_referentiels():
         activites += [
@@ -289,13 +292,57 @@ def modeles(request):
 def modele(request, code):
     _section(request)
     instance = get_object_or_404(ModeleDroits, code=code)
+    identite = ProfilForm(request.POST or None, instance=instance,
+                          initial={"nom": instance.nom, "description": instance.description})
     form = DroitsForm(request.POST or None, initial=instance.droits_dict())
-    if request.method == "POST" and form.is_valid():
-        changements = comptes.modifier_modele(request.user, instance, form.champs_droits())
+    if request.method == "POST" and identite.is_valid() and form.is_valid():
+        changements = comptes.modifier_modele(request.user, instance, form.champs_droits(),
+                                              identite.cleaned_data["nom"], identite.cleaned_data["description"])
         messages.success(request, "Profil enregistré. Il s’appliquera aux prochains comptes."
                          if changements else "Rien n’a changé.")
         return redirect("administration:modeles")
-    return render(request, "administration/modele.html", {"modele": instance, "form": form})
+    return render(request, "administration/modele.html", {
+        "modele": instance, "form": form, "identite": identite,
+        "supprimable": comptes.peut_supprimer_modele(instance),
+        "nb_comptes": Agent.objects.filter(profil=instance).count(),
+    })
+
+
+@exige(lambda d: d.peut_gerer_comptes())
+def modele_creer(request):
+    """Nouveau profil préréglé, à partir des droits d'un profil existant (« ?depuis=code ») ou de rien."""
+    _section(request)
+    depuis = ModeleDroits.objects.filter(code=request.GET.get("depuis", "")).first()
+    initial = depuis.droits_dict() if depuis else {
+        "niveau_general": Niveau.LECTURE, "acces_coordonnees": "aucune", "participants": Niveau.AUCUN,
+    }
+    identite = ProfilForm(request.POST or None)
+    form = DroitsForm(request.POST or None, initial=initial)
+    if request.method == "POST" and identite.is_valid() and form.is_valid():
+        nouveau = comptes.creer_modele(request.user, identite.cleaned_data["nom"],
+                                       identite.cleaned_data["description"], form.champs_droits())
+        messages.success(request, f"Profil « {nouveau.nom} » créé : il est proposé à « Ajouter un collègue ».")
+        return redirect("administration:modeles")
+    return render(request, "administration/modele.html", {
+        "modele": None, "form": form, "identite": identite, "depuis": depuis,
+        "modeles": ModeleDroits.objects.all(),
+    })
+
+
+@require_POST
+@exige(lambda d: d.peut_gerer_comptes())
+def modele_supprimer(request, code):
+    modele = get_object_or_404(ModeleDroits, code=code)
+    if not comptes.peut_supprimer_modele(modele):
+        messages.error(request, "Ce profil ne peut pas être supprimé : le premier compte de l’application l’utilise.")
+        return redirect("administration:modele", code=modele.code)
+    nom = modele.nom
+    nb = comptes.supprimer_modele(request.user, modele)
+    texte = f"Profil « {nom} » supprimé."
+    if nb:
+        texte += f" {nb} compte(s) gardent exactement leurs droits (affichés « Droits personnalisés »)."
+    messages.success(request, texte)
+    return redirect("administration:modeles")
 
 
 # --- Paramètres, e-mails, journal --------------------------------------------------------------------

@@ -16,11 +16,19 @@ tout le service : tout comme l'administrateur) ; **Gestionnaire** (organise les 
 **Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques). Le récapitulatif montre ce que le
 rôle choisi permet.
 
-## Voir qui peut faire quoi
+## Voir qui peut faire quoi, créer ou supprimer un profil
 
-« Je veux… » → **Voir qui peut faire quoi selon le profil** (ou le bouton « Qui peut faire quoi ? » de « Collègues et
-droits ») : un tableau, une ligne par droit, une colonne par profil. On y règle aussi chaque profil (« Régler un profil
-préréglé ») ; cela ne change pas les comptes existants. Réglage de départ (un intervenant extérieur n'a pas de compte :
+« Je veux… » → **Créer, modifier ou supprimer un profil (rôle)** (ou le bouton « Qui peut faire quoi ? » de « Collègues
+et droits ») : un tableau, une ligne par droit, une colonne par profil.
+
+- **Créer un profil** : un nom (« Accueil mairie annexe »…), une phrase « pour qui », puis les droits ; on peut partir
+  des droits d'un profil existant et les ajuster. Le profil est ensuite proposé à « Ajouter un collègue ».
+- **Modifier un profil** (touchez-le) : nom, phrase et droits. Cela s'applique aux comptes créés ensuite ; les comptes
+  existants gardent leurs droits.
+- **Supprimer un profil** (en bas de sa page) : les comptes qui l'avaient gardent exactement leurs droits, affichés
+  « Droits personnalisés ». Le profil « Administrateur » ne se supprime pas.
+
+Réglage de départ (un intervenant extérieur n'a pas de compte :
 voir « Intervenants extérieurs : le lien de pointage ») :
 
 | Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur |
@@ -29,7 +37,7 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 | Faire le pointage | Oui | Oui | Oui | Oui |
 | Ajouter une personne au pointage | Oui | Oui | Oui | Sur les activités où il est animateur |
 | Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non |
-| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Non |
+| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Celles de ses inscrits, en lecture |
 | Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non |
 | Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
 | Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non |

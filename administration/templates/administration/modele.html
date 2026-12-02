@@ -1,11 +1,35 @@
 {% extends "core/base.html" %}
-{% block titre %}Profil {{ modele.nom }}{% endblock %}
+{% block titre %}{% if modele %}Profil {{ modele.nom }}{% else %}Créer un profil{% endif %}{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:modeles' %}">{% ic 'arrowL' %}Qui peut faire quoi ?</a>
-<div class="page-head"><div><h1>Profil « {{ modele.nom }} »</h1><div class="sub">{{ modele.description }}</div></div></div>
+<div class="page-head"><div>
+  {% if modele %}<h1>Profil « {{ modele.nom }} »</h1><div class="sub">{{ modele.description }}</div>
+  {% else %}<h1>Créer un profil préréglé</h1><div class="sub">Un rôle de plus, proposé ensuite quand on ajoute un collègue.</div>{% endif %}
+</div></div>
+{% if not modele %}
+<div class="card pad mb20"><p class="mb8">Partir des droits d’un profil existant :</p>
+  <div class="btns">{% for m in modeles %}<a class="btn btn-sm {% if depuis == m %}btn-primary{% else %}btn-secondary{% endif %}" href="?depuis={{ m.code }}">{{ m.nom }}</a>{% endfor %}</div>
+  <p class="muted small mt8">{% if depuis %}Droits de départ : ceux de « {{ depuis.nom }} ». Ajustez-les ci-dessous.{% else %}Sinon, réglez les droits ci-dessous.{% endif %}</p>
+</div>
+{% endif %}
 <form method="post" novalidate>{% csrf_token %}
+  <div class="card pad-lg mb20"><h2 class="h2">Nom du rôle</h2>
+    {% include "core/_champ.html" with champ=identite.nom %}
+    {% include "core/_champ.html" with champ=identite.description %}
+  </div>
   {% include "administration/_droits_champs.html" %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:modeles' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer le profil</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:modeles' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if modele %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button></div>
 </form>
+{% if modele %}
+<section class="card pad-lg mt20" aria-labelledby="titre-supprimer">
+  <h2 class="h2" id="titre-supprimer">Supprimer ce profil</h2>
+  {% if supprimable %}
+  <p class="muted mb16">{% if nb_comptes %}{{ nb_comptes }} {{ nb_comptes|pluriel:"compte a,comptes ont" }} ce profil : {{ nb_comptes|pluriel:"il garde,ils gardent" }} exactement {{ nb_comptes|pluriel:"ses,leurs" }} droits, affichés ensuite « Droits personnalisés ».{% else %}Aucun compte n’a ce profil.{% endif %} Le profil ne sera plus proposé pour les nouveaux collègues.</p>
+  <form method="post" action="{% url 'administration:modele_supprimer' modele.code %}" class="inline" data-confirmer="Supprimer le profil « {{ modele.nom }} » ?" data-confirmer-texte="Les comptes qui l’ont gardent leurs droits. Cette suppression est notée au journal." data-confirmer-bouton="Oui, supprimer" data-confirmer-classe="btn-red">{% csrf_token %}<button class="btn btn-red" type="submit">{% ic 'trash' %}Supprimer le profil</button></form>
+  {% else %}
+  <p class="muted">Ce profil ne peut pas être supprimé : c’est celui du premier compte de l’application (administrateur). Vous pouvez en modifier les droits.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

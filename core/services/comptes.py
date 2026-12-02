@@ -9,7 +9,7 @@ from django.db import transaction
 from accounts.mails import envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
 from core import journal
 from core.journal import C
-from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, Niveau
+from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
 
 
 class ErreurCompte(Exception):
@@ -132,15 +132,66 @@ def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe)
     return changements
 
 
+PROFILS_PROTEGES = {"administrateur"}  # le premier compte est créé avec ce profil (createadmin)
+
+
 @transaction.atomic
-def modifier_modele(par, modele, droits):
-    avant = modele.droits_dict()
+def modifier_modele(par, modele, droits, nom=None, description=None):
+    avant = {**modele.droits_dict(), "nom": modele.nom, "description": modele.description}
     for champ in CHAMPS_DROITS:
         setattr(modele, champ, droits[champ])
+    if nom is not None:
+        modele.nom = nom.strip()
+    if description is not None:
+        modele.description = description.strip()
     modele.save()
-    changements = {c: {"avant": avant[c], "apres": droits[c]} for c in CHAMPS_DROITS if avant[c] != droits[c]}
+    apres = {**modele.droits_dict(), "nom": modele.nom, "description": modele.description}
+    changements = {c: {"avant": avant[c], "apres": apres[c]} for c in apres if avant[c] != apres[c]}
     if changements:
         journal.noter(par, C.COMPTE, "modele_droits_modifie", f"Profil préréglé « {modele.nom} » modifié",
                       details=changements)
     return changements
+
+
+def _code_libre(nom):
+    from django.utils.text import slugify
+
+    base = (slugify(nom) or "profil")[:24]
+    if base in ("creer",):
+        base = f"profil-{base}"
+    code, n = base, 2
+    while ModeleDroits.objects.filter(code=code).exists():
+        code, n = f"{base}-{n}", n + 1
+    return code
+
+
+@transaction.atomic
+def creer_modele(par, nom, description, droits):
+    """Nouveau profil préréglé (rôle), proposé ensuite à « Ajouter un collègue »."""
+    dernier = ModeleDroits.objects.order_by("-ordre").first()
+    modele = ModeleDroits(code=_code_libre(nom), nom=nom.strip(), description=description.strip(),
+                          ordre=(dernier.ordre + 1) if dernier else 1)
+    for champ in CHAMPS_DROITS:
+        setattr(modele, champ, droits[champ])
+    modele.save()
+    journal.noter(par, C.COMPTE, "modele_droits_cree", f"Profil préréglé « {modele.nom} » créé",
+                  details=modele.droits_dict())
+    return modele
+
+
+def peut_supprimer_modele(modele):
+    return modele.code not in PROFILS_PROTEGES
+
+
+@transaction.atomic
+def supprimer_modele(par, modele):
+    """Supprime un profil. Les comptes qui l'avaient gardent exactement leurs droits (« droits personnalisés »)."""
+    if not peut_supprimer_modele(modele):
+        raise ValueError("Ce profil ne peut pas être supprimé.")
+    comptes = list(Agent.objects.filter(profil=modele).values_list("nom_complet", flat=True))
+    nom = modele.nom
+    modele.delete()  # Agent.profil : SET_NULL, les droits du compte ne changent pas
+    journal.noter(par, C.COMPTE, "modele_droits_supprime", f"Profil préréglé « {nom} » supprimé",
+                  details={"comptes_concernes": comptes})
+    return len(comptes)
 
