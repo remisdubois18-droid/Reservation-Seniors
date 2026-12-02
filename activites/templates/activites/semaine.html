@@ -3,9 +3,12 @@
 {% block contenu %}
 <div class="page-head">
   <div><h1>Les activités de la semaine</h1><div class="sub">Du {{ lundi|date_texte:True }} au {{ vendredi|date_texte:True }}. Touchez une séance pour l’ouvrir.</div></div>
-  {% if peut_creer %}<div class="btns">
+  {% if peut_creer or peut_gerer_activites %}<div class="btns">
+    {% if peut_gerer_activites %}<a class="btn btn-secondary" href="{% url 'administration:activites' %}?retour={{ request.get_full_path|urlencode }}">{% ic 'edit' %}Modifier ou supprimer une activité</a>{% endif %}
+    {% if peut_creer %}
     <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}">{% ic 'plus' %}Créer une séance</a>
     <a class="btn btn-secondary" href="{% url 'activites:choisir_activite' %}?repetees=1">{% ic 'repeat' %}Créer des séances répétées</a>
+    {% endif %}
   </div>{% endif %}
 </div>
 <nav class="row wrap mb20" aria-label="Changer de semaine">

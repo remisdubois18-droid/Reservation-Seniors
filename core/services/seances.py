@@ -179,3 +179,9 @@ def annuler(agent, seance, motif=""):
     for participant in liberes:
         regles.relancer_attentes(participant, agent, date=seance.date)
     return prevenus
+
+
+def seances_a_venir(activite):
+    """Séances prévues (non annulées) d'une activité qui n'ont pas encore commencé."""
+    seances = activite.seances.filter(statut=Seance.Statut.PREVUE, date__gte=timeutils.today())
+    return [s for s in seances.order_by("date", "heure_debut") if not s.est_commencee()]

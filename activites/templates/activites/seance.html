@@ -7,9 +7,12 @@
 {% if seance.annulee %}<div class="notice r mb20">{% ic 'x' %}<div class="grow">Cette séance est annulée{% if seance.motif_annulation %} ({{ seance.motif_annulation }}){% endif %}.</div></div>{% endif %}
 {% if ferie %}<div class="notice a mb20">{% ic 'star' %}<div class="grow">Jour férié : {{ ferie }}.</div></div>{% endif %}
 {% if peut_pointer %}<div class="notice p mb20">{% ic 'check' %}<div class="grow">Le pointage de cette séance est ouvert.</div><a class="btn btn-primary" href="{% url 'accueil:pointage' seance.uuid %}">{% if seance.feuille %}Voir le pointage{% else %}Faire le pointage{% endif %}</a></div>{% endif %}
-{% if peut_gerer and not commencee and onglet != 'seance' %}<div class="btns mb20">
+{% if peut_gerer and not commencee and onglet != 'seance' or peut_modifier_activite %}<div class="btns mb20">
+  {% if peut_gerer and not commencee and onglet != 'seance' %}
   <a class="btn btn-secondary" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'edit' %}Modifier la séance</a>
   <a class="btn btn-secondary" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
+  {% endif %}
+  {% if peut_modifier_activite %}<a class="btn btn-quiet" href="{% url 'administration:activite' seance.activite.uuid %}?retour={{ request.get_full_path|urlencode }}">{% ic 'sliders' %}Modifier l’activité « {{ seance.activite.nom }} »</a>{% endif %}
 </div>{% endif %}
 <nav class="tabs" aria-label="Onglets de la séance">
   <a href="?onglet=inscrits"{% if onglet == 'inscrits' %} class="on" aria-current="page"{% endif %}>{% ic 'users' %}Inscrits <span class="cnt">{{ inscrits|length }}</span></a>

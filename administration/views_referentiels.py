@@ -1,21 +1,26 @@
 """Administration des référentiels : activités, formules, sites et lieux, intervenants (7.7).
 
-Rien ne se supprime : un élément qui ne sert plus est désactivé (les séances passées et les statistiques le
-gardent). Chaque création ou modification est journalisée.
+Un élément qui ne sert plus est désactivé (archivé) : les séances passées et les statistiques le gardent. Seule une
+activité sans aucune inscription peut être supprimée pour de bon. Chaque création, modification ou suppression est
+journalisée.
 """
 
 import uuid as uuid_module
 from dataclasses import dataclass
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from administration.forms_referentiels import ActiviteForm, EnsembleForm, FormuleForm, LieuForm
 from core import journal
 from core.decorators import exige
 from core.journal import C
-from core.models import Activite, Ensemble, Formule, Lieu
+from core.models import Activite, Ensemble, FeuillePointage, Formule, Inscription, Lieu
+from core.services.seances import seances_a_venir
 
 
 def _section(request):
@@ -34,14 +39,39 @@ def activites(request):
         "administration/activites.html",
         {"activites": Activite.objects.select_related("ensemble").prefetch_related("formules").order_by(
             "-actif", "nom"
-        )},
+        ), "retour": _retour(request, "")},
     )
+
+
+def _retour(request, defaut):
+    """Page d'où l'on vient (« ?retour=/activites/… », espace Activités), si c'est une adresse de l'application."""
+    adresse = request.POST.get("retour") or request.GET.get("retour") or ""
+    if adresse.startswith("/") and url_has_allowed_host_and_scheme(adresse, allowed_hosts={request.get_host()}):
+        return adresse
+    return defaut
+
+
+def bilan_activite(activite):
+    """Ce qui empêche de supprimer ou d'archiver une activité."""
+    seances = activite.seances.all()
+    inscriptions = Inscription.objects.filter(seance__activite=activite).count()
+    pointages = FeuillePointage.objects.filter(seance__activite=activite).count()
+    a_venir = seances_a_venir(activite)
+    return {
+        "nb_seances": seances.count(),
+        "nb_inscriptions": inscriptions,
+        "a_venir": a_venir,
+        # Supprimable seulement sans aucune trace de participant (inscription ou pointage) : rien à perdre.
+        "supprimable": inscriptions == 0 and pointages == 0,
+        "archivable": activite.actif and not a_venir,
+    }
 
 
 @exige(lambda d: d.peut_gerer_referentiels())
 def activite(request, uuid=None):
     _section(request)
     instance = get_object_or_404(Activite, uuid=uuid) if uuid else None
+    retour = _retour(request, "")
     form = ActiviteForm(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
         objet = form.save()
@@ -49,8 +79,43 @@ def activite(request, uuid=None):
         journal.noter(request, C.PARAMETRES, action, f"Activité « {objet.nom} » {'modifiée' if instance else 'créée'}",
                       details=_changements(form))
         messages.success(request, "Activité enregistrée.")
-        return redirect("administration:activites")
-    return render(request, "administration/activite_form.html", {"form": form, "instance": instance})
+        return redirect(retour or "administration:activites")
+    return render(request, "administration/activite_form.html", {
+        "form": form, "instance": instance, "retour": retour,
+        "bilan": bilan_activite(instance) if instance else None,
+    })
+
+
+@require_POST
+@exige(lambda d: d.peut_gerer_referentiels())
+def activite_supprimer(request, uuid):
+    """Supprime une activité sans aucune inscription ni pointage (avec ses séances vides), ou l'archive."""
+    activite = get_object_or_404(Activite, uuid=uuid)
+    with transaction.atomic():
+        activite = Activite.objects.select_for_update().get(pk=activite.pk)
+        bilan = bilan_activite(activite)
+        if request.POST.get("action") == "supprimer":
+            if not bilan["supprimable"]:
+                messages.error(request, "Cette activité a des inscriptions : elle ne peut pas être supprimée. "
+                                        "Archivez-la.")
+                return redirect("administration:activite", uuid=activite.uuid)
+            nom = activite.nom
+            activite.seances.all().delete()
+            activite.delete()
+            journal.noter(request, C.PARAMETRES, "activite_supprimee",
+                          f"Activité « {nom} » supprimée ({bilan['nb_seances']} séance(s) sans inscription)")
+            messages.success(request, f"L’activité « {nom} » est supprimée.")
+            return redirect("administration:activites")
+        if not bilan["archivable"]:
+            messages.error(request, "Annulez d’abord les séances à venir de cette activité : les inscrits seront "
+                                    "prévenus.")
+            return redirect("administration:activite", uuid=activite.uuid)
+        activite.actif = False
+        activite.save(update_fields=["actif"])
+        journal.noter(request, C.PARAMETRES, "activite_archivee", f"Activité « {activite.nom} » archivée")
+    messages.success(request, f"L’activité « {activite.nom} » est archivée : elle n’est plus proposée pour de "
+                              "nouvelles séances. Son historique et ses statistiques sont gardés.")
+    return redirect("administration:activites")
 
 
 @dataclass(frozen=True)

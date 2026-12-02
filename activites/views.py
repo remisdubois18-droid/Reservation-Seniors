@@ -113,6 +113,7 @@ def semaine(request):
             "cette_semaine": timeutils.lundi_de(timeutils.today()),
             "aujourd_hui": timeutils.today(),
             "peut_creer": request.droits.peut_creer_seances(),
+            "peut_gerer_activites": request.droits.peut_gerer_referentiels(),
             "nb_colonnes": jours_affiches,
         },
     )
@@ -158,6 +159,7 @@ def seance(request, uuid):
             "peut_ajouter_sur_place": commencee and not seance.annulee
             and request.droits.peut_ajouter_sur_place(seance),
             "commencee": commencee,
+            "peut_modifier_activite": request.droits.peut_gerer_referentiels(),
             "ferie": ferie(seance.date),
         },
     )

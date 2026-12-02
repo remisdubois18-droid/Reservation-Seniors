@@ -2,9 +2,9 @@
 {% block titre %}{% if instance %}{{ instance.nom }}{% else %}Créer une activité{% endif %}{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
-<a class="back" href="{% url 'administration:activites' %}">{% ic 'arrowL' %}Activités</a>
+{% if retour %}<a class="back" href="{{ retour }}">{% ic 'arrowL' %}Retour</a>{% else %}<a class="back" href="{% url 'administration:activites' %}">{% ic 'arrowL' %}Activités</a>{% endif %}
 <h1 class="mb20">{% if instance %}Modifier « {{ instance.nom }} »{% else %}Créer une activité{% endif %}</h1>
-<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
   {% include "core/_erreurs_form.html" %}
   {% include "core/_champ.html" with champ=form.nom %}
   {% include "core/_choix.html" with champ=form.ensemble %}
@@ -20,6 +20,25 @@
   {% include "core/_choix.html" with champ=form.formules %}
   {% include "core/_choix.html" with champ=form.animateurs %}
   {% include "core/_champ.html" with champ=form.actif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:activites' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if retour %}{{ retour }}{% else %}{% url 'administration:activites' %}{% endif %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
+{% if instance %}
+<section class="card pad-lg mt20" aria-labelledby="titre-supprimer">
+  <h2 class="h2" id="titre-supprimer">Supprimer ou archiver cette activité</h2>
+  <p class="muted mb16">{{ bilan.nb_seances }} {{ bilan.nb_seances|pluriel:"séance,séances" }} au total, {{ bilan.nb_inscriptions }} {{ bilan.nb_inscriptions|pluriel:"inscription,inscriptions" }}.</p>
+  {% if bilan.a_venir %}
+  <div class="notice a mb16">{% ic 'alert' %}<div class="grow"><b>{{ bilan.a_venir|length }} {{ bilan.a_venir|length|pluriel:"séance à venir,séances à venir" }}.</b> Annulez-{{ bilan.a_venir|length|pluriel:"la,les" }} d’abord (les inscrits seront prévenus) :
+    <ul class="mt8">{% for s in bilan.a_venir|slice:":10" %}<li><a href="{% url 'activites:seance' s.uuid %}">{{ s.date|date_longue }}, {{ s.heure_debut|time:"H\hi" }}</a></li>{% endfor %}{% if bilan.a_venir|length > 10 %}<li>…</li>{% endif %}</ul></div></div>
+  {% endif %}
+  <div class="btns">
+    {% if bilan.supprimable %}
+    <form method="post" action="{% url 'administration:activite_supprimer' instance.uuid %}" class="inline" data-confirmer="Supprimer « {{ instance.nom }} » ?" data-confirmer-texte="L’activité{% if bilan.nb_seances %} et ses {{ bilan.nb_seances }} {{ bilan.nb_seances|pluriel:"séance,séances" }} sans inscription{% endif %} seront supprimées définitivement." data-confirmer-bouton="Oui, supprimer" data-confirmer-classe="btn-red">{% csrf_token %}<input type="hidden" name="action" value="supprimer"><button class="btn btn-red" type="submit">{% ic 'trash' %}Supprimer l’activité</button></form>
+    {% endif %}
+    {% if instance.actif %}
+    <form method="post" action="{% url 'administration:activite_supprimer' instance.uuid %}" class="inline" data-confirmer="Archiver « {{ instance.nom }} » ?" data-confirmer-texte="Elle ne sera plus proposée pour de nouvelles séances. Son historique et ses statistiques sont gardés. Vous pourrez la réactiver (case « Active »)." data-confirmer-bouton="Oui, archiver">{% csrf_token %}<input type="hidden" name="action" value="archiver"><button class="btn btn-secondary" type="submit"{% if not bilan.archivable %} disabled{% endif %}>{% ic 'download' %}Archiver l’activité</button></form>
+    {% endif %}
+  </div>
+  {% if not bilan.supprimable %}<p class="muted small mt12">Elle a des inscriptions : on ne peut pas la supprimer sans perdre les présences et les statistiques. Archivez-la.</p>{% endif %}
+</section>
+{% endif %}
 {% endblock %}

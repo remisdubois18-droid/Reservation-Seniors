@@ -4,6 +4,7 @@ from django import forms
 
 from core import timeutils
 from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu
+from core.services.seances import seances_a_venir
 
 
 class LieuxAvecSites(forms.RadioSelect):
@@ -68,6 +69,16 @@ class ActiviteForm(forms.ModelForm):
         if not formules:
             raise forms.ValidationError("Cochez au moins une formule.")
         return formules
+
+    def clean_actif(self):
+        actif = self.cleaned_data["actif"]
+        if self.instance.pk and self.instance.actif and not actif:
+            a_venir = seances_a_venir(self.instance)
+            if a_venir:
+                raise forms.ValidationError(
+                    f"{len(a_venir)} séance(s) à venir : annulez-les d’abord (les inscrits seront prévenus)."
+                )
+        return actif
 
     def clean(self):
         donnees = super().clean()
