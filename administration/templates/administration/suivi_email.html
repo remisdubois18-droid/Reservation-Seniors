@@ -8,7 +8,7 @@
 
 {% if m.statut == 'echec' %}
 <div class="notice r mb20">{% ic 'alert' %}<div class="grow"><b>Non remis après {{ m.tentatives }} essais.</b> {{ m.explication|capfirst }}.
-  {% if m.cote == 'adresse' %}<div class="small mt8">Vérifiez l’adresse avec la personne et corrigez sa fiche, puis prévenez-la par téléphone.</div>{% elif m.cote == 'serveur' %}<div class="small mt8">Le problème vient de la messagerie, pas de la personne : une fois réparée, renvoyez l’e-mail.</div>{% endif %}
+  {% if m.cote == 'adresse' %}<div class="small mt8">Corrigez sa fiche si l’adresse a changé, puis prévenez-la par téléphone.</div>{% elif m.cote == 'serveur' %}<div class="small mt8">Le problème vient de la messagerie, pas de la personne : une fois réparée, renvoyez l’e-mail.</div>{% endif %}
   {% if m.a_prevenir %}<div class="small mt8">La personne est dans <a href="{% url 'participants:a_contacter' %}">« À contacter »</a>.</div>{% endif %}</div></div>
 {% elif m.statut == 'a_envoyer' %}
 <div class="notice a mb20">{% ic 'mail' %}<div class="grow"><b>En attente.</b> {% if m.tentatives %}Essai {{ m.tentatives }} raté : {{ m.explication }}. {% endif %}Prochain essai le {{ m.prochaine_tentative|date_heure }}.</div></div>
