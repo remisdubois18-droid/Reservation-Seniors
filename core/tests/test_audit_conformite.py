@@ -16,6 +16,7 @@ from core.tests.fabriques import (
     creer_lieu,
     creer_participant,
     creer_seance,
+    formule,
     inscrire_direct,
 )
 from statistiques.xlsx import nom_de_feuille
@@ -148,7 +149,7 @@ class DonneesPersonnelles(TestAvecHeure):
 
 
 class PointsOuvertsReglables(TestAvecHeure):
-    """PO-10, PO-11, PO-13 : comportement par défaut inchangé, l'autre choix possible par les paramètres."""
+    """PO-10, PO-11 : comportement par défaut inchangé, l'autre choix possible par les paramètres. PO-13 tranché."""
 
     def test_po10_date_d_ouverture_du_renouvellement(self):
         from core.models import Parametres
@@ -175,18 +176,21 @@ class PointsOuvertsReglables(TestAvecHeure):
         regles.retirer(None, i_occupant, justifie=True)
         self.assertEqual(Inscription.objects.get(participant=attente).statut, S.A_CONFIRMER)
 
-    def test_po13_controle_d_adhesion_a_l_ajout_sur_place(self):
-        from core.models import Parametres
+    def test_po13_adhesion_et_formule_toujours_controlees_a_l_ajout_sur_place(self):
         from core.services import pointage
 
         self.regler_heure(2026, 11, 10, 10, 15)
-        seance = creer_seance(date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
-        sans_adhesion = creer_participant(annee=2025)
-        pointage.ajouter_sur_place(None, seance, sans_adhesion)  # par défaut : accepté
-        Parametres.objects.filter(pk=1).update(ajout_sur_place_controle_adhesion=True)
-        autre = creer_participant(prenom="Paul", annee=2025)
-        with self.assertRaises(pointage.ErreurPointage):
-            pointage.ajouter_sur_place(None, seance, autre)
+        activite = creer_activite(formules=[formule("Formule 2")])
+        seance = creer_seance(activite, date=dt.date(2026, 11, 10), debut=(10, 0), fin=(11, 0))
+        with self.assertRaises(pointage.ErreurPointage) as erreur:
+            pointage.ajouter_sur_place(None, seance, creer_participant(annee=2025, formules=("Formule 2",)))
+        self.assertEqual(erreur.exception.code, "adhesion")
+        with self.assertRaises(pointage.ErreurPointage) as erreur:
+            pointage.ajouter_sur_place(None, seance, creer_participant(formules=("Formule 1",)))
+        self.assertEqual(erreur.exception.code, "formule")
+        self.assertFalse(Inscription.objects.filter(seance=seance).exists())
+        pointage.ajouter_sur_place(None, seance, creer_participant(formules=("Formule 2",)))
+        self.assertEqual(Inscription.objects.filter(seance=seance).count(), 1)
 
 
 class PointageSurDeuxAppareils(TestAvecHeure):

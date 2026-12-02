@@ -179,11 +179,24 @@ class Pointage(TestAvecHeure):
     def test_rg15_creation_rapide_activable(self):
         Parametres.objects.filter(pk=1).update(creation_rapide_pointage=True)
         self.assertContains(self.client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/"), "création rapide")
+        f1 = self.seance.activite.formules.get(nom="Formule 1")
         self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
-                         {"rapide": "1", "nom": "Nouveau", "prenom": "Jean"})
+                         {"rapide": "1", "nom": "Nouveau", "prenom": "Jean", "formule": f1.pk})
         p = Participant.objects.get(nom="Nouveau")
         self.assertTrue(Inscription.objects.filter(participant=p, ajoute_sur_place=True).exists())
+        self.assertEqual(list(p.adhesions.get(annee=self.seance.date.year).formules.all()), [f1])
         self.assertTrue(Evenement.objects.filter(action="fiche_creee_rapide").exists())
+
+    def test_rg15_creation_rapide_sans_formule_de_l_activite_refusee(self):
+        from core.models import Formule
+
+        Parametres.objects.filter(pk=1).update(creation_rapide_pointage=True)
+        self.seance.activite.formules.set(Formule.objects.filter(nom="Formule 2"))
+        autre = Formule.objects.get(nom="Formule 1")
+        for donnees in ({}, {"formule": autre.pk}, {"formule": "x"}):
+            self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
+                             {"rapide": "1", "nom": "Nouveau", "prenom": "Jean", **donnees})
+        self.assertFalse(Participant.objects.filter(nom="Nouveau").exists())
 
     def test_ouverture_simultanee_simple_avertissement(self):
         autre_client = Client()
@@ -217,6 +230,27 @@ class AjoutSurPlaceDepassementEtAnimateur(TestAvecHeure):
         self.seance = creer_seance(self.gym, date=MARDI, debut=(9, 30), fin=(10, 30), capacite=1)
         inscrire_direct(creer_participant(prenom="Deja"), self.seance)
         self.retard = creer_participant(prenom="Retard", nom="Martin")
+
+    def test_seulement_les_personnes_ayant_une_formule_de_l_activite(self):
+        from core.models import Formule
+
+        self.gym.formules.set(Formule.objects.filter(nom="Formule 2"))
+        bonne = creer_participant(prenom="Bonne", formules=("Formule 2",))
+        mauvaise = creer_participant(prenom="Mauvaise", formules=("Formule 1",))
+        ancienne = creer_participant(prenom="Ancienne", annee=2025, formules=("Formule 2",))
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        page = client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/")
+        self.assertContains(page, "Bonne")
+        self.assertNotContains(page, "Mauvaise")
+        self.assertNotContains(page, "Ancienne")
+        self.assertContains(page, "avec la formule <b>Formule 2</b> sont proposées")
+        for personne in (mauvaise, ancienne):  # même en forçant l'envoi : refusé
+            client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
+                        {"participant": str(personne.uuid), "depasser": "1"})
+            self.assertFalse(Inscription.objects.filter(participant=personne).exists())
+        client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/", {"participant": str(bonne.uuid), "depasser": "1"})
+        self.assertTrue(Inscription.objects.filter(participant=bonne).exists())
 
     def test_rg14_depassement_autorise_et_trace(self):
         from core.models import Evenement

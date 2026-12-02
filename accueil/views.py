@@ -18,6 +18,7 @@ from core import timeutils
 from core.feries import ferie
 from core.models import (
     AContacter,
+    Adhesion,
     EnvoiHorsConnexion,
     FeuillePointage,
     Inscription,
@@ -234,7 +235,9 @@ def ajouter(request, uuid):
                     prenom = request.POST.get("prenom", "").strip()[:100]
                     if not nom or not prenom:
                         raise services.ErreurPointage("vide", "Le nom et le prénom sont obligatoires.")
-                    participant = services.creer_fiche_rapide(request.user, nom, prenom)
+                    choix = request.POST.get("formule", "")
+                    formule = seance.activite.formules.filter(pk=choix).first() if choix.isdigit() else None
+                    participant = services.creer_fiche_rapide(request.user, nom, prenom, seance, formule)
                 else:
                     participant = get_object_or_404(Participant, uuid=request.POST.get("participant"))
                 services.ajouter_sur_place(request.user, seance, participant,
@@ -245,16 +248,20 @@ def ajouter(request, uuid):
             messages.success(request, f"{participant.nom_affiche} est ajouté(e).")
         return redirect(url_pointage)
     deja = set(seance.inscriptions.filter(statut=Statut.INSCRIT).values_list("participant_id", flat=True))
-    personnes = Participant.objects.filter(actif=True).exclude(pk__in=deja)
-    if not request.droits.peut_voir_participants():
-        # Animateur sans accès aux fiches : seulement les personnes qui ont une formule de l'activité cette année.
-        personnes = personnes.filter(adhesions__annee=seance.date.year,
-                                     adhesions__formules__in=seance.activite.formules.all()).distinct()
+    # Seulement les personnes qui ont, pour l'année de la séance, une adhésion valide avec une formule de l'activité
+    # (RG-01, RG-02) : les autres seraient refusées.
+    personnes = (
+        Participant.objects.filter(actif=True).exclude(pk__in=deja)
+        .filter(adhesions__annee=seance.date.year, adhesions__formules__in=seance.activite.formules.all())
+        .exclude(adhesions__annee=seance.date.year, adhesions__statut=Adhesion.Statut.DESACTIVEE)
+        .distinct()
+    )
     return render(request, "accueil/pointage_ajouter.html", {
         "seance": seance,
         "personnes": personnes.order_by("nom", "prenom"),
         "places_libres": regles.places_libres(seance),
         "rapide": services.creation_rapide_autorisee() and request.droits.peut_modifier_participants(),
+        "formules": seance.activite.formules.order_by("nom"),
         "retour": url_pointage,
     })
 

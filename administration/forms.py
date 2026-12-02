@@ -153,7 +153,7 @@ class ParametresForm(forms.ModelForm):
             "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
             "conservation_fiches_mois", "conservation_journal_mois",
-            "ajout_sur_place_controle_adhesion", "attente_valable_apres_seuil", "renouvellement_jour",
+            "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "reactivation_fiches",
         ]
         widgets = {"periode_absences": forms.RadioSelect}
@@ -170,8 +170,6 @@ class ParametresForm(forms.ModelForm):
             "supprimé.",
             "conservation_journal_mois": "À fixer avec le délégué à la protection des données. Vide : rien n’est "
             "supprimé.",
-            "ajout_sur_place_controle_adhesion": "Point ouvert PO-13. Par défaut : non (seules la fiche et la place "
-            "restante sont contrôlées pour une personne présente).",
             "attente_valable_apres_seuil": "Point ouvert PO-11. Par défaut : oui. Si non, la personne passe « à "
             "confirmer » quand une place se libère.",
             "renouvellement_jour": "Point ouvert PO-10 (« à partir de mi-décembre »). Par défaut : le 15.",

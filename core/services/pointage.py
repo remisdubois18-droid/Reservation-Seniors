@@ -17,6 +17,7 @@ from django.db import transaction
 from core import journal, timeutils
 from core.journal import C, libelle_seance
 from core.models import (
+    Adhesion,
     CorrectionPointage,
     FeuillePointage,
     Inscription,
@@ -182,7 +183,10 @@ def corriger(agent, seance, presences):
 @transaction.atomic
 def ajouter_sur_place(agent, seance, participant, depasser=False):
     """RG-14 : une fiche existante ; inscription pour cette séance seulement. Séance complète : refusé, sauf si
-    l'agent autorise le dépassement des places (`depasser`) — noté sur l'inscription et au journal, à son nom."""
+    l'agent autorise le dépassement des places (`depasser`) — noté sur l'inscription et au journal, à son nom.
+
+    Comme pour toute inscription (RG-01, RG-02), la personne doit avoir une adhésion de l'année et une formule de
+    l'activité (PO-13 tranché le 02/12/2026). Seul le conflit d'horaire est toléré : la personne est là."""
     seance = _verrouiller(seance)
     if not ouvert(seance):
         raise ErreurPointage("ferme", "Le pointage de cette séance n’est pas ouvert.")
@@ -190,11 +194,9 @@ def ajouter_sur_place(agent, seance, participant, depasser=False):
         raise ErreurPointage("fiche_desactivee", "Cette fiche est désactivée.")
     if seance.inscriptions.filter(participant=participant, statut=Statut.INSCRIT).exists():
         raise ErreurPointage("deja", "Cette personne est déjà sur la liste.")
-    if Parametres.charger().ajout_sur_place_controle_adhesion:
-        # PO-13 réglé à « oui » : mêmes contrôles d'adhésion et de formule qu'à l'inscription (RG-01, RG-02).
-        probleme = regles.motif_inegibilite(participant, seance)
-        if probleme is not None and probleme.code != "conflit":
-            raise ErreurPointage(probleme.code, probleme.message)
+    probleme = regles.motif_inegibilite(participant, seance)
+    if probleme is not None and probleme.code != "conflit":
+        raise ErreurPointage(probleme.code, probleme.message)
     existante = (
         seance.inscriptions.filter(participant=participant, statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER])
         .select_for_update()
@@ -248,12 +250,18 @@ def creation_rapide_autorisee():
 
 
 @transaction.atomic
-def creer_fiche_rapide(agent, nom, prenom):
-    """RG-15 : fiche minimale (nom, prénom) créée depuis le pointage, à compléter ensuite."""
+def creer_fiche_rapide(agent, nom, prenom, seance, formule):
+    """RG-15 : fiche minimale (nom, prénom) créée depuis le pointage, à compléter ensuite, avec une adhésion de
+    l'année de la séance pour une formule de l'activité (sans formule, la personne ne pourrait pas être ajoutée)."""
     if not creation_rapide_autorisee():
         raise ErreurPointage("desactive", "La création rapide de fiche est désactivée.")
+    if formule is None or not seance.activite.formules.filter(pk=formule.pk).exists():
+        raise ErreurPointage("formule", "Choisissez une formule de l’activité.")
     participant = Participant.objects.create(nom=nom.strip(), prenom=prenom.strip(), cree_par=agent)
-    journal.noter(agent, C.FICHE, "fiche_creee_rapide", "Fiche créée rapidement au pointage (à compléter)",
+    adhesion = Adhesion.objects.create(participant=participant, annee=seance.date.year)
+    adhesion.formules.set([formule])
+    journal.noter(agent, C.FICHE, "fiche_creee_rapide",
+                  f"Fiche créée rapidement au pointage (à compléter), formule {formule.nom} {seance.date.year}",
                   participant=participant)
     return participant
 

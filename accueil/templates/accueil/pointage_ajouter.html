@@ -4,6 +4,7 @@
 {% block contenu %}
 <a class="back" href="{{ retour }}">{% ic 'arrowL' %}Retour au pointage</a>
 <div class="page-head"><div><h1>Qui voulez-vous ajouter ?</h1><div class="sub">{{ seance.activite.nom }} · {% if places_libres > 0 %}encore {{ places_libres }} {{ places_libres|pluriel:"place,places" }}{% else %}complet ({{ seance.capacite }} places){% endif %}. La personne est inscrite pour cette séance seulement.</div></div></div>
+<p class="muted mb16">Seules les personnes ayant une adhésion {{ seance.date.year }} avec la formule {% for f in formules %}{% if not forloop.first %}{% if forloop.last %} ou {% else %}, {% endif %}{% endif %}<b>{{ f.nom }}</b>{% endfor %} sont proposées.</p>
 {% if places_libres <= 0 %}
 <div class="notice a mb16">{% ic 'alert' %}<div class="grow"><b>La séance est complète.</b> Vous pouvez quand même ajouter une personne : le dépassement des places sera enregistré à votre nom ({{ user.nom_complet }}) et visible dans le journal.</div></div>
 {% endif %}
@@ -21,7 +22,8 @@
 <form method="post" class="card pad mt20" data-confirmer="Créer cette fiche et l’ajouter ?"{% if places_libres <= 0 %} data-confirmer-texte="La séance est complète : vous autorisez le dépassement des places, enregistré à votre nom."{% endif %} data-confirmer-bouton="Oui, créer et ajouter">{% csrf_token %}<input type="hidden" name="rapide" value="1">{% if places_libres <= 0 %}<input type="hidden" name="depasser" value="1">{% endif %}
   <div class="card-title">{% ic 'userPlus' %}Personne sans fiche : création rapide</div>
   <div class="grid g2"><div class="field"><label for="prenom">Prénom</label><input id="prenom" name="prenom" type="text" required maxlength="100" autocomplete="off"></div><div class="field"><label for="nom">Nom</label><input id="nom" name="nom" type="text" required maxlength="100" autocomplete="off"></div></div>
-  <p class="muted small mb12">La fiche devra être complétée ensuite (adhésion, coordonnées).</p>
+  <fieldset class="field"><legend>Formule {{ seance.date.year }}</legend><div class="choix">{% for f in formules %}<label><input type="radio" name="formule" value="{{ f.pk }}" required{% if formules|length == 1 %} checked{% endif %}><span>{{ f.nom }}</span></label>{% endfor %}</div></fieldset>
+  <p class="muted small mb12">La fiche devra être complétée ensuite (coordonnées).</p>
   <button class="btn btn-secondary" type="submit">{% ic 'userPlus' %}Créer et ajouter</button>
 </form>
 {% endif %}

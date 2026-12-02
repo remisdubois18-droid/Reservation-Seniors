@@ -58,8 +58,8 @@ action importante et message court de réussite, menu limité aux fonctions auto
 |---|---|---|---|
 | RG-12 | Présent / absent uniquement. | `core/services/pointage.py` | `test_rg12_*` |
 | RG-13 | Présent par défaut ; l'agent passe les absents. | `lignes_a_afficher` | `test_rg13_*` |
-| RG-14 | Ajout sur place (aussi pendant et après la séance) : fiche existante ; inscription pour cette séance seulement. Séance complète : possible seulement si l'agent autorise le dépassement des places, enregistré à son nom (inscription et journal). Qui : les profils qui voient les fiches, et l'animateur désigné pour l'activité (sur ses activités seulement) ; jamais l'intervenant extérieur (lien de pointage). | `ajouter_sur_place` | `test_rg14_*` |
-| RG-15 | Création rapide d'une fiche (nom, prénom), désactivée par défaut, activable. | `creer_fiche_rapide` | `test_rg15_*` |
+| RG-14 | Ajout sur place (aussi pendant et après la séance) : fiche existante, avec une adhésion de l'année et une formule de l'activité, comme toute inscription (PO-13 tranché le 02/12/2026 : toujours vérifié ; seules ces personnes sont proposées) ; inscription pour cette séance seulement. Séance complète : possible seulement si l'agent autorise le dépassement des places, enregistré à son nom (inscription et journal). Qui : les profils qui voient les fiches, et l'animateur désigné pour l'activité (sur ses activités seulement) ; jamais l'intervenant extérieur (lien de pointage). | `ajouter_sur_place` | `test_rg14_*` |
+| RG-15 | Création rapide d'une fiche (nom, prénom, formule de l'activité), désactivée par défaut, activable. | `creer_fiche_rapide` | `test_rg15_*` |
 | RG-16 | Correction sans limite de durée, journalisée (avant, après, qui, quand). | `corriger`, `CorrectionPointage` | `test_rg16_*` |
 
 Ouverture : dès l'heure de début et pour toute séance passée ; jamais pour une séance future (« Pointage le jour

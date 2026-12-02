@@ -36,9 +36,6 @@ class Parametres(models.Model):
         "une inscription « à confirmer » réserve une place", default=False
     )
     # Points ouverts (docs/points-ouverts.md) : la valeur par défaut est le comportement retenu en attendant le métier.
-    ajout_sur_place_controle_adhesion = models.BooleanField(
-        "à l'ajout sur place, vérifier l'adhésion et la formule", default=False
-    )
     attente_valable_apres_seuil = models.BooleanField(
         "une place en liste d'attente prise avant le seuil d'absences reste valable", default=True
     )

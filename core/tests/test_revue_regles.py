@@ -132,7 +132,9 @@ class AjoutSurPlace(TestAvecHeure):
     def test_creation_rapide_annulee_si_la_seance_est_complete(self):
         Parametres.objects.filter(pk=1).update(creation_rapide_pointage=True)
         inscrire_direct(creer_participant(), self.seance)
-        self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/", {"rapide": "1", "nom": "Neuf", "prenom": "A"})
+        formule = self.seance.activite.formules.first()
+        self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
+                         {"rapide": "1", "nom": "Neuf", "prenom": "A", "formule": formule.pk})
         self.assertFalse(Participant.objects.filter(nom="Neuf").exists())
 
     def test_creation_rapide_sans_nom_refusee_sans_fiche(self):
