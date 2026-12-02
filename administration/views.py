@@ -113,7 +113,8 @@ def accueil(request):
             suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
                           f"{conflits} à régler"))
     themes = [
-        ("equipe", "Équipe et accès", "Les collègues qui se connectent à l’application : comptes, rôles et droits.", "users", "",
+        ("equipe", "Équipe et accès", "Les collègues qui se connectent à l’application : comptes, rôles et droits.",
+         "users", "",
          equipe),
         ("activites", "Activités et lieux", "Ce que le service propose, où et avec qui.", "calendar", "g", activites),
         ("participants", "Participants", "Fiches, absences, personnes à prévenir, données personnelles.", "user",
