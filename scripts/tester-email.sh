@@ -171,10 +171,10 @@ except ValueError as e:
     dire(0, "SENIORS_SMTP_STARTTLS et SENIORS_SMTP_SSL ne peuvent pas être tous deux à true.")
 EOF
 )
-seniors-manage shell -c "$PY"
+seniors-manage shell --no-imports -c "$PY"
 
 titre "6. File d'attente de l'application"
-seniors-manage shell -c "
+seniors-manage shell --no-imports -c "
 from collections import Counter
 from core.models import EmailEnFile
 print('Envoyés', EmailEnFile.objects.filter(statut='envoye').count(), '| en attente', EmailEnFile.objects.filter(statut='a_envoyer').count(), '| en échec', EmailEnFile.objects.filter(statut='echec').count())
