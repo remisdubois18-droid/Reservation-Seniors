@@ -15,11 +15,11 @@
 set -u
 # « su » sans « - » garde le PATH de l'utilisateur : sans /usr/sbin, nginx et ldconfig sont introuvables.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-if [[ $EUID -ne 0 ]]; then echo "À lancer avec sudo." >&2; exit 1; fi
+if [[ $EUID -ne 0 ]]; then echo "À lancer en root : « sudo bash $0 », ou « su - » puis « bash $0 »." >&2; exit 1; fi
 RAPPORT="/root/rapport-verification-seniors-$(date +%Y%m%d-%H%M).txt"
 ENV=/etc/seniors/seniors.env
 NOM="${1:-$(sed -n 's/^SENIORS_ALLOWED_HOSTS=[[:space:]]*\([^,[:space:]]*\).*/\1/p' "$ENV" 2>/dev/null | head -n 1)}"
-if [[ -z "$NOM" ]]; then echo "Nom du site introuvable dans $ENV. Usage : sudo bash $0 <nom>" >&2; exit 1; fi
+if [[ -z "$NOM" ]]; then echo "Nom du site introuvable dans $ENV. Usage : bash $0 <nom> (en root)" >&2; exit 1; fi
 OK=0; KO=0
 
 titre() { printf '\n===== %s =====\n' "$1"; }
