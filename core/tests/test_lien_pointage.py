@@ -155,7 +155,7 @@ class AdministrationDuLien(TestAvecHeure):
         return self.client.post(f"/administration/intervenants/{self.intervenant.uuid}/", donnees)
 
     def test_ecran_et_envoi_du_lien(self):
-        self.assertContains(self.client.get("/administration/"), "Envoyer un lien de pointage à un intervenant")
+        self.assertContains(self.client.get("/administration/"), "Intervenants et liens de pointage")
         page = self.client.get(f"/administration/intervenants/{self.intervenant.uuid}/")
         self.assertContains(page, "Lien de pointage (intervenant extérieur)")
         self.assertContains(page, 'value="2026-12-31"')  # date de fin proposée : le 31 décembre

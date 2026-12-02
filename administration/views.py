@@ -59,13 +59,11 @@ def accueil(request):
     if d.peut_gerer_comptes():
         equipe += [
             ("userPlus", "Ajouter un collègue", reverse("administration:ajouter_collegue"),
-             "Créer son compte et choisir son rôle"),
+             "Une personne qui se connecte à l’application (agent, animateur du service)"),
             ("shield", "Changer les droits d’une personne", reverse("administration:comptes"),
              "Rôle, droits, désactiver un compte"),
             ("eye", "Voir qui peut faire quoi selon le profil", reverse("administration:modeles"),
              "Droits de départ de chaque rôle"),
-            ("tablet", "Envoyer un lien de pointage à un intervenant extérieur",
-             reverse("administration:intervenants"), "Sans compte, par e-mail, jusqu’à une date"),
         ]
     if d.peut_gerer_referentiels():
         activites += [
@@ -75,9 +73,14 @@ def accueil(request):
              "Ce à quoi une personne a droit"),
             ("pin", "Gérer les sites et les lieux", reverse("administration:sites"),
              "Sites avec adresse, salles rattachées"),
-            ("user", "Gérer les intervenants", reverse("administration:intervenants"),
-             "Personnes qui animent les activités"),
         ]
+    # Une seule entrée pour les intervenants (la même page sert aux liens de pointage) : sous « Activités et lieux »,
+    # ou sous « Équipe et accès » pour qui gère les comptes sans gérer les activités.
+    if d.peut_gerer_referentiels() or d.peut_gerer_comptes():
+        (activites if d.peut_gerer_referentiels() else equipe).append((
+            "tablet", "Intervenants et liens de pointage", reverse("administration:intervenants"),
+            "Qui anime les séances, sans compte. Un extérieur peut recevoir par e-mail un lien pour pointer.",
+        ))
     if d.peut_voir_participants():
         participants.append(("users", "Rechercher ou créer une fiche", reverse("participants:liste"),
                              "Fiches des participants et adhésions"))
@@ -110,7 +113,7 @@ def accueil(request):
             suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
                           f"{conflits} à régler"))
     themes = [
-        ("equipe", "Équipe et accès", "Collègues, rôles et droits, liens des intervenants extérieurs.", "users", "",
+        ("equipe", "Équipe et accès", "Les collègues qui se connectent à l’application : comptes, rôles et droits.", "users", "",
          equipe),
         ("activites", "Activités et lieux", "Ce que le service propose, où et avec qui.", "calendar", "g", activites),
         ("participants", "Participants", "Fiches, absences, personnes à prévenir, données personnelles.", "user",

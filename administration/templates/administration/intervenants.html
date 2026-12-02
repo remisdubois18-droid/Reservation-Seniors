@@ -4,7 +4,7 @@
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
 <div class="page-head"><div><h1>Intervenants</h1>
-  <div class="sub">Personnes qui animent les séances. Un <b>intervenant extérieur</b> n’a pas de compte : il reçoit par e-mail un <b>lien de pointage</b> personnel, qui ouvre seulement le pointage des séances du jour de ses activités.</div></div>
+  <div class="sub">Personnes qui animent les séances, <b>sans compte</b> dans l’application (pour quelqu’un qui doit se connecter, voir « Ajouter un collègue »). Un <b>intervenant extérieur</b> n’a pas de compte : il reçoit par e-mail un <b>lien de pointage</b> personnel, qui ouvre seulement le pointage des séances du jour de ses activités.</div></div>
   {% if peut_base %}<a class="btn btn-primary" href="{% url 'administration:intervenant_creer' %}">{% ic 'plus' %}Ajouter un intervenant</a>{% endif %}</div>
 <div class="rows">
   {% for i in intervenants %}
