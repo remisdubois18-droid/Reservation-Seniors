@@ -54,5 +54,5 @@ else
     attention "La nouvelle version ne répond pas : retour à la version précédente."
     activer_version "$ANCIENNE"
     systemctl restart seniors.service
-    echec "Mise à jour annulée. Si des migrations ont changé la base : sudo ./deploy/rollback.sh --restaurer-base"
+    echec "Mise à jour annulée. Si des migrations ont changé la base (voir CHANGELOG.md) : ./deploy/rollback.sh --restaurer-base (en root)"
 fi

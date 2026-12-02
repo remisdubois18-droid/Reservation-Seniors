@@ -68,7 +68,7 @@ fi
 
 titre "4. Chiffrement et certificat du relais"
 if command -v openssl >/dev/null; then
-    case "$(valeur SENIORS_SMTP_SSL | tr 'A-Z' 'a-z'):$(valeur SENIORS_SMTP_STARTTLS | tr 'A-Z' 'a-z'):$PORT" in
+    case "$(valeur SENIORS_SMTP_SSL | tr '[:upper:]' '[:lower:]'):$(valeur SENIORS_SMTP_STARTTLS | tr '[:upper:]' '[:lower:]'):$PORT" in
         true:*|1:*|oui:*|yes:*|on:*|:*:465) MODE=(-connect "$HOTE:$PORT") ;;
         *:true:*|*:1:*|*:oui:*|*:yes:*|*:on:*|::587) MODE=(-starttls smtp -connect "$HOTE:$PORT") ;;
         *) MODE=() ;;

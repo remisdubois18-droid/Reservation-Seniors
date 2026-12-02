@@ -15,13 +15,16 @@ SENIORS_SAUVEGARDES="/var/backups/seniors"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
 
+# « su » sans « - » garde le PATH de l'utilisateur : sans /usr/sbin, ldconfig, nginx… sont introuvables.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 ok() { printf '\033[1;32m ok\033[0m %s\n' "$*" >&2; }
 attention() { printf '\033[1;33m /!\\\033[0m %s\n' "$*" >&2; }
 echec() { printf '\033[1;31mÉCHEC\033[0m %s\n' "$*" >&2; exit 1; }
 
 exiger_root() {
-    [[ $EUID -eq 0 ]] || echec "Ce script doit être lancé en root (sudo)."
+    [[ $EUID -eq 0 ]] || echec "Ce script doit être lancé en root : « sudo … », ou « su - » puis la commande."
 }
 
 confirmer() {

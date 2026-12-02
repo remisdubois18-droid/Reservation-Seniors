@@ -28,6 +28,13 @@ resultat() {  # resultat <libellé> <0|autre>
 }
 valeur() { grep -E "^$1=" "$ENV" 2>/dev/null | head -1 | cut -d= -f2-; }
 secret() { [[ -n "$(valeur "$1")" ]] && echo "renseigné" || echo "vide"; }
+verifie() {  # verifie <libellé> <commande…> : OK si la commande réussit.
+    local libelle="$1"
+    shift
+    if "$@"; then resultat "$libelle" 0; else resultat "$libelle" 1; fi
+}
+pas() { ! "$@"; }
+cles_presentes() { [[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_TOTP_KEY)" ]]; }
 
 exec > >(tee "$RAPPORT") 2>&1
 echo "Rapport de vérification — Activités Seniors"
@@ -44,16 +51,16 @@ titre "2. Services"
 for unite in seniors postgresql nginx seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer; do
     systemctl is-active --quiet "$unite"; resultat "Service $unite actif ($(systemctl is-active "$unite"))" $?
 done
-systemctl is-failed --quiet seniors-emails.service; [[ $? -ne 0 ]]; resultat "Dernier envoi d'e-mails sans erreur (seniors-emails.service)" $?
+verifie "Dernier envoi d'e-mails sans erreur (seniors-emails.service)" pas systemctl is-failed --quiet seniors-emails.service
 systemctl list-timers 'seniors-*' --no-pager 2>/dev/null | head -6
 
 titre "3. Application"
 # Directement sur gunicorn : il faut le nom du site (sinon refus 400 « Host ») et l'en-tête HTTPS du frontal.
 SANTE=$(curl -fsS --max-time 10 -H "Host: $NOM" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/sante 2>&1)
-[[ "$SANTE" == "ok" ]]; resultat "Contrôle de santé local (/sante = « $SANTE »)" $?
+verifie "Contrôle de santé local (/sante = « $SANTE »)" test "$SANTE" = "ok"
 seniors-manage check --deploy 2>&1 | tail -15; resultat "Contrôle de sécurité Django (check --deploy)" "${PIPESTATUS[0]}"
 EN_ATTENTE=$(seniors-manage showmigrations --plan 2>/dev/null | grep -c '\[ \]')
-[[ "$EN_ATTENTE" == 0 ]]; resultat "Base de données à jour (migrations en attente : $EN_ATTENTE)" $?
+verifie "Base de données à jour (migrations en attente : $EN_ATTENTE)" test "$EN_ATTENTE" = 0
 seniors-manage shell -c "
 from core.models import Agent, EmailEnFile, Ensemble, Activite, Participant
 print('Comptes actifs :', Agent.objects.filter(is_active=True).count(), '| dont gestion des comptes :', Agent.objects.filter(is_active=True, comptes=True).count())
@@ -71,12 +78,13 @@ echo "SENIORS_SMTP_USER : $(secret SENIORS_SMTP_USER)   SENIORS_SMTP_PASSWORD : 
 echo "SENIORS_SECRET_KEY : $(secret SENIORS_SECRET_KEY)   SENIORS_TOTP_KEY : $(secret SENIORS_TOTP_KEY)"
 echo "SENIORS_LICENSEE_NAME=$(valeur SENIORS_LICENSEE_NAME)"
 stat -c 'Droits de %n : %a %U:%G' "$ENV" 2>&1
-[[ "$(stat -c %a "$ENV" 2>/dev/null)" == 640 ]]; resultat "Fichier de configuration protégé (640)" $?
-[[ "$(valeur SENIORS_SITE_URL)" == "https://$NOM" ]]; resultat "Adresse du site = https://$NOM" $?
-[[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_TOTP_KEY)" ]]; resultat "Clés générées présentes" $?
+verifie "Fichier de configuration protégé (640)" test "$(stat -c %a "$ENV" 2>/dev/null)" = 640
+verifie "Adresse du site = https://$NOM" test "$(valeur SENIORS_SITE_URL)" = "https://$NOM"
+verifie "Clés générées présentes" cles_presentes
 
 titre "5. HTTPS et nginx"
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
+# shellcheck disable=SC2012  # affichage pour le rapport
 ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
 if ! systemctl is-active --quiet nginx; then
     echo "nginx arrêté — dernières lignes de son journal :"
@@ -92,10 +100,11 @@ echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion access
 echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
 FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
 echo "Certificat : ${FIN:-illisible}"
-[[ -n "$FIN" ]]; resultat "Certificat TLS lisible" $?
+verifie "Certificat TLS lisible" test -n "$FIN"
 curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
 
 titre "6. Sauvegardes"
+# shellcheck disable=SC2012  # affichage pour le rapport
 ls -lh /var/backups/seniors/ 2>&1 | tail -5
 ls /var/backups/seniors/*.dump >/dev/null 2>&1; resultat "Au moins une sauvegarde présente" $?
 

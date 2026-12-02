@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [0.2.0] — 2026-12-02
+
+Retours de la première installation. **Mise à jour depuis 0.1.0** : `deploy/upgrade.sh` (voir
+`docs/exploitation/procedure-mise-a-jour.md`). La base change (migrations 0019 à 0021) : pour revenir à 0.1.0, il
+faut aussi restaurer la base (`deploy/rollback.sh --restaurer-base`). Configuration : rien d'obligatoire ; nginx :
+ajouter facultativement `proxy_headers_hash_max_size 1024;` et `proxy_headers_hash_bucket_size 128;` (supprime un
+avertissement au démarrage).
+
+- **Formule toujours contrôlée**, y compris une fois la séance commencée : l'ajout sur place ne propose que les
+  personnes dont l'adhésion de l'année comprend une formule de l'activité, et le refuse sinon ; la création rapide
+  d'une fiche demande la formule (adhésion créée avec elle). Réglage « contrôler l'adhésion à l'ajout sur place »
+  supprimé (migration 0019, PO-13 retiré).
+- **Activités** : « Modifier ou supprimer une activité » depuis le calendrier et la séance (retour à la page de
+  départ) ; suppression seulement sans inscription ni pointage, sinon archivage (refusé tant qu'il reste des séances
+  à venir), journalisé.
+- **Animateurs** : tout compte actif peut animer une activité ; « Animée par … » sur chaque séance ; l'animateur voit
+  et pointe ses séances et voit **en lecture seule** les fiches de ses inscrits (onglet « Mes inscrits »).
+  Intervenants = personnes extérieures sans compte (migration 0020 : un intervenant « du service » qui a un compte
+  devient animateur).
+- **Salle déjà prise** au même moment par une autre activité : alerte à la création, aux séances répétées et à la
+  modification ; la personne coche « Je garde cette salle » ou change de salle ou d'horaire ; l'accord est noté au
+  journal et la séance affiche « Salle partagée » (RG-31).
+- **Profils préréglés** : créer (en partant d'un profil existant), renommer, régler, supprimer ; les comptes d'un
+  profil supprimé gardent leurs droits (« Droits personnalisés ») ; « Administrateur » protégé (DROIT-20).
+- **Administration** rangée par thèmes (Équipe et accès, Activités et lieux, Participants, E-mails et réglages,
+  Suivi) ; une seule entrée « Intervenants et liens de pointage ».
+- **Suivi des e-mails** (RG-32) : écran « Suivre les e-mails envoyés » (partis, en attente, en échec, plus utiles ;
+  cause en clair : adresse de la personne ou messagerie) ; un e-mail non remis ajoute la personne à « À contacter » ;
+  « Renvoyer » un e-mail ou tous les échecs récents ; « Elle ne l'a pas reçu » ; bouton « E-mails envoyés » sur la
+  fiche ; échec d'un e-mail à un collègue affiché et noté au journal (migration 0021).
+- `scripts/tester-email.sh` : test de la messagerie étape par étape sur le serveur, rapport sans secret.
+- Installation : `scripts/verifier-installation.sh` (Host et HTTPS simulés, sans DNS ni sudo), commande
+  `lienmotdepasse`, tailles `proxy_headers_hash_*` dans `deploy/nginx/seniors.conf`.
+
 ## [0.1.0] — 2026-11-04
 
 Première version.
@@ -203,31 +237,3 @@ Première version.
 - Ajout sur place : séance complète → dépassement des places possible après confirmation, enregistré au nom de l'agent
   (inscription, séance, journal) ; animateur désigné dans la fiche de l'activité → ajout possible sur ses activités
   seulement ; intervenant extérieur : jamais (migration 0018). Point ouvert PO-15 tranché.
-
-
-### Retours de la première installation (avant mise en service)
-- **Formule toujours contrôlée**, y compris une fois la séance commencée : l'ajout sur place ne propose que les
-  personnes dont l'adhésion de l'année comprend une formule de l'activité, et le refuse sinon ; la création rapide
-  d'une fiche demande la formule (adhésion créée avec elle). Réglage « contrôler l'adhésion à l'ajout sur place »
-  supprimé (migration 0019, PO-13 retiré).
-- **Activités** : « Modifier ou supprimer une activité » depuis le calendrier et la séance (retour à la page de
-  départ) ; suppression seulement sans inscription ni pointage, sinon archivage (refusé tant qu'il reste des séances
-  à venir), journalisé.
-- **Animateurs** : tout compte actif peut animer une activité ; « Animée par … » sur chaque séance ; l'animateur voit
-  et pointe ses séances et voit **en lecture seule** les fiches de ses inscrits (onglet « Mes inscrits »).
-  Intervenants = personnes extérieures sans compte (migration 0020 : un intervenant « du service » qui a un compte
-  devient animateur).
-- **Salle déjà prise** au même moment par une autre activité : alerte à la création, aux séances répétées et à la
-  modification ; la personne coche « Je garde cette salle » ou change de salle ou d'horaire ; l'accord est noté au
-  journal et la séance affiche « Salle partagée » (RG-31).
-- **Profils préréglés** : créer (en partant d'un profil existant), renommer, régler, supprimer ; les comptes d'un
-  profil supprimé gardent leurs droits (« Droits personnalisés ») ; « Administrateur » protégé (DROIT-20).
-- **Administration** rangée par thèmes (Équipe et accès, Activités et lieux, Participants, E-mails et réglages,
-  Suivi) ; une seule entrée « Intervenants et liens de pointage ».
-- **Suivi des e-mails** (RG-32) : écran « Suivre les e-mails envoyés » (partis, en attente, en échec, plus utiles ;
-  cause en clair : adresse de la personne ou messagerie) ; un e-mail non remis ajoute la personne à « À contacter » ;
-  « Renvoyer » un e-mail ou tous les échecs récents ; « Elle ne l'a pas reçu » ; bouton « E-mails envoyés » sur la
-  fiche ; échec d'un e-mail à un collègue affiché et noté au journal (migration 0021).
-- `scripts/tester-email.sh` : test de la messagerie étape par étape sur le serveur, rapport sans secret.
-- Installation : `scripts/verifier-installation.sh` (Host et HTTPS simulés, sans DNS ni sudo), commande
-  `lienmotdepasse`, tailles `proxy_headers_hash_*` dans `deploy/nginx/seniors.conf`.
