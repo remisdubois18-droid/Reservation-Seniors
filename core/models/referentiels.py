@@ -68,12 +68,13 @@ class Lieu(models.Model):
 
 
 class Intervenant(models.Model):
-    """Personne qui anime des séances (affichée sur la séance). Un intervenant extérieur peut recevoir un lien de
-    pointage personnel, sans compte : il ouvre seulement le pointage des séances du jour des activités cochées."""
+    """Intervenant extérieur, sans compte (prestataire, association…), affiché sur la séance. Il peut recevoir un
+    lien de pointage personnel : il ouvre seulement le pointage des séances du jour des activités cochées. Les
+    collègues qui ont un compte sont, eux, les animateurs de l'activité (Activite.animateurs)."""
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nom = models.CharField("nom", max_length=120)
-    exterieur = models.BooleanField("intervenant extérieur", default=False)
+    exterieur = models.BooleanField("intervenant extérieur", default=True)  # toujours vrai depuis 0020
     actif = models.BooleanField("actif", default=True)
     # Lien de pointage (intervenant extérieur seulement).
     email = models.EmailField("e-mail", blank=True)

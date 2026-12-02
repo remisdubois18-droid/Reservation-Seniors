@@ -63,7 +63,7 @@
         <span>{% ic 'calendar' %}{{ seance.date|date_longue }} {{ seance.date.year }}</span>
         <span>{% ic 'clock' %}{{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}</span>
         <span>{% ic 'pin' %}{{ seance.lieu|default:"Lieu non précisé" }}</span>
-        <span>{% ic 'user' %}{% if seance.intervenant %}Animée par {{ seance.intervenant }}{% else %}Intervenant non précisé{% endif %}</span>
+        <span>{% ic 'user' %}{% if animee_par %}Animée par {{ animee_par|join:", " }}{% else %}Animateur non précisé{% endif %}</span>
         <span>{% ic 'building' %}{{ seance.activite.ensemble }}</span>
       </div>
       {% if peut_gerer and not commencee %}<div class="btns mt20">

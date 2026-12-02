@@ -55,13 +55,19 @@ class ActiviteForm(forms.ModelForm):
         self.fields["lieu_defaut"].widget.sites_par_lieu = sites_par_lieu(lieux)
         self.fields["intervenant_defaut"].queryset = Intervenant.objects.filter(actif=True)
         self.fields["intervenant_defaut"].empty_label = "Aucun"
+        self.fields["intervenant_defaut"].label = "Intervenant extérieur par défaut (sans compte)"
+        self.fields["intervenant_defaut"].help_text = (
+            "Prestataire, association… Pour un collègue qui a un compte, cochez-le plutôt dans « Animateurs »."
+        )
         self.fields["formules"].queryset = Formule.objects.filter(actif=True)
         self.fields["formules"].required = False  # message plus clair dans clean_formules
         self.fields["formules"].help_text = "Seules les personnes ayant l’une de ces formules pourront s’inscrire."
         self.fields["animateurs"].queryset = Agent.objects.filter(is_active=True).order_by("nom_complet")
+        self.fields["animateurs"].label = "Animateurs (collègues qui ont un compte)"
         self.fields["animateurs"].help_text = (
-            "Collègues qui animent cette activité : même sans accès aux fiches, ils peuvent ajouter une personne au "
-            "pointage de ses séances (et seulement de celles-ci)."
+            "Tout compte actif peut être choisi, quel que soit son rôle. Les animateurs s’affichent sur chaque séance, "
+            "en voient les inscrits, font le pointage et peuvent ajouter une personne arrivée sur place, sur cette "
+            "activité seulement."
         )
 
     def clean_formules(self):
@@ -132,21 +138,21 @@ class EnsembleForm(forms.ModelForm):
 
 
 class IntervenantForm(forms.ModelForm):
-    """Intervenant : nom et statut (droit « activités et listes ») ; pour un intervenant extérieur, lien de pointage :
-    e-mail, activités qu'il pointe, date de fin (droit « comptes et droits », car le lien donne accès aux noms des
-    inscrits)."""
+    """Intervenant extérieur, sans compte (les collègues sont des comptes, choisis comme animateurs de l'activité) :
+    nom (droit « activités et listes ») ; lien de pointage : e-mail, activités qu'il pointe, date de fin (droit
+    « comptes et droits », car le lien donne accès aux noms des inscrits)."""
 
-    CHAMPS_BASE = ("nom", "exterieur", "actif")
+    CHAMPS_BASE = ("nom", "actif")
     CHAMPS_LIEN = ("email", "activites_pointees", "lien_valable_jusqu_au")
 
     class Meta:
         model = Intervenant
-        fields = ["nom", "exterieur", "actif", "email", "activites_pointees", "lien_valable_jusqu_au"]
+        fields = ["nom", "actif", "email", "activites_pointees", "lien_valable_jusqu_au"]
         widgets = {
             "activites_pointees": forms.CheckboxSelectMultiple,
             "lien_valable_jusqu_au": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
-        labels = {"exterieur": "Intervenant extérieur (sans compte)", "email": "Son adresse e-mail"}
+        labels = {"email": "Son adresse e-mail"}
         help_texts = {
             "email": "Le lien de pointage lui est envoyé à cette adresse.",
             "activites_pointees": "Le lien ouvre le pointage des séances du jour de ces activités, et rien d’autre.",

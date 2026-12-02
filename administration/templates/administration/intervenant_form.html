@@ -7,9 +7,9 @@
 <form method="post" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   {% if form.nom %}<div class="card pad-lg mb20"><h2 class="h2">L’intervenant</h2>
-    {% include "core/_champ.html" with champ=form.nom %}{% include "core/_champ.html" with champ=form.exterieur %}{% include "core/_champ.html" with champ=form.actif %}</div>{% endif %}
+    <p class="muted mb16">Personne extérieure au service, sans compte (prestataire, association…). Pour un collègue qui a un compte, cochez-le dans « Animateurs » de l’activité.</p>{% include "core/_champ.html" with champ=form.nom %}{% include "core/_champ.html" with champ=form.actif %}</div>{% endif %}
   {% if form.email %}<div class="card pad-lg mb20"><h2 class="h2">{% ic 'tablet' %}Lien de pointage (intervenant extérieur)</h2>
-    <p class="muted mb16">Sans compte ni mot de passe : le lien ouvre seulement le pointage des séances du jour des activités cochées (prénoms et noms des inscrits). Il ne sert que si « Intervenant extérieur » est coché.</p>
+    <p class="muted mb16">Sans compte ni mot de passe : le lien ouvre seulement le pointage des séances du jour des activités cochées (prénoms et noms des inscrits).</p>
     {% include "core/_champ.html" with champ=form.email %}{% include "core/_choix.html" with champ=form.activites_pointees %}{% include "core/_champ.html" with champ=form.lien_valable_jusqu_au %}</div>{% endif %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:intervenants' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>

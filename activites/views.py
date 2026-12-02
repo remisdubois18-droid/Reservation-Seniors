@@ -160,9 +160,18 @@ def seance(request, uuid):
             and request.droits.peut_ajouter_sur_place(seance),
             "commencee": commencee,
             "peut_modifier_activite": request.droits.peut_gerer_referentiels(),
+            "animee_par": animee_par(seance),
             "ferie": ferie(seance.date),
         },
     )
+
+
+def animee_par(seance):
+    """Animateurs de l'activité (collègues qui ont un compte), puis l'intervenant extérieur de la séance."""
+    noms = [a.nom_complet for a in seance.activite.animateurs.filter(is_active=True).order_by("nom_complet")]
+    if seance.intervenant:
+        noms.append(f"{seance.intervenant.nom} (intervenant extérieur)")
+    return noms
 
 
 # --- Création de séances ------------------------------------------------------------------------------

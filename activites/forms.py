@@ -51,7 +51,8 @@ class ChoixIntervenant(forms.ModelChoiceField):
             required=False,
             blank=True,  # garde le choix « Personne » avec des boutons radio : on peut retirer l'intervenant
             empty_label="Personne",
-            label="Intervenant",
+            label="Intervenant extérieur (sans compte)",
+            help_text="Les collègues animateurs de l’activité s’affichent d’office sur la séance.",
             **kwargs,
         )
 

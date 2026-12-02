@@ -51,15 +51,26 @@ class Droits:
                     par_ensemble[droit.ensemble_id] = droit.niveau
         return par_activite, par_ensemble
 
+    @functools.cached_property
+    def _animees(self):
+        """Activités dont la personne est animatrice (tout compte peut l'être)."""
+        if not self.actif:
+            return set()
+        return set(self.user.activites_animees.values_list("id", flat=True))
+
     def niveau_activite(self, activite):
         if not self.actif:
             return Niveau.AUCUN
         par_activite, par_ensemble = self._exceptions
         if activite.id in par_activite:
-            return par_activite[activite.id]
-        if activite.ensemble_id in par_ensemble:
-            return par_ensemble[activite.ensemble_id]
-        return self.user.niveau_general
+            niveau = par_activite[activite.id]
+        elif activite.ensemble_id in par_ensemble:
+            niveau = par_ensemble[activite.ensemble_id]
+        else:
+            niveau = self.user.niveau_general
+        if niveau == Niveau.AUCUN and activite.id in self._animees:
+            return Niveau.LECTURE  # l'animateur voit toujours les séances de son activité
+        return niveau
 
     @functools.cached_property
     def _niveaux(self):
@@ -96,10 +107,12 @@ class Droits:
         return self.actif and self.peut_modifier_activite(seance.activite)
 
     def peut_pointer(self, seance):
-        return self.actif and self.user.peut_pointer and self.peut_voir_seance(seance)
+        """Droit « pointage », ou animateur de l'activité (il pointe toujours ses séances)."""
+        return self.actif and (self.user.peut_pointer or self.anime_l_activite(seance.activite)) \
+            and self.peut_voir_seance(seance)
 
     def anime_l_activite(self, activite):
-        return self.actif and activite.animateurs.filter(pk=self.user.pk).exists()
+        return self.actif and activite.id in self._animees
 
     def peut_ajouter_sur_place(self, seance):
         """RG-14 : ajouter une personne au pointage. Profils qui voient les fiches, ou animateur désigné pour
