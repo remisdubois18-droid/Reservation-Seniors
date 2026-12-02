@@ -17,9 +17,10 @@
       {% else %}<span class="btn btn-quiet is-disabled" title="Le renouvellement s’ouvre le {{ ouverture_renouvellement|date:'d/m' }}">{% ic 'refresh' %}Renouveler (à partir du {{ ouverture_renouvellement|date:'d/m' }})</span>{% endif %}{% endif %}
     {% endif %}
     {% if peut_reactiver %}<a class="btn btn-secondary" href="{% url 'participants:reactiver' participant.uuid %}">{% ic 'refresh' %}Réactiver la fiche</a>{% endif %}
+    {% if request.droits.peut_voir_a_contacter %}<a class="btn btn-quiet" href="{% url 'administration:suivi_emails' %}?personne={{ participant.uuid }}">{% ic 'mail' %}E-mails envoyés</a>{% endif %}
     {% if request.droits.peut_gerer_donnees_personnelles %}<a class="btn btn-quiet" href="{% url 'administration:rgpd_fiche' participant.uuid %}">{% ic 'shield' %}Données personnelles</a>{% endif %}
   </div>
-  {% for ligne in a_contacter %}<div class="notice a mt20">{% ic 'phone' %}<div class="grow">À contacter : {{ ligne.get_raison_display }}{% if ligne.seance %} — {{ ligne.seance.activite.nom }} du {{ ligne.seance.date|date:"d/m" }}{% endif %}.</div><a class="btn btn-secondary btn-sm" href="{% url 'participants:a_contacter' %}">Voir</a></div>{% endfor %}
+  {% for ligne in a_contacter %}<div class="notice a mt20">{% ic 'phone' %}<div class="grow">À contacter : {{ ligne.get_raison_display }}{% if ligne.seance %} — {{ ligne.seance.activite.nom }} du {{ ligne.seance.date|date:"d/m" }}{% endif %}.{% if ligne.raison == 'email_non_remis' %} {{ ligne.detail }}{% endif %}</div><a class="btn btn-secondary btn-sm" href="{% url 'participants:a_contacter' %}">Voir</a></div>{% endfor %}
 
   <div class="grid g2 mt24 al-start">
     <div><div class="card-title">{% ic 'calendar' %}À venir</div>

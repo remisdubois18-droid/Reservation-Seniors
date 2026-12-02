@@ -50,6 +50,14 @@ def heure_courte(heure):
     return f"{heure.hour}h{heure.minute:02d}"
 
 
+def date_heure(valeur):
+    """Instant → « 10/11/2026 à 9h40 » (heure de Paris)."""
+    if not valeur:
+        return ""
+    local = valeur.astimezone(PARIS)
+    return f"{local:%d/%m/%Y} à {heure_courte(local.time())}"
+
+
 def debut_annee(annee):
     return dt.date(annee, 1, 1)
 

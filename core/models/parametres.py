@@ -145,15 +145,20 @@ class EmailEnFile(models.Model):
 
 
 class AContacter(models.Model):
-    """Personne sans e-mail à prévenir par téléphone ou de vive voix (RG-20, section 11)."""
+    """Personne à prévenir par téléphone ou de vive voix : sans e-mail (RG-20, section 11), ou dont l'e-mail n'a pas
+    été remis (RG-32)."""
 
     class Raison(models.TextChoices):
         INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d'attente"
         SEANCE_MODIFIEE = "seance_modifiee", "Séance modifiée"
         SEANCE_ANNULEE = "seance_annulee", "Séance annulée"
+        EMAIL_NON_REMIS = "email_non_remis", "E-mail non remis"
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     participant = models.ForeignKey("core.Participant", on_delete=models.CASCADE, related_name="a_contacter")
+    # E-mail en échec définitif, ou signalé « non reçu » : la ligne se ferme seule si un nouvel envoi réussit.
+    email = models.ForeignKey("core.EmailEnFile", null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name="a_contacter")
     seance = models.ForeignKey("core.Seance", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     raison = models.CharField(max_length=30, choices=Raison.choices)
     detail = models.CharField(max_length=250, blank=True)

@@ -1,18 +1,19 @@
 {% extends "core/base.html" %}
 {% block titre %}À contacter{% endblock %}
 {% block contenu %}
-<div class="page-head"><div><h1>Personnes à contacter</h1><div class="sub">Personnes sans e-mail (ou dont l’e-mail correspondant est désactivé dans l’administration) concernées par une inscription depuis la liste d’attente, une séance modifiée ou annulée. Prévenez-les par téléphone ou de vive voix.</div></div></div>
+<div class="page-head"><div><h1>Personnes à contacter</h1><div class="sub">Personnes sans e-mail (ou dont l’e-mail correspondant est désactivé dans l’administration) concernées par une inscription depuis la liste d’attente, une séance modifiée ou annulée, et personnes dont un e-mail n’a pas pu être remis ou n’a pas été reçu. Prévenez-les par téléphone ou de vive voix.</div></div></div>
 {% with onglet='contacter' nb_a_contacter=lignes|length %}{% include "participants/_onglets.html" %}{% endwith %}
 <div class="rows">
   {% for l in lignes %}
   <div class="lrow"><span class="avatar a">{{ l.participant.initiales }}</span>
     <div class="grow"><div class="t1">{{ l.participant.nom_affiche }}</div>
       <div class="t2">{{ l.get_raison_display }}{% if l.seance %} — {{ l.seance.activite.nom }}, {{ l.seance.date|date_texte }} à {{ l.seance.heure_debut|heure }}{% endif %}{% if "désactivé" in l.detail %} · e-mail désactivé dans l’administration{% endif %}</div>
+      {% if l.raison == 'email_non_remis' %}<div class="t2">{{ l.detail }}{% if l.email %} · <a href="{% url 'administration:suivi_email' l.email.uuid %}">voir l’e-mail</a>{% endif %}</div>{% endif %}
       <div class="t2">{% if l.coordonnees %}{% ic 'phone' %} {{ l.participant.telephone|default:"Pas de téléphone enregistré" }}{% else %}{% ic 'lock' %} Coordonnées non visibles avec votre profil{% endif %}</div></div>
     {% if peut_marquer %}<form method="post" action="{% url 'participants:marquer_prevenu' l.uuid %}" data-confirmer="{{ l.participant.nom_affiche }} a été prévenu(e) ?" data-confirmer-bouton="Oui, prévenu(e)">{% csrf_token %}<button class="btn btn-green">{% ic 'check' %}Prévenu(e)</button></form>{% endif %}
   </div>
   {% empty %}<div class="card pad lead">Personne à contacter. {% ic 'check' %}</div>{% endfor %}
 </div>
 {% if recents %}<h2 class="h2 mt32">Déjà prévenu(e)s</h2>
-<div class="card pad"><div class="hist">{% for l in recents %}<div class="hist-item"><time>{{ l.prevenu_le|date_heure }}</time><div class="grow"><b>{{ l.participant.nom_affiche }}</b> — {{ l.get_raison_display }}</div><span class="muted small">par {{ l.prevenu_par|default:"—" }}</span></div>{% endfor %}</div></div>{% endif %}
+<div class="card pad"><div class="hist">{% for l in recents %}<div class="hist-item"><time>{{ l.prevenu_le|date_heure }}</time><div class="grow"><b>{{ l.participant.nom_affiche }}</b> — {{ l.get_raison_display }}</div><span class="muted small">{% if l.prevenu_par %}par {{ l.prevenu_par }}{% elif l.raison == 'email_non_remis' %}e-mail finalement remis{% else %}—{% endif %}</span></div>{% endfor %}</div></div>{% endif %}
 {% endblock %}

@@ -506,3 +506,6 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 .admin-theme .bigact b{font-size:20px}
 .done-actions .salle-alerte{flex-basis:100%;text-align:left}
 .prow .nm a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+/* Suivi des e-mails */
+.t2.rouge{color:var(--red)}
+.courriel{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:17px;line-height:1.5;margin:0}

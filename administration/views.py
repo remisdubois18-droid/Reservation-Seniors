@@ -92,7 +92,7 @@ def accueil(request):
                              "Personnes au-delà du seuil d’absences"))
     if d.peut_voir_a_contacter():
         nb = AContacter.objects.filter(prevenu_le__isnull=True).count()
-        participants.append(("phone", "Voir les personnes à contacter (sans e-mail)",
+        participants.append(("phone", "Voir les personnes à contacter",
                              reverse("participants:a_contacter"),
                              f"{nb} à contacter" if nb else "Personne à prévenir pour l’instant"))
     if d.peut_preparer_renouvellement():
@@ -101,6 +101,15 @@ def accueil(request):
     if d.peut_gerer_donnees_personnelles():
         participants.append(("shield", "Répondre à une demande sur les données personnelles",
                              reverse("administration:rgpd_recherche"), "Exporter ou anonymiser une fiche"))
+    if d.peut_voir_a_contacter():
+        etat = services_emails.etat_envoi()
+        echecs = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC).count()
+        messages_reglages.append((
+            "mail", "Suivre les e-mails envoyés", reverse("administration:suivi_emails"),
+            f"{etat['en_reessai']} ne part pas en ce moment" if etat["en_reessai"] == 1 else
+            f"{etat['en_reessai']} ne partent pas en ce moment" if etat["en_reessai"] else
+            f"Partis, en attente, en échec ({echecs} en échec)" if echecs else "Partis, en attente, en échec",
+        ))
     if d.peut_gerer_parametres():
         messages_reglages += [
             ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
@@ -122,7 +131,8 @@ def accueil(request):
         ("activites", "Activités et lieux", "Ce que le service propose, où et avec qui.", "calendar", "g", activites),
         ("participants", "Participants", "Fiches, absences, personnes à prévenir, données personnelles.", "user",
          "b", participants),
-        ("reglages", "E-mails et réglages", "Ce qui est envoyé aux participants et les règles de l’application.",
+        ("reglages", "E-mails et réglages", "Ce qui est envoyé aux participants, ce qui est parti, et les règles "
+         "de l’application.",
          "sliders", "a", messages_reglages),
         ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),
     ]
@@ -161,8 +171,8 @@ def ajouter_collegue(request):
         except comptes.ErreurCompte as erreur:
             form.add_error(None, erreur.message)
         else:
-            comptes.envoyer_acces(agent)
-            return render(request, "administration/collegue_cree.html", {"agent": agent})
+            envoye = comptes.envoyer_acces(agent)
+            return render(request, "administration/collegue_cree.html", {"agent": agent, "envoye": envoye})
     return render(request, "administration/collegue_form.html", {"form": form})
 
 
@@ -258,9 +268,12 @@ def compte_action(request, uuid, action):
     if request.method == "POST":
         try:
             if action == "renvoyer":
-                comptes.envoyer_acces(agent)
-                journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
-                messages.success(request, "E-mail envoyé.")
+                if comptes.envoyer_acces(agent):
+                    journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+                    messages.success(request, "E-mail envoyé.")
+                else:
+                    messages.error(request, "L’e-mail n’a pas pu partir : la messagerie de l’application ne "
+                                   "fonctionne pas (voir « Suivre les e-mails envoyés »). Réessayez plus tard.")
             elif action == "reinitialiser":
                 reinitialiser_double_authentification(agent, par=request)
                 messages.success(request, "Double authentification réinitialisée.")

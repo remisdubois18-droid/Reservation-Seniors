@@ -317,7 +317,7 @@ def absence_detail(request, uuid):
 def a_contacter(request):
     _section(request)
     lignes = list(
-        AContacter.objects.filter(prevenu_le__isnull=True).select_related("participant", "seance__activite")
+        AContacter.objects.filter(prevenu_le__isnull=True).select_related("participant", "seance__activite", "email")
     )
     for ligne in lignes:
         ligne.coordonnees = request.droits.peut_voir_coordonnees(ligne.participant)

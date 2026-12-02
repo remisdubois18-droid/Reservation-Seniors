@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block titre %}E-mail — {{ m.libelle }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:suivi_emails' %}">{% ic 'arrowL' %}Suivi des e-mails</a>
+<div class="page-head"><div><h1>{{ m.libelle }}{% if m.est_copie %} (copie au service){% endif %}</h1><div class="sub">{{ m.qui }}{% if m.seance %} · {{ m.seance.activite.nom }}, {{ m.seance.date|date_texte }} à {{ m.seance.heure_debut|heure }}{% endif %}</div></div>
+  {% if m.fiche %}<a class="btn btn-secondary" href="{% url 'participants:fiche' m.participant.uuid %}">{% ic 'user' %}Voir la fiche</a>{% endif %}</div>
+
+{% if m.statut == 'echec' %}
+<div class="notice r mb20">{% ic 'alert' %}<div class="grow"><b>Non remis après {{ m.tentatives }} essais.</b> {{ m.explication|capfirst }}.
+  {% if m.cote == 'adresse' %}<div class="small mt8">Vérifiez l’adresse avec la personne et corrigez sa fiche, puis prévenez-la par téléphone.</div>{% elif m.cote == 'serveur' %}<div class="small mt8">Le problème vient de la messagerie, pas de la personne : une fois réparée, renvoyez l’e-mail.</div>{% endif %}
+  {% if m.a_prevenir %}<div class="small mt8">La personne est dans <a href="{% url 'participants:a_contacter' %}">« À contacter »</a>.</div>{% endif %}</div></div>
+{% elif m.statut == 'a_envoyer' %}
+<div class="notice a mb20">{% ic 'mail' %}<div class="grow"><b>En attente.</b> {% if m.tentatives %}Essai {{ m.tentatives }} raté : {{ m.explication }}. {% endif %}Prochain essai le {{ m.prochaine_tentative|date_heure }}.</div></div>
+{% elif m.statut == 'envoye' %}
+<div class="notice g mb20">{% ic 'check' %}<div class="grow"><b>Parti le {{ m.envoye_le|date_heure }}</b> (accepté par la messagerie).{% if m.a_prevenir %} Signalé non reçu : la personne est dans <a href="{% url 'participants:a_contacter' %}">« À contacter »</a>.{% endif %}</div></div>
+{% else %}
+<div class="notice p mb20">{% ic 'info' %}<div class="grow"><b>Pas envoyé : plus utile</b> (séance commencée ou annulée, venue annulée, ou fiche désactivée).</div></div>
+{% endif %}
+
+{% if peut_renvoyer or peut_signaler %}<div class="btns mb20">
+  {% if peut_renvoyer %}<form method="post" action="{% url 'administration:suivi_email_action' m.uuid 'renvoyer' %}" class="inline">{% csrf_token %}<button class="btn btn-primary" type="submit">{% ic 'refresh' %}Renvoyer cet e-mail</button></form>{% endif %}
+  {% if peut_signaler %}<form method="post" action="{% url 'administration:suivi_email_action' m.uuid 'non-recu' %}" class="inline" data-confirmer="{{ m.qui }} n’a pas reçu cet e-mail ?" data-confirmer-texte="La personne sera ajoutée à « À contacter » pour être prévenue par téléphone." data-confirmer-bouton="Oui, à contacter">{% csrf_token %}<button class="btn btn-secondary" type="submit">{% ic 'phone' %}Elle ne l’a pas reçu</button></form>{% endif %}
+</div>{% endif %}
+
+<div class="card pad-lg mb20">
+  <div class="param"><div class="grow"><b>Destinataire</b><span class="d">{% if m.adresse_visible %}{{ m.destinataire }}{% else %}{% ic 'lock' %} adresse non visible avec votre profil{% endif %}{% if m.copie %} · copie au service{% endif %}</span></div></div>
+  <div class="param"><div class="grow"><b>Objet</b><span class="d">{{ m.sujet }}</span></div></div>
+  <div class="param"><div class="grow"><b>Créé le</b><span class="d">{{ m.cree_le|date_heure }} · {{ m.tentatives }} essai(s){% if m.envoye_le %} · parti le {{ m.envoye_le|date_heure }}{% endif %}</span></div></div>
+</div>
+<h2 class="h2">Texte envoyé</h2>
+<pre class="card pad courriel">{{ corps }}</pre>
+{% if historique %}<h2 class="h2 mt24">À contacter</h2>
+<div class="card pad"><div class="hist">{% for l in historique %}<div class="hist-item"><time>{{ l.cree_le|date_heure }}</time><div class="grow">{{ l.detail }}</div><span class="muted small">{% if l.prevenu_le %}{% if l.prevenu_par %}prévenu(e) par {{ l.prevenu_par }}{% else %}réglé{% endif %} le {{ l.prevenu_le|date_heure }}{% else %}à prévenir{% endif %}</span></div>{% endfor %}</div></div>{% endif %}
+{% endblock %}

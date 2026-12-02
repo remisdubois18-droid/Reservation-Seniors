@@ -63,10 +63,7 @@ def heure(valeur):
 @register.filter
 def date_heure(valeur):
     """Instant → « 10/11/2026 à 9h40 » (heure de Paris)."""
-    if not valeur:
-        return ""
-    local = valeur.astimezone(timeutils.PARIS)
-    return f"{local:%d/%m/%Y} à {timeutils.heure_courte(local.time())}"
+    return timeutils.date_heure(valeur)
 
 
 @register.filter

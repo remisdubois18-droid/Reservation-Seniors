@@ -26,7 +26,8 @@ class Command(BaseCommand):
         agent.save()
         journal.noter(None, C.COMPTE, "compte_cree", "Compte administrateur créé (installation)", cible_agent=agent)
         if not options["sans_email"]:
-            envoyer_lien_mot_de_passe(agent, invitation=True)
+            if not envoyer_lien_mot_de_passe(agent, invitation=True):
+                self.stderr.write("L'e-mail n'a pas pu partir (messagerie) : donnez le lien ci-dessous à la personne.")
         self.stdout.write(self.style.SUCCESS(f"Compte créé : {agent.email}"))
         self.stdout.write("Lien pour choisir le mot de passe (valable 3 jours) :")
         self.stdout.write(lien_mot_de_passe(agent))

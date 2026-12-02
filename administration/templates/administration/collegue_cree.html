@@ -3,6 +3,7 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <div class="done"><div class="done-ico">{% ic 'check' %}</div><h1>Le compte est créé</h1>
-  <p class="lead">{{ agent.nom_complet }} va recevoir un e-mail à l’adresse {{ agent.email }}{% if agent.mode_connexion == 'local' %} pour choisir son mot de passe{% endif %}.</p>
+  {% if envoye %}<p class="lead">{{ agent.nom_complet }} va recevoir un e-mail à l’adresse {{ agent.email }}{% if agent.mode_connexion == 'local' %} pour choisir son mot de passe{% endif %}.</p>
+  {% else %}<div class="notice r mt16">{% ic 'alert' %}<div class="grow"><b>L’e-mail d’accès n’a pas pu partir</b> : la messagerie de l’application ne fonctionne pas. Une fois réparée, ouvrez la fiche du collègue puis « Renvoyer le lien d’accès ».</div></div>{% endif %}
   <div class="done-actions"><a class="btn btn-secondary btn-lg" href="{% url 'administration:compte_droits' agent.uuid %}">{% ic 'shield' %}Ajuster ses droits</a><a class="btn btn-primary btn-lg" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Retour à « Je veux… »</a></div></div>
 {% endblock %}

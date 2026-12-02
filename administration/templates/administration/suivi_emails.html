@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}
+{% block titre %}Suivi des e-mails{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Suivi des e-mails</h1><div class="sub">Les e-mails envoyés aux participants (et aux intervenants extérieurs) : partis, en attente, en échec. Une personne dont l’e-mail n’a pas pu être remis est ajoutée à « À contacter ».</div></div>
+  <a class="btn btn-secondary" href="{% url 'participants:a_contacter' %}">{% ic 'phone' %}À contacter{% if nb_a_contacter %} ({{ nb_a_contacter }}){% endif %}</a></div>
+
+{% if etat.en_reessai %}
+<div class="notice r mb20">{% ic 'alert' %}<div class="grow"><b>Des e-mails ne partent pas en ce moment</b> ({{ etat.en_reessai }} en attente d’un nouvel essai, le premier depuis le {{ etat.bloque_depuis|date_heure }}) : {{ etat.explication }}.
+  <div class="small mt8">L’application réessaie seule (après 5 min, 15 min, 1 h, 3 h puis 12 h). Si cela dure, prévenez la personne qui gère le serveur.</div></div></div>
+{% elif etat.dernier_envoi %}
+<div class="notice g mb20">{% ic 'check' %}<div class="grow">Les e-mails partent normalement. Dernier e-mail remis à la messagerie le {{ etat.dernier_envoi|date_heure }}{% if etat.en_attente %} · {{ etat.en_attente }} en attente{% endif %}.</div></div>
+{% else %}
+<div class="notice a mb20">{% ic 'mail' %}<div class="grow">Aucun e-mail n’est encore parti.{% if etat.en_attente %} {{ etat.en_attente }} en attente.{% endif %}</div></div>
+{% endif %}
+
+{% if nb_a_renvoyer %}
+<form method="post" action="{% url 'administration:suivi_emails_renvoyer' %}" class="card pad mb20 row wrap" data-confirmer="Renvoyer {{ nb_a_renvoyer }} e-mail(s) en échec ?" data-confirmer-texte="Seulement ceux des 7 derniers jours dont la séance n’a pas commencé. À faire une fois la messagerie réparée." data-confirmer-bouton="Oui, renvoyer">{% csrf_token %}
+  <div class="grow">{{ nb_a_renvoyer }} e-mail(s) en échec ces 7 derniers jours peuvent encore être utiles. La messagerie a été réparée ?</div>
+  <button class="btn btn-secondary" type="submit">{% ic 'refresh' %}Les renvoyer</button></form>
+{% endif %}
+
+<form method="get" class="search mb12">{% if vue != 'tous' %}<input type="hidden" name="vue" value="{{ vue }}">{% endif %}{% if personne %}<input type="hidden" name="personne" value="{{ personne.uuid }}">{% endif %}
+  <label class="sr" for="q">Chercher un nom, un objet ou une adresse exacte</label>{% ic 'search' %}<input class="input" id="q" name="q" type="search" value="{{ q }}" placeholder="Nom, prénom, objet ou adresse exacte…"></form>
+{% if personne %}<p class="mb12">E-mails de <b>{{ personne.nom_affiche }}</b> · <a href="{% url 'administration:suivi_emails' %}">voir tous les e-mails</a></p>{% endif %}
+
+<nav class="tabs" aria-label="État des e-mails">{% for code, libelle, n in onglets %}
+  <a href="?vue={{ code }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if personne %}&personne={{ personne.uuid }}{% endif %}"{% if vue == code %} class="on" aria-current="page"{% endif %}>{{ libelle }} <span class="cnt">{{ n }}</span></a>
+{% endfor %}</nav>
+
+<div class="rows">
+  {% for m in page %}
+  <a class="lrow" href="{% url 'administration:suivi_email' m.uuid %}">
+    <div class="grow"><div class="t1">{{ m.qui }}{% if m.adresse_visible %} <span class="muted small">· {{ m.destinataire }}</span>{% endif %}</div>
+      <div class="t2">{{ m.libelle }}{% if m.est_copie %} (copie){% endif %}{% if m.seance %} · {{ m.seance.activite.nom }}, {{ m.seance.date|date_texte }}{% endif %} · créé le {{ m.cree_le|date_heure }}</div>
+      {% if m.statut == 'echec' %}<div class="t2 rouge">{% ic 'alert' %} {{ m.explication|capfirst }}</div>
+      {% elif m.statut == 'a_envoyer' and m.tentatives %}<div class="t2">Essai {{ m.tentatives }} raté : {{ m.explication }} · nouvel essai {{ m.prochaine_tentative|date_heure }}</div>{% endif %}</div>
+    {% if m.statut == 'envoye' %}<span class="pill pill-green">Parti le {{ m.envoye_le|date_heure }}</span>
+    {% elif m.statut == 'echec' %}<span class="pill pill-red">Échec</span>{% if m.a_prevenir %} <span class="pill pill-amber">À prévenir</span>{% endif %}
+    {% elif m.statut == 'a_envoyer' %}<span class="pill pill-amber">En attente</span>
+    {% else %}<span class="pill pill-grey">Plus utile</span>{% endif %}
+    {% ic 'chevR' 'chev' %}</a>
+  {% empty %}<div class="card pad muted">Aucun e-mail{% if vue != 'tous' %} dans cette catégorie{% endif %}.</div>{% endfor %}
+</div>
+{% if page.has_other_pages %}<nav class="row mt20" aria-label="Pages">{% if page.has_previous %}<a class="btn btn-quiet" href="?vue={{ vue }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if personne %}&personne={{ personne.uuid }}{% endif %}&page={{ page.previous_page_number }}">{% ic 'chevL' %}Plus récents</a>{% endif %}<span class="spacer"></span><span class="muted">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span><span class="spacer"></span>{% if page.has_next %}<a class="btn btn-quiet" href="?vue={{ vue }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if personne %}&personne={{ personne.uuid }}{% endif %}&page={{ page.next_page_number }}">Plus anciens{% ic 'chevR' %}</a>{% endif %}</nav>{% endif %}
+
+<details class="card pad mt24"><summary><b>« Parti » veut-il dire « reçu » ?</b></summary>
+  <p class="mt8">« Parti » veut dire que la messagerie de la collectivité a accepté l’e-mail. Si l’adresse de la personne n’existe pas ou si sa boîte est pleine, un avis « non distribuable » revient plus tard à l’adresse d’expédition de l’application : demandez qu’elle soit une vraie boîte du service, consultée.</p>
+  <p class="mt8">Une personne dit ne pas avoir reçu un e-mail ? Ouvrez-le ici puis « Elle ne l’a pas reçu » : elle passe dans « À contacter » pour être prévenue par téléphone.</p>
+  <p class="mt8 muted">Les e-mails aux collègues (accès, mot de passe) partent tout de suite et n’apparaissent pas ici ; un échec est signalé à l’écran et au journal.</p></details>
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from administration import views, views_intervenants, views_referentiels
+from administration import views, views_emails, views_intervenants, views_referentiels
 
 app_name = "administration"
 
@@ -17,6 +17,10 @@ urlpatterns = [
     path("profils/<slug:code>/", views.modele, name="modele"),
     path("profils/<slug:code>/supprimer/", views.modele_supprimer, name="modele_supprimer"),
     path("parametres/", views.parametres, name="parametres"),
+    path("e-mails-envoyes/", views_emails.suivi, name="suivi_emails"),
+    path("e-mails-envoyes/renvoyer-les-echecs/", views_emails.renvoyer_echecs, name="suivi_emails_renvoyer"),
+    path("e-mails-envoyes/<uuid:uuid>/", views_emails.detail, name="suivi_email"),
+    path("e-mails-envoyes/<uuid:uuid>/<slug:action>/", views_emails.action, name="suivi_email_action"),
     path("e-mails/", views.emails, name="emails"),
     path("e-mails/lien-d-annulation/", views.email_lien, name="email_lien"),
     path("e-mails/<slug:code>/", views.email, name="email"),

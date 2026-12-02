@@ -15,6 +15,7 @@ import datetime as dt
 import logging
 import re
 import secrets
+import smtplib
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -363,7 +364,7 @@ def envoyer_file(limite=100):
                 courriel.send(fail_silently=False)
             except Exception as erreur:  # noqa: BLE001 — serveur de messagerie indisponible, refus…
                 echecs += 1
-                message.derniere_erreur = type(erreur).__name__[:250]
+                message.derniere_erreur = resume_erreur(erreur)[:250]
                 if message.tentatives > len(DELAIS_MINUTES):
                     message.statut = EmailEnFile.Statut.ECHEC
                     abandons += 1
@@ -383,6 +384,8 @@ def envoyer_file(limite=100):
                                       f"E-mail abandonné après {message.tentatives} tentatives "
                                       f"({message.code or 'e-mail'}) : prévenir la personne par téléphone",
                                       participant=message.participant)
+                        _a_prevenir(message, f"« {message.sujet} » non remis : "
+                                             f"{explication_erreur(message.derniere_erreur)[1]}")
                 else:
                     delai = DELAIS_MINUTES[message.tentatives - 1]
                     message.prochaine_tentative = timeutils.now() + dt.timedelta(minutes=delai)
@@ -391,5 +394,137 @@ def envoyer_file(limite=100):
                 message.statut = EmailEnFile.Statut.ENVOYE
                 message.envoye_le = timeutils.now()
                 message.derniere_erreur = ""
+                _remis_finalement(message)
             message.save()
     return envoyes, echecs, abandons
+
+
+# --- Suivi des e-mails (RG-32) -------------------------------------------------------------------------------
+
+ADRESSE, SERVEUR, AUTRE = "adresse", "serveur", "autre"
+_EXPLICATIONS = (
+    (("SMTPRecipientsRefused",), ADRESSE,
+     "adresse refusée par la messagerie (erronée, ou n’existe plus ?) : vérifiez-la avec la personne"),
+    (("SMTPAuthenticationError", "SMTPSenderRefused", "SMTPNotSupportedError", "SMTPHeloError"), SERVEUR,
+     "le serveur de messagerie refuse les réglages de l’application (identifiant, expéditeur) : voir avec la DSI"),
+    (("SSLError", "SSLCertVerificationError", "SSLZeroReturnError", "SSLEOFError"), SERVEUR,
+     "chiffrement impossible avec le serveur de messagerie : voir avec la DSI"),
+    (("SMTPConnectError", "SMTPServerDisconnected", "ConnectionError", "ConnectionRefusedError",
+      "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError", "TimeoutError", "timeout", "gaierror",
+      "OSError"), SERVEUR,
+     "serveur de messagerie injoignable (panne ou réglage)"),
+    (("SMTPDataError",), AUTRE, "message refusé par la messagerie"),
+)
+LIBELLES_CODE = {**dict(Code.choices), "lien_pointage": "Lien de pointage (intervenant extérieur)"}
+_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage)/\S*")
+
+
+def resume_erreur(erreur):
+    """Type de l'erreur et code SMTP éventuel : jamais le texte du serveur (il peut citer des adresses)."""
+    code = getattr(erreur, "smtp_code", None)
+    if isinstance(erreur, smtplib.SMTPRecipientsRefused) and erreur.recipients:
+        code = next(iter(erreur.recipients.values()))[0]
+    return f"{type(erreur).__name__} {code}" if code else type(erreur).__name__
+
+
+def explication_erreur(resume):
+    """(côté, phrase) : « adresse » = l'adresse de la personne pose problème ; « serveur » = la messagerie."""
+    if not resume:
+        return "", ""
+    nom = resume.split()[0]
+    for noms, cote, phrase in _EXPLICATIONS:
+        if nom in noms:
+            return cote, phrase
+    return AUTRE, f"erreur technique ({nom})"
+
+
+def masquer_liens(texte):
+    """Le lien personnel d'annulation ou de pointage ne s'affiche jamais dans le suivi."""
+    return _LIEN_PERSONNEL.sub("[lien personnel, masqué]", texte)
+
+
+def _a_prevenir(message, detail, par=None):
+    """Ajoute la personne à « À contacter » pour cet e-mail (une seule ligne ouverte par e-mail)."""
+    if message.participant_id is None or message.est_copie:
+        return None
+    if AContacter.objects.filter(email=message, prevenu_le__isnull=True).exists():
+        return None
+    return AContacter.objects.create(participant_id=message.participant_id, seance_id=message.seance_id,
+                                     raison=AContacter.Raison.EMAIL_NON_REMIS, detail=detail[:250], email=message)
+
+
+def _remis_finalement(message):
+    """Un nouvel envoi a réussi : la personne n'est plus « à contacter » pour cet e-mail."""
+    maintenant = timeutils.now()
+    for ligne in AContacter.objects.filter(email=message, prevenu_le__isnull=True):
+        ligne.prevenu_le = maintenant
+        ligne.detail = f"{ligne.detail} — finalement remis le {timeutils.date_heure(maintenant)}"[:250]
+        ligne.save(update_fields=["prevenu_le", "detail"])
+
+
+def peut_etre_renvoye(message):
+    if message.statut != EmailEnFile.Statut.ECHEC:
+        return False
+    if message.seance is not None and message.seance.est_commencee():
+        return False  # trop tard : confirmation, rappel ou changement d'une séance déjà commencée
+    return message.participant_id is not None or message.est_copie or message.code == "lien_pointage"
+
+
+def _remettre_en_file(message):
+    message.statut = EmailEnFile.Statut.A_ENVOYER
+    message.tentatives = 0
+    message.prochaine_tentative = timeutils.now()
+    message.derniere_erreur = ""
+    message.save(update_fields=["statut", "tentatives", "prochaine_tentative", "derniere_erreur"])
+
+
+def renvoyer(par, message):
+    if not peut_etre_renvoye(message):
+        raise ValueError("Cet e-mail ne peut plus être renvoyé.")
+    _remettre_en_file(message)
+    journal.noter(par, C.EMAIL, "email_renvoye", f"E-mail renvoyé : « {message.sujet} »",
+                  participant=message.participant, seance=message.seance)
+
+
+def echecs_a_renvoyer(jours=7):
+    depuis = timeutils.now() - dt.timedelta(days=jours)
+    return [m for m in EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC, cree_le__gte=depuis)
+            .select_related("seance") if peut_etre_renvoye(m)]
+
+
+def renvoyer_echecs(par, jours=7):
+    """Après une panne de la messagerie : renvoie les échecs récents encore utiles."""
+    messages_ = echecs_a_renvoyer(jours)
+    for message in messages_:
+        _remettre_en_file(message)
+    if messages_:
+        journal.noter(par, C.EMAIL, "emails_renvoyes", f"{len(messages_)} e-mail(s) en échec renvoyé(s)")
+    return len(messages_)
+
+
+def signaler_non_recu(par, message):
+    """La personne dit ne pas avoir reçu un e-mail parti : elle passe dans « À contacter »."""
+    if message.statut != EmailEnFile.Statut.ENVOYE:
+        raise ValueError("Seul un e-mail parti peut être signalé « non reçu ».")
+    envoye = timeutils.date_heure(message.envoye_le) if message.envoye_le else ""
+    ligne = _a_prevenir(message, f"« {message.sujet} » parti le {envoye}, mais non reçu (signalé par "
+                                 f"{par.nom_complet})")
+    if ligne is not None:
+        journal.noter(par, C.EMAIL, "email_non_recu", f"E-mail signalé non reçu : « {message.sujet} »",
+                      participant=message.participant, seance=message.seance)
+    return ligne
+
+
+def etat_envoi():
+    """Pour l'écran de suivi : les e-mails partent-ils en ce moment ?"""
+    en_attente = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER)
+    en_reessai = en_attente.filter(tentatives__gte=1).order_by("cree_le")
+    premier = en_reessai.first()
+    dernier = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ENVOYE).order_by("-envoye_le").first()
+    return {
+        "en_attente": en_attente.count(),
+        "en_reessai": en_reessai.count(),
+        "bloque_depuis": premier.cree_le if premier else None,
+        "explication": explication_erreur(premier.derniere_erreur)[1] if premier else "",
+        "dernier_envoi": dernier.envoye_le if dernier else None,
+    }

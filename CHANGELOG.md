@@ -224,5 +224,10 @@ Première version.
   profil supprimé gardent leurs droits (« Droits personnalisés ») ; « Administrateur » protégé (DROIT-20).
 - **Administration** rangée par thèmes (Équipe et accès, Activités et lieux, Participants, E-mails et réglages,
   Suivi) ; une seule entrée « Intervenants et liens de pointage ».
+- **Suivi des e-mails** (RG-32) : écran « Suivre les e-mails envoyés » (partis, en attente, en échec, plus utiles ;
+  cause en clair : adresse de la personne ou messagerie) ; un e-mail non remis ajoute la personne à « À contacter » ;
+  « Renvoyer » un e-mail ou tous les échecs récents ; « Elle ne l'a pas reçu » ; bouton « E-mails envoyés » sur la
+  fiche ; échec d'un e-mail à un collègue affiché et noté au journal (migration 0021).
+- `scripts/tester-email.sh` : test de la messagerie étape par étape sur le serveur, rapport sans secret.
 - Installation : `scripts/verifier-installation.sh` (Host et HTTPS simulés, sans DNS ni sudo), commande
   `lienmotdepasse`, tailles `proxy_headers_hash_*` dans `deploy/nginx/seniors.conf`.
