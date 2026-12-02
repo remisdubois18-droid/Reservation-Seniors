@@ -136,6 +136,8 @@ def seance(request, uuid):
     )
     attente = list(regles.liste_attente(seance).select_related("participant"))
     a_confirmer = list(seance.inscriptions.filter(statut=Statut.A_CONFIRMER).select_related("participant"))
+    for inscription in [*inscrits, *attente, *a_confirmer]:
+        inscription.fiche_visible = request.droits.peut_voir_fiche(inscription.participant)
     occupees = regles.places_occupees(seance)
     libres = max(0, seance.capacite - occupees)
     gere = request.droits.peut_gerer_seance(seance)

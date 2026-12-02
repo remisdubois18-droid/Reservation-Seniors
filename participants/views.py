@@ -27,7 +27,10 @@ def _section(request):
 
 def _liste(request, vue):
     annee = services.annee_courante()
-    qs = Participant.objects.filter(anonymise_le__isnull=True, actif=(vue != "desactivees")).prefetch_related(
+    qs = Participant.objects.filter(anonymise_le__isnull=True, actif=(vue != "desactivees"))
+    if request.droits.voit_seulement_ses_inscrits():
+        qs = qs.filter(id__in=request.droits.participants_animes)  # animateur : ses inscrits, en lecture
+    qs = qs.prefetch_related(
         Prefetch(
             "adhesions",
             queryset=Adhesion.objects.filter(annee=annee).prefetch_related("formules"),
@@ -47,16 +50,18 @@ def _contexte_liste(request, vue="actives", selection=None):
         if request.droits.peut_voir_a_contacter()
         else 0,
         "peut_modifier": request.droits.peut_modifier_participants(),
+        "ses_inscrits": request.droits.voit_seulement_ses_inscrits(),
     }
 
 
 def liste(request):
     _section(request)
-    if not request.droits.peut_voir_participants():
+    ses_inscrits = request.droits.voit_seulement_ses_inscrits()
+    if not request.droits.peut_voir_participants() and not ses_inscrits:
         if request.droits.peut_voir_absences():
             return redirect("participants:absences")
         raise PermissionDenied
-    vue = "desactivees" if request.GET.get("vue") == "desactivees" else "actives"
+    vue = "desactivees" if request.GET.get("vue") == "desactivees" and not ses_inscrits else "actives"
     return render(request, "participants/liste.html", _contexte_liste(request, vue))
 
 
@@ -146,9 +151,10 @@ def contexte_fiche(request, participant):
 
 
 def _participant(request, uuid):
-    if not request.droits.peut_voir_participants():
+    participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    if not request.droits.peut_voir_fiche(participant):
         raise PermissionDenied
-    return get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    return participant
 
 
 def fiche(request, uuid):
@@ -298,7 +304,7 @@ def absence_detail(request, uuid):
             "absences": absences.detail(participant),
             "a_confirmer": a_confirmer,
             "periode": absences.periode(),
-            "voir_fiche": request.droits.peut_voir_participants(),
+            "voir_fiche": request.droits.peut_voir_fiche(participant),
             "retour": reverse("participants:absence_detail", args=[participant.uuid]),
         },
     )

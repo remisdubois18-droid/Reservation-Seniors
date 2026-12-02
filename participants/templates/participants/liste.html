@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}
 {% block titre %}{% if participant %}{{ participant.nom_affiche }}{% else %}Participants{% endif %}{% endblock %}
 {% block contenu %}
-<div class="page-head"><div><h1>Participants</h1><div class="sub">{{ personnes|length }} {% if vue == 'desactivees' %}{{ personnes|length|pluriel:"fiche désactivée,fiches désactivées" }}{% else %}{{ personnes|length|pluriel:"personne,personnes" }}{% endif %}</div></div>
+<div class="page-head"><div><h1>Participants</h1><div class="sub">{% if ses_inscrits %}Personnes inscrites à vos activités, en lecture seule : {% endif %}{{ personnes|length }} {% if vue == 'desactivees' %}{{ personnes|length|pluriel:"fiche désactivée,fiches désactivées" }}{% else %}{{ personnes|length|pluriel:"personne,personnes" }}{% endif %}</div></div>
   {% if peut_modifier %}<a class="btn btn-primary" href="{% url 'participants:creer' %}">{% ic 'userPlus' %}Créer une fiche</a>{% endif %}</div>
 {% include "participants/_onglets.html" %}
 <div class="md">

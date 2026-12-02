@@ -9,6 +9,8 @@ Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur s
 
 - lecture : voir les séances et leurs inscrits ; modification : inscrire, retirer, créer et modifier les séances.
 - Pointage : réglage « faire le pointage » ET au moins la lecture sur l'activité.
+- Animateur d'une activité (tout compte) : voit et pointe ses séances, et voit en lecture seule la fiche des
+  personnes inscrites à ses activités (année en cours et suivantes), même sans accès aux fiches.
 - Un intervenant extérieur n'a pas de compte : il pointe avec un lien personnel (core/services/lien_pointage.py).
 - Coordonnées des participants : aucune / celles de ses secteurs (personne inscrite, ou l'ayant été, à une séance
   d'une activité que l'agent peut lire) / toutes.
@@ -16,6 +18,7 @@ Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur s
 
 import functools
 
+from core import timeutils
 from core.models import (
     CHAMPS_DROITS,
     ORDRE_NIVEAU,
@@ -130,6 +133,26 @@ class Droits:
 
     def peut_voir_participants(self):
         return self.actif and self.user.participants != Niveau.AUCUN
+
+    @functools.cached_property
+    def participants_animes(self):
+        """Personnes inscrites (ou en attente, ou à confirmer) aux séances de l'année en cours et suivantes des
+        activités qu'il anime : l'animateur voit leur fiche en lecture seule, même sans accès aux fiches."""
+        if not self._animees:
+            return set()
+        return set(
+            Inscription.objects.filter(
+                seance__activite_id__in=self._animees, seance__date__gte=timeutils.debut_annee(timeutils.today().year),
+                participant__anonymise_le__isnull=True,
+            ).exclude(statut=Inscription.Statut.RETIRE).values_list("participant_id", flat=True)
+        )
+
+    def voit_seulement_ses_inscrits(self):
+        """Pas d'accès aux fiches, mais animateur : seulement les fiches de ses inscrits, en lecture."""
+        return not self.peut_voir_participants() and bool(self.participants_animes)
+
+    def peut_voir_fiche(self, participant):
+        return self.peut_voir_participants() or (self.actif and participant.id in self.participants_animes)
 
     def peut_modifier_participants(self):
         return self.actif and self.user.participants == Niveau.MODIFICATION

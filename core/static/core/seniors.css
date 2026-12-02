@@ -505,3 +505,4 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 .admin-theme .bigact{min-height:96px}
 .admin-theme .bigact b{font-size:20px}
 .done-actions .salle-alerte{flex-basis:100%;text-align:left}
+.prow .nm a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
