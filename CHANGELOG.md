@@ -2,6 +2,12 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [Non publié]
+
+- Documentation : **Tout effacer et réinstaller, pas à pas** (`docs/exploitation/repartir-de-zero.md`), du kit copié
+  dans `/root/` à la première connexion de l'administrateur : une commande par étape, avec ce qui doit s'afficher, et
+  les écarts possibles. Rejouée à la lettre sur un serveur de test configuré comme celui de la collectivité.
+
 ## [0.2.1] — 2026-12-03
 
 Installation et désinstallation. Aucun changement de l'application ni de la base : mise à jour depuis 0.2.0 par
