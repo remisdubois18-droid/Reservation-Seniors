@@ -133,7 +133,8 @@ try:
     print("         → Regardez la boîte de $DEST (et le dossier des indésirables) d'ici quelques minutes.")
 except smtplib.SMTPAuthenticationError as e:
     print(f"[ÉCHEC]  Identifiant ou mot de passe refusé ({e.smtp_code})")
-    dire(e.smtp_code, "Vérifiez SENIORS_SMTP_USER et SENIORS_SMTP_PASSWORD (sans guillemets ni espace en trop).")
+    dire(e.smtp_code, "Vérifiez SENIORS_SMTP_USER et SENIORS_SMTP_PASSWORD (sans guillemets ni espace en trop ; mot de "
+                        "passe avec \\ : entre guillemets doubles et \\ doublé, voir docs/exploitation/configuration.md).")
     dire(e.smtp_code, "Sur Microsoft 365, l'envoi SMTP avec mot de passe doit être autorisé pour ce compte par la DSI.")
 except smtplib.SMTPNotSupportedError as e:
     if etape == "starttls":

@@ -2,6 +2,26 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [0.2.1] — 2026-12-03
+
+Installation et désinstallation. Aucun changement de l'application ni de la base : mise à jour depuis 0.2.0 par
+`deploy/upgrade.sh` sans précaution particulière (retour arrière simple possible).
+
+- **Installation en une fois** (`deploy/install.sh`) : toutes les questions au début, sans rien modifier (nom du site,
+  collectivité, certificat, messagerie avec mot de passe masqué, premier administrateur), récapitulatif à corriger ou
+  valider, puis 9 étapes sans question : `seniors.env` complet, certificat posé (fichiers de la DSI contrôlés : `.pfx`,
+  `.cer` Windows, clé séparée, chaîne remise dans l'ordre ; ou certificat de test), contrôle HTTPS, e-mail de test
+  (correction et nouvel essai s'il est refusé), premier administrateur, vérification complète. Réponses sans secret
+  gardées dans `/root/seniors-installation.conf` et proposées au lancement suivant ; mode `--oui` avec fichier de
+  réponses ; `--changer-certificat` pour remplacer seulement le certificat. Serveur sans IPv6 pris en charge (nginx).
+- **Désinstallation complète** (`deploy/desinstaller.sh`) : services, base et rôle PostgreSQL, application,
+  configuration et clés, sauvegardes, site nginx et ses journaux, utilisateur système ; confirmation en tapant le nom
+  du site ; certificat et réglages sans secret gardés pour réinstaller ; contrôle final
+  (`docs/exploitation/desinstallation.md`).
+- Valeurs de `seniors.env` contenant une barre oblique inverse `\` (ou commençant par un guillemet ou une espace) :
+  écrites entre guillemets doubles par l'installation, sinon systemd les déformait (mot de passe du relais refusé) ;
+  règle documentée dans `configuration.md`.
+
 ## [0.2.0] — 2026-12-02
 
 Retours de la première installation. **Mise à jour depuis 0.1.0** : `deploy/upgrade.sh` (voir

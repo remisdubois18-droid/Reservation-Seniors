@@ -1,26 +1,36 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Activités Seniors — première installation sur un serveur Debian 13.
+# Activités Seniors — installation sur un serveur Debian 13, en une fois.
 #
-# À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf seniors-0.1.0.tar.gz && cd seniors-0.1.0
-#     sudo ./deploy/install.sh --server-name seniors.exemple.fr
+# À lancer en root (sans sudo : « su - » d'abord), depuis le dossier de l'archive décompressée :
+#     tar xzf seniors-<version>.tar.gz && cd seniors-<version>
+#     ./deploy/install.sh
 #
-# Ce que fait le script (relançable sans danger : ce qui existe déjà est conservé) :
-#   1. installe les paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl ;
-#   2. crée l'utilisateur système « seniors » (sans shell) et les dossiers ;
-#   3. crée le rôle et la base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
-#   4. crée /etc/seniors/seniors.env avec des clés générées (s'il n'existe pas) ;
-#   5. installe l'application dans /opt/seniors/releases/<version>/ et active le lien « current » ;
-#   6. applique les migrations ;
-#   7. installe les unités systemd, la configuration nginx et la commande « seniors-manage », démarre tout ;
-#   8. contrôle /sante, fait une première sauvegarde, propose de créer le premier administrateur.
+# Le script pose TOUTES ses questions au début, sans rien modifier : nom du site, collectivité, certificat HTTPS,
+# messagerie (le mot de passe est saisi masqué), premier administrateur. Il affiche un récapitulatif à corriger
+# ou valider, puis installe tout sans autre question :
+#   1. paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl, openssl ;
+#   2. utilisateur système « seniors » (sans shell) et dossiers ;
+#   3. base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
+#   4. /etc/seniors/seniors.env complet : clés générées, site, messagerie, collectivité ;
+#   5. certificat dans /etc/ssl/seniors (fichiers de la DSI, .pfx accepté, ou certificat de test) ;
+#   6. application dans /opt/seniors/releases/<version>/ (lien « current »), migrations ;
+#   7. services systemd, commande « seniors-manage », site nginx ;
+#   8. contrôles (application, HTTPS) et envoi d'un e-mail de test (en cas de refus : correction et nouvel essai) ;
+#   9. première sauvegarde, premier administrateur (e-mail pour choisir son mot de passe), vérification complète.
+#
+# Les réponses (jamais le mot de passe) sont gardées dans /root/seniors-installation.conf et proposées au
+# lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
+# demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur).
 #
 # Options :
-#   --server-name NOM   nom de domaine public (obligatoire)
-#   --sans-nginx        n'installe pas la configuration nginx
-#   --oui               répond « oui » aux questions
-#   --aide              affiche cette aide
+#   --server-name NOM      nom du site (sinon demandé)
+#   --reponses FICHIER     réponses proposées (défaut : /root/seniors-installation.conf)
+#   --changer-certificat   seulement installer ou remplacer le certificat HTTPS, puis recharger nginx
+#   --sans-nginx           n'installe pas le site nginx
+#   --oui                  aucune question : réponses du fichier et des options ; mot de passe du relais dans la
+#                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD
+#   --aide                 affiche cette aide
 # =============================================================================
 set -Eeuo pipefail
 umask 022
@@ -29,12 +39,19 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 # shellcheck source=scripts/lib/commun.sh
 . "$SOURCE/scripts/lib/commun.sh"
+# shellcheck source=scripts/lib/reponses.sh
+. "$SOURCE/scripts/lib/reponses.sh"
 
-NOM_SERVEUR=""
+SSL_DIR="/etc/ssl/seniors"
+OPTION_NOM=""
 AVEC_NGINX=1
+SEULEMENT_CERTIFICAT=0
+FICHIER_REPONSES="$SENIORS_REPONSES"
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --server-name) NOM_SERVEUR="${2:-}"; shift 2 ;;
+        --server-name) OPTION_NOM="${2:-}"; shift 2 ;;
+        --reponses) FICHIER_REPONSES="${2:-}"; shift 2 ;;
+        --changer-certificat) SEULEMENT_CERTIFICAT=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
         --oui) OUI=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -42,26 +59,484 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
-[[ -n "$NOM_SERVEUR" ]] || echec "Indiquez le nom de domaine : --server-name seniors.exemple.fr"
+OUI="${OUI:-0}"
+if [[ "$OUI" != "1" && ! -t 0 ]]; then
+    echec "Pas de clavier : lancez le script dans un terminal, ou avec --oui et un fichier de réponses."
+fi
+TRAVAIL="$(mktemp -d)"
+trap 'rm -rf "$TRAVAIL"' EXIT
 
-info "1. Paquets Debian"
+# =============================================================================
+# Outils des questions
+# =============================================================================
+titre() { printf '\n\033[1m%s\033[0m\n' "$*" >&2; }
+explication() { printf '  \033[2m%s\033[0m\n' "$@" >&2; }
+
+demander() {
+    # demander VARIABLE "Question" : la valeur actuelle est proposée (modifiable, Entrée = la garder).
+    local variable="$1" reponse
+    [[ "$OUI" == "1" ]] && return 0
+    read -r -e -i "${!variable:-}" -p "  $2 : " reponse
+    reponse="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<< "$reponse")"
+    printf -v "$variable" '%s' "$reponse"
+}
+
+demander_valide() {
+    # demander_valide VARIABLE "Question" CONTRÔLE "Message si refusé"
+    while true; do
+        demander "$1" "$2"
+        if "$3" "${!1:-}"; then return 0; fi
+        [[ "$OUI" == "1" ]] && echec "$4 : « ${!1:-} » (fichier $FICHIER_REPONSES)"
+        attention "$4"
+    done
+}
+
+oui_non() {
+    # oui_non "Question" o|n : réponse par défaut si l'on tape Entrée (et en mode --oui).
+    local reponse
+    if [[ "$OUI" == "1" ]]; then [[ "$2" == "o" ]]; return; fi
+    read -r -p "  $1 [$([[ "$2" == "o" ]] && echo "O/n" || echo "o/N")] " reponse
+    reponse="${reponse:-$2}"
+    [[ "$reponse" =~ ^[oOyY] ]]
+}
+
+nom_valide() { local n="${1,,}"; [[ "$n" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; }
+email_valide() { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; }
+email_ou_vide() { [[ -z "$1" ]] || email_valide "$1"; }
+port_valide() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
+non_vide() { [[ -n "$1" ]]; }
+fichier_lisible() { [[ -f "$1" && -r "$1" ]]; }
+fichier_ou_vide() { [[ -z "$1" ]] || fichier_lisible "$1"; }
+
+# =============================================================================
+# Certificat : contrôle et préparation (dans $TRAVAIL, rien n'est installé avant la confirmation)
+# =============================================================================
+blocs_certificats() { tr -d '\r' | awk '/-----BEGIN CERTIFICATE-----/{p=1} p{print} /-----END CERTIFICATE-----/{p=0}'; }
+
+certificats_en_pem() {
+    # certificats_en_pem FICHIER : tous les certificats du fichier en PEM (fichier PEM, ou DER : .cer de Windows).
+    if grep -q -- '-----BEGIN CERTIFICATE-----' "$1" 2>/dev/null; then
+        blocs_certificats < "$1"
+    else
+        openssl x509 -inform DER -in "$1" 2>/dev/null
+    fi
+}
+
+cle_publique() { openssl x509 -in "$1" -noout -pubkey 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum; }
+cle_publique_de_cle() { openssl pkey -in "$1" -pubout -outform DER 2>/dev/null | sha256sum; }
+est_autosigne() {
+    [[ "$(openssl x509 -in "$1" -noout -subject 2>/dev/null | cut -d= -f2-)" \
+        == "$(openssl x509 -in "$1" -noout -issuer 2>/dev/null | cut -d= -f2-)" ]]
+}
+
+resume_certificat() {
+    # resume_certificat FICHIER : « émis par …, valable jusqu'au … » (ou « certificat de test »).
+    local fin emetteur
+    fin="$(date -d "$(openssl x509 -in "$1" -noout -enddate | cut -d= -f2)" '+%d/%m/%Y' 2>/dev/null || echo '?')"
+    if est_autosigne "$1"; then
+        echo "certificat de test (autosigné), valable jusqu'au $fin"
+    else
+        emetteur="$(openssl x509 -in "$1" -noout -issuer -nameopt multiline 2>/dev/null \
+            | sed -n 's/^ *commonName *= *//p' | head -n 1)"
+        echo "émis par ${emetteur:-?}, valable jusqu'au $fin"
+    fi
+}
+
+controler_certificat() {
+    # controler_certificat FULLCHAIN CLÉ NOM : vrai si utilisable pour NOM ; explique sinon.
+    local cert="$1" cle="$2" nom="$3"
+    if ! openssl x509 -in "$cert" -noout 2>/dev/null; then
+        attention "Le certificat est illisible."; return 1
+    fi
+    if ! openssl pkey -in "$cle" -noout -passin pass: 2>/dev/null; then
+        attention "La clé privée est illisible, ou protégée par un mot de passe (demandez-la sans mot de passe à la DSI," \
+            "ou le fichier .pfx)."
+        return 1
+    fi
+    if [[ "$(cle_publique "$cert")" != "$(cle_publique_de_cle "$cle")" ]]; then
+        attention "La clé privée ne correspond pas à ce certificat (ce ne sont pas les fichiers d'une même paire)."
+        return 1
+    fi
+    if ! openssl x509 -in "$cert" -noout -checkend 0 >/dev/null 2>&1; then
+        attention "Ce certificat est expiré."; return 1
+    fi
+    if ! openssl x509 -in "$cert" -noout -checkhost "$nom" 2>/dev/null | grep -q 'does match'; then
+        attention "Ce certificat n'est pas fait pour « $nom » (noms couverts : $(openssl x509 -in "$cert" -noout \
+            -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^,]*' | tr '\n' ' '))."
+        return 1
+    fi
+    return 0
+}
+
+preparer_certificat() {
+    # preparer_certificat CERTIFICAT CLÉ_OU_VIDE CHAÎNE_OU_VIDE : construit $TRAVAIL/fullchain.pem et privkey.pem
+    # (certificat du site en premier, puis la chaîne). Fichier .pfx/.p12 : la clé et la chaîne sont dedans.
+    local fichier="$1" cle="$2" chaine="$3" mdp="" legacy="" c trouve=0
+    rm -f "$TRAVAIL"/c*.pem "$TRAVAIL"/tous.pem "$TRAVAIL/fullchain.pem" "$TRAVAIL/privkey.pem"
+    if [[ "$fichier" =~ \.(pfx|p12|PFX|P12)$ ]]; then
+        if [[ "$OUI" == "1" ]]; then
+            mdp="${SENIORS_PFX_PASSWORD:-}"
+        else
+            read -r -s -p "  Mot de passe du fichier .pfx (saisie masquée) : " mdp; echo >&2
+        fi
+        pfx() { PFX_MDP="$mdp" openssl pkcs12 -in "$fichier" -passin env:PFX_MDP ${legacy:+-legacy} "$@" 2>/dev/null; }
+        if ! pfx -nokeys -clcerts >/dev/null; then
+            legacy=1
+            pfx -nokeys -clcerts >/dev/null || { attention "Fichier .pfx illisible ou mot de passe incorrect."; return 1; }
+        fi
+        pfx -nokeys | blocs_certificats > "$TRAVAIL/tous.pem"
+        pfx -nocerts -nodes | openssl pkey -out "$TRAVAIL/privkey.pem" 2>/dev/null \
+            || { attention "Pas de clé privée dans le fichier .pfx."; return 1; }
+    else
+        certificats_en_pem "$fichier" > "$TRAVAIL/tous.pem"
+        [[ -s "$TRAVAIL/tous.pem" ]] || { attention "Aucun certificat lisible dans $fichier."; return 1; }
+        openssl pkey -in "$cle" -passin pass: -out "$TRAVAIL/privkey.pem" 2>/dev/null \
+            || openssl pkey -inform DER -in "$cle" -passin pass: -out "$TRAVAIL/privkey.pem" 2>/dev/null \
+            || { attention "Clé privée illisible, ou protégée par un mot de passe : demandez-la sans mot de passe."; \
+                 return 1; }
+    fi
+    if [[ -n "$chaine" ]]; then certificats_en_pem "$chaine" >> "$TRAVAIL/tous.pem"; fi
+    # Un certificat par fichier, puis celui qui correspond à la clé en premier.
+    awk -v d="$TRAVAIL" '/-----BEGIN CERTIFICATE-----/{n++} n{print > (d "/c" sprintf("%03d", n) ".pem")}' \
+        "$TRAVAIL/tous.pem"
+    : > "$TRAVAIL/fullchain.pem"
+    for c in "$TRAVAIL"/c[0-9]*.pem; do
+        if [[ "$trouve" == "0" && "$(cle_publique "$c")" == "$(cle_publique_de_cle "$TRAVAIL/privkey.pem")" ]]; then
+            cat "$c" "$TRAVAIL/fullchain.pem" > "$TRAVAIL/f.tmp" && mv "$TRAVAIL/f.tmp" "$TRAVAIL/fullchain.pem"
+            trouve=1
+        else
+            cat "$c" >> "$TRAVAIL/fullchain.pem"
+        fi
+    done
+    [[ "$trouve" == "1" ]] || { attention "Aucun des certificats ne correspond à la clé privée."; return 1; }
+    controler_certificat "$TRAVAIL/fullchain.pem" "$TRAVAIL/privkey.pem" "$NOM" || return 1
+    chmod 600 "$TRAVAIL/fullchain.pem" "$TRAVAIL/privkey.pem"
+}
+
+question_certificat() {
+    # Choisit CERT_CHOIX : garder | fichiers | autosigne | plus_tard (et CERT_RESUME pour le récapitulatif).
+    local choix=""
+    titre "Certificat HTTPS pour $NOM"
+    if [[ -f "$SSL_DIR/fullchain.pem" && -f "$SSL_DIR/privkey.pem" ]]; then
+        if controler_certificat "$SSL_DIR/fullchain.pem" "$SSL_DIR/privkey.pem" "$NOM"; then
+            CERT_RESUME="déjà en place : $(resume_certificat "$SSL_DIR/fullchain.pem")"
+            explication "Certificat trouvé dans $SSL_DIR : $(resume_certificat "$SSL_DIR/fullchain.pem")."
+            if [[ "$SEULEMENT_CERTIFICAT" == "0" ]] && oui_non "Le garder ?" o; then
+                CERT_CHOIX=garder; return 0
+            fi
+        else
+            explication "Le certificat présent dans $SSL_DIR ne convient pas (voir ci-dessus) : il sera remplacé."
+        fi
+    fi
+    if [[ "$OUI" == "1" ]]; then
+        choix="${R_CERTIFICAT:-}"
+    else
+        explication "1) J'ai les fichiers du certificat (donnés par la DSI : .pem, .crt, .cer, .key, ou un seul .pfx)" \
+            "2) Certificat de test (autosigné) : le navigateur affiche un avertissement et les tablettes ne pourront" \
+            "   pas installer l'application ; à remplacer ensuite (./deploy/install.sh --changer-certificat)" \
+            "3) Plus tard : le site ne répondra pas en HTTPS d'ici là"
+        while [[ ! "$choix" =~ ^[123]$ ]]; do
+            read -r -p "  Votre choix [1/2/3] : " choix
+        done
+        case "$choix" in 1) choix=fichiers ;; 2) choix=autosigne ;; 3) choix=plus_tard ;; esac
+    fi
+    case "$choix" in
+        fichiers)
+            explication "Déposez d'abord les fichiers sur le serveur (par exemple dans /root/), puis donnez leur chemin."
+            while true; do
+                demander_valide R_CERTIFICAT_FICHIER "Fichier du certificat (ou .pfx)" fichier_lisible \
+                    "Fichier introuvable ou illisible"
+                local cle_fichier="" chaine_fichier=""
+                if [[ ! "$R_CERTIFICAT_FICHIER" =~ \.(pfx|p12|PFX|P12)$ ]]; then
+                    demander_valide R_CLE_FICHIER "Fichier de la clé privée" fichier_lisible \
+                        "Fichier introuvable ou illisible"
+                    cle_fichier="$R_CLE_FICHIER"
+                    certificats_en_pem "$R_CERTIFICAT_FICHIER" > "$TRAVAIL/lu.pem" || true
+                    if [[ "$(grep -c 'BEGIN CERTIFICATE' "$TRAVAIL/lu.pem")" == "1" ]] \
+                        && ! est_autosigne "$TRAVAIL/lu.pem" && [[ "$OUI" != "1" ]]; then
+                        explication "Ce fichier ne contient que le certificat du site : ajoutez la chaîne (certificats" \
+                            "intermédiaires de l'autorité) si vous l'avez, sinon les tablettes peuvent le refuser."
+                        demander_valide chaine_fichier "Fichier de la chaîne (Entrée s'il n'y en a pas)" \
+                            fichier_ou_vide "Fichier introuvable ou illisible"
+                    fi
+                fi
+                if preparer_certificat "$R_CERTIFICAT_FICHIER" "$cle_fichier" "$chaine_fichier"; then
+                    CERT_CHOIX=fichiers
+                    CERT_RESUME="fichiers fournis : $(resume_certificat "$TRAVAIL/fullchain.pem")"
+                    ok "Certificat valable pour $NOM : $(resume_certificat "$TRAVAIL/fullchain.pem")."
+                    return 0
+                fi
+                [[ "$OUI" == "1" ]] && echec "Certificat inutilisable (fichier $FICHIER_REPONSES)."
+                oui_non "Essayer d'autres fichiers ?" o || { CERT_CHOIX=plus_tard; CERT_RESUME="plus tard"; return 0; }
+            done ;;
+        autosigne) CERT_CHOIX=autosigne; CERT_RESUME="certificat de test (autosigné), créé pour $NOM" ;;
+        *) CERT_CHOIX=plus_tard; CERT_RESUME="plus tard (déposer les fichiers dans $SSL_DIR)" ;;
+    esac
+}
+
+installer_certificat() {
+    local date_jour
+    date_jour="$(date +%Y%m%d-%H%M%S)"
+    case "$CERT_CHOIX" in
+        fichiers|autosigne)
+            install -d -m 700 "$SSL_DIR"
+            local f
+            for f in fullchain.pem privkey.pem; do
+                [[ -f "$SSL_DIR/$f" ]] && mv -f "$SSL_DIR/$f" "$SSL_DIR/$f.ancien-$date_jour"
+            done
+            if [[ "$CERT_CHOIX" == "fichiers" ]]; then
+                install -m 600 "$TRAVAIL/fullchain.pem" "$SSL_DIR/fullchain.pem"
+                install -m 600 "$TRAVAIL/privkey.pem" "$SSL_DIR/privkey.pem"
+            else
+                openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=$NOM" \
+                    -addext "subjectAltName=DNS:$NOM" -keyout "$SSL_DIR/privkey.pem" \
+                    -out "$SSL_DIR/fullchain.pem" 2>/dev/null
+                chmod 600 "$SSL_DIR"/*.pem
+            fi
+            ok "Certificat installé dans $SSL_DIR ($(resume_certificat "$SSL_DIR/fullchain.pem"))." ;;
+        garder) ok "Certificat gardé : $(resume_certificat "$SSL_DIR/fullchain.pem")." ;;
+        *) attention "Pas de certificat : déposez fullchain.pem et privkey.pem plus tard avec" \
+            "« ./deploy/install.sh --changer-certificat »." ;;
+    esac
+}
+
+recharger_nginx() {
+    # recharger_nginx : vrai si nginx accepte la configuration et tourne.
+    [[ -f "$SSL_DIR/fullchain.pem" ]] || return 1
+    if nginx -t >/dev/null 2>&1; then
+        systemctl enable nginx >/dev/null 2>&1 || true
+        systemctl reload-or-restart nginx
+    else
+        attention "nginx refuse la configuration :"
+        nginx -t 2>&1 | sed 's/^/      /' >&2 || true
+        return 1
+    fi
+}
+
+controle_https() {
+    # Page de connexion en HTTPS, par la machine elle-même (marche même sans DNS).
+    local code
+    code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" \
+        "https://$1/connexion/" 2>/dev/null || true)"
+    [[ "$code" == "200" ]]
+}
+
+# --- Changer seulement le certificat ------------------------------------------------------------------------
+if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
+    NOM="$(nom_du_site)"
+    lire_reponses "$FICHIER_REPONSES"
+    question_certificat
+    [[ "$CERT_CHOIX" == "plus_tard" ]] && exit 0
+    installer_certificat
+    recharger_nginx && ok "nginx rechargé." || exit 1
+    if controle_https "$NOM"; then
+        ok "https://$NOM/ répond avec le nouveau certificat."
+    else
+        attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
+    fi
+    exit 0
+fi
+
+# =============================================================================
+# A. Questions (rien n'est modifié sur le serveur avant la confirmation)
+# =============================================================================
+printf "\n\033[1;34m  Installation d'Activités Seniors %s\033[0m\n" "$(version_de "$SOURCE")" >&2
+explication "Toutes les questions maintenant, puis un récapitulatif ; l'installation se fait ensuite sans vous."
+
+# Contrôles d'information (rien de bloquant).
+if ! grep -qE '^VERSION_ID="?13' /etc/os-release 2>/dev/null; then
+    attention "Ce serveur n'est pas une Debian 13 ($(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-inconnu}")) :" \
+        "installation non garantie."
+fi
+if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" == "no" ]]; then
+    attention "L'heure du serveur n'est pas synchronisée : la double authentification exige une heure juste" \
+        "(« timedatectl status » ; serveur de temps de la DSI)."
+fi
+if [[ "${SENIORS_SANS_APT:-0}" != "1" ]] && ! command -v openssl >/dev/null; then
+    { apt-get update -qq && apt-get install -y -qq openssl >/dev/null; } || echec "openssl introuvable : apt-get install openssl"
+fi
+
+lire_reponses "$FICHIER_REPONSES"
+[[ -r "$FICHIER_REPONSES" ]] && explication "Réponses précédentes proposées ($FICHIER_REPONSES)."
+EXISTANTE=0
+[[ -f "$SENIORS_ENV_FICHIER" ]] && EXISTANTE=1
+SMTP_MDP="${SENIORS_SMTP_PASSWORD:-}"
+[[ -n "$OPTION_NOM" ]] && R_NOM_DU_SITE="$OPTION_NOM"
+if [[ "$OUI" == "1" && "$EXISTANTE" == "0" && -z "${R_NOM_DU_SITE:-}" ]]; then
+    echec "Indiquez le nom du site : --server-name seniors.ville.fr (ou NOM_DU_SITE dans $FICHIER_REPONSES)."
+fi
+
+poser_questions_messagerie() {
+    titre "Messagerie (relais SMTP de la collectivité, donné par la DSI)"
+    explication "Les e-mails partent par ce relais : invitations des agents, confirmations, rappels, annulations."
+    demander R_SMTP_SERVEUR "Serveur du relais (vide = régler plus tard)"
+    [[ -z "$R_SMTP_SERVEUR" ]] && return 0
+    R_SMTP_PORT="${R_SMTP_PORT:-587}"
+    demander_valide R_SMTP_PORT "Port (587 = STARTTLS, 465 = SSL, 25 = sans chiffrement)" port_valide \
+        "Port invalide (un nombre, en général 587)"
+    explication "Identifiant : laisser vide si le relais accepte ce serveur sans mot de passe (autorisé par son adresse IP)."
+    demander R_SMTP_IDENTIFIANT "Identifiant"
+    if [[ -n "$R_SMTP_IDENTIFIANT" && "$OUI" != "1" ]]; then
+        local saisie=""
+        read -r -s -p "  Mot de passe du relais (saisie masquée${SMTP_MDP:+ ; Entrée = garder celui déjà tapé}) : " saisie
+        echo >&2
+        [[ -n "$saisie" ]] && SMTP_MDP="$saisie"
+    fi
+    [[ -z "$R_SMTP_IDENTIFIANT" ]] && SMTP_MDP=""
+    if [[ -z "$R_EXPEDITEUR_ADRESSE" ]] && email_valide "$R_SMTP_IDENTIFIANT"; then
+        R_EXPEDITEUR_ADRESSE="$R_SMTP_IDENTIFIANT"
+    fi
+    explication "Adresse d'expédition : une vraie boîte du service, consultée (les avis de non-remise y arrivent)."
+    demander_valide R_EXPEDITEUR_ADRESSE "Adresse d'expédition" email_valide "Adresse e-mail invalide"
+    R_EXPEDITEUR_NOM="${R_EXPEDITEUR_NOM:-Service Seniors}"
+    demander R_EXPEDITEUR_NOM "Nom affiché de l'expéditeur"
+}
+
+poser_questions() {
+    local messagerie_a_regler=1
+    if [[ "$EXISTANTE" == "1" ]]; then
+        NOM="$(nom_du_site)"
+        titre "Installation existante trouvée : $NOM"
+        explication "Sa configuration ($SENIORS_ENV_FICHIER, clés comprises) est gardée telle quelle." \
+            "Pour une mise à jour : ./deploy/upgrade.sh ; pour tout effacer : ./deploy/desinstaller.sh"
+        if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
+            && "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" != *exemple.fr ]]; then
+            messagerie_a_regler=0
+        fi
+    else
+        titre "Site"
+        explication "Le nom tapé par les agents et les tablettes, sans https:// (ex. seniors.ville.fr)."
+        demander_valide R_NOM_DU_SITE "Nom du site" nom_valide "Nom invalide (lettres minuscules, chiffres, points, tirets)"
+        R_NOM_DU_SITE="${R_NOM_DU_SITE,,}"
+        NOM="$R_NOM_DU_SITE"
+        if ! getent hosts "$NOM" >/dev/null; then
+            explication "(« $NOM » n'est pas encore connu du DNS de ce serveur : à faire créer par la DSI pour les tablettes.)"
+        fi
+        explication "Collectivité bénéficiaire de la licence, affichée en pied de page (ex. Ville de Montluçon)."
+        demander R_COLLECTIVITE "Collectivité"
+    fi
+
+    if [[ "$EXISTANTE" == "0" || "$messagerie_a_regler" == "1" ]]; then
+        poser_questions_messagerie
+        MESSAGERIE_A_ECRIRE=1
+    else
+        MESSAGERIE_A_ECRIRE=0
+    fi
+
+    CERT_CHOIX=garder
+    CERT_RESUME=""
+    if [[ "$AVEC_NGINX" == "1" ]]; then
+        question_certificat
+    fi
+
+    ADMIN_A_CREER=1
+    if [[ "$EXISTANTE" == "1" ]] && command -v psql >/dev/null \
+        && [[ "$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tAc 'SELECT count(*) FROM core_agent' 2>/dev/null \
+        || echo 0)" -gt 0 ]]; then
+        ADMIN_A_CREER=0
+    else
+        titre "Premier administrateur"
+        explication "Il reçoit un e-mail pour choisir son mot de passe, puis active la double authentification" \
+            "sur son téléphone. Les autres comptes se créent ensuite dans l'application. Vide = plus tard."
+        demander_valide R_ADMIN_EMAIL "Son adresse e-mail professionnelle" email_ou_vide "Adresse e-mail invalide"
+        if [[ -n "$R_ADMIN_EMAIL" ]]; then
+            R_ADMIN_EMAIL="${R_ADMIN_EMAIL,,}"
+            demander_valide R_ADMIN_NOM "Son prénom et son nom" non_vide "Le nom est nécessaire"
+        else
+            ADMIN_A_CREER=0
+        fi
+    fi
+}
+
+recapitulatif() {
+    local expediteur acces="sans identifiant"
+    titre "Récapitulatif"
+    printf '  Site           : %s\n' "https://$NOM" >&2
+    if [[ "$EXISTANTE" == "0" ]]; then
+        printf '  Collectivité   : %s\n' "${R_COLLECTIVITE:-(vide)}" >&2
+    fi
+    if [[ "$MESSAGERIE_A_ECRIRE" == "1" ]]; then
+        if [[ -n "$R_SMTP_SERVEUR" ]]; then
+            expediteur="${R_EXPEDITEUR_NOM:+$R_EXPEDITEUR_NOM <}$R_EXPEDITEUR_ADRESSE${R_EXPEDITEUR_NOM:+>}"
+            if [[ -n "$R_SMTP_IDENTIFIANT" ]]; then
+                acces="identifiant $R_SMTP_IDENTIFIANT, mot de passe $([[ -n "$SMTP_MDP" ]] && echo saisi || echo 'NON saisi')"
+            fi
+            printf '  Messagerie     : %s\n' "$R_SMTP_SERVEUR, port $R_SMTP_PORT, $acces" >&2
+            printf '  Expéditeur     : %s\n' "$expediteur" >&2
+        else
+            printf '  Messagerie     : %s\n' "plus tard (aucun e-mail ne partira d'ici là)" >&2
+        fi
+    else
+        printf '  Messagerie     : %s\n' "réglages actuels gardés" >&2
+    fi
+    if [[ "$AVEC_NGINX" == "1" ]]; then
+        printf '  Certificat     : %s\n' "$CERT_RESUME" >&2
+    fi
+    if [[ "$ADMIN_A_CREER" == "1" ]]; then
+        printf '  Administrateur : %s\n' "$R_ADMIN_NOM <$R_ADMIN_EMAIL>" >&2
+    elif [[ "$EXISTANTE" == "1" ]]; then
+        printf '  Administrateur : %s\n' "comptes déjà présents" >&2
+    else
+        printf '  Administrateur : %s\n' "plus tard (seniors-manage createadmin)" >&2
+    fi
+    echo >&2
+}
+
+while true; do
+    poser_questions
+    recapitulatif
+    [[ "$OUI" == "1" ]] && break
+    reponse=""
+    read -r -p "  Lancer l'installation ? o = oui, c = corriger une réponse, a = abandonner [o/c/a] " reponse
+    case "$reponse" in
+        [oOyY]*) break ;;
+        [aA]*) info "Abandon : rien n'a été modifié sur le serveur."; exit 0 ;;
+        *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
+    esac
+done
+
+# =============================================================================
+# B. Installation (plus aucune question, sauf si l'e-mail de test est refusé)
+# =============================================================================
+ETAPES=9
+etape() { printf '\n\033[1;34m==> Étape %s/%s : %s\033[0m\n' "$1" "$ETAPES" "$2" >&2; }
+
+ecrire_messagerie() {
+    # Réglages de la messagerie dans seniors.env (le mot de passe ne va QUE là).
+    local depart
+    [[ -n "$R_SMTP_SERVEUR" ]] || return 0
+    depart="$R_EXPEDITEUR_ADRESSE"
+    [[ -n "$R_EXPEDITEUR_NOM" ]] && depart="$R_EXPEDITEUR_NOM <$R_EXPEDITEUR_ADRESSE>"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_MAIL_FROM "$depart"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST "$R_SMTP_SERVEUR"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PORT "$R_SMTP_PORT"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_USER "$R_SMTP_IDENTIFIANT"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD "$SMTP_MDP"
+}
+
+etape 1 "Paquets Debian"
 if [[ "${SENIORS_SANS_APT:-0}" != "1" ]]; then
     apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv postgresql libpq5 nginx curl >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv postgresql libpq5 nginx curl openssl \
+        >/dev/null
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)' \
     || echec "Python 3.13 ou plus récent est nécessaire (Debian 13)."
+ok "Paquets présents."
 
-info "2. Utilisateur et dossiers"
+etape 2 "Utilisateur et dossiers"
 id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 \
     || useradd --system --home-dir "$SENIORS_RACINE" --shell /usr/sbin/nologin "$SENIORS_UTILISATEUR"
 install -d -m 755 "$SENIORS_RACINE" "$SENIORS_VERSIONS"
 install -d -m 750 -g "$SENIORS_UTILISATEUR" "$SENIORS_CONFIG_DIR"
 install -d -m 700 "$SENIORS_SAUVEGARDES"
+ok "Utilisateur « $SENIORS_UTILISATEUR » et dossiers prêts."
 
-info "3. Base PostgreSQL"
-systemctl enable --now postgresql >/dev/null
-if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$SENIORS_BASE'" | grep -q 1; then
+etape 3 "Base PostgreSQL"
+systemctl enable --now postgresql >/dev/null 2>&1
+if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$SENIORS_UTILISATEUR'" | grep -q 1; then
     runuser -u postgres -- createuser "$SENIORS_UTILISATEUR"
 fi
 if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='$SENIORS_BASE'" | grep -q 1; then
@@ -69,59 +544,150 @@ if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='
 fi
 ok "Base « $SENIORS_BASE » prête (connexion locale sans mot de passe)."
 
-info "4. Configuration"
-if [[ ! -f "$SENIORS_ENV_FICHIER" ]]; then
+etape 4 "Configuration"
+if [[ "$EXISTANTE" == "0" ]]; then
     cle() { python3 -c 'import secrets; print(secrets.token_urlsafe(64))'; }
-    sed -e "s|^SENIORS_SECRET_KEY=.*|SENIORS_SECRET_KEY=$(cle)|" \
-        -e "s|^SENIORS_TOTP_KEY=.*|SENIORS_TOTP_KEY=$(cle)|" \
-        -e "s|^SENIORS_SITE_URL=.*|SENIORS_SITE_URL=https://$NOM_SERVEUR|" \
-        -e "s|^SENIORS_ALLOWED_HOSTS=.*|SENIORS_ALLOWED_HOSTS=$NOM_SERVEUR|" \
-        "$SOURCE/deploy/env/seniors.env.example" > "$SENIORS_ENV_FICHIER"
-    chown root:"$SENIORS_UTILISATEUR" "$SENIORS_ENV_FICHIER"
-    chmod 640 "$SENIORS_ENV_FICHIER"
-    ok "$SENIORS_ENV_FICHIER créé : complétez la messagerie (SENIORS_SMTP_*) puis « systemctl restart seniors »."
-    attention "Gardez une copie de $SENIORS_ENV_FICHIER en lieu sûr : sans SENIORS_TOTP_KEY, chaque agent devra réactiver son téléphone."
+    install -m 640 -o root -g "$SENIORS_UTILISATEUR" "$SOURCE/deploy/env/seniors.env.example" "$SENIORS_ENV_FICHIER"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SECRET_KEY "$(cle)"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_TOTP_KEY "$(cle)"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SITE_URL "https://$NOM"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_ALLOWED_HOSTS "$NOM"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LICENSEE_NAME "$R_COLLECTIVITE"
+    for ligne in "${R_SUPPLEMENTAIRES[@]}"; do
+        regler "$SENIORS_ENV_FICHIER" "${ligne%%=*}" "${ligne#*=}"
+    done
+    ok "$SENIORS_ENV_FICHIER créé (clés générées)."
 else
-    ok "$SENIORS_ENV_FICHIER existe déjà : conservé."
+    ok "$SENIORS_ENV_FICHIER existant gardé."
 fi
+if [[ "$MESSAGERIE_A_ECRIRE" == "1" ]]; then
+    ecrire_messagerie
+    if [[ -n "$R_SMTP_SERVEUR" ]]; then
+        ok "Messagerie réglée."
+    else
+        attention "Messagerie à régler plus tard dans $SENIORS_ENV_FICHIER."
+    fi
+fi
+chown root:"$SENIORS_UTILISATEUR" "$SENIORS_ENV_FICHIER"
+chmod 640 "$SENIORS_ENV_FICHIER"
 
-info "5. Application"
+etape 5 "Certificat"
+if [[ "$AVEC_NGINX" == "1" ]]; then installer_certificat; else ok "Sans nginx (--sans-nginx) : pas de certificat."; fi
+
+etape 6 "Application (quelques minutes)"
 CIBLE="$(installer_version "$SOURCE")"
 activer_version "$CIBLE"
-
-info "6. Migrations"
 gerer migrate --noinput -v 0
 gerer check --deploy --fail-level ERROR >/dev/null
+ok "Version $(version_de "$SOURCE") installée, base à jour."
 
-info "7. Services"
+etape 7 "Services et site nginx"
 install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 systemctl daemon-reload
-systemctl enable --now "${SENIORS_UNITES[@]}" >/dev/null
+systemctl enable "${SENIORS_UNITES[@]}" >/dev/null 2>&1
+systemctl restart seniors.service
+systemctl start "${SENIORS_UNITES[@]}"
+controle_sante || echec "L'application ne répond pas : voir « journalctl -u seniors -n 50 »."
+ok "Application démarrée."
+HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
-    if [[ -f /etc/nginx/sites-available/seniors ]]; then
-        sed "s/seniors.exemple.fr/$NOM_SERVEUR/g" "$SOURCE/deploy/nginx/seniors.conf" > /etc/nginx/sites-available/seniors.nouveau
-        attention "Configuration nginx existante conservée ; le modèle de cette version est dans /etc/nginx/sites-available/seniors.nouveau."
+    sed "s/seniors.exemple.fr/$NOM/g" "$SOURCE/deploy/nginx/seniors.conf" > "$TRAVAIL/seniors.conf"
+    if [[ ! -e /proc/net/if_inet6 ]]; then
+        # Serveur sans IPv6 : nginx refuserait de démarrer sur « [::] ».
+        sed -i '/listen \[::\]/d' "$TRAVAIL/seniors.conf"
+        if [[ -e /etc/nginx/sites-enabled/default ]] && grep -q 'listen \[::\]' /etc/nginx/sites-enabled/default; then
+            rm -f /etc/nginx/sites-enabled/default
+            attention "IPv6 absent : site nginx par défaut désactivé (il écoute sur IPv6)."
+        fi
+    fi
+    if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
+        install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
+        attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
     else
-        sed "s/seniors.exemple.fr/$NOM_SERVEUR/g" "$SOURCE/deploy/nginx/seniors.conf" > /etc/nginx/sites-available/seniors
+        install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
     fi
     ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
-    if [[ -f /etc/ssl/seniors/fullchain.pem ]]; then
-        nginx -t && systemctl reload nginx
+    if recharger_nginx && controle_https "$NOM"; then
+        HTTPS_OK=1
+        ok "https://$NOM/ répond."
+    elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
+        attention "HTTPS en attente du certificat : ./deploy/install.sh --changer-certificat"
     else
-        attention "Certificat absent : déposez fullchain.pem et privkey.pem dans /etc/ssl/seniors/, puis « nginx -t && systemctl reload nginx »."
+        attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi
 fi
 
-info "8. Contrôles"
-controle_sante || echec "L'application ne répond pas sur /sante : voir « journalctl -u seniors -n 50 »."
-ok "L'application répond."
-"$SOURCE/scripts/backup.sh" >/dev/null && ok "Première sauvegarde faite dans $SENIORS_SAUVEGARDES."
-if [[ "${OUI:-0}" == "1" ]]; then
-    info "Mode sans question : créez l'administrateur avec « sudo seniors-manage createadmin --email … --nom \"…\" »."
-elif confirmer "Créer maintenant le premier compte administrateur ?"; then
-    read -r -p "Adresse e-mail : " EMAIL
-    read -r -p "Prénom et nom : " NOM
-    gerer createadmin --email "$EMAIL" --nom "$NOM"
+etape 8 "E-mail de test"
+EMAIL_OK=0
+DEST_TEST="${R_ADMIN_EMAIL:-$R_EXPEDITEUR_ADRESSE}"
+if [[ -z "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
+    || "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" == *exemple.fr ]]; then
+    attention "Messagerie pas encore réglée : test sauté."
+elif [[ -z "$DEST_TEST" ]]; then
+    attention "Aucune adresse pour l'e-mail de test : « bash scripts/tester-email.sh votre.adresse@… » plus tard."
+else
+    while true; do
+        explication "Envoi d'un e-mail de test à $DEST_TEST…"
+        bash "$SOURCE/scripts/tester-email.sh" "$DEST_TEST" > "$TRAVAIL/email.txt" 2>&1 && RESULTAT=0 || RESULTAT=1
+        sleep 1  # le script écrit son rapport par « tee » : laisser finir l'écriture
+        if [[ "$RESULTAT" == "0" ]] && ! grep -q '^\[ÉCHEC\]' "$TRAVAIL/email.txt"; then
+            EMAIL_OK=1
+            ok "E-mail de test accepté par le relais : regardez la boîte de $DEST_TEST (et les indésirables)."
+            break
+        fi
+        attention "L'e-mail de test n'est pas parti :"
+        grep -E '^\[ÉCHEC\]|^ +→' "$TRAVAIL/email.txt" | sed 's/^/      /' >&2 || true
+        if [[ "$OUI" == "1" ]] || ! oui_non "Corriger les réglages de la messagerie et réessayer ?" o; then
+            attention "À reprendre plus tard : nano $SENIORS_ENV_FICHIER, systemctl restart seniors," \
+                "puis bash $SOURCE/scripts/tester-email.sh $DEST_TEST"
+            break
+        fi
+        poser_questions_messagerie
+        if [[ -z "$R_SMTP_SERVEUR" ]]; then
+            attention "Messagerie à régler plus tard dans $SENIORS_ENV_FICHIER (puis systemctl restart seniors)."
+            break
+        fi
+        ecrire_messagerie
+        systemctl restart seniors.service
+        controle_sante || true
+    done
 fi
-ok "Installation terminée : https://$NOM_SERVEUR"
+
+etape 9 "Sauvegarde, administrateur, vérification"
+"$SOURCE/scripts/backup.sh" >/dev/null && ok "Sauvegarde faite dans $SENIORS_SAUVEGARDES."
+if [[ "$ADMIN_A_CREER" == "1" ]]; then
+    if gerer createadmin --email "$R_ADMIN_EMAIL" --nom "$R_ADMIN_NOM"; then
+        ok "Administrateur créé : $R_ADMIN_NOM <$R_ADMIN_EMAIL>."
+    else
+        attention "Administrateur non créé (voir ci-dessus)."
+    fi
+fi
+# Réponses gardées pour une prochaine fois (jamais le mot de passe).
+if [[ "$EXISTANTE" == "0" ]]; then
+    R_NOM_DU_SITE="$NOM"
+    [[ "$CERT_CHOIX" == "garder" ]] && R_CERTIFICAT="" || R_CERTIFICAT="$CERT_CHOIX"
+    ecrire_reponses "$SENIORS_REPONSES"
+fi
+if bash "$SOURCE/scripts/verifier-installation.sh" "$NOM" > "$TRAVAIL/verification.txt" 2>&1; then :; fi
+grep -E '^Vérifications réussies' "$TRAVAIL/verification.txt" | sed 's/^/  /' >&2 || true
+grep -E '^\[ÉCHEC\]' "$TRAVAIL/verification.txt" | sed 's/^/  /' >&2 || true
+grep -E '^Rapport écrit dans' "$TRAVAIL/verification.txt" | sed 's/^/  /' >&2 || true
+
+# =============================================================================
+# Bilan
+# =============================================================================
+printf '\n\033[1;32m  Installation terminée : https://%s\033[0m\n\n' "$NOM" >&2
+echo "  À faire maintenant :" >&2
+echo "    1. Copier $SENIORS_ENV_FICHIER dans le coffre de la DSI : il contient les clés (sans elles, chaque" >&2
+echo "       agent devrait réactiver sa double authentification)." >&2
+if [[ "$ADMIN_A_CREER" == "1" ]]; then
+    echo "    2. $R_ADMIN_NOM reçoit un e-mail pour choisir son mot de passe (lien aussi affiché ci-dessus)," >&2
+    echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
+fi
+[[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
+[[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
+    "./deploy/install.sh --changer-certificat" >&2
+[[ "$AVEC_NGINX" == "1" && "$HTTPS_OK" == "0" ]] && echo "    - HTTPS ne répond pas encore (voir ci-dessus)." >&2
+echo "    - Premiers réglages dans l'application : docs/exploitation/procedure-installation.md, § 8." >&2
+echo >&2

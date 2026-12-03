@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Activités Seniors — désinstallation complète : l'application ET toutes ses données. IRRÉVERSIBLE.
+#
+# À lancer en root (sans sudo : « su - » d'abord), depuis le dossier d'une archive décompressée :
+#     cd /root/seniors-<version> && ./deploy/desinstaller.sh
+#
+# Supprime, après confirmation (taper le nom du site) :
+#   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
+#   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
+#     agents, journal, e-mails… ;
+#   - l'application (/opt/seniors), la commande seniors-manage et l'utilisateur système « seniors » ;
+#   - la configuration (/etc/seniors : clés, mot de passe de la messagerie) ;
+#   - les sauvegardes (/var/backups/seniors) ;
+#   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
+# Garde :
+#   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
+#   - les paquets Debian (PostgreSQL, nginx, Python) ;
+#   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité)
+#     dans /root/seniors-installation.conf : deploy/install.sh les propose pour réinstaller sans tout retaper.
+#
+# Options :
+#   --garder-sauvegardes     ne supprime pas /var/backups/seniors
+#   --supprimer-certificat   supprime aussi le certificat (/etc/ssl/seniors)
+#   --ne-rien-garder         n'écrit pas /root/seniors-installation.conf (et supprime celui qui existe)
+#   --aide                   affiche cette aide
+# =============================================================================
+set -Eeuo pipefail
+umask 077
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
+# shellcheck source=scripts/lib/commun.sh
+. "$SOURCE/scripts/lib/commun.sh"
+# shellcheck source=scripts/lib/reponses.sh
+. "$SOURCE/scripts/lib/reponses.sh"
+
+# Tout est dans main() : bash lit le script en entier avant de commencer, il peut donc supprimer
+# /opt/seniors même s'il est lancé depuis /opt/seniors/current/deploy/.
+main() {
+    local garder_sauvegardes=0 supprimer_certificat=0 garder_reglages=1
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --garder-sauvegardes) garder_sauvegardes=1; shift ;;
+            --supprimer-certificat) supprimer_certificat=1; shift ;;
+            --ne-rien-garder) garder_reglages=0; shift ;;
+            --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+            *) echec "Option inconnue : $1 (voir --aide)" ;;
+        esac
+    done
+    exiger_root
+    cd /
+
+    # --- Ce qui est installé ------------------------------------------------------------------------------
+    local site="" base=0 participants="?" agents="?" nb_sauvegardes=0 elements=()
+    [[ -f "$SENIORS_ENV_FICHIER" ]] && site="$(nom_du_site)"
+    if command -v psql >/dev/null && systemctl start postgresql 2>/dev/null \
+        && runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='$SENIORS_BASE'" 2>/dev/null \
+        | grep -q 1; then
+        base=1
+        participants="$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tAc 'SELECT count(*) FROM core_participant' \
+            2>/dev/null || echo '?')"
+        agents="$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tAc 'SELECT count(*) FROM core_agent' \
+            2>/dev/null || echo '?')"
+        elements+=("Base de données « $SENIORS_BASE » : $participants fiche(s) de participants, $agents compte(s) d'agents")
+    fi
+    [[ -d "$SENIORS_RACINE" ]] && elements+=("Application : $SENIORS_RACINE (versions : $(find "$SENIORS_VERSIONS" \
+        -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)) et la commande seniors-manage")
+    [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
+    if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
+        nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
+        if [[ "$garder_sauvegardes" == "1" ]]; then
+            attention "Sauvegardes gardées (--garder-sauvegardes) : $SENIORS_SAUVEGARDES ($nb_sauvegardes copie(s))."
+        else
+            elements+=("Sauvegardes : $SENIORS_SAUVEGARDES ($nb_sauvegardes copie(s), $(du -sh "$SENIORS_SAUVEGARDES" \
+                | cut -f1))")
+        fi
+    fi
+    compgen -G "/etc/systemd/system/seniors*" >/dev/null && elements+=("Services systemd seniors*")
+    [[ -e /etc/nginx/sites-available/seniors || -e /etc/nginx/sites-enabled/seniors ]] \
+        && elements+=("Site nginx « seniors » et ses journaux")
+    id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 && elements+=("Utilisateur système « $SENIORS_UTILISATEUR »")
+    [[ "$supprimer_certificat" == "1" && -d /etc/ssl/seniors ]] && elements+=("Certificat : /etc/ssl/seniors")
+
+    if [[ ${#elements[@]} -eq 0 ]]; then
+        ok "Rien à désinstaller : Activités Seniors n'est pas (ou plus) installé sur ce serveur."
+        exit 0
+    fi
+
+    printf "\n\033[1;31m  DÉSINSTALLATION COMPLÈTE D'ACTIVITÉS SENIORS%s\033[0m\n\n" "${site:+ ($site)}" >&2
+    echo "  Sera supprimé DÉFINITIVEMENT :" >&2
+    local element
+    for element in "${elements[@]}"; do echo "    - $element" >&2; done
+    echo >&2
+    echo "  Gardé : le certificat (/etc/ssl/seniors), les paquets Debian (PostgreSQL, nginx, Python)." >&2
+    [[ "$garder_reglages" == "1" ]] && echo "  Gardé : les réglages sans secret dans $SENIORS_REPONSES (pour réinstaller)." >&2
+    echo >&2
+    attention "Aucun retour possible. Les copies de sauvegarde faites HORS du serveur par la DSI ne sont pas touchées."
+    attention "Pointages faits hors connexion sur une tablette et pas encore envoyés : ils seront perdus."
+    echo >&2
+
+    local attendu="${site:-SUPPRIMER}" saisie
+    read -r -p "Pour confirmer, tapez « $attendu » (autre chose = annuler) : " saisie
+    [[ "$saisie" == "$attendu" ]] || { info "Annulé : rien n'a été supprimé."; exit 0; }
+
+    # --- Réglages gardés pour réinstaller (avant de supprimer la configuration) --------------------------------
+    if [[ "$garder_reglages" == "1" ]]; then
+        lire_reponses "$SENIORS_REPONSES"
+        reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+        ecrire_reponses "$SENIORS_REPONSES"
+        ok "Réglages sans secret gardés dans $SENIORS_REPONSES (le mot de passe de la messagerie n'y est pas)."
+    else
+        rm -f "$SENIORS_REPONSES"
+    fi
+
+    info "1. Arrêt des services"
+    local unites=() unite
+    for unite in /etc/systemd/system/seniors*.service /etc/systemd/system/seniors*.timer; do
+        [[ -e "$unite" ]] && unites+=("$(basename "$unite")")
+    done
+    if [[ ${#unites[@]} -gt 0 ]]; then
+        systemctl disable --now "${unites[@]}" >/dev/null 2>&1 || true
+        systemctl stop "${unites[@]}" >/dev/null 2>&1 || true
+    fi
+    rm -rf /etc/systemd/system/seniors*.service /etc/systemd/system/seniors*.timer /etc/systemd/system/seniors*.d
+    systemctl daemon-reload
+    systemctl reset-failed 'seniors*' >/dev/null 2>&1 || true
+    ok "Services arrêtés et retirés."
+
+    info "2. Site nginx"
+    rm -f /etc/nginx/sites-enabled/seniors /etc/nginx/sites-available/seniors /etc/nginx/sites-available/seniors.nouveau
+    rm -f /var/log/nginx/seniors-*
+    if command -v nginx >/dev/null && systemctl is-active --quiet nginx; then
+        if nginx -t >/dev/null 2>&1; then
+            systemctl reload nginx
+        else
+            attention "nginx signale une erreur dans une autre configuration : « nginx -t » pour la voir."
+        fi
+    fi
+    ok "Site nginx retiré."
+
+    info "3. Base de données"
+    if [[ "$base" == "1" ]]; then
+        runuser -u postgres -- dropdb --if-exists --force "$SENIORS_BASE"
+    fi
+    if command -v psql >/dev/null && systemctl is-active --quiet postgresql; then
+        runuser -u postgres -- dropuser --if-exists "$SENIORS_UTILISATEUR" 2>/dev/null \
+            || attention "Rôle PostgreSQL « $SENIORS_UTILISATEUR » non supprimé (il possède encore autre chose)."
+    fi
+    ok "Base « $SENIORS_BASE » supprimée."
+
+    info "4. Application, configuration et sauvegardes"
+    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage
+    if [[ "$garder_sauvegardes" == "0" ]]; then
+        rm -rf "$SENIORS_SAUVEGARDES"
+    fi
+    if [[ "$supprimer_certificat" == "1" ]]; then
+        rm -rf /etc/ssl/seniors
+    fi
+    if id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1; then
+        userdel "$SENIORS_UTILISATEUR" 2>/dev/null || attention "Utilisateur « $SENIORS_UTILISATEUR » non supprimé."
+    fi
+    getent group "$SENIORS_UTILISATEUR" >/dev/null && { groupdel "$SENIORS_UTILISATEUR" 2>/dev/null || true; }
+    ok "Fichiers supprimés."
+
+    info "5. Contrôle"
+    local restes=()
+    [[ -e "$SENIORS_RACINE" ]] && restes+=("$SENIORS_RACINE")
+    [[ -e "$SENIORS_CONFIG_DIR" ]] && restes+=("$SENIORS_CONFIG_DIR")
+    [[ "$garder_sauvegardes" == "0" && -e "$SENIORS_SAUVEGARDES" ]] && restes+=("$SENIORS_SAUVEGARDES")
+    compgen -G "/etc/systemd/system/seniors*" >/dev/null && restes+=("/etc/systemd/system/seniors*")
+    id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 && restes+=("utilisateur $SENIORS_UTILISATEUR")
+    if command -v psql >/dev/null && runuser -u postgres -- psql -tAc \
+        "SELECT 1 FROM pg_database WHERE datname='$SENIORS_BASE'" 2>/dev/null | grep -q 1; then
+        restes+=("base $SENIORS_BASE")
+    fi
+    [[ ${#restes[@]} -eq 0 ]] || echec "Il reste : ${restes[*]}"
+    ok "Activités Seniors est désinstallé : plus aucune donnée de l'application sur ce serveur."
+
+    echo >&2
+    echo "  Reste à faire à la main, si besoin :" >&2
+    echo "    - sur chaque tablette : supprimer l'icône « Seniors » et effacer les données du site" >&2
+    echo "      (Chrome : Paramètres > Paramètres des sites > Toutes les données des sites > ${site:-le site} > Effacer) ;" >&2
+    echo "    - les copies de /etc/seniors/seniors.env (coffre de la DSI) et des sauvegardes faites hors du serveur ;" >&2
+    local kits
+    kits="$(find /root /home -maxdepth 2 \( -name 'seniors-*.tar.gz' -o -name 'seniors-[0-9]*' -type d \
+        -o -name 'rapport-*-seniors-*.txt' \) 2>/dev/null | sort | tr '\n' ' ')"
+    [[ -n "$kits" ]] && echo "    - archives et rapports encore présents : $kits" >&2
+    if [[ "$garder_reglages" == "1" ]]; then
+        echo >&2
+        echo "  Pour réinstaller (les réglages gardés seront proposés) : ./deploy/install.sh" >&2
+    fi
+}
+
+main "$@"
