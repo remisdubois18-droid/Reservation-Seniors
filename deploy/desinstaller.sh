@@ -9,7 +9,8 @@
 #   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
 #   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
 #     agents, journal, e-mails… ;
-#   - l'application (/opt/seniors), la commande seniors-manage et l'utilisateur système « seniors » ;
+#   - l'application (/opt/seniors), les commandes seniors-manage et seniors-infos-relais, l'utilisateur système
+#     « seniors » ;
 #   - la configuration (/etc/seniors : clés, mot de passe de la messagerie) ;
 #   - les sauvegardes (/var/backups/seniors) ;
 #   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
@@ -17,8 +18,8 @@
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
 #   - les paquets Debian (PostgreSQL, nginx, Python) ;
 #   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité,
-#     adresse et nom du premier administrateur) dans /root/seniors-installation.conf : deploy/install.sh les
-#     propose pour réinstaller sans rien retaper, sauf le mot de passe de la messagerie.
+#     adresse et nom du premier administrateur, adresse du relais de la DSI) dans /root/seniors-installation.conf :
+#     deploy/install.sh les propose pour réinstaller sans rien retaper, sauf le mot de passe de la messagerie.
 #
 # Options :
 #   --garder-sauvegardes     ne supprime pas /var/backups/seniors
@@ -66,7 +67,7 @@ main() {
         elements+=("Base de données « $SENIORS_BASE » : $participants fiche(s) de participants, $agents compte(s) d'agents")
     fi
     [[ -d "$SENIORS_RACINE" ]] && elements+=("Application : $SENIORS_RACINE (versions : $(find "$SENIORS_VERSIONS" \
-        -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)) et la commande seniors-manage")
+        -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)) et les commandes seniors-manage, seniors-infos-relais")
     [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
     if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
         nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
@@ -108,6 +109,9 @@ main() {
     if [[ "$garder_reglages" == "1" ]]; then
         lire_reponses "$SENIORS_REPONSES"
         reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+        # Relais de la DSI : lu dans le site nginx, qui va être supprimé (vide s'il gère lui-même HTTPS).
+        # shellcheck disable=SC2034  # R_RELAIS est lue par ecrire_reponses (scripts/lib/reponses.sh)
+        if [[ -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
         if [[ "$base" == "1" ]]; then
             # Premier administrateur (le plus ancien compte local actif qui gère les comptes) : proposé à la
             # réinstallation, qui le recrée avec un nouvel e-mail d'invitation.
@@ -143,6 +147,7 @@ main() {
 
     info "2. Site nginx"
     rm -f /etc/nginx/sites-enabled/seniors /etc/nginx/sites-available/seniors /etc/nginx/sites-available/seniors.nouveau
+    rm -f /etc/nginx/sites-available/seniors.ancien-*
     rm -f /var/log/nginx/seniors-*
     if command -v nginx >/dev/null && systemctl is-active --quiet nginx; then
         if nginx -t >/dev/null 2>&1; then
@@ -164,7 +169,7 @@ main() {
     ok "Base « $SENIORS_BASE » supprimée."
 
     info "4. Application, configuration et sauvegardes"
-    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage
+    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
     fi

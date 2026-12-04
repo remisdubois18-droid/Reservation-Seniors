@@ -6,18 +6,24 @@
 #     tar xzf seniors-<version>.tar.gz && cd seniors-<version>
 #     ./deploy/install.sh
 #
-# Le script pose TOUTES ses questions au début, sans rien modifier : nom du site, collectivité, certificat HTTPS,
-# messagerie (le mot de passe est saisi masqué), premier administrateur. Il affiche un récapitulatif à corriger
-# ou valider, puis installe tout sans autre question :
+# Le script pose TOUTES ses questions au début, sans rien modifier : nom du site, collectivité, messagerie (le mot de
+# passe est saisi masqué), relais de la DSI éventuel, certificat HTTPS, premier administrateur. Il affiche un
+# récapitulatif à corriger ou valider, puis installe tout sans autre question :
 #   1. paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl, openssl ;
 #   2. utilisateur système « seniors » (sans shell) et dossiers ;
 #   3. base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
 #   4. /etc/seniors/seniors.env complet : clés générées, site, messagerie, collectivité ;
-#   5. certificat dans /etc/ssl/seniors (fichiers de la DSI, .pfx accepté, ou certificat de test) ;
+#   5. certificat dans /etc/ssl/seniors (fichiers de la DSI, .pfx accepté, ou certificat de test) ; rien derrière le
+#      relais de la DSI, qui gère alors le certificat ;
 #   6. application dans /opt/seniors/releases/<version>/ (lien « current »), migrations ;
-#   7. services systemd, commande « seniors-manage », site nginx ;
-#   8. contrôles (application, HTTPS) et envoi d'un e-mail de test (en cas de refus : correction et nouvel essai) ;
+#   7. services systemd, commandes « seniors-manage » et « seniors-infos-relais », site nginx ;
+#   8. contrôles (application, HTTPS ; derrière le relais : HTTP en local) et envoi d'un e-mail de test (en cas de
+#      refus : correction et nouvel essai) ;
 #   9. première sauvegarde, premier administrateur (e-mail pour choisir son mot de passe), vérification complète.
+#
+# Derrière le relais de la DSI (Nginx Proxy Manager, qui gère le certificat et transmet les visites en HTTP) :
+# répondre à la question « Adresse IP du relais » (ou --frontal) ; nginx n'écoute alors qu'en HTTP (port 80),
+# seniors-frontal.conf. Sans relais (réponse vide, cas par défaut), rien ne change : nginx gère HTTPS lui-même.
 #
 # Les réponses (jamais le mot de passe) sont gardées dans /root/seniors-installation.conf et proposées au
 # lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
@@ -25,6 +31,8 @@
 #
 # Options :
 #   --server-name NOM      nom du site (sinon demandé)
+#   --frontal IP[,IP…]     adresse du relais de la DSI placé devant ce serveur (plusieurs : séparées par des virgules) :
+#                          nginx écoute en HTTP seulement, le certificat est géré par le relais
 #   --reponses FICHIER     réponses proposées (défaut : /root/seniors-installation.conf)
 #   --changer-certificat   seulement installer ou remplacer le certificat HTTPS, puis recharger nginx
 #   --sans-nginx           n'installe pas le site nginx
@@ -44,12 +52,18 @@ SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 
 SSL_DIR="/etc/ssl/seniors"
 OPTION_NOM=""
+OPTION_RELAIS=""
 AVEC_NGINX=1
 SEULEMENT_CERTIFICAT=0
 FICHIER_REPONSES="$SENIORS_REPONSES"
+# Adresses du relais de la DSI retenues (vide = pas de relais : nginx gère HTTPS lui-même).
+RELAIS=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --server-name) OPTION_NOM="${2:-}"; shift 2 ;;
+        --frontal) OPTION_RELAIS="$(normaliser_relais "${2:-}")"
+            [[ -n "$OPTION_RELAIS" ]] || echec "--frontal : indiquez l'adresse IP du relais (ex. --frontal 192.0.2.10)."
+            shift 2 ;;
         --reponses) FICHIER_REPONSES="${2:-}"; shift 2 ;;
         --changer-certificat) SEULEMENT_CERTIFICAT=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
@@ -59,6 +73,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
+if [[ -n "$OPTION_RELAIS" && "$AVEC_NGINX" == "0" ]]; then
+    echec "--frontal et --sans-nginx ne vont pas ensemble : derrière le relais de la DSI, c'est nginx qui reçoit" \
+        "ses visites."
+fi
 OUI="${OUI:-0}"
 if [[ "$OUI" != "1" && ! -t 0 ]]; then
     echec "Pas de clavier : lancez le script dans un terminal, ou avec --oui et un fichier de réponses."
@@ -301,8 +319,9 @@ installer_certificat() {
 }
 
 recharger_nginx() {
-    # recharger_nginx : vrai si nginx accepte la configuration et tourne.
-    [[ -f "$SSL_DIR/fullchain.pem" ]] || return 1
+    # recharger_nginx : vrai si nginx accepte la configuration et tourne. Sans relais, il faut le certificat ;
+    # derrière le relais de la DSI, nginx n'en a pas besoin (HTTP seulement).
+    [[ -n "$RELAIS" || -f "$SSL_DIR/fullchain.pem" ]] || return 1
     if nginx -t >/dev/null 2>&1; then
         systemctl enable nginx >/dev/null 2>&1 || true
         systemctl reload-or-restart nginx
@@ -321,9 +340,39 @@ controle_https() {
     [[ "$code" == "200" ]]
 }
 
+controle_http_local() {
+    # Derrière le relais de la DSI : page de connexion en HTTP sur 127.0.0.1, avec le nom du site dans l'en-tête Host
+    # (comme le relais l'envoie). Le certificat et HTTPS sont l'affaire du relais.
+    local code
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $1" "http://127.0.0.1/connexion/" \
+        2>/dev/null || true)"
+    [[ "$code" == "200" ]]
+}
+
+question_relais() {
+    # Remplit R_RELAIS : adresses du relais de la DSI placé devant ce serveur, ou vide (pas de relais).
+    local question="Adresse IP du relais de la DSI placé devant ce serveur (Entrée = aucun)"
+    [[ -n "${R_RELAIS:-}" ]] && question="Adresse IP du relais de la DSI placé devant ce serveur (effacer = aucun)"
+    titre "Relais de la DSI (Nginx Proxy Manager)"
+    explication "Si la DSI publie le site sur Internet par son relais, c'est le relais qui gère le certificat HTTPS ;" \
+        "ce serveur reçoit alors les visites en HTTP, et seulement depuis le relais." \
+        "Sans relais : laisser vide, ce serveur gère lui-même son certificat." \
+        "Plusieurs adresses : séparées par des virgules."
+    local refus="Adresse invalide : une adresse IP (ex. 192.0.2.10), ni 127.0.0.1 ni un réseau ;"
+    refus+=" plusieurs : séparées par des virgules"
+    demander_valide R_RELAIS "$question" relais_valide "$refus"
+    R_RELAIS="$(normaliser_relais "${R_RELAIS:-}")"
+}
+
 # --- Changer seulement le certificat ------------------------------------------------------------------------
 if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
     [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    RELAIS_EN_PLACE="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    if [[ -n "$RELAIS_EN_PLACE" ]]; then
+        info "Ce serveur est derrière le relais de la DSI ($RELAIS_EN_PLACE) : le certificat HTTPS est géré par le" \
+            "relais (Nginx Proxy Manager) et se change là-bas. Rien à faire sur ce serveur."
+        exit 0
+    fi
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     NOM="$(nom_du_site)"
     lire_reponses "$FICHIER_REPONSES"
@@ -364,6 +413,9 @@ EXISTANTE=0
 [[ -f "$SENIORS_ENV_FICHIER" ]] && EXISTANTE=1
 SMTP_MDP="${SENIORS_SMTP_PASSWORD:-}"
 [[ -n "$OPTION_NOM" ]] && R_NOM_DU_SITE="$OPTION_NOM"
+# Relais proposé : celui du site nginx en place (installation existante), sinon celui du fichier ; --frontal l'emporte.
+if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
+[[ -n "$OPTION_RELAIS" ]] && R_RELAIS="$OPTION_RELAIS"
 if [[ "$OUI" == "1" && "$EXISTANTE" == "0" && -z "${R_NOM_DU_SITE:-}" ]]; then
     echec "Indiquez le nom du site : --server-name seniors.ville.fr (ou NOM_DU_SITE dans $FICHIER_REPONSES)."
 fi
@@ -428,7 +480,13 @@ poser_questions() {
     CERT_CHOIX=garder
     CERT_RESUME=""
     if [[ "$AVEC_NGINX" == "1" ]]; then
-        question_certificat
+        question_relais
+        if [[ -n "$R_RELAIS" ]]; then
+            CERT_CHOIX=relais
+            CERT_RESUME="géré par le relais de la DSI (rien à installer sur ce serveur)"
+        else
+            question_certificat
+        fi
     fi
 
     ADMIN_A_CREER=1
@@ -472,6 +530,12 @@ recapitulatif() {
         printf '  Messagerie     : %s\n' "réglages actuels gardés" >&2
     fi
     if [[ "$AVEC_NGINX" == "1" ]]; then
+        if [[ -n "$R_RELAIS" ]]; then
+            printf '  Relais DSI     : %s\n' "$R_RELAIS (visites reçues en HTTP, port 80, depuis le relais seulement)" \
+                >&2
+        else
+            printf '  Relais DSI     : %s\n' "aucun (ce serveur gère lui-même HTTPS)" >&2
+        fi
         printf '  Certificat     : %s\n' "$CERT_RESUME" >&2
     fi
     if [[ "$ADMIN_A_CREER" == "1" ]]; then
@@ -496,6 +560,7 @@ while true; do
         *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
     esac
 done
+if [[ "$AVEC_NGINX" == "1" ]]; then RELAIS="$R_RELAIS"; fi
 
 # =============================================================================
 # B. Installation (plus aucune question, sauf si l'e-mail de test est refusé)
@@ -572,7 +637,13 @@ chown root:"$SENIORS_UTILISATEUR" "$SENIORS_ENV_FICHIER"
 chmod 640 "$SENIORS_ENV_FICHIER"
 
 etape 5 "Certificat"
-if [[ "$AVEC_NGINX" == "1" ]]; then installer_certificat; else ok "Sans nginx (--sans-nginx) : pas de certificat."; fi
+if [[ "$AVEC_NGINX" != "1" ]]; then
+    ok "Sans nginx (--sans-nginx) : pas de certificat."
+elif [[ -n "$RELAIS" ]]; then
+    ok "Certificat géré par le relais de la DSI (Nginx Proxy Manager) : rien à installer sur ce serveur."
+else
+    installer_certificat
+fi
 
 etape 6 "Application (quelques minutes)"
 CIBLE="$(installer_version "$SOURCE")"
@@ -584,6 +655,7 @@ ok "Version $(version_de "$SOURCE") installée, base à jour."
 etape 7 "Services et site nginx"
 install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
+install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 systemctl daemon-reload
 systemctl enable "${SENIORS_UNITES[@]}" >/dev/null 2>&1
 systemctl restart seniors.service
@@ -592,7 +664,12 @@ controle_sante || echec "L'application ne répond pas : voir « journalctl -u se
 ok "Application démarrée."
 HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
-    sed "s/seniors.exemple.fr/$NOM/g" "$SOURCE/deploy/nginx/seniors.conf" > "$TRAVAIL/seniors.conf"
+    if [[ -n "$RELAIS" ]]; then
+        # Derrière le relais de la DSI : HTTP seulement, adresse réelle des visiteurs crue seulement venant du relais.
+        site_nginx "$SOURCE/deploy/nginx/seniors-frontal.conf" "$NOM" "$RELAIS" > "$TRAVAIL/seniors.conf"
+    else
+        site_nginx "$SOURCE/deploy/nginx/seniors.conf" "$NOM" > "$TRAVAIL/seniors.conf"
+    fi
     if [[ ! -e /proc/net/if_inet6 ]]; then
         # Serveur sans IPv6 : nginx refuserait de démarrer sur « [::] ».
         sed -i '/listen \[::\]/d' "$TRAVAIL/seniors.conf"
@@ -602,13 +679,34 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
         fi
     fi
     if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
-        install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
-        attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+        if [[ "$(relais_du_site /etc/nginx/sites-available/seniors)" != "$RELAIS" ]]; then
+            # Relais ajouté, changé ou retiré : le site en place ne convient plus, il est remplacé (copie gardée).
+            ANCIEN_SITE="/etc/nginx/sites-available/seniors.ancien-$(date +%Y%m%d-%H%M%S)"
+            mv -f /etc/nginx/sites-available/seniors "$ANCIEN_SITE"
+            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
+            if [[ -n "$RELAIS" ]]; then
+                attention "Site nginx remplacé pour le relais de la DSI ($RELAIS) ; l'ancien est gardé : $ANCIEN_SITE"
+            else
+                attention "Site nginx remplacé : plus de relais, ce serveur gère HTTPS ;" \
+                    "l'ancien est gardé : $ANCIEN_SITE"
+            fi
+        else
+            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
+            attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+        fi
     else
         install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
     fi
     ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
-    if recharger_nginx && controle_https "$NOM"; then
+    if [[ -n "$RELAIS" ]]; then
+        if recharger_nginx && controle_http_local "$NOM"; then
+            HTTPS_OK=1
+            ok "La page de connexion répond en local (http://127.0.0.1, nom $NOM) ; HTTPS est assuré par le relais."
+        else
+            attention "La page de connexion ne répond pas en local (http://127.0.0.1, nom $NOM) :" \
+                "« nginx -t » et « journalctl -u nginx -n 30 »."
+        fi
+    elif recharger_nginx && controle_https "$NOM"; then
         HTTPS_OK=1
         ok "https://$NOM/ répond."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
@@ -666,7 +764,7 @@ fi
 # Réponses gardées pour une prochaine fois (jamais le mot de passe).
 if [[ "$EXISTANTE" == "0" ]]; then
     R_NOM_DU_SITE="$NOM"
-    [[ "$CERT_CHOIX" == "garder" ]] && R_CERTIFICAT="" || R_CERTIFICAT="$CERT_CHOIX"
+    case "$CERT_CHOIX" in garder|relais) R_CERTIFICAT="" ;; *) R_CERTIFICAT="$CERT_CHOIX" ;; esac
     ecrire_reponses "$SENIORS_REPONSES"
 fi
 if bash "$SOURCE/scripts/verifier-installation.sh" "$NOM" > "$TRAVAIL/verification.txt" 2>&1; then :; fi
@@ -688,6 +786,19 @@ fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
 [[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
     "./deploy/install.sh --changer-certificat" >&2
-[[ "$AVEC_NGINX" == "1" && "$HTTPS_OK" == "0" ]] && echo "    - HTTPS ne répond pas encore (voir ci-dessus)." >&2
+if [[ -n "$RELAIS" ]]; then
+    if [[ "$HTTPS_OK" == "0" ]]; then
+        echo "    - La page de connexion ne répond pas encore en local (voir ci-dessus)." >&2
+    fi
+    echo "    - Faire régler le relais de la DSI avec les informations ci-dessous (détail des réglages :" >&2
+    echo "      docs/exploitation/installation.md, « Installation derrière le relais de la DSI »)." >&2
+elif [[ "$AVEC_NGINX" == "1" && "$HTTPS_OK" == "0" ]]; then
+    echo "    - HTTPS ne répond pas encore (voir ci-dessus)." >&2
+fi
 echo "    - Premiers réglages dans l'application : docs/exploitation/procedure-installation.md, § 8." >&2
 echo >&2
+if [[ "$AVEC_NGINX" == "1" ]]; then
+    # Aussi à tout moment, sans rien modifier : seniors-infos-relais
+    afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+    echo >&2
+fi
