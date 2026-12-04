@@ -2,11 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [Non publié]
+## [0.2.2] — 2026-12-04
 
-- Documentation : **Tout effacer et réinstaller, pas à pas** (`docs/exploitation/repartir-de-zero.md`), du kit copié
-  dans `/root/` à la première connexion de l'administrateur : une commande par étape, avec ce qui doit s'afficher, et
-  les écarts possibles. Rejouée à la lettre sur un serveur de test configuré comme celui de la collectivité.
+Désinstallation et réinstallation. Aucun changement de l'application ni de la base.
+
+- **Désinstallation** (`deploy/desinstaller.sh`) : garde aussi l'adresse et le nom du premier administrateur (le plus
+  ancien compte local actif qui gère les comptes) dans `/root/seniors-installation.conf`, et la réinstallation les
+  propose. Seul le mot de passe de la messagerie reste à taper.
+- **Documentation** : procédure courte « Tout effacer et réinstaller » (`docs/exploitation/repartir-de-zero.md`) :
+  pour chaque étape, la commande, le résultat attendu et quoi faire en cas de problème ; valeurs à contrôler pour chaque
+  question de l'installation. Rejouée à la lettre sur un serveur de test configuré comme celui de la collectivité.
 
 ## [0.2.1] — 2026-12-03
 

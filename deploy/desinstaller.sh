@@ -16,8 +16,9 @@
 # Garde :
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
 #   - les paquets Debian (PostgreSQL, nginx, Python) ;
-#   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité)
-#     dans /root/seniors-installation.conf : deploy/install.sh les propose pour réinstaller sans tout retaper.
+#   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité,
+#     adresse et nom du premier administrateur) dans /root/seniors-installation.conf : deploy/install.sh les
+#     propose pour réinstaller sans rien retaper, sauf le mot de passe de la messagerie.
 #
 # Options :
 #   --garder-sauvegardes     ne supprime pas /var/backups/seniors
@@ -107,6 +108,19 @@ main() {
     if [[ "$garder_reglages" == "1" ]]; then
         lire_reponses "$SENIORS_REPONSES"
         reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+        if [[ "$base" == "1" ]]; then
+            # Premier administrateur (le plus ancien compte local actif qui gère les comptes) : proposé à la
+            # réinstallation, qui le recrée avec un nouvel e-mail d'invitation.
+            local admin
+            admin="$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tA -F $'\t' -c "SELECT email, nom_complet \
+                FROM core_agent WHERE is_active AND comptes AND mode_connexion = 'local' ORDER BY cree_le, id LIMIT 1" \
+                2>/dev/null || true)"
+            # shellcheck disable=SC2034  # R_ADMIN_* sont lues par ecrire_reponses (scripts/lib/reponses.sh)
+            if [[ "$admin" == *$'\t'* ]]; then
+                R_ADMIN_EMAIL="${admin%%$'\t'*}"
+                R_ADMIN_NOM="${admin#*$'\t'}"
+            fi
+        fi
         ecrire_reponses "$SENIORS_REPONSES"
         ok "Réglages sans secret gardés dans $SENIORS_REPONSES (le mot de passe de la messagerie n'y est pas)."
     else
