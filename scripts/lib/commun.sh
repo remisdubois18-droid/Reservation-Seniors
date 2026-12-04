@@ -14,6 +14,8 @@ SENIORS_ENV_FICHIER="$SENIORS_CONFIG_DIR/seniors.env"
 SENIORS_SAUVEGARDES="/var/backups/seniors"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
+# Site nginx actif (lien vers sites-available/seniors) : dit si ce serveur est derrière le relais de la DSI.
+SENIORS_SITE_NGINX="/etc/nginx/sites-enabled/seniors"
 
 # « su » sans « - » garde le PATH de l'utilisateur : sans /usr/sbin, ldconfig, nginx… sont introuvables.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -120,4 +122,116 @@ activer_version() {
     # activer_version DOSSIER : bascule le lien « current » de façon atomique.
     ln -sfn "$1" "$SENIORS_RACINE/.current.nouveau"
     mv -Tf "$SENIORS_RACINE/.current.nouveau" "$SENIORS_COURANTE"
+}
+
+# =============================================================================
+# Relais de la DSI (Nginx Proxy Manager) placé devant ce serveur : c'est lui qui gère alors le certificat HTTPS et
+# transmet les visites en HTTP. Sans relais, nginx de ce serveur gère lui-même HTTPS (mode par défaut).
+# =============================================================================
+
+adresse_relais_valide() {
+    # adresse_relais_valide TEXTE : vrai pour UNE adresse IPv4 (192.0.2.10) ou IPv6, ni 127.x / ::1 (ce serveur
+    # lui-même), ni 0.0.0.0 / :: (« n'importe qui »). Pas de réseau entier (/24…) : on ne croit que le relais.
+    local a="${1,,}" octet="(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])" sans
+    if [[ "$a" =~ ^$octet\.$octet\.$octet\.$octet$ ]]; then
+        [[ "$a" != 127.* && "$a" != 0.0.0.0 ]]
+        return
+    fi
+    # IPv6 : 3 à 8 groupes hexadécimaux séparés par « : », au plus un « :: » (qui remplace les groupes absents).
+    [[ "$a" =~ ^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$ ]] || return 1
+    sans="${a/::/}"
+    [[ "$sans" != *::* ]] || return 1
+    if [[ "$a" != *::* ]]; then
+        [[ "$a" =~ ^[0-9a-f]{1,4}(:[0-9a-f]{1,4}){7}$ ]] || return 1
+    fi
+    [[ "$a" != *:::* && "$a" != "::" && "$a" != "::1" ]]
+}
+
+normaliser_relais() {
+    # normaliser_relais TEXTE : la liste des adresses du relais, toujours écrite de la même façon : sans espaces, en
+    # minuscules (IPv6).
+    local texte="${1//[[:space:]]/}"
+    printf '%s\n' "${texte,,}"
+}
+
+relais_valide() {
+    # relais_valide TEXTE : vrai si TEXTE est vide (pas de relais) ou une liste d'adresses du relais séparées par
+    # des virgules (espaces tolérés).
+    local texte adresse
+    local -a adresses=()
+    texte="$(normaliser_relais "$1")"
+    [[ -z "$texte" ]] && return 0
+    [[ "$texte" != ,* && "$texte" != *, && "$texte" != *,,* ]] || return 1
+    IFS=',' read -r -a adresses <<< "$texte"
+    for adresse in "${adresses[@]}"; do
+        adresse_relais_valide "$adresse" || return 1
+    done
+}
+
+site_nginx() {
+    # site_nginx MODÈLE NOM [RELAIS] : écrit le site nginx à installer. « seniors.exemple.fr » devient NOM ; le joker
+    # « # @FRONTAUX@ » du modèle (seniors-frontal.conf) devient une ligne « set_real_ip_from ADRESSE; » par adresse
+    # du relais (RELAIS : adresses séparées par des virgules). seniors.conf, sans joker, ressort tel que sed le donne.
+    local modele="$1" nom="$2" relais="${3:-}" lignes="" adresse
+    local -a adresses=()
+    IFS=',' read -r -a adresses <<< "$relais"
+    for adresse in "${adresses[@]}"; do
+        [[ -n "$adresse" ]] && lignes+="    set_real_ip_from $adresse;"$'\n'
+    done
+    sed "s/seniors.exemple.fr/$nom/g" "$modele" | LIGNES="$lignes" awk '
+        /^[[:space:]]*# @FRONTAUX@[[:space:]]*$/ { printf "%s", ENVIRON["LIGNES"]; next }
+        { print }'
+}
+
+relais_du_site() {
+    # relais_du_site FICHIER : adresses du relais déclarées dans le site nginx FICHIER (en général
+    # $SENIORS_SITE_NGINX : lignes set_real_ip_from), séparées par des virgules ; rien si le site gère lui-même HTTPS
+    # (certificat) ou s'il n'est pas installé.
+    local site="$1"
+    [[ -r "$site" ]] || return 0
+    grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$site" && return 0
+    sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' "$site" \
+        | paste -sd, -
+}
+
+filtrer_adresses_ipv4() {
+    # Lit la sortie de « ip -o -4 addr show » et écrit, une par ligne, les adresses IPv4 par lesquelles le relais
+    # peut joindre ce serveur : ni 127.x (la machine elle-même), ni celles de Docker (docker0, br-…, veth…).
+    awk '{
+        interface = $2; sub(/@.*/, "", interface); split($4, morceaux, "/"); adresse = morceaux[1]
+        if (adresse == "" || interface == "lo" || adresse ~ /^127\./) next
+        if (interface ~ /^(docker|br-|veth)/) next
+        print adresse
+    }'
+}
+
+adresses_ipv4_internes() {
+    # Adresses IPv4 internes de ce serveur, séparées par « , » (vide si la commande « ip » manque).
+    { ip -o -4 addr show 2>/dev/null || true; } | filtrer_adresses_ipv4 | paste -sd, - | sed 's/,/, /g'
+}
+
+afficher_infos_relais() {
+    # afficher_infos_relais NOM RELAIS : ce que la personne qui gère le relais de la DSI (Nginx Proxy Manager) doit
+    # renseigner pour publier le site. RELAIS vide : nginx de ce serveur gère lui-même le certificat (https / 443).
+    local nom="$1" relais="$2" adresses schema=https port=443
+    adresses="$(adresses_ipv4_internes)"
+    if [[ -n "$relais" ]]; then schema=http; port=80; fi
+    echo "Informations à donner à la personne qui gère le relais (Nginx Proxy Manager) :"
+    echo "  Nom du site (Domain Names)                  : ${nom:-introuvable}"
+    echo "  Adresse du serveur (Forward Hostname / IP)  : ${adresses:-introuvable (voir la commande « ip -4 addr »)}"
+    echo "  Protocole (Scheme)                          : $schema"
+    echo "  Port (Forward Port)                         : $port"
+    if [[ "$adresses" == *,* ]]; then
+        echo "  (Plusieurs adresses : donner celle du réseau par lequel le relais joint ce serveur.)"
+    fi
+    if [[ -n "$relais" ]]; then
+        echo "  Adresse du relais attendue par ce serveur   : $relais"
+        echo "  À cocher : « Block Common Exploits » ; onglet SSL : le certificat du site et « Force SSL »."
+        echo "  À NE PAS cocher : « HSTS Enabled » (l'application pose déjà cet en-tête)."
+        echo "  Pare-feu : le port 80 de ce serveur doit être joignable SEULEMENT depuis le relais."
+    else
+        echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
+        echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
+        echo "  ./deploy/install.sh avec l'adresse du relais (docs/exploitation/installation.md)."
+    fi
 }

@@ -3,8 +3,9 @@
 # Activités Seniors — fichier des réponses de l'installation (chargé par « . » après commun.sh).
 #
 # /root/seniors-installation.conf garde les réponses NON secrètes (nom du site, messagerie sans mot de passe,
-# expéditeur, collectivité, premier administrateur) : deploy/install.sh les propose par défaut, ce qui permet de
-# réinstaller sans tout retaper. Écrit par install.sh à la fin, et par desinstaller.sh avant de tout supprimer.
+# expéditeur, collectivité, premier administrateur, adresse du relais de la DSI) : deploy/install.sh les propose par
+# défaut, ce qui permet de réinstaller sans tout retaper. Écrit par install.sh à la fin, et par desinstaller.sh avant
+# de tout supprimer.
 #
 # Format : NOM=valeur, une par ligne, sans guillemets. Le fichier n'est JAMAIS exécuté par bash (les valeurs
 # peuvent contenir < > ( ) $ et des espaces) : il est lu ligne à ligne.
@@ -15,8 +16,9 @@
 # shellcheck disable=SC2034  # variables utilisées par les scripts qui chargent ce fichier
 SENIORS_REPONSES="/root/seniors-installation.conf"
 # Questions de l'installation, dans l'ordre du fichier.
+# RELAIS : adresse(s) du relais de la DSI placé devant ce serveur, séparées par des virgules ; vide = pas de relais.
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
-    ADMIN_EMAIL ADMIN_NOM CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
+    ADMIN_EMAIL ADMIN_NOM RELAIS CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
 # Réglages de seniors.env repris par les questions (jamais recopiés comme « supplémentaires »).
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
 SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER"
