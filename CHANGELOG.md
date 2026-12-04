@@ -4,9 +4,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [0.2.3] — 2026-12-04
 
-Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). Aucun changement de la base
-(pas de migration) ; sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
-`docs/exploitation/procedure-mise-a-jour.md`.
+Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). La base ne change que d'un
+texte (migration 0022 : description d'un rôle) ; l'ancienne version fonctionne avec, le retour du code suffit. Sans
+relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+
+- **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
+  collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé, retiré de
+  `/etc/seniors/seniors.env` par `deploy/install.sh` et `deploy/upgrade.sh`) ; page de connexion sans la phrase
+  « Réservé aux agents du Service Seniors » ; plus aucune note de travail dans l'application (« Règles encore à
+  trancher avec le métier », « Point ouvert PO-… », « RG-… », « Adresse encore à créer ») : la carte des paramètres
+  s'appelle « Liste d'attente, fiches et renouvellement », les aides disent seulement le réglage par défaut. Le nom
+  de l'auteur est remplacé dans la licence et la convention par le champ à remplir `[NOM DE L'AUTEUR]`.
+- **Procédures** : contrôle du certificat du relais (commande `curl` sur `/sante`, date de fin avec `openssl`)
+  dans les étapes de vérification.
 
 - **Django 5.2.20** (au lieu de 5.2.19) : dernière version corrective de la série 5.2 LTS, publiée le 2 décembre 2026
   (les correctifs de sécurité de Django passent par ces versions). `pip-audit` : aucune faille connue dans les

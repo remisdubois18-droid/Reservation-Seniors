@@ -55,7 +55,6 @@ try:
     SENIORS_VERSION = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() or "inconnue"
 except OSError:
     SENIORS_VERSION = "inconnue"
-SENIORS_AUTHOR_NAME = env("SENIORS_AUTHOR_NAME", "Rémis Dubois").strip()
 SENIORS_LICENSEE_NAME = env("SENIORS_LICENSEE_NAME", "").strip()
 
 # Adresses des frontaux (nginx) dont on accepte l'en-tête X-Forwarded-For.

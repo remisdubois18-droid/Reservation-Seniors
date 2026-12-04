@@ -13,7 +13,7 @@
   <span class="spacer"></span>
   {% if ajout_autorise %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne{% if complet %} (complet){% endif %}</a>{% endif %}
 </div>
-<form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<form method="post" id="form-pointage" data-seance="{{ seance.uuid }}" data-activite="{{ seance.activite.nom }}" data-correction="{{ correction|yesno:'1,0' }}">{% csrf_token %}<input type="hidden" name="version" value="{{ version_feuille }}">
   <div class="pt-list" id="liste-pointage">
     {% for l in lignes %}
     <div class="pt-row{% if not l.present %} is-a{% endif %}" data-ordre="{{ forloop.counter0 }}" data-prenom="{{ l.participant.prenom }}" data-nom="{{ l.participant.nom }}">

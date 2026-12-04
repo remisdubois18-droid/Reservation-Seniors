@@ -47,6 +47,7 @@ install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.tim
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 activer_version "$CIBLE"
 systemctl restart seniors.service

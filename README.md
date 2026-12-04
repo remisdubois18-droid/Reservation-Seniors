@@ -23,7 +23,7 @@ Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
 
 ## Licence et propriété du code
 
-**Activités Seniors appartient à son auteur, Rémis Dubois. Ce n'est pas un logiciel libre**, il n'est pas publié et
+**Activités Seniors appartient à son auteur. Ce n'est pas un logiciel libre**, il n'est pas publié et
 il n'est pas cédé : tous droits réservés, sauf la licence d'utilisation **gratuite, durable et réservée à la
 collectivité** (hébergement par la DSI, modification et maintenance par la DSI ou un prestataire, réception du code
 source, qui reste confidentiel), sans droit de revente, de redistribution ni de partage avec un autre organisme. La

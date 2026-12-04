@@ -187,12 +187,11 @@ personnelles »). Si le lien d'annulation d'une personne a pu être transféré 
 inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
 d'une fiche renouvelle aussi le lien automatiquement.
 
-## Règles encore à trancher
+## Liste d'attente, fiches et renouvellement
 
-« Régler les paramètres » → **Règles encore à trancher avec le métier** : contrôle de l'adhésion à l'ajout sur place,
-place en liste d'attente prise avant le seuil d'absences, réactivation d'une fiche désactivée, date d'ouverture du
-renouvellement. Les valeurs par défaut sont celles décrites dans `docs/points-ouverts.md` : ne les changer qu'après
-décision.
+« Régler les paramètres » → **Liste d'attente, fiches et renouvellement** : place en liste d'attente prise avant le
+seuil d'absences, réactivation d'une fiche désactivée, date d'ouverture du renouvellement. Chaque réglage indique sa
+valeur par défaut.
 
 ## Écarts de pointage hors connexion
 

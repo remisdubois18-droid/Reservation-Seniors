@@ -131,7 +131,7 @@ def accueil(request):
         ("activites", "Activités et lieux", "Ce que le service propose, où et avec qui.", "calendar", "g", activites),
         ("participants", "Participants", "Fiches, absences, personnes à prévenir, données personnelles.", "user",
          "b", participants),
-        ("reglages", "E-mails et réglages", "Ce qui est envoyé aux participants, ce qui est parti, et les règles "
+        ("reglages", "E-mails et réglages", "Ce qui est envoyé aux participants, ce qui est parti, et les réglages "
          "de l’application.",
          "sliders", "a", messages_reglages),
         ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),

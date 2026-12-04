@@ -181,24 +181,25 @@ class ParametresForm(forms.ModelForm):
         ]
         widgets = {"periode_absences": forms.RadioSelect}
         help_texts = {
-            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ». Adresse encore "
-            "à créer.",
+            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
             "seuil_absences": "Nombre d’absences injustifiées à partir duquel les inscriptions sont « à confirmer ».",
-            "a_confirmer_reserve_place": "Point encore ouvert avec le métier (RG-22). Par défaut : non.",
+            "a_confirmer_reserve_place": (
+                "Oui : la place est gardée, s’il en reste, en attendant la confirmation. Non : la place n’est prise "
+                "qu’à la confirmation. Par défaut : non."
+            ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
-            "conservation_fiches_mois": "À fixer avec le délégué à la protection des données. Vide : rien n’est "
-            "supprimé.",
-            "conservation_journal_mois": "À fixer avec le délégué à la protection des données. Vide : rien n’est "
-            "supprimé.",
-            "attente_valable_apres_seuil": "Point ouvert PO-11. Par défaut : oui. Si non, la personne passe « à "
-            "confirmer » quand une place se libère.",
-            "renouvellement_jour": "Point ouvert PO-10 (« à partir de mi-décembre »). Par défaut : le 15.",
+            "conservation_fiches_mois": "Vide : rien n’est supprimé.",
+            "conservation_journal_mois": "Vide : rien n’est supprimé.",
+            "attente_valable_apres_seuil": (
+                "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
+            ),
+            "renouvellement_jour": "Par défaut : le 15.",
             "renouvellement_mois": "Par défaut : 12 (décembre).",
-            "reactivation_fiches": "Point ouvert PO-09. Par défaut : non (la fiche désactivée reste en lecture seule ; "
-            "pour un retour, créer une nouvelle fiche).",
+            "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
+            "créer une nouvelle fiche).",
         }
 
 
@@ -241,8 +242,8 @@ class AnnulationParLienForm(forms.ModelForm):
         help_texts = {
             "annulation_par_lien": "Le lien figure dans les e-mails de confirmation et de rappel. Désactivé, il "
             "affiche « Annulation en ligne indisponible » et les e-mails invitent à prévenir le service.",
-            "annulation_tardive_lien": "Point ouvert PO-22. Par défaut : à qualifier par un agent, qui choisit "
-            "ensuite « Justifié » ou « Non justifié » (comme pour un retrait fait par un agent).",
+            "annulation_tardive_lien": "Par défaut : à qualifier par un agent, qui choisit ensuite « Justifié » ou "
+            "« Non justifié » (comme pour un retrait fait par un agent).",
         }
 
 

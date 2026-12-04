@@ -270,3 +270,14 @@ noyau_a_changer() {
     # doit redémarrer pour qu'il serve).
     awk -F': ' '$1 == "NEEDRESTART-KSTA" && ($2 == 2 || $2 == 3) { trouve = 1 } END { exit !trouve }'
 }
+
+# --- Réglages abandonnés (deploy/install.sh, deploy/upgrade.sh) ---------------------------------------------
+# retirer_reglages_abandonnes FICHIER : retire de seniors.env le nom de l'auteur (plus affiché depuis 0.2.3).
+retirer_reglages_abandonnes() {
+    local fichier="$1"
+    [[ -f "$fichier" ]] || return 0
+    grep -q '^SENIORS_AUTHOR_NAME=' "$fichier" || return 0
+    sed -i -e '/^SENIORS_AUTHOR_NAME=/d' \
+        -e 's/^# Titulaire des droits et collectivité .*/# Collectivité, affichée en pied de page./' \
+        "$fichier"
+}

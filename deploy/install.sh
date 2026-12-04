@@ -467,7 +467,7 @@ poser_questions() {
         if ! getent hosts "$NOM" >/dev/null; then
             explication "(« $NOM » n'est pas encore connu du DNS de ce serveur : à faire créer par la DSI pour les tablettes.)"
         fi
-        explication "Collectivité bénéficiaire de la licence, affichée en pied de page (ex. Ville de Montluçon)."
+        explication "Collectivité, affichée en pied de page (ex. Ville de Montluçon)."
         demander R_COLLECTIVITE "Collectivité"
     fi
 
@@ -658,6 +658,7 @@ install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.tim
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 systemctl enable "${SENIORS_UNITES[@]}" >/dev/null 2>&1
 systemctl restart seniors.service

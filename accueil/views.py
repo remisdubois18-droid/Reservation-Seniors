@@ -181,14 +181,14 @@ def pointage(request, uuid):
             return render(request, "accueil/pointage_confirmer.html", {
                 **contexte, "lignes": lignes, "presences": presences, "absents": absents,
                 "nb_presents": len(lignes) - len(absents), "correction": True, "post": request.POST,
-                "ecart_appareil": True, "changements": changements, "version": version,
+                "ecart_appareil": True, "changements": changements, "version_feuille": version,
                 "valide_par": feuille.valide_par_libelle if feuille else None,
             })
         if request.POST.get("confirme") != "1":
             return render(request, "accueil/pointage_confirmer.html", {
                 **contexte, "lignes": lignes, "presences": presences, "absents": absents,
                 "nb_presents": len(lignes) - len(absents), "correction": correction, "post": request.POST,
-                "version": request.POST.get("version", version),
+                "version_feuille": request.POST.get("version", version),
             })
         try:
             if feuille is None:
@@ -205,7 +205,7 @@ def pointage(request, uuid):
         **contexte,
         "lignes": lignes,
         "correction": correction,
-        "version": version,
+        "version_feuille": version,
         "autres_ouvertures": autres,
         "places_libres": regles.places_libres(seance),
         "complet": regles.places_libres(seance) <= 0,

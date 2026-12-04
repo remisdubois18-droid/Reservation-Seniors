@@ -10,11 +10,11 @@ Mis à jour le 4 décembre 2026 pour la version 0.2.3 : Django passe de 5.2.19 �
 
 ## 1. Portée : ces composants ne sont PAS couverts par la licence du code original
 
-Le **code original** d'Activités Seniors (code Python, gabarits HTML, feuilles de style et scripts écrits pour ce projet, charte et pictogrammes, documentation, schéma de données) appartient à Rémis Dubois. Il est mis à la disposition de la collectivité signataire de la convention par la licence d'utilisation du fichier `LICENSE` (`LicenseRef-ActivitesSeniors-Usage-Collectivite`).
+Le **code original** d'Activités Seniors (code Python, gabarits HTML, feuilles de style et scripts écrits pour ce projet, charte et pictogrammes, documentation, schéma de données) appartient à son auteur. Il est mis à la disposition de la collectivité signataire de la convention par la licence d'utilisation du fichier `LICENSE` (`LicenseRef-ActivitesSeniors-Usage-Collectivite`).
 
 Les composants énumérés ci-dessous **ne font pas partie du code original** :
 
-- ils appartiennent à leurs auteurs respectifs, et non à Rémis Dubois ou à la collectivité ;
+- ils appartiennent à leurs auteurs respectifs, et non à l'auteur d'Activités Seniors ou à la collectivité ;
 - ils restent soumis **uniquement à leur propre licence**, que la licence du code original ne peut ni restreindre ni écarter (article 14 de `LICENSE`) ;
 - en cas de contradiction, **la licence du composant tiers l'emporte pour ce composant** ;
 - l'auteur du code original ne donne sur eux aucune garantie propre : leurs garanties (le plus souvent aucune) sont celles de leurs licences.
