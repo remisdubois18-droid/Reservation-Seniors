@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [Non publié]
+
+Publication derrière le relais de la DSI (Nginx Proxy Manager). Aucun changement de l'application ni de la base ; sans
+relais, l'installation reste celle d'avant.
+
+- **Mode « derrière le relais de la DSI »**, désactivé par défaut : quand le relais Nginx Proxy Manager de la DSI
+  détient le certificat HTTPS et transmet les visites en HTTP, `deploy/install.sh` le prend en charge avec l'option
+  `--frontal IP[,IP…]` ou la nouvelle question « Adresse IP du relais de la DSI placé devant ce serveur (Entrée =
+  aucun) » (réponse gardée dans `/root/seniors-installation.conf`, ligne `RELAIS=`, et affichée au récapitulatif).
+  Avec un relais : pas d'étape certificat (« certificat géré par le relais »), site nginx
+  `deploy/nginx/seniors-frontal.conf` (HTTP seulement, mêmes emplacements, limitations et journaux que
+  `seniors.conf`, adresse réelle du visiteur crue seulement venant du relais, `X-Forwarded-Proto` forcé à `https`),
+  contrôle final en HTTP sur `127.0.0.1` avec le nom du site. Changer d'adresse ou revenir sans relais : relancer
+  l'installation, le site nginx est remplacé et l'ancien gardé (`seniors.ancien-<date>`).
+- **Informations pour le relais** : à la fin de l'installation, et à tout moment avec la nouvelle commande
+  `seniors-infos-relais` (`scripts/infos-relais.sh`, installée aussi par `deploy/upgrade.sh`) : nom du site, adresse
+  IPv4 interne du serveur (sans 127.0.0.1 ni adresses de Docker), protocole et port à renseigner (`http` / `80` avec
+  relais, `https` / `443` sinon), réglages de Nginx Proxy Manager à cocher (et HSTS à ne pas cocher).
+- **Vérification** (`scripts/verifier-installation.sh`) : reconnaît le mode relais d'après le site nginx installé ;
+  contrôle alors la page en HTTP local, l'en-tête HSTS, et que les visites ne sont pas notées à l'adresse du relais
+  (adresse réelle des visiteurs bien transmise), au lieu du certificat et de HTTPS.
+- `--changer-certificat` derrière le relais : explique que le certificat se change dans le relais, sans rien modifier.
+- Désinstallation : retire aussi `seniors-infos-relais` et les anciens sites nginx gardés ; garde l'adresse du relais
+  pour la réinstallation.
+- Adresse réelle des visiteurs vue par l'application (`core/security.py`) : déjà correcte derrière le relais (nginx du
+  serveur reste le seul à parler à l'application) ; tests ajoutés (`core/tests/test_relais.py`).
+- **Documentation** : `installation.md`, « Installation derrière le relais de la DSI (Nginx Proxy Manager) » (réglages
+  de NPM : Scheme `http`, Forward Hostname / IP, Forward Port `80`, Block Common Exploits, certificat et Force SSL,
+  pas de HSTS ; quatre conditions à faire confirmer) ; procédure d'installation, dépannage, mesures de sécurité.
+
 ## [0.2.2] — 2026-12-04
 
 Désinstallation et réinstallation. Aucun changement de l'application ni de la base.

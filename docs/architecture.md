@@ -10,6 +10,10 @@
  timers systemd : e-mails (chaque minute), nuit (00 h 20), sauvegarde      └── Entra ID / OIDC (facultatif)
 ```
 
+Variante, si la DSI publie le site par son relais (désactivée par défaut) : `Tablettes ──HTTPS──▶ relais de la DSI
+(Nginx Proxy Manager, certificat) ──HTTP──▶ nginx ──▶ gunicorn…` ; nginx du serveur n'écoute alors qu'en HTTP, depuis
+le relais seulement (`deploy/nginx/seniors-frontal.conf`).
+
 Un seul serveur Debian 13. Aucun service tiers, aucun nuage, aucune bibliothèque JavaScript extérieure ni outil de
 compilation : gabarits Django, une feuille de style et quelques scripts simples. Django parle à PostgreSQL par le
 pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de Debian (paquet système installé par
