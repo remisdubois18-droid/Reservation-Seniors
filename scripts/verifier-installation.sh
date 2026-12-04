@@ -6,7 +6,9 @@
 #     sudo bash verifier-installation.sh seniors.ville.fr
 #
 # Les contrôles HTTPS passent par la machine elle-même (127.0.0.1) : ils marchent même si le nom n'existe pas
-# encore dans le DNS (installation de test).
+# encore dans le DNS (installation de test). Derrière le relais de la DSI (site nginx installé avec --frontal : lignes
+# set_real_ip_from, pas de certificat), le certificat et HTTPS sont l'affaire du relais : la page est contrôlée en HTTP
+# sur 127.0.0.1, avec le nom du site.
 #
 # Écrit /root/rapport-verification-seniors-<date>.txt. Le rapport ne contient AUCUN secret : ni clé, ni mot de
 # passe, ni donnée de participant (les valeurs sensibles sont remplacées par « renseigné » / « vide »).
@@ -21,6 +23,14 @@ ENV=/etc/seniors/seniors.env
 NOM="${1:-$(sed -n 's/^SENIORS_ALLOWED_HOSTS=[[:space:]]*\([^,[:space:]]*\).*/\1/p' "$ENV" 2>/dev/null | head -n 1)}"
 if [[ -z "$NOM" ]]; then echo "Nom du site introuvable dans $ENV. Usage : bash $0 <nom> (en root)" >&2; exit 1; fi
 OK=0; KO=0
+# Relais de la DSI déclaré dans le site nginx (vide : nginx gère lui-même HTTPS) — même lecture que relais_du_site
+# (scripts/lib/commun.sh), ce script étant aussi livré seul dans le kit.
+SITE_NGINX=/etc/nginx/sites-enabled/seniors
+RELAIS=""
+if [[ -r "$SITE_NGINX" ]] && ! grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$SITE_NGINX"; then
+    RELAIS=$(sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' \
+        "$SITE_NGINX" | paste -sd, -)
+fi
 
 titre() { printf '\n===== %s =====\n' "$1"; }
 resultat() {  # resultat <libellé> <0|autre>
@@ -39,6 +49,7 @@ cles_presentes() { [[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_
 exec > >(tee "$RAPPORT") 2>&1
 echo "Rapport de vérification — Activités Seniors"
 echo "Date : $(date '+%d/%m/%Y %H:%M:%S %Z')   Serveur : $(hostname)   Nom vérifié : $NOM"
+[[ -n "$RELAIS" ]] && echo "Publication : derrière le relais de la DSI ($RELAIS), qui gère le certificat HTTPS"
 
 titre "1. Système"
 grep -E '^(PRETTY_NAME)=' /etc/os-release
@@ -82,10 +93,12 @@ verifie "Fichier de configuration protégé (640)" test "$(stat -c %a "$ENV" 2>/
 verifie "Adresse du site = https://$NOM" test "$(valeur SENIORS_SITE_URL)" = "https://$NOM"
 verifie "Clés générées présentes" cles_presentes
 
-titre "5. HTTPS et nginx"
+if [[ -n "$RELAIS" ]]; then titre "5. nginx (derrière le relais de la DSI)"; else titre "5. HTTPS et nginx"; fi
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
-# shellcheck disable=SC2012  # affichage pour le rapport
-ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
+if [[ -z "$RELAIS" ]]; then
+    # shellcheck disable=SC2012  # affichage pour le rapport
+    ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
+fi
 if ! systemctl is-active --quiet nginx; then
     echo "nginx arrêté — dernières lignes de son journal :"
     journalctl -u nginx -n 8 --no-pager 2>/dev/null | tail -8
@@ -93,15 +106,36 @@ fi
 grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
-# --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
-EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)
-echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
-echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
-echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
-FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
-echo "Certificat : ${FIN:-illisible}"
-verifie "Certificat TLS lisible" test -n "$FIN"
-curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+if [[ -n "$RELAIS" ]]; then
+    echo "Relais de la DSI attendu : $RELAIS ; certificat et redirection HTTP → HTTPS : faits par le relais."
+    # Comme le relais : en HTTP, avec le nom du site (la page doit répondre sans renvoyer vers HTTPS).
+    EN_TETES=$(curl -sS -I --max-time 15 -H "Host: $NOM" "http://127.0.0.1/" 2>&1)
+    echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
+    echo "$EN_TETES" | head -1 | grep -qE ' 200'
+    resultat "Page de connexion accessible en local (http://127.0.0.1, nom $NOM)" $?
+    echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent (posé par l'application)" $?
+    # Adresse réelle des visiteurs : si le relais ne complète pas X-Forwarded-For, nginx note SON adresse pour
+    # chaque visite (et la limitation des essais par adresse bloquerait tout le monde à la fois).
+    VUES_DU_RELAIS=0
+    IFS=',' read -r -a ADRESSES_RELAIS <<< "$RELAIS"
+    for adresse in "${ADRESSES_RELAIS[@]}"; do
+        n=$(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null \
+            | awk -v a="$adresse" '$1 == a { n++ } END { print n + 0 }')
+        VUES_DU_RELAIS=$((VUES_DU_RELAIS + n))
+    done
+    verifie "Adresse réelle des visiteurs transmise par le relais (visites à l'adresse du relais : $VUES_DU_RELAIS)" \
+        test "$VUES_DU_RELAIS" = 0
+else
+    # --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
+    EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)
+    echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
+    echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
+    echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
+    FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
+    echo "Certificat : ${FIN:-illisible}"
+    verifie "Certificat TLS lisible" test -n "$FIN"
+    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+fi
 
 titre "6. Sauvegardes"
 # shellcheck disable=SC2012  # affichage pour le rapport
