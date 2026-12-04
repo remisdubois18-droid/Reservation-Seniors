@@ -9,14 +9,15 @@
 #   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
 #   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
 #     agents, journal, e-mails… ;
-#   - l'application (/opt/seniors), les commandes seniors-manage et seniors-infos-relais, l'utilisateur système
-#     « seniors » ;
+#   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais et
+#     seniors-mise-a-jour-systeme, l'utilisateur système « seniors » ;
 #   - la configuration (/etc/seniors : clés, mot de passe de la messagerie) ;
 #   - les sauvegardes (/var/backups/seniors) ;
 #   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
 # Garde :
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
-#   - les paquets Debian (PostgreSQL, nginx, Python) ;
+#   - les paquets Debian (PostgreSQL, nginx, Python) et les correctifs automatiques de Debian, s'ils ont été activés
+#     par seniors-mise-a-jour-systeme (ils protègent le serveur, avec ou sans l'application) ;
 #   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité,
 #     adresse et nom du premier administrateur, adresse du relais de la DSI) dans /root/seniors-installation.conf :
 #     deploy/install.sh les propose pour réinstaller sans rien retaper, sauf le mot de passe de la messagerie.
@@ -66,8 +67,11 @@ main() {
             2>/dev/null || echo '?')"
         elements+=("Base de données « $SENIORS_BASE » : $participants fiche(s) de participants, $agents compte(s) d'agents")
     fi
-    [[ -d "$SENIORS_RACINE" ]] && elements+=("Application : $SENIORS_RACINE (versions : $(find "$SENIORS_VERSIONS" \
-        -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)) et les commandes seniors-manage, seniors-infos-relais")
+    if [[ -d "$SENIORS_RACINE" ]]; then
+        local versions commandes="seniors-manage, seniors-infos-relais, seniors-mise-a-jour-systeme"
+        versions="$(find "$SENIORS_VERSIONS" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)"
+        elements+=("Application : $SENIORS_RACINE (versions : $versions) et les commandes $commandes")
+    fi
     [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
     if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
         nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
@@ -169,7 +173,8 @@ main() {
     ok "Base « $SENIORS_BASE » supprimée."
 
     info "4. Application, configuration et sauvegardes"
-    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais
+    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais \
+        /usr/local/bin/seniors-mise-a-jour-systeme
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
     fi

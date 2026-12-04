@@ -226,12 +226,47 @@ afficher_infos_relais() {
     fi
     if [[ -n "$relais" ]]; then
         echo "  Adresse du relais attendue par ce serveur   : $relais"
+        echo "  Accès (Access List) : « Publicly Accessible »."
         echo "  À cocher : « Block Common Exploits » ; onglet SSL : le certificat du site et « Force SSL »."
-        echo "  À NE PAS cocher : « HSTS Enabled » (l'application pose déjà cet en-tête)."
+        echo "  À NE PAS cocher : « Cache Assets », « Websockets Support » ; onglet SSL : « HSTS Enabled »"
+        echo "  (ce serveur gère déjà la mise en cache de ses fichiers, et l'application pose déjà HSTS)."
         echo "  Pare-feu : le port 80 de ce serveur doit être joignable SEULEMENT depuis le relais."
     else
         echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
         echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
         echo "  ./deploy/install.sh avec l'adresse du relais (docs/exploitation/installation.md)."
     fi
+}
+
+# --- Correctifs de sécurité du serveur (scripts/mettre-a-jour-systeme.sh, verifier-installation.sh) ----------------
+# Réglages écrits par seniors-mise-a-jour-systeme : des fichiers à part, ceux de Debian ne sont pas modifiés.
+SENIORS_APT_AUTO="/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto"
+SENIORS_NEEDRESTART="/etc/needrestart/conf.d/seniors.conf"
+
+lire_simulation_apt() {
+    # Lit la sortie de « apt-get -s upgrade » : une ligne par paquet à mettre à jour, son nom suivi de « * » quand la
+    # nouvelle version vient du dépôt des correctifs de sécurité de Debian.
+    awk '/^Inst / { print $2 ($0 ~ /-security|Debian-Security/ ? "*" : "") }'
+}
+
+maj_auto_dans_config() {
+    # Lit la sortie de « apt-config dump » : vrai si les correctifs s'installent tout seuls (listes rafraîchies et
+    # installation sans surveillance, au moins une fois par jour) et que rien ne coupe ces tâches.
+    awk '
+        function actif(valeur) { return valeur ~ /^"([1-9][0-9]*[smhd]?|always)";$/ }
+        /^APT::Periodic::Enable / { coupe = ($2 == "\"0\";") }
+        /^APT::Periodic::Update-Package-Lists / { listes = actif($2) }
+        /^APT::Periodic::Unattended-Upgrade / { auto = actif($2) }
+        END { exit !(listes && auto && !coupe) }'
+}
+
+services_a_redemarrer() {
+    # Lit la sortie de « needrestart -b » : les services qui utilisent encore une ancienne bibliothèque, un par ligne.
+    awk -F': ' '$1 == "NEEDRESTART-SVC" && $2 != "" { print $2 }'
+}
+
+noyau_a_changer() {
+    # Lit la sortie de « needrestart -b » : vrai si un nouveau noyau est installé mais pas encore utilisé (le serveur
+    # doit redémarrer pour qu'il serve).
+    awk -F': ' '$1 == "NEEDRESTART-KSTA" && ($2 == 2 || $2 == 3) { trouve = 1 } END { exit !trouve }'
 }

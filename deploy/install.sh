@@ -16,7 +16,8 @@
 #   5. certificat dans /etc/ssl/seniors (fichiers de la DSI, .pfx accepté, ou certificat de test) ; rien derrière le
 #      relais de la DSI, qui gère alors le certificat ;
 #   6. application dans /opt/seniors/releases/<version>/ (lien « current »), migrations ;
-#   7. services systemd, commandes « seniors-manage » et « seniors-infos-relais », site nginx ;
+#   7. services systemd, commandes « seniors-manage », « seniors-infos-relais » et « seniors-mise-a-jour-systeme »
+#      (correctifs de sécurité de Debian, à lancer après l'installation), site nginx ;
 #   8. contrôles (application, HTTPS ; derrière le relais : HTTP en local) et envoi d'un e-mail de test (en cas de
 #      refus : correction et nouvel essai) ;
 #   9. première sauvegarde, premier administrateur (e-mail pour choisir son mot de passe), vérification complète.
@@ -656,6 +657,7 @@ etape 7 "Services et site nginx"
 install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
+install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
 systemctl daemon-reload
 systemctl enable "${SENIORS_UNITES[@]}" >/dev/null 2>&1
 systemctl restart seniors.service
@@ -779,8 +781,10 @@ printf '\n\033[1;32m  Installation terminée : https://%s\033[0m\n\n' "$NOM" >&2
 echo "  À faire maintenant :" >&2
 echo "    1. Copier $SENIORS_ENV_FICHIER dans le coffre de la DSI : il contient les clés (sans elles, chaque" >&2
 echo "       agent devrait réactiver sa double authentification)." >&2
+echo "    2. Appliquer les correctifs de sécurité de Debian et les rendre automatiques :" \
+    "seniors-mise-a-jour-systeme" >&2
 if [[ "$ADMIN_A_CREER" == "1" ]]; then
-    echo "    2. $R_ADMIN_NOM reçoit un e-mail pour choisir son mot de passe (lien aussi affiché ci-dessus)," >&2
+    echo "    3. $R_ADMIN_NOM reçoit un e-mail pour choisir son mot de passe (lien aussi affiché ci-dessus)," >&2
     echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2

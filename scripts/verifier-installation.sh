@@ -57,6 +57,19 @@ echo "Mémoire : $(free -h | awk '/^Mem/ {print $2}')   Processeurs : $(nproc)  
 echo "Version installée : $(cat /opt/seniors/current/VERSION 2>/dev/null || echo 'introuvable')   ($(readlink -f /opt/seniors/current 2>/dev/null))"
 python3 --version 2>&1; psql --version 2>&1 | head -1; nginx -v 2>&1
 ldconfig -p | grep -q 'libpq\.so\.5 '; resultat "Bibliothèque PostgreSQL libpq5 présente" $?
+# Correctifs de Debian : même lecture de « apt-config dump » que maj_auto_dans_config (scripts/lib/commun.sh).
+echo "Mises à jour de Debian en attente (dernière recherche) : $(apt-get -s upgrade 2>/dev/null | grep -c '^Inst ')"
+apt-config dump 2>/dev/null | awk '
+    function actif(valeur) { return valeur ~ /^"([1-9][0-9]*[smhd]?|always)";$/ }
+    /^APT::Periodic::Enable / { coupe = ($2 == "\"0\";") }
+    /^APT::Periodic::Update-Package-Lists / { listes = actif($2) }
+    /^APT::Periodic::Unattended-Upgrade / { auto = actif($2) }
+    END { exit !(listes && auto && !coupe) }'
+resultat "Correctifs de sécurité de Debian automatiques (sinon : seniors-mise-a-jour-systeme)" $?
+NOYAU=$(find /boot -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' 2>/dev/null | sed 's/^vmlinuz-//' | sort -V | tail -n 1)
+if [[ -e /run/reboot-required || ( -n "$NOYAU" && "$NOYAU" != "$(uname -r)" ) ]]; then
+    echo "Redémarrage du serveur en attente : nouveau noyau installé (systemctl reboot, à un moment calme)."
+fi
 
 titre "2. Services"
 for unite in seniors postgresql nginx seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer; do
@@ -125,6 +138,19 @@ if [[ -n "$RELAIS" ]]; then
     done
     verifie "Adresse réelle des visiteurs transmise par le relais (visites à l'adresse du relais : $VUES_DU_RELAIS)" \
         test "$VUES_DU_RELAIS" = 0
+    # Adresse du relais mal déclarée : nginx ne croit pas le vrai relais et note l'adresse de celui-ci pour presque
+    # chaque visite. Signalé si au moins 8 visites sur 10 (sur 20 au moins) viennent d'une même adresse INTERNE non
+    # déclarée. Les adresses publiques des visiteurs ne sont jamais écrites dans le rapport.
+    read -r PLUS_VUE NB_PLUS_VUE NB_VISITES < <(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null | awk '
+        $1 != "127.0.0.1" && $1 != "::1" { n[$1]++; total++ }
+        END { for (a in n) if (n[a] > max) { max = n[a]; adresse = a }
+              if (total >= 20 && max * 10 >= total * 8) print adresse, max, total }')
+    if [[ -n "${PLUS_VUE:-}" && ",$RELAIS," != *",$PLUS_VUE,"* ]] \
+        && [[ "$PLUS_VUE" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd][0-9a-f]{2}:) ]]; then
+        echo "[À VOIR]  $NB_PLUS_VUE visites sur $NB_VISITES viennent de $PLUS_VUE (adresse interne, non déclarée)."
+        echo "          Si c'est l'adresse du relais, elle est mal déclarée (déclarée : $RELAIS) : tous les visiteurs"
+        echo "          auraient la même adresse. Corriger : relancer ./deploy/install.sh avec $PLUS_VUE."
+    fi
 else
     # --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
     EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)

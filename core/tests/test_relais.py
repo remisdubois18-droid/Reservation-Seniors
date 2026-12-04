@@ -196,7 +196,8 @@ class ScriptsRelais(SimpleTestCase):
         self.assertIn("Informations à donner à la personne qui gère le relais (Nginx Proxy Manager)", infos)
         for attendu in (r"Domain Names\)\s+: seniors\.ville\.fr", r"Forward Hostname / IP\)\s+: 10\.1\.2\.3",
                         r"Scheme\)\s+: http\n", r"Forward Port\)\s+: 80\n", "Block Common Exploits", "Force SSL",
-                        "NE PAS cocher : « HSTS Enabled »"):
+                        "Publicly Accessible", "NE PAS cocher : « Cache Assets », « Websockets Support »",
+                        "onglet SSL : « HSTS Enabled »"):
             self.assertRegex(infos, attendu)
 
     def test_informations_sans_relais(self):
