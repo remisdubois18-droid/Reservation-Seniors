@@ -44,7 +44,8 @@ donnée de participant. **Recommandation** : tablettes verrouillées par code, g
 |---|---|
 | Moindre privilège | Utilisateur système `seniors` sans shell ; code en lecture seule (root) ; gunicorn sur 127.0.0.1 ; PostgreSQL par socket Unix sans mot de passe ; services systemd durcis (`ProtectSystem=strict`, filtres d'appels système, aucune capacité). |
 | Secrets | `/etc/seniors/seniors.env` (640, root:seniors) ; jamais dans le dépôt ni dans les journaux (variables masquées dans les rapports d'erreur). |
-| Dépendances | Bibliothèques Python peu nombreuses, épinglées avec empreintes, installées depuis l'archive ; `pip-audit` régulier. Aucune bibliothèque native embarquée pour PostgreSQL : le pilote `psycopg` utilise la bibliothèque `libpq5` de Debian, mise à jour avec le système (puis `systemctl restart seniors`). |
+| Dépendances | Bibliothèques Python peu nombreuses, épinglées avec empreintes, installées depuis l'archive ; `pip-audit` régulier. Aucune bibliothèque native embarquée pour PostgreSQL : le pilote `psycopg` utilise la bibliothèque `libpq5` de Debian, mise à jour avec le système. |
+| Correctifs du système | `seniors-mise-a-jour-systeme` : correctifs de Debian (nginx, PostgreSQL, OpenSSL, Python, noyau) installés après une copie de sécurité de la base, puis automatiquement chaque matin (`unattended-upgrades`), avec redémarrage des services qui utilisent encore une bibliothèque corrigée (`needrestart`) ; avis quand un nouveau noyau demande un redémarrage. Contrôlé par `verifier-installation.sh`. |
 | Sauvegardes | Chaque nuit, root seul, 35 jours ; copie hors serveur et chiffrée par la DSI. |
 
 ## 5. Traçabilité

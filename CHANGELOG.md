@@ -2,11 +2,33 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [Non publié]
+## [0.2.3] — 2026-12-04
 
-Publication derrière le relais de la DSI (Nginx Proxy Manager). Aucun changement de l'application ni de la base ; sans
-relais, l'installation reste celle d'avant.
+Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). Aucun changement de la base
+(pas de migration) ; sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
+`docs/exploitation/procedure-mise-a-jour.md`.
 
+- **Django 5.2.20** (au lieu de 5.2.19) : dernière version corrective de la série 5.2 LTS, publiée le 2 décembre 2026
+  (les correctifs de sécurité de Django passent par ces versions). `pip-audit` : aucune faille connue dans les
+  bibliothèques livrées. Fichiers de licence de la roue
+  inchangés (`THIRD-PARTY-NOTICES.md`).
+- **Correctifs de sécurité du serveur** : nouvelle commande `seniors-mise-a-jour-systeme`
+  (`scripts/mettre-a-jour-systeme.sh`, installée par `deploy/install.sh` et `deploy/upgrade.sh`, retirée par la
+  désinstallation). Elle met à jour tout ce qui n'est pas l'application (Debian, nginx, PostgreSQL, OpenSSL, Python,
+  noyau) : liste des mises à jour (« * » : correctif de sécurité) et confirmation, copie de sécurité de la base,
+  installation (fichiers de réglages modifiés sur le serveur gardés, rien n'est retiré), correctifs automatiques
+  chaque matin (`unattended-upgrades`) avec redémarrage des services qui utilisaient une bibliothèque corrigée
+  (`needrestart`), contrôle de l'application, avis quand un nouveau noyau demande un redémarrage du serveur. Réglages
+  dans des fichiers à part (`/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto`, `/etc/needrestart/conf.d/seniors.conf`) ;
+  signale un réglage de la DSI qui couperait les correctifs automatiques ; `--sans-automatique` si la DSI applique ses
+  propres règles. La désinstallation garde ces correctifs automatiques (ils protègent le serveur).
+- **Vérification** (`verifier-installation.sh`) : nouveau contrôle « Correctifs de sécurité de Debian automatiques »,
+  nombre de mises à jour Debian en attente, avis de redémarrage pour un nouveau noyau ; derrière le relais, signale
+  (« À VOIR ») une adresse de relais sans doute mal déclarée : presque toutes les visites viennent d'une même adresse
+  interne non déclarée (les adresses publiques des visiteurs ne sont jamais écrites dans le rapport).
+- Fin de l'installation : rappel de lancer `seniors-mise-a-jour-systeme`.
+- **Relais de la DSI** : les informations pour la personne qui gère le relais indiquent aussi « Access List :
+  Publicly Accessible » et les cases à laisser décochées (« Cache Assets », « Websockets Support »).
 - **Mode « derrière le relais de la DSI »**, désactivé par défaut : quand le relais Nginx Proxy Manager de la DSI
   détient le certificat HTTPS et transmet les visites en HTTP, `deploy/install.sh` le prend en charge avec l'option
   `--frontal IP[,IP…]` ou la nouvelle question « Adresse IP du relais de la DSI placé devant ce serveur (Entrée =
