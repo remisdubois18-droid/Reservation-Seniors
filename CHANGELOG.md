@@ -9,8 +9,9 @@ texte (migration 0022 : description d'un rôle) ; l'ancienne version fonctionne 
 relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
 
 - **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
-  collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé, retiré de
-  `/etc/seniors/seniors.env` par `deploy/install.sh` et `deploy/upgrade.sh`) ; page de connexion sans la phrase
+  collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,
+  `deploy/install.sh` et `deploy/upgrade.sh` le laissent vide, pour qu'une version antérieure remise en service
+  n'affiche pas non plus de nom) ; page de connexion sans la phrase
   « Réservé aux agents du Service Seniors » ; plus aucune note de travail dans l'application (« Règles encore à
   trancher avec le métier », « Point ouvert PO-… », « RG-… », « Adresse encore à créer ») : la carte des paramètres
   s'appelle « Liste d'attente, fiches et renouvellement », les aides disent seulement le réglage par défaut. Le nom
