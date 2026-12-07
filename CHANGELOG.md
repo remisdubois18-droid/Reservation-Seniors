@@ -2,12 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [0.2.3] — 2026-12-04
+## [1.0.0] — 2026-12-07
 
-Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). La base change peu
-(migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique pour tout le service ; 0024 :
-double authentification réglable par profil, valeur gardée dans la base ; 0025 : deux tables pour les e-mails créés
-par l'administration) ; l'ancienne version fonctionne avec, le retour du code suffit. Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+**Première version de production.** Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy
+Manager). La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique
+pour tout le service ; 0024 : double authentification réglable par profil, valeur gardée dans la base ; 0025 : deux
+tables pour les e-mails créés par l'administration) ; l'ancienne version fonctionne avec, le retour du code suffit.
+Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
+`docs/exploitation/procedure-mise-a-jour.md`.
 
 - **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
   collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,

@@ -4,7 +4,7 @@
 
 **Activités Seniors** : application web de gestion des activités du Service Seniors (Maison des Aînés, Université du Temps de Vivre).
 Inventaire établi le 4 novembre 2026 pour la version 0.1.0 (fichier `VERSION`), d'après `requirements.txt` après le passage du pilote PostgreSQL à sa version pur Python (13 paquets épinglés avec leurs empreintes SHA-256). Les licences ont été relevées dans les métadonnées (`METADATA`) **et** dans les fichiers de licence (`*.dist-info/licenses/`, ou à la racine du `*.dist-info`) des paquets installés aux mêmes versions dans l'environnement de développement (`.venv`, Python 3.13).
-Mis à jour le 4 décembre 2026 pour la version 0.2.3 : Django passe de 5.2.19 à 5.2.20 (correctifs) ; fichiers de licence de la roue identiques, seule la liste des contributeurs (`AUTHORS`) change.
+Mis à jour le 4 décembre 2026 pour la version 1.0.0 : Django passe de 5.2.19 à 5.2.20 (correctifs) ; fichiers de licence de la roue identiques, seule la liste des contributeurs (`AUTHORS`) change.
 
 > Document établi avec l'aide d'un outil d'IA à partir des fichiers réellement présents dans les paquets ; ce n'est pas un avis juridique. Il doit être relu par le service juridique de la collectivité avant la signature de la licence et de la convention, et avant toute livraison de l'archive. Les points incertains sont signalés au §10.
 

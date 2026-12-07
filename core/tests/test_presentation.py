@@ -59,10 +59,10 @@ class SansNotesDeTravail(TestCase):
 
 
 class ReglageAbandonne(TestCase):
-    """Le nom de l'auteur sort de seniors.env, mais le réglage reste vide : une version d'avant 0.2.3 remise en
+    """Le nom de l'auteur sort de seniors.env, mais le réglage reste vide : une version d'avant 1.0.0 remise en
     service (retour arrière) prendrait sinon son nom par défaut et l'afficherait en pied de page."""
 
-    VIDE = "# Laissé vide exprès : une version d'avant 0.2.3 remise en service n'affiche ainsi aucun nom.\nSENIORS_AUTHOR_NAME=\n"
+    VIDE = "# Laissé vide exprès : une version d'avant 1.0.0 remise en service n'affiche ainsi aucun nom.\nSENIORS_AUTHOR_NAME=\n"
 
     def regler(self, contenu):
         """Contenu de seniors.env après deux passages (le second ne doit rien changer)."""

@@ -272,17 +272,17 @@ noyau_a_changer() {
 }
 
 # --- Réglages abandonnés (deploy/install.sh, deploy/upgrade.sh) ---------------------------------------------
-# retirer_reglages_abandonnes FICHIER : retire de seniors.env le nom de l'auteur (plus affiché depuis 0.2.3).
-# Le réglage reste, vide : sans lui, une version d'avant 0.2.3 remise en service (retour arrière automatique
+# retirer_reglages_abandonnes FICHIER : retire de seniors.env le nom de l'auteur (plus affiché depuis 1.0.0).
+# Le réglage reste, vide : sans lui, une version d'avant 1.0.0 remise en service (retour arrière automatique
 # ou deploy/rollback.sh) afficherait de nouveau un nom en pied de page.
 retirer_reglages_abandonnes() {
     local fichier="$1"
     [[ -f "$fichier" ]] || return 0
     grep -qx 'SENIORS_AUTHOR_NAME=' "$fichier" && return 0
-    sed -i -e '/^SENIORS_AUTHOR_NAME=/d' -e "/^# Laissé vide exprès : une version d'avant 0.2.3/d" \
+    sed -i -e '/^SENIORS_AUTHOR_NAME=/d' -e "/^# Laissé vide exprès : une version d'avant /d" \
         -e 's/^# Titulaire des droits et collectivité .*/# Collectivité, affichée en pied de page./' \
         "$fichier"
     [[ -z "$(tail -c 1 "$fichier")" ]] || echo >>"$fichier"
-    printf '%s\n' "# Laissé vide exprès : une version d'avant 0.2.3 remise en service n'affiche ainsi aucun nom." \
+    printf '%s\n' "# Laissé vide exprès : une version d'avant 1.0.0 remise en service n'affiche ainsi aucun nom." \
         'SENIORS_AUTHOR_NAME=' >>"$fichier"
 }
