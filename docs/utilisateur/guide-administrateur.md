@@ -27,6 +27,14 @@ et droits ») : un tableau, une ligne par droit, une colonne par profil.
   existants gardent leurs droits.
 - **Supprimer un profil** (en bas de sa page) : les comptes qui l'avaient gardent exactement leurs droits, affichés
   « Droits personnalisés ». Le profil « Administrateur » ne se supprime pas.
+- **Double authentification** (carte « Connexion » du profil) : obligatoire pour tous les profils au départ. Elle ne
+  peut être rendue facultative que pour un profil **limité au pointage** : ni fiches des participants, ni téléphone
+  ni e-mail, ni modification des séances (« Voir seulement »), ni statistiques, ni administration. La personne ne
+  voit alors que le nom et le prénom des inscrits, ajoute au pointage les personnes autorisées sur les activités dont
+  elle est animatrice, et se connecte avec son seul mot de passe. Ce réglage vaut **tout de suite** pour les comptes
+  qui ont ce profil (les autres droits, eux, ne changent que pour les comptes créés ensuite). Il est vérifié à chaque
+  page : si les droits d'un de ces comptes s'élargissent (droit ajouté sur sa fiche, accès en modification à un site
+  ou une activité), la personne est déconnectée et le code lui est demandé à la connexion suivante.
 
 Réglage de départ (un intervenant extérieur n'a pas de compte :
 voir « Intervenants extérieurs : le lien de pointage ») :
@@ -48,6 +56,7 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 | Journal : qui a modifié quoi | Oui | Oui | Non | Non |
 | Comptes et droits des collègues | Oui | Oui | Non | Non |
 | Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non |
+| Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
 
 Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
 sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
@@ -152,6 +161,36 @@ données).
 Les e-mails partent dans la minute ; une personne sans adresse e-mail n'en reçoit pas. Quand le texte contient le
 lien personnel, la copie au service part dans un message à part, sans le lien (personne d'autre ne peut annuler à la
 place de la personne). Les compteurs « envoyés » ne comptent pas ces copies.
+
+### Créer un e-mail
+
+En bas de la même page, **Créer un e-mail** ajoute un e-mail à vous, pour un besoin propre à certaines activités ou à
+certains sites : informations pratiques avant une sortie, message d'accueil à l'inscription, remerciement ou
+questionnaire après la séance…
+
+- **Nom** : pour le retrouver dans la liste et dans le suivi des e-mails ; les participants ne le voient pas.
+- **Quand l'envoyer ?**
+  - **À l'inscription** : quand la personne est inscrite (y compris en passant de la liste d'attente aux inscrits) ;
+    un seul e-mail pour « Inscrire chaque semaine », avec toutes les séances de la série.
+  - **Avant la séance** : de 1 à 168 heures, ou de 1 à 60 jours avant le début, aux personnes inscrites. Une personne
+    inscrite après ce moment le reçoit aussitôt, tant que la séance n'a pas commencé. Si la séance change d'horaire
+    ou de lieu avant le départ de l'e-mail, il est refait avec la séance à jour.
+  - **Après la séance** : le même délai après la fin, au choix à **toutes les personnes inscrites**, aux **personnes
+    venues** ou aux **personnes pointées absentes**. Pour les présents et les absents, l'e-mail attend le pointage
+    validé, au plus 7 jours après l'heure prévue. Il ne part que pour les séances dont l'heure d'envoi vient après la
+    création de l'e-mail (ou sa remise en service) : créer un e-mail ne l'envoie pas pour les séances passées.
+- **Activités concernées** : toutes, celles de certains sites (y compris les activités créées plus tard sur ces
+  sites) ou certaines activités.
+- **Envoyer cet e-mail** : décochez pour le suspendre sans perdre le texte ; ce qui attendait encore dans la file ne
+  part pas. **Copie au service** : décochée par défaut (une copie par personne).
+- **Texte** : mêmes repères que les autres e-mails (`{prenom}`, `{activite}`, `{date}`, `{heure}`, `{lieu}`,
+  `{seances}`, `{annulation}`…). Un repère mal écrit est signalé à l'enregistrement ; `{annulation}` n'est pas
+  accepté après la séance. Une fois l'e-mail enregistré, sa page montre un **aperçu** avec une personne fictive.
+- **Supprimer** (en bas de sa page) : il n'est plus envoyé ; ceux déjà partis restent dans le suivi.
+
+Comme les autres, ces e-mails ne partent qu'aux fiches actives qui ont une adresse, jamais deux fois pour la même
+personne et la même séance. Une personne sans adresse n'est pas ajoutée à « À contacter » pour eux. Création,
+réglages, texte et suppression sont notés au journal.
 
 ## Suivre les e-mails envoyés
 

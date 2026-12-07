@@ -15,6 +15,10 @@ ou sur l'ordinateur.
 votre téléphone (Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, puis tapez le code à 6 chiffres. Notez
 ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone.
 
+**Compte limité au pointage** : si l'administration l'a réglé pour votre profil, le mot de passe suffit (pas de code
+ni de téléphone) ; « Mon compte » l'indique. Si vos droits s'élargissent ensuite, l'application vous déconnecte et vous
+demandera le code à la connexion suivante.
+
 **Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 

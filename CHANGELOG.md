@@ -5,8 +5,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 ## [0.2.3] — 2026-12-04
 
 Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). La base change peu
-(migration 0022 : description d'un rôle ; migration 0023 : le nom d'un lieu n'est plus unique pour tout le service) ;
-l'ancienne version fonctionne avec, le retour du code suffit. Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+(migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique pour tout le service ; 0024 :
+double authentification réglable par profil, valeur gardée dans la base ; 0025 : deux tables pour les e-mails créés
+par l'administration) ; l'ancienne version fonctionne avec, le retour du code suffit. Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
 
 - **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
   collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,
@@ -23,6 +24,22 @@ l'ancienne version fonctionne avec, le retour du code suffit. Sans relais, l'ins
   dont le nom existe dans un autre site, un message rappelle que ce sont deux lieux et comment les réunir s'il
   s'agit de la même salle. Dans les listes de choix, deux lieux du même nom sont suivis de leur site. Les messages
   à l'écran restent le temps d'être lus (4,5 secondes pour un message court, plus pour un long).
+- **E-mails créés par l'administration** : dans « Choisir les e-mails envoyés aux participants », le bouton « Créer
+  un e-mail » ajoute des e-mails aux cinq prévus : à l'inscription (un seul pour une inscription chaque semaine, y
+  compris le passage depuis la liste d'attente), de 1 à 168 heures ou de 1 à 60 jours avant la séance, ou le même délai
+  après la séance aux inscrits, aux présents ou aux absents (d'après le pointage, attendu au plus 7 jours) ; pour
+  toutes les activités, celles de certains sites ou certaines activités ; texte avec les repères habituels (un repère
+  mal écrit est signalé), aperçu, copie au service, suspension, suppression. Un e-mail ne part jamais deux fois pour
+  une même personne et une même séance, ni pour les séances passées avant sa création ; il est refait si la séance
+  change avant son départ. Nom de l'e-mail dans le suivi des e-mails ; création, réglages et suppression au journal.
+  Le journal d'un e-mail abandonné donne son nom (« Rappel avant la séance ») au lieu de son code.
+- **Double authentification réglable par profil** : obligatoire pour tous les profils, comme avant. Une case de la
+  fiche du profil la rend facultative, seulement pour un profil limité au pointage (ni fiches, ni téléphone ni e-mail
+  des participants, « Voir seulement » sur les séances, ni statistiques ni administration) : la personne se connecte
+  avec son mot de passe seul, y compris avec un compte Microsoft. Le réglage vaut tout de suite pour les comptes du
+  profil et se vérifie à chaque page avec les droits réels du compte : s'ils s'élargissent, la session se ferme et le
+  code est demandé à la connexion suivante. Connexion sans code notée au journal ; « Mon compte », la fiche du
+  collègue et « Qui peut faire quoi ? » l'indiquent. Exception à valider avec le RSSI.
 - **Procédures** : contrôle du certificat du relais (commande `curl` sur `/sante`, date de fin avec `openssl`)
   dans les étapes de vérification.
 
