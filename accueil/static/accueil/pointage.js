@@ -161,7 +161,7 @@
       var adresse = new URL(r.url, window.location.href);
       if (!r.redirected && r.ok && adresse.pathname === window.location.pathname && page &&
           page.querySelector('input[name="ecart_vu"]')) {
-        // Validé entre-temps sur un autre appareil (PO-17) : rien n'est enregistré ; l'envoi classique du même
+        // Validé entre-temps sur un autre appareil : rien n'est enregistré ; l'envoi classique du même
         // formulaire affiche l'écran qui liste les différences et laisse l'agent choisir.
         form.querySelectorAll('input[type="radio"]').forEach(function (b) { b.disabled = false; });
         form.submit();

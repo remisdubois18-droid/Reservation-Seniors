@@ -12,7 +12,7 @@ from core.models.participants import nouveau_jeton
 from core.services import inscriptions as regles
 
 # RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante. La date exacte
-# (15 décembre par défaut) se règle dans les paramètres (PO-10).
+# (15 décembre par défaut) se règle dans les paramètres.
 
 CHAMPS_FICHE = ("nom", "prenom", "email", "telephone", "note")
 
@@ -153,7 +153,7 @@ def annuler_renouvellement(agent, participant, annee_suivante=None):
 
 @transaction.atomic
 def reactiver(agent, participant, formules):
-    """Une fiche désactivée redevient active avec une adhésion pour l'année en cours (docs/points-ouverts.md)."""
+    """Une fiche désactivée redevient active avec une adhésion pour l'année en cours (si le réglage le permet)."""
     if participant.anonymise_le:
         raise ValueError("Fiche anonymisée.")
     participant.actif = True

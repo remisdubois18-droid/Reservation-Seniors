@@ -13,8 +13,7 @@ par l'administration) ; l'ancienne version fonctionne avec, le retour du code su
   collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,
   `deploy/install.sh` et `deploy/upgrade.sh` le laissent vide, pour qu'une version antérieure remise en service
   n'affiche pas non plus de nom) ; page de connexion sans la phrase
-  « Réservé aux agents du Service Seniors » ; plus aucune note de travail dans l'application (« Règles encore à
-  trancher avec le métier », « Point ouvert PO-… », « RG-… », « Adresse encore à créer ») : la carte des paramètres
+  « Réservé aux agents du Service Seniors » ; plus aucune note de travail dans l'application : la carte des paramètres
   s'appelle « Liste d'attente, fiches et renouvellement », les aides disent seulement le réglage par défaut. Le nom
   de l'auteur est remplacé dans la licence et la convention par le champ à remplir `[NOM DE L'AUTEUR]`.
 - **Lieux propres à chaque site** : deux sites peuvent avoir chacun un lieu du même nom (« Salle 1 » de la Maison
@@ -39,7 +38,10 @@ par l'administration) ; l'ancienne version fonctionne avec, le retour du code su
   avec son mot de passe seul, y compris avec un compte Microsoft. Le réglage vaut tout de suite pour les comptes du
   profil et se vérifie à chaque page avec les droits réels du compte : s'ils s'élargissent, la session se ferme et le
   code est demandé à la connexion suivante. Connexion sans code notée au journal ; « Mon compte », la fiche du
-  collègue et « Qui peut faire quoi ? » l'indiquent. Exception à valider avec le RSSI.
+  collègue et « Qui peut faire quoi ? » l'indiquent. Aucun autre compte n'y échappe.
+- **Documentation sans notes de travail** : les questions posées pendant la construction sont retirées des documents et
+  du code. Les choix retenus, réglages d'origine compris, sont décrits simplement dans `docs/exigences.md`,
+  section 5 « Fonctionnement retenu ».
 - **Procédures** : contrôle du certificat du relais (commande `curl` sur `/sante`, date de fin avec `openssl`)
   dans les étapes de vérification.
 
@@ -131,7 +133,7 @@ avertissement au démarrage).
 - **Formule toujours contrôlée**, y compris une fois la séance commencée : l'ajout sur place ne propose que les
   personnes dont l'adhésion de l'année comprend une formule de l'activité, et le refuse sinon ; la création rapide
   d'une fiche demande la formule (adhésion créée avec elle). Réglage « contrôler l'adhésion à l'ajout sur place »
-  supprimé (migration 0019, PO-13 retiré).
+  supprimé (migration 0019).
 - **Activités** : « Modifier ou supprimer une activité » depuis le calendrier et la séance (retour à la page de
   départ) ; suppression seulement sans inscription ni pointage, sinon archivage (refusé tant qu'il reste des séances
   à venir), journalisé.
@@ -248,7 +250,7 @@ Première version.
 - Services systemd durcis (application, e-mails chaque minute, tâches de la nuit, sauvegarde), configuration nginx
   (HTTPS, limitation des essais de connexion), modèle de configuration.
 - Documentation : exigences (RG-xx et droits reliés aux tests), architecture, guide du développeur, exploitation,
-  guides de l'agent et de l'administrateur, mesures de sécurité, registre RGPD (modèle), points ouverts.
+  guides de l'agent et de l'administrateur, mesures de sécurité, registre RGPD (modèle).
 - Licence d'utilisation « tous droits réservés » (`LicenseRef-ActivitesSeniors-Usage-Collectivite`), mentions des
   composants tiers, modèle de convention de mise à disposition : projets à faire relire par le service juridique.
 - Intégration continue à la demande (tests, couverture ≥ 85 %, ruff, shellcheck, check --deploy, pip-audit).
@@ -281,8 +283,8 @@ Première version.
   « Activités du jour » et bandeau des jours avec le week-end quand il y a des séances ; « Modifier » et « Annuler la
   séance » visibles dès l'ouverture d'une séance ; intervenant retirable ; formules obligatoires ; activités suivies
   et 3 prochaines séances sur la fiche ; tâche « Données personnelles » ; anonymisation des motifs de retrait et
-  export complété ; noms d'onglets Excel ; même pointage validé sur deux appareils (écart montré) ; points ouverts
-  PO-09, 10, 11 et 13 réglables dans les paramètres, nouvelles questions PO-17 à 21.
+  export complété ; noms d'onglets Excel ; même pointage validé sur deux appareils (écart montré) ; réactivation
+  d'une fiche, date du renouvellement, place en liste d'attente et contrôle de l'ajout sur place réglables.
 - Aperçu navigable pour relire l'application sans serveur (`outils/apercu/fabriquer.sh`, hors archive de livraison).
 - Archive de livraison : tous les tests, dont le test de bout en bout `e2e/` ; licence d'utilisation (version 1.1),
   convention de mise à disposition et mentions des composants tiers jointes.
@@ -295,8 +297,8 @@ Première version.
   par défaut, une seule fois, refait si l'horaire change), préparé chaque minute par `envoyer_emails`.
 - **Lien personnel d'annulation** dans ces e-mails : sans compte, la personne voit ses séances à venir et annule sa
   venue ou quitte une liste d'attente, après confirmation ; la place libérée va à la liste d'attente. Une annulation
-  après le délai de retrait est « à qualifier » par un agent (accueil, page « Absences répétées », fiche) ; réglable
-  (PO-22). Jeton de 256 bits par fiche, essais limités, absent des journaux, effacé à l'anonymisation, révocable
+  après le délai de retrait est « à qualifier » par un agent (accueil, page « Absences répétées », fiche) ; réglable.
+  Jeton de 256 bits par fiche, essais limités, absent des journaux, effacé à l'anonymisation, révocable
   depuis l'écran des données personnelles.
 - Administration → **« Choisir les e-mails envoyés aux participants et leur texte »** : chaque e-mail envoyé ou non,
   copie au service ou non, délai du rappel, texte (repères `{seances}` et `{annulation}` en plus) ; réglage du lien
@@ -324,7 +326,7 @@ Première version.
   corrigée : les e-mails encore en file partent à la nouvelle adresse avec le nouveau lien (adresse retirée : « À
   contacter ») ; étape de confirmation de la page d'annulation par simple adresse (retour arrière sans erreur). Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
 - Rappel avant la séance **48 h avant** par défaut (au lieu de 24 h, migration 0012) : une annulation faite avec le
-  lien du rappel dans les 24 h qui suivent reste avant le délai de retrait. Point ouvert PO-24 tranché.
+  lien du rappel dans les 24 h qui suivent reste avant le délai de retrait.
 
 ### Sites et lieux, lien de pointage des intervenants extérieurs (avant livraison)
 - **Sites et lieux** : « ensemble » devient « site » à l'écran (Maison des Aînés, Université du Temps de Vivre, site
@@ -337,8 +339,8 @@ Première version.
   Intervenants : e-mail, activités pointées, date de fin, « Envoyer le lien de pointage », « Rendre le lien
   inutilisable » (droit « comptes et droits »). Le lien (`/pointage/<jeton>/`, sans compte) ouvre seulement les
   séances du jour de ses activités et leur pointage (prénoms et noms, Présent / Absent, confirmation), avec les mêmes
-  protections que le lien d'annulation. Point ouvert PO-19 sans objet (les activités sont choisies par
-  l'administration).
+  protections que le lien d'annulation. Ses activités sont choisies par
+  l'administration.
 - Installation existante : reprendre `deploy/nginx/seniors.conf` (`location ~ ^/(annuler|pointage)/`).
 - Relecture contradictoire : anciens comptes « pointage seul » désactivés et vidés de leurs droits (une réactivation
   ne rend rien) ; seul un intervenant relié à un tel compte devient « extérieur » ; adresse de la salle quand elle
@@ -354,4 +356,4 @@ Première version.
   personne », pour une inscription de dernière minute (ajout sur place, RG-14 : dans la limite des places).
 - Ajout sur place : séance complète → dépassement des places possible après confirmation, enregistré au nom de l'agent
   (inscription, séance, journal) ; animateur désigné dans la fiche de l'activité → ajout possible sur ses activités
-  seulement ; intervenant extérieur : jamais (migration 0018). Point ouvert PO-15 tranché.
+  seulement ; intervenant extérieur : jamais (migration 0018).

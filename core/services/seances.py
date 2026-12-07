@@ -117,7 +117,7 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
     lignes = changements(seance, debut, fin, lieu, intervenant, capacite)
     if not lignes:
         return [], 0
-    # PO-18 : le seul changement du nombre de places ne change rien pour les inscrits : pas de message.
+    # Le seul changement du nombre de places ne change rien pour les inscrits : pas de message.
     pour_les_participants = [ligne for ligne in lignes if not ligne.startswith("Places")]
     horaire_change = (seance.heure_debut, seance.heure_fin) != (debut, fin)
     seance.heure_debut, seance.heure_fin, seance.lieu, seance.intervenant, seance.capacite = (

@@ -186,7 +186,7 @@ def ajouter_sur_place(agent, seance, participant, depasser=False):
     l'agent autorise le dépassement des places (`depasser`) — noté sur l'inscription et au journal, à son nom.
 
     Comme pour toute inscription (RG-01, RG-02), la personne doit avoir une adhésion de l'année et une formule de
-    l'activité (PO-13 tranché le 02/12/2026). Seul le conflit d'horaire est toléré : la personne est là."""
+    l'activité. Seul le conflit d'horaire est toléré : la personne est là."""
     seance = _verrouiller(seance)
     if not ouvert(seance):
         raise ErreurPointage("ferme", "Le pointage de cette séance n’est pas ouvert.")
@@ -203,7 +203,8 @@ def ajouter_sur_place(agent, seance, participant, depasser=False):
         .first()
     )
     if existante is not None and regles.occupe_une_place(existante):
-        # « À confirmer » qui réserve déjà une place (PO-01) : la personne est là, sa place devient une inscription.
+        # « À confirmer » qui réserve déjà une place (si le réglage le permet) : la personne est là, sa place
+        # devient une inscription.
         existante.statut = Statut.INSCRIT
         existante.ajoute_sur_place = True
         existante.place_reservee = False

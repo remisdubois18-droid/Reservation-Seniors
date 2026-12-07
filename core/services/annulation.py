@@ -7,7 +7,7 @@ l'annulation par lien est désactivée dans l'administration.
 
 Une annulation faite après le délai de retrait (24 h par défaut) est un retrait tardif : par défaut « à qualifier »
 par un agent, qui choisit ensuite « Justifié » ou « Non justifié » (RG-09) ; le réglage peut la rendre justifiée
-ou non justifiée d'office (point ouvert PO-22).
+ou non justifiée d'office.
 """
 
 import re

@@ -1,7 +1,7 @@
 """Fiches des participants et adhésions annuelles.
 
 Minimisation (RGPD) : nom, prénom, e-mail et téléphone facultatifs, note interne facultative. Tout autre champ
-doit d'abord être validé avec le délégué à la protection des données (docs/points-ouverts.md).
+doit d'abord être validé avec le délégué à la protection des données.
 """
 
 import secrets

@@ -170,7 +170,7 @@ def pointage(request, uuid):
         presences = _presences_du_formulaire(request.POST, lignes)
         absents = [ligne.participant for ligne in lignes if not presences[ligne.participant.pk]]
         if "version" in request.POST and request.POST["version"] != version and request.POST.get("ecart_vu") != "1":
-            # Validé (ou corrigé) sur un autre appareil depuis l'ouverture de cette liste (PO-17) : on n'écrase rien
+            # Validé (ou corrigé) sur un autre appareil depuis l'ouverture de cette liste : on n'écrase rien
             # sans montrer ce qui changerait par rapport au pointage enregistré.
             enregistre = {ligne.participant_id: ligne.present for ligne in feuille.lignes.all()} if feuille else {}
             changements = []

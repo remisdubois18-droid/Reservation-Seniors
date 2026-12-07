@@ -1,6 +1,6 @@
 """Calcul des statistiques (7.6).
 
-Définitions (indicateurs exacts du bilan annuel encore à confirmer : docs/points-ouverts.md, PO-04 et PO-12) :
+Définitions (docs/exigences.md, section 7.6) :
 - séances retenues : séances non annulées dont la date est dans la période ;
 - présents / absents : lignes des pointages validés ;
 - personnes différentes : participants présents au moins une fois ;

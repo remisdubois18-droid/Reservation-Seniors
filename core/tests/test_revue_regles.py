@@ -71,7 +71,7 @@ class SeanceCommencee(TestAvecHeure):
 
 
 class ACompleterReservePlace(TestAvecHeure):
-    """PO-01 activé : une inscription « à confirmer » ne réserve une place que s'il en reste (RG-03)."""
+    """Paramètre activé : une inscription « à confirmer » ne réserve une place que s'il en reste (RG-03)."""
 
     def setUp(self):
         super().setUp()

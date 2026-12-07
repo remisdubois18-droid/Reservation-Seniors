@@ -148,8 +148,8 @@ class DonneesPersonnelles(TestAvecHeure):
         self.assertEqual(donnees["a_contacter"][0]["raison"], "Séance annulée")
 
 
-class PointsOuvertsReglables(TestAvecHeure):
-    """PO-10, PO-11 : comportement par défaut inchangé, l'autre choix possible par les paramètres. PO-13 tranché."""
+class ChoixReglables(TestAvecHeure):
+    """Renouvellement et liste d'attente : comportement par défaut inchangé, l'autre choix possible par les paramètres."""
 
     def test_po10_date_d_ouverture_du_renouvellement(self):
         from core.models import Parametres
@@ -194,7 +194,7 @@ class PointsOuvertsReglables(TestAvecHeure):
 
 
 class PointageSurDeuxAppareils(TestAvecHeure):
-    """PO-17 : une validation faite entre-temps sur un autre appareil n'est pas écrasée sans le montrer."""
+    """Une validation faite entre-temps sur un autre appareil n'est pas écrasée sans le montrer."""
 
     def test_ecart_montre_puis_saisie_gardee_sur_demande(self):
         from core.models import LignePointage

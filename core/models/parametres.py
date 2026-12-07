@@ -35,7 +35,7 @@ class Parametres(models.Model):
     a_confirmer_reserve_place = models.BooleanField(
         "une inscription « à confirmer » réserve une place", default=False
     )
-    # Points ouverts (docs/points-ouverts.md) : la valeur par défaut est le comportement retenu en attendant le métier.
+    # Choix qui complètent le cahier des charges (docs/exigences.md, section 5) : valeur par défaut = choix retenu.
     attente_valable_apres_seuil = models.BooleanField(
         "une place en liste d'attente prise avant le seuil d'absences reste valable", default=True
     )
@@ -47,7 +47,7 @@ class Parametres(models.Model):
     )
     reactivation_fiches = models.BooleanField("permettre de réactiver une fiche désactivée", default=False)
     # Lien personnel d'annulation envoyé dans les e-mails (confirmation, rappel) : la personne annule sa venue sans
-    # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09, PO-22).
+    # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09).
     annulation_par_lien = models.BooleanField(
         "les participants peuvent annuler leur venue avec le lien personnel de leurs e-mails", default=True
     )
