@@ -10,7 +10,7 @@
   <a class="lrow" href="{% url 'administration:compte' a.uuid %}"><span class="avatar{% if not a.is_active %} grey{% endif %}">{{ a.initiales }}</span>
     <div class="grow"><div class="t1">{{ a.nom_complet }}</div><div class="t2">{{ a.email }} · {% if a.profil %}{{ a.profil.nom }}{% else %}Droits personnalisés{% endif %}{% if a.ajuste %} (ajusté){% endif %}</div>
       <div class="resume-droits">{% for d in a.resume %}<span class="{{ d.etat }}">{% if d.reponse == 'Oui' %}{{ d.court }}{% else %}{{ d.court }} : {{ d.reponse|lower }}{% endif %}</span>{% empty %}<span class="non">Aucun droit</span>{% endfor %}</div></div>
-    {% if not a.is_active %}<span class="pill pill-grey">Désactivé</span>{% elif not a.a_double_authentification %}<span class="pill pill-amber">Pas encore connecté</span>{% endif %}
+    {% if not a.is_active %}<span class="pill pill-grey">Désactivé</span>{% elif not a.last_login %}<span class="pill pill-amber">Pas encore connecté</span>{% endif %}
     {% ic 'chevR' 'chev' %}</a>
   {% endfor %}
 </div>

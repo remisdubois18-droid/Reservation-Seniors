@@ -44,7 +44,7 @@ from core.models import (
     Participant,
 )
 from core.models.participants import nouveau_jeton
-from core.permissions import reglages_differents, resume_reglages
+from core.permissions import acces_pointage_seul, double_authentification_exigee, reglages_differents, resume_reglages
 from core.services import comptes, rgpd
 from core.services import emails as services_emails
 
@@ -164,7 +164,9 @@ def ajouter_collegue(request):
         d = form.cleaned_data
         if request.POST.get("confirme") != "1":
             return render(request, "administration/collegue_recap.html",
-                          {"form": form, "d": d, "resume": resume_reglages(d["profil"])})
+                          {"form": form, "d": d, "resume": resume_reglages(d["profil"]),
+                           "double_exigee": d["profil"].double_authentification
+                           or not acces_pointage_seul(d["profil"])})
         try:
             agent = comptes.creer(request.user, d["email"], d["nom_complet"], d["profil"], d["mode_connexion"],
                                   form.identifiant_externe)
@@ -191,6 +193,7 @@ def compte(request, uuid):
         "resume": resume_reglages(agent, len(secteurs)),
         "ajuste": reglages_differents(agent),
         "est_moi": agent.pk == request.user.pk,
+        "double_exigee": double_authentification_exigee(agent),
     })
 
 
@@ -298,6 +301,12 @@ def modeles(request):
     lignes = [{"question": colonnes[0][i]["question"],
                "cases": [{**c[i], "profil": m.nom} for c, m in zip(colonnes, modeles, strict=True)]}
               for i in range(len(colonnes[0]))] if modeles else []
+    if modeles:
+        lignes.append({"question": "Double authentification à la connexion", "cases": [
+            {"court": "Double authentification", "profil": m.nom, "reponse": "Obligatoire", "etat": "oui"}
+            if m.double_authentification else
+            {"court": "Double authentification", "profil": m.nom, "reponse": "Pas demandée", "etat": "non"}
+            for m in modeles]})
     return render(request, "administration/modeles.html", {"modeles": modeles, "lignes": lignes})
 
 
@@ -306,13 +315,20 @@ def modele(request, code):
     _section(request)
     instance = get_object_or_404(ModeleDroits, code=code)
     identite = ProfilForm(request.POST or None, instance=instance,
-                          initial={"nom": instance.nom, "description": instance.description})
+                          initial={"nom": instance.nom, "description": instance.description,
+                                   "double_authentification": instance.double_authentification})
     form = DroitsForm(request.POST or None, initial=instance.droits_dict())
-    if request.method == "POST" and identite.is_valid() and form.is_valid():
+    if (request.method == "POST" and identite.is_valid() and form.is_valid()
+            and identite.verifier_double_authentification(form.champs_droits())):
         changements = comptes.modifier_modele(request.user, instance, form.champs_droits(),
-                                              identite.cleaned_data["nom"], identite.cleaned_data["description"])
-        messages.success(request, "Profil enregistré. Il s’appliquera aux prochains comptes."
-                         if changements else "Rien n’a changé.")
+                                              identite.cleaned_data["nom"], identite.cleaned_data["description"],
+                                              identite.cleaned_data["double_authentification"])
+        texte = "Profil enregistré. Il s’appliquera aux prochains comptes." if changements else "Rien n’a changé."
+        if "double_authentification" in changements:
+            nb = Agent.objects.filter(profil=instance).count()
+            texte += (" La double authentification, elle, vaut dès maintenant pour les comptes qui ont ce profil "
+                      f"({nb})." if nb else "")
+        messages.success(request, texte)
         return redirect("administration:modeles")
     return render(request, "administration/modele.html", {
         "modele": instance, "form": form, "identite": identite,
@@ -329,11 +345,14 @@ def modele_creer(request):
     initial = depuis.droits_dict() if depuis else {
         "niveau_general": Niveau.LECTURE, "acces_coordonnees": "aucune", "participants": Niveau.AUCUN,
     }
-    identite = ProfilForm(request.POST or None)
+    identite = ProfilForm(request.POST or None,
+                          initial={"double_authentification": depuis.double_authentification if depuis else True})
     form = DroitsForm(request.POST or None, initial=initial)
-    if request.method == "POST" and identite.is_valid() and form.is_valid():
+    if (request.method == "POST" and identite.is_valid() and form.is_valid()
+            and identite.verifier_double_authentification(form.champs_droits())):
         nouveau = comptes.creer_modele(request.user, identite.cleaned_data["nom"],
-                                       identite.cleaned_data["description"], form.champs_droits())
+                                       identite.cleaned_data["description"], form.champs_droits(),
+                                       identite.cleaned_data["double_authentification"])
         messages.success(request, f"Profil « {nouveau.nom} » créé : il est proposé à « Ajouter un collègue ».")
         return redirect("administration:modeles")
     return render(request, "administration/modele.html", {

@@ -14,6 +14,8 @@ Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur s
 - Un intervenant extérieur n'a pas de compte : il pointe avec un lien personnel (core/services/lien_pointage.py).
 - Coordonnées des participants : aucune / celles de ses secteurs (personne inscrite, ou l'ayant été, à une séance
   d'une activité que l'agent peut lire) / toutes.
+- Double authentification : obligatoire, sauf pour un compte dont le profil la rend facultative ET dont les droits
+  réels restent limités au pointage (`double_authentification_exigee`).
 """
 
 import functools
@@ -316,3 +318,35 @@ def reglages_differents(agent):
     if any(getattr(agent, champ) != getattr(agent.profil, champ) for champ in CHAMPS_DROITS):
         return True
     return DroitSecteur.objects.filter(agent=agent).exists()
+
+
+# --- Double authentification ---------------------------------------------------------------------------------
+
+DROITS_D_ADMINISTRATION = ("statistiques", "referentiels", "parametres", "journal", "comptes", "donnees_personnelles")
+
+
+def acces_pointage_seul(r):
+    """Vrai si les réglages `r` (compte, profil ou dict de droits) se limitent au pointage : ni fiches, ni
+    coordonnées, ni modification des séances, ni statistiques, ni administration. La personne ne voit que le nom
+    et le prénom des inscrits des séances qu'elle peut lire (et peut ajouter sur place les personnes éligibles des
+    activités qu'elle anime)."""
+    def valeur(champ):
+        return r[champ] if isinstance(r, dict) else getattr(r, champ)
+
+    return (
+        valeur("participants") == Niveau.AUCUN
+        and valeur("acces_coordonnees") == AccesCoordonnees.AUCUNE
+        and valeur("niveau_general") != Niveau.MODIFICATION
+        and not any(valeur(champ) for champ in DROITS_D_ADMINISTRATION)
+    )
+
+
+def double_authentification_exigee(agent):
+    """La double authentification est demandée à la connexion, sauf si le profil du compte la rend facultative et
+    que les droits du compte (ajustés ou non, exceptions par secteur comprises) restent limités au pointage."""
+    profil = agent.profil
+    if profil is None or profil.double_authentification:
+        return True
+    if not acces_pointage_seul(agent):
+        return True
+    return DroitSecteur.objects.filter(agent=agent, niveau=Niveau.MODIFICATION).exists()

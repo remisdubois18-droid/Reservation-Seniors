@@ -8,6 +8,10 @@ Déroulé :
 3. Seulement alors : `login()` de Django, nouvelle clé de session et drapeau `mfa_verifie` (contrôlé par
    core.middleware.LoginRequiredMiddleware sur toutes les pages).
 
+Exception : un compte dont le profil rend la double authentification facultative et dont les droits restent
+limités au pointage (core.permissions.double_authentification_exigee) est connecté dès l'étape 1. Sa session est
+marquée « sans code » : si ses droits changent, elle est fermée à la requête suivante (LoginRequiredMiddleware).
+
 Verrouillage progressif du compte : tous les 5 échecs consécutifs (mot de passe ou code), suspension de 1, 5,
 15 puis 60 minutes. Compte rattaché à l'annuaire : 3 échecs suffisent pour une suspension de 30 minutes, pour ne
 jamais faire verrouiller le compte de l'agent dans l'annuaire de la collectivité. En plus, limite par adresse IP
@@ -24,7 +28,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from accounts import codes_secours, directory, totp
 from core import journal, timeutils
 from core.journal import C
-from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA
+from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA, SESSION_SANS_CODE
 from core.models import Agent, ModeConnexion
 from core.security import noter_echec_ip
 
@@ -143,8 +147,9 @@ def verifier_code(request, agent, code):
     return False
 
 
-def terminer_connexion(request, agent):
-    """Seul appelant de login() : la double authentification est faite."""
+def terminer_connexion(request, agent, sans_code=False):
+    """Seul appelant de login() : la double authentification est faite, ou n'est pas demandée à ce compte
+    (`sans_code`, voir double_authentification_exigee)."""
     suite = request.session.get(SESSION_SUITE)
     for cle in (SESSION_AGENT, SESSION_DEBUT, SESSION_SUITE, SESSION_SECRET, SESSION_MFA_EXTERNE):
         request.session.pop(cle, None)
@@ -154,7 +159,12 @@ def terminer_connexion(request, agent):
     request.session[SESSION_MFA] = True
     request.session[SESSION_CONNEXION_LE] = maintenant
     request.session[SESSION_ACTIVITE] = maintenant
-    journal.noter(request, C.CONNEXION, "connexion", "Connexion", cible_agent=agent)
+    if sans_code:
+        request.session[SESSION_SANS_CODE] = True
+        journal.noter(request, C.CONNEXION, "connexion",
+                      f"Connexion sans double authentification (profil « {agent.profil} »)", cible_agent=agent)
+    else:
+        journal.noter(request, C.CONNEXION, "connexion", "Connexion", cible_agent=agent)
     return suite
 
 

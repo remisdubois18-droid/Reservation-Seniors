@@ -14,6 +14,7 @@ from core.models import (
     Niveau,
     Parametres,
 )
+from core.permissions import acces_pointage_seul
 
 CHOIX_SECTEUR = [("", "Comme le niveau général"), *Niveau.choices]
 CHOIX_SECTEUR_ACTIVITE = [("", "Comme son site"), *Niveau.choices]
@@ -90,10 +91,26 @@ class ProfilForm(forms.Form):
         label="Pour qui ? (une phrase)", max_length=250, required=False,
         help_text="Affichée quand on choisit le rôle d’un nouveau collègue.",
     )
+    double_authentification = forms.BooleanField(
+        label="Double authentification obligatoire à la connexion", required=False, initial=True,
+        help_text="Décochable seulement pour un profil limité au pointage : ni fiches, ni téléphone ni e-mail des "
+                  "participants, ni modification des séances, ni statistiques, ni administration. La personne ne "
+                  "voit alors que le nom et le prénom des inscrits, et se connecte avec son seul mot de passe.",
+    )
 
     def __init__(self, *args, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance = instance
+
+    def verifier_double_authentification(self, droits):
+        """À appeler quand les deux formulaires (nom du rôle, droits) sont valides : la double authentification
+        ne peut être facultative que pour un profil limité au pointage."""
+        if not self.cleaned_data.get("double_authentification", True) and not acces_pointage_seul(droits):
+            self.add_error("double_authentification", "Ce profil a plus de droits que le pointage : la double "
+                                                       "authentification reste obligatoire. Cochez la case, ou "
+                                                       "limitez les droits au pointage.")
+            return False
+        return True
 
     def clean_nom(self):
         nom = self.cleaned_data["nom"].strip()

@@ -157,7 +157,7 @@ class Collegues(TestAvecHeure):
             "nom": ModeleDroits.objects.get(code="agent").nom,
             "niveau_general": "modification", "acces_coordonnees": "toutes", "participants": "modification",
             "peut_pointer": "on", "statistiques": "on", "referentiels": "on", "parametres": "on", "journal": "on",
-            "donnees_personnelles": "on",  # « comptes » décoché : l'administration l'a décidé
+            "donnees_personnelles": "on", "double_authentification": "on",  # « comptes » décoché exprès
         })
         self.assertFalse(ModeleDroits.objects.get(code="agent").comptes)
 

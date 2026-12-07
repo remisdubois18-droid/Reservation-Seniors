@@ -28,8 +28,9 @@ from accounts.mails import envoyer_lien_mot_de_passe
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
 from core.journal import C
-from core.middleware import SESSION_EXPIREE, est_connecte
+from core.middleware import SESSION_CODE_DEMANDE, SESSION_EXPIREE, est_connecte
 from core.models import Agent, ModeConnexion
+from core.permissions import double_authentification_exigee
 from core.security import ip_bloquee
 
 EMETTEUR = "Activités Seniors"
@@ -56,6 +57,7 @@ def connexion(request):
         return redirect("accueil:jour")
     suite = services.suite_sure(request, request.GET.get("suite") or request.POST.get("suite"))
     expiree = request.session.pop(SESSION_EXPIREE, False)
+    code_demande = request.session.pop(SESSION_CODE_DEMANDE, False)
     form = ConnexionForm(request.POST or None)
     erreur = None
     if request.method == "POST" and form.is_valid():
@@ -67,6 +69,8 @@ def connexion(request):
             )
             if issue == services.OK:
                 services.demarrer_etape_code(request, agent, suite)
+                if not double_authentification_exigee(agent):
+                    return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
                 if agent.a_double_authentification:
                     return redirect("accounts:code")
                 return redirect("accounts:activation")
@@ -74,7 +78,7 @@ def connexion(request):
     return render(
         request,
         "accounts/connexion.html",
-        _contexte_connexion(form=form, erreur=erreur, suite=suite or "", expiree=expiree),
+        _contexte_connexion(form=form, erreur=erreur, suite=suite or "", expiree=expiree, code_demande=code_demande),
     )
 
 
@@ -234,6 +238,8 @@ def oidc_retour(request):
         ).first()
         if agent is not None and not services.est_suspendu(agent):
             services.demarrer_etape_code(request, agent, mfa_externe=resultat.mfa)
+            if not double_authentification_exigee(agent):
+                return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
             if settings.SENIORS_OIDC_TRUST_MFA and resultat.mfa:
                 suite = services.terminer_connexion(request, agent)
                 return redirect(suite or "accueil:jour")
@@ -251,7 +257,8 @@ def mon_compte(request):
     return render(
         request,
         "accounts/mon_compte.html",
-        {"restants": codes_secours.restants(request.user), "local": request.user.mode_connexion == ModeConnexion.LOCAL},
+        {"restants": codes_secours.restants(request.user), "local": request.user.mode_connexion == ModeConnexion.LOCAL,
+         "double_exigee": double_authentification_exigee(request.user)},
     )
 
 

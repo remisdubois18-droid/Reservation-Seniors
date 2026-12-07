@@ -7,7 +7,7 @@ from core.tests.fabriques import TestAvecHeure, connecter, creer_agent
 
 DROITS_ACCUEIL = {
     "niveau_general": Niveau.LECTURE, "acces_coordonnees": "toutes", "participants": Niveau.MODIFICATION,
-    "peut_pointer": "on",
+    "peut_pointer": "on", "double_authentification": "on",
 }
 
 
@@ -45,7 +45,7 @@ class ProfilsPreregles(TestAvecHeure):
         profil = ModeleDroits.objects.get(code="gestionnaire")
         self.client.post(f"/administration/profils/{profil.code}/", {
             "nom": "Coordination", "description": "Organise les activités.", **profil.droits_dict(),
-            "peut_pointer": "on" if profil.peut_pointer else "",
+            "peut_pointer": "on" if profil.peut_pointer else "", "double_authentification": "on",
         })
         profil.refresh_from_db()
         self.assertEqual((profil.nom, profil.code), ("Coordination", "gestionnaire"))
