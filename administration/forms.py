@@ -1,11 +1,13 @@
 """Formulaires de l'administration (comptes, droits, paramètres, e-mails, journal)."""
 
 from django import forms
+from django.db.models import Q
 
 from accounts import directory, oidc
 from core.models import (
     Activite,
     Agent,
+    EmailAutomatique,
     Ensemble,
     Evenement,
     ModeConnexion,
@@ -15,6 +17,7 @@ from core.models import (
     Parametres,
 )
 from core.permissions import acces_pointage_seul
+from core.services import emails, emails_automatiques
 
 CHOIX_SECTEUR = [("", "Comme le niveau général"), *Niveau.choices]
 CHOIX_SECTEUR_ACTIVITE = [("", "Comme son site"), *Niveau.choices]
@@ -249,6 +252,119 @@ class ModeleEmailForm(forms.ModelForm):
             f"Adresse du service : {adresse_service}." if adresse_service
             else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
         )
+
+
+class ActivitesChoix(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.nom} – {obj.ensemble.nom}" + ("" if obj.actif else " (archivée)")
+
+
+class EmailAutomatiqueForm(forms.ModelForm):
+    """E-mail créé par l'administration : nom, moment, destinataires, activités concernées, envoi et texte."""
+
+    activites = ActivitesChoix(
+        label="Activités", queryset=Activite.objects.none(), required=False, widget=forms.CheckboxSelectMultiple
+    )
+
+    class Meta:
+        model = EmailAutomatique
+        fields = ["nom", "moment", "delai", "unite", "destinataires", "portee", "sites", "activites", "actif",
+                  "copie_service", "sujet", "corps"]
+        widgets = {
+            "moment": forms.RadioSelect,
+            "unite": forms.RadioSelect,
+            "destinataires": forms.RadioSelect,
+            "portee": forms.RadioSelect,
+            "sites": forms.CheckboxSelectMultiple,
+            "corps": forms.Textarea(attrs={"rows": 12}),
+        }
+        labels = {
+            "nom": "Nom de l’e-mail",
+            "moment": "Quand l’envoyer ?",
+            "delai": "Combien de temps avant ou après la séance ?",
+            "unite": "Compté en",
+            "destinataires": "À qui l’envoyer après la séance ?",
+            "portee": "Pour quelles activités ?",
+            "sites": "Sites",
+        }
+        help_texts = {
+            "nom": "Pour le retrouver dans la liste et dans le suivi des e-mails. Les participants ne le voient pas.",
+            "moment": "À l’inscription : une seule fois, même pour une inscription chaque semaine. Avant la séance : "
+            "une personne inscrite plus tard le reçoit aussitôt, tant que la séance n’a pas commencé.",
+            "delai": "De 1 à 168 heures, ou de 1 à 60 jours.",
+            "destinataires": "Présents et absents d’après le pointage : sans pointage validé, l’e-mail attend le "
+            "pointage, au plus 7 jours.",
+            "portee": "Choisir des sites concerne aussi les activités créées plus tard sur ces sites.",
+            "actif": "Décochez pour suspendre l’envoi sans perdre le texte.",
+        }
+
+    def __init__(self, *args, adresse_service="", **kwargs):
+        super().__init__(*args, **kwargs)
+        deja = self.instance.activites.all() if self.instance.pk else Activite.objects.none()
+        self.fields["activites"].queryset = (
+            Activite.objects.filter(Q(actif=True) | Q(pk__in=deja))
+            .select_related("ensemble").order_by("ensemble__ordre", "ensemble__nom", "nom")
+        )
+        self.fields["sites"].queryset = Ensemble.objects.order_by("ordre", "nom")
+        # Champs qui ne valent que pour certains choix : obligatoires seulement pour ces choix (à l'écran, ils ne
+        # s'affichent que pour eux) ; sinon, la valeur par défaut (voir clean).
+        moment = self.data.get("moment") if self.is_bound else None
+        portee = self.data.get("portee") if self.is_bound else None
+        M, P = EmailAutomatique.Moment, EmailAutomatique.Portee
+        for champ, condition, message in (
+            ("delai", moment in (M.AVANT, M.APRES), "Indiquez le délai."),
+            ("unite", moment in (M.AVANT, M.APRES), "Choisissez heures ou jours."),
+            ("destinataires", moment == M.APRES, "Choisissez à qui l’envoyer."),
+            ("sites", portee == P.SITES, "Cochez au moins un site."),
+            ("activites", portee == P.ACTIVITES, "Cochez au moins une activité."),
+        ):
+            self.fields[champ].required = condition or not self.is_bound
+            self.fields[champ].error_messages["required"] = message
+        self.fields["copie_service"].help_text = (
+            f"Adresse du service : {adresse_service}. Une copie par personne : à éviter pour un e-mail envoyé à "
+            "beaucoup de monde." if adresse_service
+            else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
+        )
+
+    def clean_nom(self):
+        nom = " ".join(self.cleaned_data["nom"].split())
+        autres = EmailAutomatique.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk)
+        if autres.exists() or nom.casefold() in {libelle.casefold() for libelle in emails.LIBELLES_CODE.values()}:
+            raise forms.ValidationError("Un e-mail porte déjà ce nom.")
+        return nom
+
+    def clean(self):
+        donnees = super().clean()
+        moment = donnees.get("moment")
+        if moment == EmailAutomatique.Moment.INSCRIPTION:
+            donnees["delai"] = None
+        elif moment:
+            unite = donnees["unite"] = donnees.get("unite") or EmailAutomatique.Unite.JOURS
+            maximum = emails_automatiques.DELAI_MAX[unite]
+            delai = donnees.get("delai")
+            if delai is not None and not 1 <= delai <= maximum:
+                self.add_error("delai", f"Entre 1 et {maximum} {EmailAutomatique.Unite(unite).label}.")
+        if moment != EmailAutomatique.Moment.APRES or not donnees.get("destinataires"):
+            donnees["destinataires"] = EmailAutomatique.Destinataires.INSCRITS
+        if not donnees.get("unite"):
+            donnees["unite"] = EmailAutomatique.Unite.JOURS
+        portee = donnees.get("portee")
+        if portee != EmailAutomatique.Portee.SITES:
+            donnees["sites"] = Ensemble.objects.none()
+        if portee != EmailAutomatique.Portee.ACTIVITES:
+            donnees["activites"] = Activite.objects.none()
+        if moment:
+            permis = emails_automatiques.reperes(moment)
+            for champ in ("sujet", "corps"):
+                inconnus = sorted(emails.reperes_utilises(donnees.get(champ)) - set(permis))
+                if "annulation" in inconnus:
+                    self.add_error(champ, "Le lien d’annulation n’a plus de sens après la séance : retirez "
+                                          "{annulation}.")
+                    inconnus.remove("annulation")
+                if inconnus:
+                    liste = ", ".join("{" + r + "}" for r in inconnus)
+                    self.add_error(champ, f"Repère inconnu : {liste}. Vérifiez l’orthographe (liste ci-dessus).")
+        return donnees
 
 
 class AnnulationParLienForm(forms.ModelForm):

@@ -117,6 +117,25 @@
     });
   }
 
+  // Blocs affichés selon un choix : <div data-montrer-si="moment=avant,apres"> n'apparaît que si le bouton « moment »
+  // coché vaut « avant » ou « après ». Sans JavaScript, tout reste affiché et le serveur ignore ce qui ne sert pas.
+  function blocsConditionnels() {
+    document.querySelectorAll('[data-montrer-si]').forEach(function (bloc) {
+      var form = bloc.closest('form');
+      var regle = bloc.dataset.montrerSi.split('=');
+      if (!form || regle.length !== 2) return;
+      var valeurs = regle[1].split(',');
+      function appliquer() {
+        var coche = form.querySelector('input[name="' + regle[0] + '"]:checked');
+        bloc.hidden = !coche || valeurs.indexOf(coche.value) < 0;
+      }
+      form.querySelectorAll('input[name="' + regle[0] + '"]').forEach(function (r) {
+        r.addEventListener('change', appliquer);
+      });
+      appliquer();
+    });
+  }
+
   // Boutons « Imprimer »
   function impressions() {
     document.querySelectorAll('[data-imprimer]').forEach(function (b) {
@@ -128,6 +147,7 @@
     fondreMessages();
     confirmations();
     filtres();
+    blocsConditionnels();
     lieuxDuSite();
     impressions();
   });

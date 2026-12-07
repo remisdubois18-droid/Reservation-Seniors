@@ -18,7 +18,14 @@ from core.models.comptes import (
 )
 from core.models.inscriptions import Inscription, SerieInscriptions
 from core.models.journal import Evenement
-from core.models.parametres import AContacter, EmailEnFile, ModeleEmail, Parametres
+from core.models.parametres import (
+    AContacter,
+    EmailAutomatique,
+    EmailEnFile,
+    EnvoiAutomatique,
+    ModeleEmail,
+    Parametres,
+)
 from core.models.participants import Adhesion, Participant
 from core.models.pointage import (
     CorrectionPointage,
@@ -41,8 +48,10 @@ __all__ = [
     "CodeSecours",
     "CorrectionPointage",
     "DroitSecteur",
+    "EmailAutomatique",
     "EmailEnFile",
     "Ensemble",
+    "EnvoiAutomatique",
     "EnvoiHorsConnexion",
     "Evenement",
     "FeuillePointage",

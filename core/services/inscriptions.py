@@ -22,7 +22,7 @@ from core.models import (
     Seance,
     SerieInscriptions,
 )
-from core.services import absences, emails
+from core.services import absences, emails, emails_automatiques
 
 Statut = Inscription.Statut
 
@@ -466,6 +466,7 @@ def promouvoir(seance, acteur=None):
                                   detail=f"Inscrit(e) depuis la liste d’attente : {libelle_seance(seance)}")
         if isinstance(message, EmailEnFile):
             emails.rappel_deja_du([candidate])
+        emails_automatiques.a_l_inscription(candidate.participant, [candidate])
         promues.append(candidate)
     renumeroter(seance)
     return promues

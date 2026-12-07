@@ -34,6 +34,7 @@ from core.models import (
     CHAMPS_DROITS,
     AContacter,
     Agent,
+    EmailAutomatique,
     EmailEnFile,
     EnvoiHorsConnexion,
     Evenement,
@@ -45,7 +46,7 @@ from core.models import (
 )
 from core.models.participants import nouveau_jeton
 from core.permissions import acces_pointage_seul, double_authentification_exigee, reglages_differents, resume_reglages
-from core.services import comptes, rgpd
+from core.services import comptes, emails_automatiques, rgpd
 from core.services import emails as services_emails
 
 
@@ -113,7 +114,7 @@ def accueil(request):
     if d.peut_gerer_parametres():
         messages_reglages += [
             ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
-             "Confirmation, rappel, lien d’annulation"),
+             "Confirmation, rappel, lien d’annulation, e-mails à créer"),
             ("sliders", "Régler les paramètres", reverse("administration:parametres"),
              "Délais, seuil d’absences, renouvellement, conservation"),
         ]
@@ -397,7 +398,8 @@ def parametres(request):
 
 @exige(lambda d: d.peut_gerer_parametres())
 def emails(request):
-    """Régler les e-mails : lesquels sont envoyés, quand, avec ou sans copie au service ; lien d'annulation."""
+    """Régler les e-mails : lesquels sont envoyés, quand, avec ou sans copie au service ; lien d'annulation ; e-mails
+    créés par l'administration."""
     _section(request)
     modeles = {m.code: m for m in ModeleEmail.objects.all()}
     depuis = timeutils.now() - dt.timedelta(days=30)
@@ -410,12 +412,17 @@ def emails(request):
          "information": code in services_emails.INFORMATION}
         for code in services_emails.ORDRE if code in modeles
     ]
+    crees = [
+        {"email": e, "quand": emails_automatiques.quand(e), "activites": emails_automatiques.activites_concernees(e),
+         "envoyes": envoyes.get(e.code, 0)}
+        for e in EmailAutomatique.objects.prefetch_related("sites", "activites")
+    ]
     file = {
         "a_envoyer": EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER).count(),
         "echecs": EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC, cree_le__gte=depuis).count(),
     }
     return render(request, "administration/emails.html",
-                  {"lignes": lignes, "parametres": Parametres.charger(), "file": file})
+                  {"lignes": lignes, "crees": crees, "parametres": Parametres.charger(), "file": file})
 
 
 REGLAGES_EMAIL = ("actif", "copie_service", "delai_heures")

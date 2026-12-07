@@ -109,6 +109,85 @@ class ModeleEmail(models.Model):
         verbose_name = "modèle d'e-mail"
 
 
+class EmailAutomatique(models.Model):
+    """E-mail créé par l'administration : envoyé à l'inscription, avant ou après les séances des activités choisies
+    (core/services/emails_automatiques.py). Les cinq e-mails de ModeleEmail, eux, sont prévus par l'application."""
+
+    class Moment(models.TextChoices):
+        INSCRIPTION = "inscription", "À l’inscription"
+        AVANT = "avant", "Avant la séance"
+        APRES = "apres", "Après la séance"
+
+    class Unite(models.TextChoices):
+        HEURES = "heures", "heures"
+        JOURS = "jours", "jours"
+
+    class Destinataires(models.TextChoices):
+        INSCRITS = "inscrits", "Toutes les personnes inscrites"
+        PRESENTS = "presents", "Les personnes venues (pointées présentes)"
+        ABSENTS = "absents", "Les personnes inscrites qui ne sont pas venues (pointées absentes)"
+
+    class Portee(models.TextChoices):
+        TOUTES = "toutes", "Toutes les activités"
+        SITES = "sites", "Les activités de certains sites"
+        ACTIVITES = "activites", "Certaines activités"
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    nom = models.CharField("nom de l’e-mail", max_length=80, unique=True)
+    moment = models.CharField("moment de l’envoi", max_length=12, choices=Moment.choices, default=Moment.AVANT)
+    delai = models.PositiveSmallIntegerField(
+        "délai", null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(168)]
+    )
+    unite = models.CharField("unité du délai", max_length=6, choices=Unite.choices, default=Unite.JOURS)
+    # Après la séance seulement : avant la séance et à l'inscription, l'e-mail va aux personnes inscrites.
+    destinataires = models.CharField(
+        "destinataires", max_length=10, choices=Destinataires.choices, default=Destinataires.INSCRITS
+    )
+    portee = models.CharField("activités concernées", max_length=10, choices=Portee.choices, default=Portee.TOUTES)
+    sites = models.ManyToManyField("core.Ensemble", verbose_name="sites", blank=True, related_name="+")
+    activites = models.ManyToManyField("core.Activite", verbose_name="activités", blank=True, related_name="+")
+    sujet = models.CharField("objet", max_length=200)
+    corps = models.TextField("texte", max_length=4000)
+    actif = models.BooleanField("envoyer cet e-mail", default=True)
+    # Dernière mise en service : un e-mail « après la séance » ne part jamais pour une séance dont l'heure d'envoi
+    # est antérieure (sinon, créer l'e-mail l'enverrait pour tout l'historique).
+    actif_depuis = models.DateTimeField(null=True, blank=True, editable=False)
+    copie_service = models.BooleanField("mettre l’adresse générique du service en copie", default=False)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    modifie_le = models.DateTimeField(auto_now=True)
+    modifie_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "e-mail automatique"
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def code(self):
+        """Code des messages en file (EmailEnFile.code) : « auto_12 »."""
+        return f"{PREFIXE_AUTOMATIQUE}{self.pk}"
+
+
+PREFIXE_AUTOMATIQUE = "auto_"
+
+
+class EnvoiAutomatique(models.Model):
+    """Un e-mail automatique traité pour une personne et une séance : il ne part jamais deux fois."""
+
+    email = models.ForeignKey(EmailAutomatique, on_delete=models.CASCADE, related_name="envois")
+    participant = models.ForeignKey("core.Participant", on_delete=models.CASCADE, related_name="+")
+    seance = models.ForeignKey("core.Seance", on_delete=models.CASCADE, related_name="+")
+    le = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["email", "participant", "seance"], name="envoi_automatique_unique"),
+        ]
+
+
 class EmailEnFile(models.Model):
     """File d'envoi des e-mails, avec nouvelles tentatives (commande envoyer_emails, timer systemd)."""
 

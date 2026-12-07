@@ -78,6 +78,10 @@ RAISON_DU_CODE = {
 INFORMATION = tuple(RAISON_DU_CODE)
 
 
+def reperes_utilises(texte):
+    return set(_REPERE.findall(texte or ""))
+
+
 def remplacer(texte, valeurs):
     return _REPERE.sub(lambda m: str(valeurs[m.group(1)]) if m.group(1) in valeurs else m.group(0), texte)
 
@@ -252,6 +256,10 @@ def confirmer_inscriptions(participant, inscriptions):
                            seances="\n".join(ligne_seance(i.seance, i) for i in citees))
     if email is not None:
         rappel_deja_du(inscrites)
+    # E-mails créés par l'administration pour le moment « à l'inscription » (même si la confirmation est désactivée).
+    from core.services import emails_automatiques
+
+    emails_automatiques.a_l_inscription(participant, inscrites)
     return email
 
 
@@ -315,6 +323,9 @@ def oublier_rappels(seance, horaire_change=True):
     personnes = set(en_file.values_list("participant_id", flat=True))
     en_file.update(statut=EmailEnFile.Statut.INUTILE)
     inscrits = seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT)
+    from core.services import emails_automatiques
+
+    emails_automatiques.oublier_avant(seance)
     if horaire_change and heure_du_rappel(seance) > _utc(timeutils.now()):
         inscrits.update(rappel_le=None)
     elif personnes:
@@ -334,6 +345,23 @@ def rappel_encore_utile(message):
     ).exists()
 
 
+def _libelle(code):
+    """Nom lisible de l'e-mail pour le journal (« Rappel avant la séance », nom d'un e-mail créé…)."""
+    from core.services import emails_automatiques
+
+    return emails_automatiques.libelle(code, emails_automatiques.libelles()) if code else "e-mail"
+
+
+def _encore_utile(message):
+    from core.services import emails_automatiques
+
+    if message.code == Code.RAPPEL_SEANCE:
+        return rappel_encore_utile(message)
+    if emails_automatiques.est_automatique(message.code):
+        return emails_automatiques.encore_utile(message)
+    return True
+
+
 def envoyer_file(limite=100):
     """Envoie les e-mails dus. Renvoie (envoyés, échecs de cette passe, abandons définitifs de cette passe)."""
     envoyes = echecs = abandons = 0
@@ -348,7 +376,7 @@ def envoyer_file(limite=100):
             message = EmailEnFile.objects.select_for_update(skip_locked=True).filter(pk=pk).first()
             if message is None or message.statut != EmailEnFile.Statut.A_ENVOYER:
                 continue
-            if message.code == Code.RAPPEL_SEANCE and not rappel_encore_utile(message):
+            if not _encore_utile(message):
                 message.statut = EmailEnFile.Statut.INUTILE
                 message.save(update_fields=["statut"])
                 continue
@@ -376,13 +404,13 @@ def envoyer_file(limite=100):
                         ).exists()
                         journal.noter(None, C.EMAIL, "copie_abandonnee",
                                       f"Copie au service non remise après {message.tentatives} tentatives "
-                                      f"({message.code or 'e-mail'}) : vérifier l’adresse du service"
+                                      f"({_libelle(message.code)}) : vérifier l’adresse du service"
                                       + (" (la personne a reçu son e-mail)" if recu else ""),
                                       participant=message.participant)
                     else:
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "
-                                      f"({message.code or 'e-mail'}) : prévenir la personne par téléphone",
+                                      f"({_libelle(message.code)}) : prévenir la personne par téléphone",
                                       participant=message.participant)
                         _a_prevenir(message, f"« {message.sujet} » non remis : "
                                              f"{explication_erreur(message.derniere_erreur)[1]}")
@@ -466,7 +494,12 @@ def peut_etre_renvoye(message):
     if message.statut != EmailEnFile.Statut.ECHEC:
         return False
     if message.seance is not None and message.seance.est_commencee():
-        return False  # trop tard : confirmation, rappel ou changement d'une séance déjà commencée
+        # Trop tard : confirmation, rappel ou changement d'une séance déjà commencée. Un e-mail créé par
+        # l'administration pour « après la séance » peut, lui, être renvoyé.
+        from core.services import emails_automatiques
+
+        if not emails_automatiques.apres_la_seance(message.code):
+            return False
     return message.participant_id is not None or message.est_copie or message.code == "lien_pointage"
 
 
