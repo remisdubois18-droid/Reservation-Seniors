@@ -35,7 +35,10 @@ class LieuxDuSiteMixin:
             lieux = Lieu.objects.filter(actif=True, sites=activite.ensemble_id)
             if lieu_actuel is not None:
                 lieux = lieux | Lieu.objects.filter(pk=lieu_actuel.pk)
-            self.fields["lieu"].queryset = lieux.distinct().order_by("nom")
+            lieux = lieux.distinct().order_by("nom").prefetch_related("sites")
+            libelles = Lieu.libelles(lieux)
+            self.fields["lieu"].queryset = lieux
+            self.fields["lieu"].label_from_instance = lambda lieu: libelles.get(lieu.pk, lieu.nom)
             self.fields["lieu"].help_text = (
                 f"Lieux du site « {activite.ensemble} » (Administration → Sites et lieux)." if lieux.exists()
                 else f"Aucun lieu n’est rattaché au site « {activite.ensemble} » : ajoutez-en un dans Administration → "

@@ -4,9 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [0.2.3] — 2026-12-04
 
-Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). La base ne change que d'un
-texte (migration 0022 : description d'un rôle) ; l'ancienne version fonctionne avec, le retour du code suffit. Sans
-relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy Manager). La base change peu
+(migration 0022 : description d'un rôle ; migration 0023 : le nom d'un lieu n'est plus unique pour tout le service) ;
+l'ancienne version fonctionne avec, le retour du code suffit. Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
 
 - **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
   collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,
@@ -16,6 +16,13 @@ relais, l'installation reste celle d'avant. Mise à jour pas à pas : `docs/expl
   trancher avec le métier », « Point ouvert PO-… », « RG-… », « Adresse encore à créer ») : la carte des paramètres
   s'appelle « Liste d'attente, fiches et renouvellement », les aides disent seulement le réglage par défaut. Le nom
   de l'auteur est remplacé dans la licence et la convention par le champ à remplir `[NOM DE L'AUTEUR]`.
+- **Lieux propres à chaque site** : deux sites peuvent avoir chacun un lieu du même nom (« Salle 1 » de la Maison
+  des Aînés et « Salle 1 » de l'Université du Temps de Vivre) ; ce sont deux lieux distincts, une séance dans l'un
+  n'occupe pas l'autre. Le nom reste unique dans chaque site (majuscules et minuscules confondues, lieux désactivés
+  compris). Un lieu partagé (plusieurs sites cochés) reste un seul lieu pour tous ses sites. En enregistrant un lieu
+  dont le nom existe dans un autre site, un message rappelle que ce sont deux lieux et comment les réunir s'il
+  s'agit de la même salle. Dans les listes de choix, deux lieux du même nom sont suivis de leur site. Les messages
+  à l'écran restent le temps d'être lus (4,5 secondes pour un message court, plus pour un long).
 - **Procédures** : contrôle du certificat du relais (commande `curl` sur `/sante`, date de fin avec `openssl`)
   dans les étapes de vérification.
 

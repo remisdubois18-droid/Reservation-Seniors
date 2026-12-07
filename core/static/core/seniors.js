@@ -11,10 +11,11 @@
     catch (e) { /* rien */ }
   }
 
-  // Messages courts : disparaissent seuls après quelques secondes.
+  // Messages : disparaissent seuls, après 4,5 secondes pour un message court, le temps de le lire pour un long.
   function fondreMessages() {
     document.querySelectorAll('#toasts .toast').forEach(function (t) {
-      setTimeout(function () { t.classList.add('fin'); setTimeout(function () { t.remove(); }, 450); }, 4500);
+      var duree = Math.max(4500, t.textContent.trim().length * 60);
+      setTimeout(function () { t.classList.add('fin'); setTimeout(function () { t.remove(); }, 450); }, duree);
     });
   }
 

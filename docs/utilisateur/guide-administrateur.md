@@ -97,6 +97,13 @@ l'intervenant, avec le droit « Activités, formules, sites, lieux et intervenan
 - un **lieu** est l'endroit précis d'une séance (salle, parc…). Il est rattaché à un ou plusieurs sites (une salle
   partagée sert à plusieurs). « Ajouter un lieu à ce site » le rattache directement.
 
+Le nom d'un lieu est **propre à chaque site** : la Maison des Aînés et l'Université du Temps de Vivre peuvent avoir
+chacune leur « Salle 1 ». Ce sont alors deux lieux distincts : une séance dans l'une n'occupe pas l'autre. Un même
+site ne peut pas avoir deux lieux du même nom. Pour une même salle qui sert à plusieurs sites, on crée **un seul
+lieu** et on coche tous ses sites : il apparaît « partagé », et une séance d'un site y est signalée aux autres
+(« salle déjà prise »). En enregistrant un lieu dont le nom existe déjà dans un autre site, l'application le
+rappelle.
+
 En créant une activité ou une séance, seuls **les lieux de son site** sont proposés. Les participants voient dans
 leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison des Aînés, 12 rue des Tilleuls »).
 
