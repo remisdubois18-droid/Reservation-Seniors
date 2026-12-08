@@ -10,8 +10,12 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
   refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
   identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
 - le mot de passe est transmis tel que saisi, sans normalisation.
+
+`diagnostic` contrôle les réglages pas à pas (commande tester_annuaire : installation, vérification) ; il ne lève
+jamais d'exception non plus.
 """
 
+import re
 import ssl
 import uuid
 from dataclasses import dataclass
@@ -21,6 +25,8 @@ from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 DELAI = 3  # secondes
+DELAI_DIAGNOSTIC = 10  # secondes : le décompte des comptes d'un groupe peut être plus long qu'une connexion
+LIMITE_DECOMPTE = 500
 FILTRE_DEFAUT = "(&(objectClass=person)(!(objectClass=computer)))"
 ATTRIBUT_DEFAUT = "mail"
 ATTRIBUTS_CONNEXION = ("mail", "userPrincipalName")
@@ -92,7 +98,7 @@ def _echapper(valeur):
 
 
 @sensitive_variables("mot_de_passe")
-def _connexion(serveur, utilisateur, mot_de_passe):
+def _connexion(serveur, utilisateur, mot_de_passe, delai=DELAI):
     import ldap3
 
     return ldap3.Connection(
@@ -100,7 +106,7 @@ def _connexion(serveur, utilisateur, mot_de_passe):
         user=utilisateur,
         password=mot_de_passe,
         client_strategy=_strategie(),
-        receive_timeout=DELAI,
+        receive_timeout=delai,
         auto_referrals=False,
         raise_exceptions=False,
         read_only=True,
@@ -152,8 +158,11 @@ def _chercher(serveur, login):
         return Resultat(MAL_CONFIGURE), None
     nom = ""
     for attribut in ("displayName", "cn"):
-        if attribut in entree.entry_attributes and entree[attribut].value:
-            nom = str(entree[attribut].value)[:100]
+        brutes = entree[attribut].raw_values if attribut in entree.entry_attributes else []
+        if brutes and brutes[0]:
+            # Valeur telle que reçue (octets UTF-8) : indépendante de la description des attributs par l'annuaire.
+            brut = brutes[0]
+            nom = (brut.decode("utf-8", "replace") if isinstance(brut, bytes) else str(brut)).strip()[:100]
             break
     return Resultat(TROUVE, identifiant, nom), entree.entry_dn
 
@@ -192,3 +201,137 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         return Resultat(INDISPONIBLE)
     except Exception:  # noqa: BLE001
         return Resultat(INDISPONIBLE)
+
+
+# --- Diagnostic -----------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Etape:
+    reussi: bool
+    libelle: str
+    conseil: str = ""
+
+
+def groupe_du_filtre(filtre):
+    """Nom complet (DN) du groupe exigé par le filtre (« memberOf=… », sous-groupes compris ou non), ou ""."""
+    trouve = re.search(r"\(memberOf(?::[0-9.]+:)?=((?:[^()\\]|\\[0-9A-Fa-f]{2})+)\)", filtre or "")
+    if not trouve:
+        return ""
+    morceaux = re.split(r"(\\[0-9A-Fa-f]{2})", trouve.group(1))
+    brut = b"".join(
+        bytes([int(m[1:], 16)]) if re.fullmatch(r"\\[0-9A-Fa-f]{2}", m) else m.encode("utf-8") for m in morceaux
+    )
+    return brut.decode("utf-8", "replace")
+
+
+def _echec_connexion(erreur):
+    """Étape en échec, en clair, pour une connexion impossible (réseau, certificat)."""
+    texte = str(erreur).lower()
+    if "doesn't match" in texte or "does not match" in texte or "hostname mismatch" in texte:
+        return Etape(False, "Le nom du serveur ne correspond pas au certificat de l'annuaire",
+                     "Indiquez le nom complet du serveur tel qu'il figure dans son certificat (ex. "
+                     "dc01.montlucon.local), et non son adresse IP.")
+    if "certificate" in texte or "certificat" in texte or "ssl" in texte or "tls" in texte:
+        return Etape(False, "Certificat de l'annuaire non reconnu",
+                     "Le fichier du certificat de l'autorité (SENIORS_LDAP_CA_FILE) doit être celui de l'autorité qui "
+                     "a signé le certificat de l'annuaire : demandez-le à la DSI. Vérifiez aussi que la connexion "
+                     "chiffrée (LDAPS) est bien activée sur ce port.")
+    if "timed out" in texte or "timeout" in texte:
+        return Etape(False, "L'annuaire ne répond pas (délai dépassé)",
+                     "Vérifiez le port (636 en général) et que le pare-feu laisse ce serveur joindre l'annuaire.")
+    if "not known" in texte or "getaddrinfo" in texte or "nodename" in texte or "no address" in texte:
+        return Etape(False, "Nom du serveur de l'annuaire inconnu",
+                     "Vérifiez l'orthographe, ou demandez à la DSI le nom exact du serveur.")
+    if "refused" in texte:
+        return Etape(False, "Connexion refusée par le serveur de l'annuaire",
+                     "Le serveur ne répond pas sur ce port : vérifiez le port (636 en général) et que la connexion "
+                     "chiffrée (LDAPS) est activée.")
+    return Etape(False, f"Annuaire injoignable ({type(erreur).__name__})",
+                 "Vérifiez le nom du serveur, le port et le pare-feu. Détail : " + str(erreur)[:200])
+
+
+def _controles(serveur, service, adresse):
+    """Endroit où chercher, groupe, comptes concernés et, si elle est donnée, l'adresse d'un agent."""
+    import ldap3
+
+    base = settings.SENIORS_LDAP_BASE_DN
+    service.search(base, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[], time_limit=DELAI_DIAGNOSTIC)
+    if not service.entries:
+        yield Etape(False, f"Endroit où chercher introuvable : {base}",
+                    "Vérifiez SENIORS_LDAP_BASE_DN (nom complet, ex. OU=Agents,DC=montlucon,DC=local).")
+        return
+    yield Etape(True, f"Endroit où chercher trouvé : {base}")
+    filtre = settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT
+    groupe = groupe_du_filtre(filtre)
+    if groupe:
+        service.search(groupe, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[],
+                       time_limit=DELAI_DIAGNOSTIC)
+        if not service.entries:
+            yield Etape(False, f"Groupe introuvable : {groupe}",
+                        "Vérifiez le nom complet du groupe (propriétés du groupe dans l'annuaire, onglet « Éditeur "
+                        "d'attributs », distinguishedName).")
+            return
+        yield Etape(True, f"Groupe trouvé : {groupe}")
+    service.search(base, filtre, attributes=[], size_limit=LIMITE_DECOMPTE, time_limit=DELAI_DIAGNOSTIC)
+    nombre = len(service.entries)
+    if not nombre:
+        yield Etape(False, "Aucun compte ne peut être rattaché avec ces réglages",
+                    "Le groupe a-t-il des membres actifs ? Sont-ils bien rangés sous l'endroit où chercher ?")
+        return
+    environ = "au moins " if nombre >= LIMITE_DECOMPTE else ""
+    yield Etape(True, f"{environ}{nombre} compte(s) de l'annuaire peuvent être rattachés par l'administrateur")
+    if not adresse:
+        return
+    attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
+    resultat, _dn = _chercher(serveur, adresse)
+    if resultat.statut == TROUVE:
+        yield Etape(True, f"{adresse} trouvée dans l'annuaire : {resultat.nom or '(sans nom affiché)'}")
+    elif resultat.statut == INTROUVABLE:
+        yield Etape(False, f"{adresse} introuvable avec ces réglages",
+                    f"L'adresse doit figurer dans « {attribut} » du compte, et le compte doit être actif, rangé sous "
+                    "l'endroit où chercher et membre du groupe.")
+    elif resultat.statut == AMBIGU:
+        yield Etape(False, f"Plusieurs comptes de l'annuaire ont l'adresse {adresse}",
+                    "Voyez avec la DSI : une adresse ne doit désigner qu'un seul compte.")
+    else:
+        yield Etape(False, f"Le compte de {adresse} n'a pas d'identifiant permanent (objectGUID ou entryUUID)",
+                    "Voyez avec la DSI : l'application s'appuie sur cet identifiant pour reconnaître le compte.")
+
+
+def diagnostic(adresse=""):
+    """Contrôle pas à pas de la connexion à l'annuaire : liste d'`Etape`. Ne lève jamais d'exception."""
+    problemes = problemes_config()
+    if problemes:
+        return [Etape(False, "Réglages de l'annuaire incomplets", " ; ".join(problemes) + ".")]
+    etapes = [Etape(True, f"Réglages complets ({settings.SENIORS_LDAP_URI})")]
+    try:
+        serveur = _serveur()
+        service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD,
+                             delai=DELAI_DIAGNOSTIC)
+        lie = service.bind()
+    except Exception as erreur:  # noqa: BLE001 — réseau, certificat : expliqué en clair
+        etapes.append(_echec_connexion(erreur))
+        return etapes
+    if not lie:
+        code = (service.result or {}).get("result")
+        if code == 49:
+            etapes.append(Etape(False, "Compte de service refusé par l'annuaire",
+                                "Vérifiez son nom (SENIORS_LDAP_BIND_DN) et son mot de passe : compte actif, mot de "
+                                "passe ni expiré ni à changer."))
+        else:
+            etapes.append(Etape(False, f"Connexion du compte de service impossible (code {code})",
+                                "Voyez avec la DSI ; détail : " + str((service.result or {}).get("description", ""))))
+        return etapes
+    etapes.append(Etape(True, "Connexion chiffrée établie, certificat de l'annuaire reconnu"))
+    etapes.append(Etape(True, f"Compte de service accepté ({settings.SENIORS_LDAP_BIND_DN})"))
+    try:
+        etapes.extend(_controles(serveur, service, adresse.strip()))
+    except Exception:  # noqa: BLE001
+        etapes.append(Etape(False, "L'annuaire a cessé de répondre pendant le contrôle", "Réessayez dans un instant."))
+    finally:
+        try:
+            service.unbind()
+        except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
+            pass
+    return etapes

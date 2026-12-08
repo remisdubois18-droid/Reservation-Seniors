@@ -61,6 +61,7 @@ class Annuaire(TestCase):
         resultat = directory.rechercher("jean@ex.fr")
         self.assertEqual(resultat.statut, directory.TROUVE)
         self.assertEqual(resultat.identifiant, GUID)
+        self.assertEqual(resultat.nom, "Jean Dupré")  # nom lisible, accents compris
         self.assertEqual(directory.rechercher("personne@ex.fr").statut, directory.INTROUVABLE)
 
     def test_authentifier(self):
