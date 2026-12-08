@@ -228,7 +228,8 @@ else:
 
 # --- Annuaire LDAP / Active Directory (facultatif) ------------------------
 # SENIORS_LDAP_URI vide (par défaut) = fonction absente. Valeurs lues telles quelles : accounts/directory.py
-# les contrôle (une valeur fautive ferme la fonction sans empêcher le site de démarrer).
+# les contrôle (une valeur fautive ferme la fonction sans empêcher le site de démarrer). SENIORS_LDAP_URI : un serveur,
+# ou plusieurs séparés par des espaces (les suivants servent de secours, dans l'ordre).
 SENIORS_LDAP_URI = env("SENIORS_LDAP_URI", "")
 SENIORS_LDAP_CA_FILE = env("SENIORS_LDAP_CA_FILE", "")
 SENIORS_LDAP_BIND_DN = env("SENIORS_LDAP_BIND_DN", "")

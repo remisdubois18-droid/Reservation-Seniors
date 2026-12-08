@@ -93,6 +93,7 @@ class Diagnostic(SimpleTestCase):
             ("socket connection error while opening: timed out", "L'annuaire ne répond pas (délai dépassé)"),
             ("socket connection error while opening: [Errno -2] Name or service not known",
              "Nom du serveur de l'annuaire inconnu"),
+            ("invalid server address", "Nom du serveur de l'annuaire inconnu"),
             ("socket connection error while opening: [Errno 111] Connection refused",
              "Connexion refusée par le serveur de l'annuaire"),
         ]
@@ -112,6 +113,43 @@ class Diagnostic(SimpleTestCase):
         self.assertEqual(fin.exception.code, 1)
         self.assertIn("[ÉCHEC]  paul@ex.fr introuvable avec ces réglages", sortie.getvalue())
         self.assertIn("         → L'adresse doit figurer dans « mail » du compte", sortie.getvalue())
+
+    def test_serveur_de_secours(self):
+        """Le premier serveur ne répond pas : le second sert, et le contrôle signale celui qui manque."""
+        simule = annuaire_simule()
+
+        def serveur(uri):
+            if "dc01" in uri:
+                raise OSError("socket connection error while opening: timed out")
+            return simule
+
+        with override_settings(SENIORS_LDAP_URI="ldaps://dc01.ex.fr:636 ldaps://dc02.ex.fr:636"), \
+                mock.patch.object(directory, "_serveur", side_effect=serveur):
+            etapes = self.libelles("marie@ex.fr")
+            self.assertEqual(directory.rechercher("marie@ex.fr").statut, directory.TROUVE)
+            self.assertEqual(directory.authentifier("marie@ex.fr", "Mdp-1", "11111111-2222-3333-4444-555555555555")
+                             .statut, directory.OK)
+            self.assertEqual(directory.authentifier("marie@ex.fr", "faux", "11111111-2222-3333-4444-555555555555")
+                             .statut, directory.MAUVAIS_MOT_DE_PASSE)
+        self.assertEqual(etapes[0], (True, "Réglages complets (ldaps://dc01.ex.fr:636, ldaps://dc02.ex.fr:636)"))
+        self.assertIn((False, "dc01.ex.fr : L'annuaire ne répond pas (délai dépassé)"), etapes)
+        self.assertIn((True, "dc02.ex.fr : connexion chiffrée établie, certificat de l'annuaire reconnu"), etapes)
+        self.assertEqual(etapes[-1], (True, "marie@ex.fr trouvée dans l'annuaire : Marie Martin"))
+
+    def test_aucun_serveur_ne_repond(self):
+        with override_settings(SENIORS_LDAP_URI="ldaps://dc01.ex.fr ldaps://dc02.ex.fr"), \
+                mock.patch.object(directory, "_serveur", side_effect=OSError("timed out")):
+            self.assertEqual(directory.rechercher("marie@ex.fr").statut, directory.INDISPONIBLE)
+            etapes = self.libelles()
+        self.assertEqual([e for e in etapes if not e[0]], [
+            (False, "dc01.ex.fr : L'annuaire ne répond pas (délai dépassé)"),
+            (False, "dc02.ex.fr : L'annuaire ne répond pas (délai dépassé)"),
+        ])
+
+    def test_un_secours_non_chiffre_est_refuse(self):
+        with override_settings(SENIORS_LDAP_URI="ldaps://dc01.ex.fr ldap://dc02.ex.fr"):
+            self.assertFalse(directory.est_active())
+            self.assertIn("ldaps://", directory.diagnostic()[0].conseil)
 
     def test_commande_sans_annuaire(self):
         sortie = StringIO()

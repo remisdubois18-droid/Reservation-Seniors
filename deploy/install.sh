@@ -7,19 +7,20 @@
 #     ./deploy/install.sh
 #
 # Le script pose TOUTES ses questions au début, sans rien modifier : nom du site, collectivité, messagerie (le mot de
-# passe est saisi masqué), relais de la DSI éventuel, certificat HTTPS, premier administrateur. Il affiche un
-# récapitulatif à corriger ou valider, puis installe tout sans autre question :
+# passe est saisi masqué), relais de la DSI éventuel, certificat HTTPS, premier administrateur, annuaire de la
+# collectivité (facultatif : connexion des agents avec leur mot de passe Windows ; mot de passe du compte de service
+# saisi masqué). Il affiche un récapitulatif à corriger ou valider, puis installe tout sans autre question :
 #   1. paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl, openssl ;
 #   2. utilisateur système « seniors » (sans shell) et dossiers ;
 #   3. base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
-#   4. /etc/seniors/seniors.env complet : clés générées, site, messagerie, collectivité ;
+#   4. /etc/seniors/seniors.env complet : clés générées, site, messagerie, collectivité, annuaire ;
 #   5. certificat dans /etc/ssl/seniors (fichiers de la DSI, .pfx accepté, ou certificat de test) ; rien derrière le
 #      relais de la DSI, qui gère alors le certificat ;
 #   6. application dans /opt/seniors/releases/<version>/ (lien « current »), migrations ;
 #   7. services systemd, commandes « seniors-manage », « seniors-infos-relais » et « seniors-mise-a-jour-systeme »
 #      (correctifs de sécurité de Debian, à lancer après l'installation), site nginx ;
-#   8. contrôles (application, HTTPS ; derrière le relais : HTTP en local) et envoi d'un e-mail de test (en cas de
-#      refus : correction et nouvel essai) ;
+#   8. contrôles (application, HTTPS ; derrière le relais : HTTP en local), envoi d'un e-mail de test et essai de
+#      connexion à l'annuaire s'il est réglé (en cas d'échec : correction et nouvel essai) ;
 #   9. première sauvegarde, premier administrateur (e-mail pour choisir son mot de passe), vérification complète.
 #
 # Derrière le relais de la DSI (Nginx Proxy Manager, qui gère le certificat et transmet les visites en HTTP) :
@@ -28,7 +29,8 @@
 #
 # Les réponses (jamais le mot de passe) sont gardées dans /root/seniors-installation.conf et proposées au
 # lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
-# demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur).
+# demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur). L'annuaire d'une
+# installation existante se règle, se corrige ou se coupe avec --annuaire.
 #
 # Options :
 #   --server-name NOM      nom du site (sinon demandé)
@@ -36,9 +38,12 @@
 #                          nginx écoute en HTTP seulement, le certificat est géré par le relais
 #   --reponses FICHIER     réponses proposées (défaut : /root/seniors-installation.conf)
 #   --changer-certificat   seulement installer ou remplacer le certificat HTTPS, puis recharger nginx
+#   --annuaire             seulement régler (ou corriger, ou couper) la connexion par l'annuaire de la collectivité,
+#                          puis l'essayer ; réglages d'avant remis si l'essai échoue et qu'on le demande
 #   --sans-nginx           n'installe pas le site nginx
 #   --oui                  aucune question : réponses du fichier et des options ; mot de passe du relais dans la
-#                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD
+#                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD, du
+#                          compte de service de l'annuaire dans SENIORS_LDAP_BIND_PASSWORD
 #   --aide                 affiche cette aide
 # =============================================================================
 set -Eeuo pipefail
@@ -56,6 +61,7 @@ OPTION_NOM=""
 OPTION_RELAIS=""
 AVEC_NGINX=1
 SEULEMENT_CERTIFICAT=0
+SEULEMENT_ANNUAIRE=0
 FICHIER_REPONSES="$SENIORS_REPONSES"
 # Adresses du relais de la DSI retenues (vide = pas de relais : nginx gère HTTPS lui-même).
 RELAIS=""
@@ -67,6 +73,7 @@ while [[ $# -gt 0 ]]; do
             shift 2 ;;
         --reponses) FICHIER_REPONSES="${2:-}"; shift 2 ;;
         --changer-certificat) SEULEMENT_CERTIFICAT=1; shift ;;
+        --annuaire) SEULEMENT_ANNUAIRE=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
         --oui) OUI=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -74,6 +81,9 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
+if [[ "$SEULEMENT_CERTIFICAT" == "1" && "$SEULEMENT_ANNUAIRE" == "1" ]]; then
+    echec "--changer-certificat et --annuaire : l'un après l'autre, pas ensemble."
+fi
 if [[ -n "$OPTION_RELAIS" && "$AVEC_NGINX" == "0" ]]; then
     echec "--frontal et --sans-nginx ne vont pas ensemble : derrière le relais de la DSI, c'est nginx qui reçoit" \
         "ses visites."
@@ -365,6 +375,212 @@ question_relais() {
     R_RELAIS="$(normaliser_relais "${R_RELAIS:-}")"
 }
 
+# =============================================================================
+# Annuaire de la collectivité (Active Directory, facultatif) : connexion des agents avec leur mot de passe Windows
+# =============================================================================
+attribut_annuaire_valide() { [[ "${1,,}" == mail || "${1,,}" == userprincipalname ]]; }
+
+preparer_ca_annuaire() {
+    # preparer_ca_annuaire FICHIER : $TRAVAIL/annuaire-ca.pem, les certificats de FICHIER (PEM, ou .cer de Windows).
+    # FICHIER vide : rien (autorités reconnues par Debian). Explique et échoue si le fichier ne convient pas.
+    rm -f "$TRAVAIL/annuaire-ca.pem"
+    [[ -n "$1" ]] || return 0
+    if ! fichier_lisible "$1"; then attention "Fichier introuvable ou illisible : $1"; return 1; fi
+    certificats_en_pem "$1" > "$TRAVAIL/annuaire-ca.pem" 2>/dev/null || true
+    if ! openssl x509 -in "$TRAVAIL/annuaire-ca.pem" -noout 2>/dev/null; then
+        attention "Aucun certificat lisible dans $1 (attendu : le certificat de l'autorité, en .cer ou .pem)."
+        return 1
+    fi
+    if ! openssl x509 -in "$TRAVAIL/annuaire-ca.pem" -noout -checkend 0 >/dev/null 2>&1; then
+        attention "Ce certificat est expiré : demandez à la DSI celui de l'autorité en service."
+        return 1
+    fi
+    chmod 644 "$TRAVAIL/annuaire-ca.pem"
+}
+
+resume_autorite() {
+    # resume_autorite FICHIER : « Nom de l'autorité, valable jusqu'au … » (premier certificat du fichier).
+    local nom fin
+    nom="$(openssl x509 -in "$1" -noout -subject -nameopt multiline 2>/dev/null \
+        | sed -n 's/^ *commonName *= *//p' | head -n 1)"
+    fin="$(date -d "$(openssl x509 -in "$1" -noout -enddate | cut -d= -f2)" '+%d/%m/%Y' 2>/dev/null || echo '?')"
+    echo "${nom:-autorité sans nom}, valable jusqu'au $fin"
+}
+
+question_serveur_annuaire() {
+    # question_serveur_annuaire VARIABLE "Question" : nom d'un serveur de l'annuaire, écrit « nom » ou « nom:port »
+    # (vide accepté). Une adresse IP est expliquée, et gardée seulement si on le confirme.
+    local variable="$1" hote_port hote port
+    while true; do
+        demander_valide "$variable" "$2" serveur_annuaire_ou_vide \
+            "Nom invalide (ex. dc01.ville.local ; la liaison doit être chiffrée : ldaps://, jamais ldap://)"
+        [[ -n "${!variable}" ]] || return 0
+        hote_port="$(decouper_serveur_annuaire "${!variable}")"
+        hote="${hote_port% *}"
+        port="${hote_port#* }"
+        printf -v "$variable" '%s' "$hote${port:+:$port}"
+        if est_adresse_ipv4 "$hote"; then
+            attention "$hote est une adresse IP : le certificat de l'annuaire porte le NOM du serveur, la connexion" \
+                "serait refusée. Sur un PC de la mairie, « nslookup $hote » donne ce nom (ligne « Nom : »)."
+            [[ "$OUI" == "1" ]] && return 0
+            oui_non "Garder quand même cette adresse IP ?" n || continue
+        elif ! getent hosts "$hote" >/dev/null; then
+            explication "(« $hote » n'est pas connu du DNS de ce serveur : à voir avec la DSI.)"
+        fi
+        return 0
+    done
+}
+
+poser_questions_annuaire() {
+    # Remplit R_LDAP_* et LDAP_MDP (mot de passe du compte de service, jamais écrit ailleurs que dans seniors.env).
+    # Nom du serveur vide : pas de connexion par l'annuaire.
+    local saisie
+    titre "Annuaire de la collectivité (Active Directory) : facultatif"
+    explication "Pour que des agents se connectent avec leur identifiant et leur mot de passe Windows. Aucun compte" \
+        "n'est créé tout seul : l'administrateur choisit, compte par compte, qui se connecte ainsi." \
+        "À demander à la DSI : nom des serveurs, certificat de leur autorité, compte de service, groupe des agents." \
+        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/install.sh --annuaire)."
+    explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP."
+    question_serveur_annuaire R_LDAP_SERVEUR "Serveur de l'annuaire"
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then LDAP_MDP=""; return 0; fi
+    if [[ "$R_LDAP_SERVEUR" == *:* ]]; then
+        R_LDAP_PORT="${R_LDAP_SERVEUR##*:}"
+        R_LDAP_SERVEUR="${R_LDAP_SERVEUR%:*}"
+    fi
+    explication "Second serveur, de secours : il sert quand le premier ne répond pas (Entrée = aucun)."
+    while true; do
+        question_serveur_annuaire R_LDAP_SECOURS "Serveur de secours"
+        [[ "${R_LDAP_SECOURS%:*}" != "$R_LDAP_SERVEUR" ]] && break
+        [[ "$OUI" == "1" ]] && echec "Le serveur de secours est le même que le premier (fichier $FICHIER_REPONSES)."
+        attention "C'est le même serveur que le premier : indiquez l'autre, ou rien."
+    done
+    R_LDAP_PORT="${R_LDAP_PORT:-636}"
+    demander_valide R_LDAP_PORT "Port de la connexion chiffrée (LDAPS, 636 en général)" port_valide \
+        "Port invalide (en général 636)"
+    explication "Certificat de l'autorité qui a signé celui des serveurs de l'annuaire (fichier .cer ou .pem de la" \
+        "DSI, déposé par exemple dans /root/). Entrée sans rien : autorités publiques reconnues par Debian."
+    demander_valide R_LDAP_CERTIFICAT "Fichier du certificat de l'autorité" preparer_ca_annuaire \
+        "Indiquez le certificat de l'autorité (.cer ou .pem), ou rien"
+    explication "Compte de service en lecture seule, créé par la DSI pour l'application : nom complet" \
+        "(CN=svc-seniors,OU=…,DC=ville,DC=local) ou identifiant (svc-seniors@ville.local)."
+    demander_valide R_LDAP_COMPTE "Compte de service" compte_service_valide \
+        "Compte invalide : nom complet (CN=…,DC=…) ou identifiant (nom@domaine)"
+    if [[ "$OUI" != "1" ]]; then
+        saisie=""
+        read -r -s -p "  Mot de passe du compte de service (saisie masquée${LDAP_MDP:+ ; Entrée = garder celui en place}) : " \
+            saisie
+        echo >&2
+        [[ -n "$saisie" ]] && LDAP_MDP="$saisie"
+        [[ -n "$LDAP_MDP" ]] || attention "Sans ce mot de passe, la connexion par l'annuaire ne fonctionnera pas."
+    fi
+    [[ -n "$R_LDAP_BASE" ]] || R_LDAP_BASE="$(base_proposee_annuaire "$R_LDAP_COMPTE" "$R_LDAP_SERVEUR")"
+    explication "Endroit où chercher les comptes des agents, en nom complet : tout le domaine (DC=ville,DC=local)" \
+        "ou un dossier (OU=Agents,DC=ville,DC=local)."
+    demander_valide R_LDAP_BASE "Endroit où chercher" nom_complet_valide \
+        "Nom complet invalide (ex. OU=Agents,DC=ville,DC=local)"
+    if [[ -n "$R_LDAP_FILTRE" ]]; then
+        explication "Filtre écrit à la main par la DSI, gardé tel quel : $R_LDAP_FILTRE"
+        if oui_non "Le remplacer par le choix d'un groupe ?" n; then R_LDAP_FILTRE=""; fi
+    fi
+    if [[ -z "$R_LDAP_FILTRE" ]]; then
+        explication "Groupe des agents autorisés (conseillé) : seuls ses membres, directement ou par un groupe qu'il" \
+            "contient, pourront être rattachés. Nom complet (ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local)." \
+            "Vide = tous les comptes actifs de l'endroit choisi. Les comptes désactivés sont toujours exclus."
+        demander_valide R_LDAP_GROUPE "Groupe des agents autorisés" nom_complet_ou_vide \
+            "Nom complet invalide (ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local)"
+    fi
+    explication "Champ de l'annuaire qui contient l'adresse e-mail des agents (celle de leur compte dans" \
+        "l'application) : mail en général, userPrincipalName si l'identifiant Windows est l'adresse e-mail."
+    R_LDAP_ATTRIBUT="${R_LDAP_ATTRIBUT:-mail}"
+    demander_valide R_LDAP_ATTRIBUT "Champ de l'adresse e-mail (mail ou userPrincipalName)" attribut_annuaire_valide \
+        "Réponse attendue : mail ou userPrincipalName"
+    if [[ "${R_LDAP_ATTRIBUT,,}" == mail ]]; then R_LDAP_ATTRIBUT=mail; else R_LDAP_ATTRIBUT=userPrincipalName; fi
+    R_LDAP_TEST="${R_LDAP_TEST:-${R_ADMIN_EMAIL:-}}"
+    explication "Adresse e-mail d'un agent autorisé, cherchée dans l'annuaire lors de l'essai (vide = pas de recherche)."
+    demander_valide R_LDAP_TEST "Adresse pour l'essai" email_ou_vide "Adresse e-mail invalide"
+}
+
+recapitulatif_annuaire() {
+    # Lignes de l'annuaire dans le récapitulatif (aucun mot de passe affiché).
+    local ligne
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then
+        printf '  Annuaire       : %s\n' "aucun (pas de connexion par l'annuaire)" >&2
+        return 0
+    fi
+    printf '  Annuaire       : %s\n' "$(uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS")" >&2
+    if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
+        ligne="$(resume_autorite "$TRAVAIL/annuaire-ca.pem")"
+    else
+        ligne="autorités publiques reconnues par Debian"
+    fi
+    printf '  Autorité       : %s\n' "$ligne" >&2
+    printf '  Compte service : %s\n' "$R_LDAP_COMPTE, mot de passe $([[ -n "$LDAP_MDP" ]] && echo saisi || echo 'NON saisi')" >&2
+    printf '  Chercher dans  : %s\n' "$R_LDAP_BASE" >&2
+    if [[ -n "$R_LDAP_FILTRE" ]]; then
+        ligne="filtre écrit à la main : $R_LDAP_FILTRE"
+    elif [[ -n "$R_LDAP_GROUPE" ]]; then
+        ligne="$R_LDAP_GROUPE (comptes actifs)"
+    else
+        ligne="aucun : tous les comptes actifs de l'endroit choisi"
+    fi
+    printf '  Groupe         : %s\n' "$ligne" >&2
+    printf '  Adresse e-mail : %s\n' "champ $R_LDAP_ATTRIBUT${R_LDAP_TEST:+ ; essai avec $R_LDAP_TEST}" >&2
+}
+
+ecrire_annuaire() {
+    # Réglages de l'annuaire dans seniors.env (le mot de passe du compte de service ne va QUE là) ; certificat de
+    # l'autorité recopié en PEM dans $SENIORS_ANNUAIRE_CA. Nom du serveur vide : connexion par l'annuaire coupée.
+    local nom ca=""
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then
+        for nom in URI CA_FILE BIND_DN BIND_PASSWORD BASE_DN USER_FILTER; do
+            regler "$SENIORS_ENV_FICHIER" "SENIORS_LDAP_$nom" ""
+        done
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE mail
+        return 0
+    fi
+    if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
+        cmp -s "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA" \
+            || install -m 644 -o root -g root "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA"
+        ca="$SENIORS_ANNUAIRE_CA"
+        # shellcheck disable=SC2034  # lue par ecrire_reponses (scripts/lib/reponses.sh)
+        R_LDAP_CERTIFICAT="$SENIORS_ANNUAIRE_CA"
+    fi
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI "$(uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS")"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_CA_FILE "$ca"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_DN "$R_LDAP_COMPTE"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_PASSWORD "$LDAP_MDP"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BASE_DN "$R_LDAP_BASE"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_USER_FILTER "${R_LDAP_FILTRE:-$(filtre_annuaire "$R_LDAP_GROUPE")}"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE "$R_LDAP_ATTRIBUT"
+}
+
+essayer_annuaire() {
+    # Essai de connexion à l'annuaire (seniors-manage tester_annuaire) ; en cas d'échec, propose de corriger les
+    # réponses et réessaie. Vrai si tout est bon.
+    while true; do
+        explication "Essai de connexion à l'annuaire${R_LDAP_TEST:+ (recherche de $R_LDAP_TEST)}…"
+        if gerer tester_annuaire ${R_LDAP_TEST:+"$R_LDAP_TEST"} > "$TRAVAIL/annuaire.txt" 2>&1; then
+            sed 's/^/      /' "$TRAVAIL/annuaire.txt" >&2
+            ok "Connexion par l'annuaire prête : l'administrateur peut rattacher les comptes des agents."
+            return 0
+        fi
+        attention "La connexion à l'annuaire ne fonctionne pas encore :"
+        sed 's/^/      /' "$TRAVAIL/annuaire.txt" >&2
+        if [[ "$OUI" == "1" ]] || ! oui_non "Corriger les réglages de l'annuaire et réessayer ?" o; then
+            attention "À reprendre plus tard, depuis le dossier de l'archive : ./deploy/install.sh --annuaire"
+            return 1
+        fi
+        poser_questions_annuaire
+        ecrire_annuaire
+        systemctl restart seniors.service
+        controle_sante || true
+        if [[ -z "$R_LDAP_SERVEUR" ]]; then
+            attention "Connexion par l'annuaire coupée (réglable plus tard : ./deploy/install.sh --annuaire)."
+            return 1
+        fi
+    done
+}
+
 # --- Changer seulement le certificat ------------------------------------------------------------------------
 if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
     [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
@@ -387,6 +603,74 @@ if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi
     exit 0
+fi
+
+# --- Régler seulement l'annuaire (installation existante) -------------------------------------------------------
+if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    if [[ ! -f "$SENIORS_COURANTE/accounts/management/commands/tester_annuaire.py" ]]; then
+        echec "La version installée ne sait pas encore essayer la connexion à l'annuaire : mettez-la d'abord à jour" \
+            "(./deploy/upgrade.sh), puis relancez ./deploy/install.sh --annuaire."
+    fi
+    command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
+    lire_reponses "$FICHIER_REPONSES"
+    # Réglages en place proposés (sinon ceux du fichier des réponses) ; le mot de passe actuel est gardé si l'on
+    # tape Entrée.
+    ANNUAIRE_AVANT="$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)"
+    [[ -n "$ANNUAIRE_AVANT" ]] && reponses_annuaire "$SENIORS_ENV_FICHIER"
+    LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_PASSWORD)}"
+    printf "\n\033[1;34m  Activités Seniors : connexion par l'annuaire de la collectivité\033[0m\n" >&2
+    if [[ -n "$ANNUAIRE_AVANT" ]]; then
+        explication "Réglages actuels proposés (Entrée = garder). Pour couper la connexion par l'annuaire : effacer" \
+            "le nom du serveur."
+    fi
+    while true; do
+        poser_questions_annuaire
+        titre "Récapitulatif"
+        recapitulatif_annuaire
+        if [[ -z "$R_LDAP_SERVEUR" ]]; then
+            [[ -n "$ANNUAIRE_AVANT" ]] || { info "Rien à changer : la connexion par l'annuaire n'est pas réglée."; exit 0; }
+            attention "La connexion par l'annuaire sera COUPÉE : les agents qui se connectent par l'annuaire ne pourront" \
+                "plus se connecter (l'administrateur peut leur donner un mot de passe de l'application)."
+        fi
+        echo >&2
+        [[ "$OUI" == "1" ]] && break
+        reponse=""
+        read -r -p "  Enregistrer ? o = oui, c = corriger une réponse, a = abandonner [o/c/a] " reponse
+        case "$reponse" in
+            [oOyY]*) break ;;
+            [aA]*) info "Abandon : rien n'a été modifié."; exit 0 ;;
+            *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
+        esac
+    done
+    # Réglages d'avant gardés de côté : remis si l'essai échoue et qu'on le demande.
+    cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
+    [[ -f "$SENIORS_ANNUAIRE_CA" ]] && cp -p "$SENIORS_ANNUAIRE_CA" "$TRAVAIL/annuaire-ca.avant"
+    ecrire_annuaire
+    systemctl restart seniors.service
+    controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
+    RESULTAT=0
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then
+        ok "Connexion par l'annuaire coupée."
+    elif ! essayer_annuaire; then
+        RESULTAT=1
+        if [[ -n "$ANNUAIRE_AVANT" && "$OUI" != "1" ]] \
+            && oui_non "Remettre les réglages de l'annuaire d'avant (ceux qui étaient en place) ?" o; then
+            cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
+            if [[ -f "$TRAVAIL/annuaire-ca.avant" ]]; then cat "$TRAVAIL/annuaire-ca.avant" > "$SENIORS_ANNUAIRE_CA"; fi
+            systemctl restart seniors.service
+            controle_sante || true
+            ok "Réglages d'avant remis : rien n'a changé."
+            exit 1
+        fi
+    fi
+    # Réponses gardées pour une prochaine fois (jamais le mot de passe).
+    if [[ ! -r "$FICHIER_REPONSES" ]]; then
+        reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+        [[ -e "$SENIORS_SITE_NGINX" ]] && R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    fi
+    ecrire_reponses "$SENIORS_REPONSES"
+    exit "$RESULTAT"
 fi
 
 # =============================================================================
@@ -413,6 +697,7 @@ lire_reponses "$FICHIER_REPONSES"
 EXISTANTE=0
 [[ -f "$SENIORS_ENV_FICHIER" ]] && EXISTANTE=1
 SMTP_MDP="${SENIORS_SMTP_PASSWORD:-}"
+LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-}"
 [[ -n "$OPTION_NOM" ]] && R_NOM_DU_SITE="$OPTION_NOM"
 # Relais proposé : celui du site nginx en place (installation existante), sinon celui du fichier ; --frontal l'emporte.
 if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
@@ -453,7 +738,8 @@ poser_questions() {
         NOM="$(nom_du_site)"
         titre "Installation existante trouvée : $NOM"
         explication "Sa configuration ($SENIORS_ENV_FICHIER, clés comprises) est gardée telle quelle." \
-            "Pour une mise à jour : ./deploy/upgrade.sh ; pour tout effacer : ./deploy/desinstaller.sh"
+            "Pour une mise à jour : ./deploy/upgrade.sh ; pour tout effacer : ./deploy/desinstaller.sh" \
+            "Pour régler la connexion par l'annuaire de la collectivité : ./deploy/install.sh --annuaire"
         if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
             && "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" != *exemple.fr ]]; then
             messagerie_a_regler=0
@@ -507,6 +793,13 @@ poser_questions() {
             ADMIN_A_CREER=0
         fi
     fi
+
+    if [[ "$EXISTANTE" == "0" ]]; then
+        poser_questions_annuaire
+        ANNUAIRE_A_ECRIRE=1
+    else
+        ANNUAIRE_A_ECRIRE=0
+    fi
 }
 
 recapitulatif() {
@@ -545,6 +838,11 @@ recapitulatif() {
         printf '  Administrateur : %s\n' "comptes déjà présents" >&2
     else
         printf '  Administrateur : %s\n' "plus tard (seniors-manage createadmin)" >&2
+    fi
+    if [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
+        recapitulatif_annuaire
+    else
+        printf '  Annuaire       : %s\n' "réglages actuels gardés (pour les changer : ./deploy/install.sh --annuaire)" >&2
     fi
     echo >&2
 }
@@ -634,6 +932,10 @@ if [[ "$MESSAGERIE_A_ECRIRE" == "1" ]]; then
         attention "Messagerie à régler plus tard dans $SENIORS_ENV_FICHIER."
     fi
 fi
+if [[ "$ANNUAIRE_A_ECRIRE" == "1" && -n "$R_LDAP_SERVEUR" ]]; then
+    ecrire_annuaire
+    ok "Annuaire réglé (essai de connexion à l'étape 8)."
+fi
 chown root:"$SENIORS_UTILISATEUR" "$SENIORS_ENV_FICHIER"
 chmod 640 "$SENIORS_ENV_FICHIER"
 
@@ -719,7 +1021,7 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
     fi
 fi
 
-etape 8 "E-mail de test"
+etape 8 "E-mail de test, annuaire"
 EMAIL_OK=0
 DEST_TEST="${R_ADMIN_EMAIL:-$R_EXPEDITEUR_ADRESSE}"
 if [[ -z "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
@@ -753,6 +1055,12 @@ else
         systemctl restart seniors.service
         controle_sante || true
     done
+fi
+ANNUAIRE_OK=1
+if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)" ]]; then
+    essayer_annuaire || ANNUAIRE_OK=0
+elif [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
+    explication "Pas de connexion par l'annuaire (réglable plus tard : ./deploy/install.sh --annuaire)."
 fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
@@ -789,6 +1097,7 @@ if [[ "$ADMIN_A_CREER" == "1" ]]; then
     echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
+[[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/install.sh --annuaire" >&2
 [[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
     "./deploy/install.sh --changer-certificat" >&2
 if [[ -n "$RELAIS" ]]; then

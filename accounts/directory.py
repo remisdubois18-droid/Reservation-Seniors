@@ -6,6 +6,8 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - aucune lecture ni écriture en base, aucun journal : on reçoit des chaînes, on renvoie un `Resultat`.
   Compter les échecs, verrouiller et journaliser est le travail de accounts/services.py ;
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
+- un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
+  seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
 - liaison chiffrée obligatoire (ldaps://), certificat vérifié ; jamais de liaison anonyme (mot de passe vide
   refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
   identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
@@ -20,6 +22,7 @@ import ssl
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
@@ -49,13 +52,22 @@ class Resultat:
     nom: str = ""
 
 
+def adresses():
+    """Adresses des serveurs de l'annuaire, dans l'ordre d'essai (SENIORS_LDAP_URI, séparées par des espaces)."""
+    return (settings.SENIORS_LDAP_URI or "").replace(",", " ").split()
+
+
+def _hote(uri):
+    return urlsplit(uri).hostname or uri
+
+
 def problemes_config():
     """Liste des réglages fautifs (vide si tout va bien)."""
     problemes = []
-    uri = settings.SENIORS_LDAP_URI
-    if not uri:
+    uris = adresses()
+    if not uris:
         return ["SENIORS_LDAP_URI vide"]
-    if not uri.lower().startswith("ldaps://"):
+    if not all(uri.lower().startswith("ldaps://") for uri in uris):
         problemes.append("SENIORS_LDAP_URI doit commencer par ldaps:// (liaison chiffrée obligatoire)")
     if not settings.SENIORS_LDAP_BASE_DN:
         problemes.append("SENIORS_LDAP_BASE_DN manquant")
@@ -71,10 +83,10 @@ def problemes_config():
 
 
 def est_active():
-    return bool(settings.SENIORS_LDAP_URI) and not problemes_config()
+    return bool(adresses()) and not problemes_config()
 
 
-def _serveur():
+def _serveur(uri):
     import ldap3
 
     tls = ldap3.Tls(
@@ -82,7 +94,19 @@ def _serveur():
         version=ssl.PROTOCOL_TLS_CLIENT,
         ca_certs_file=settings.SENIORS_LDAP_CA_FILE or None,
     )
-    return ldap3.Server(settings.SENIORS_LDAP_URI, use_ssl=True, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE)
+    return ldap3.Server(uri, use_ssl=True, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE)
+
+
+def _sur_le_premier_qui_repond(operation):
+    """operation(serveur) sur le premier serveur qui répond ; le suivant seulement si le réseau ou le certificat fait
+    défaut (exception). Une réponse de l'annuaire, même un refus, est définitive. Dernière exception relancée."""
+    erreur = None
+    for uri in adresses():
+        try:
+            return operation(_serveur(uri))
+        except Exception as probleme:  # noqa: BLE001 — réseau, TLS : serveur suivant
+            erreur = probleme
+    raise erreur or ConnectionError("aucun serveur d'annuaire")
 
 
 def _strategie():
@@ -172,7 +196,7 @@ def rechercher(login):
     if not est_active():
         return Resultat(MAL_CONFIGURE)
     try:
-        resultat, _dn = _chercher(_serveur(), login)
+        resultat, _dn = _sur_le_premier_qui_repond(lambda serveur: _chercher(serveur, login))
         return resultat
     except Exception:  # noqa: BLE001 — réseau, TLS, réponse inattendue : refus, jamais d'exception
         return Resultat(INDISPONIBLE)
@@ -185,8 +209,10 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         return Resultat(MAUVAIS_MOT_DE_PASSE)  # jamais de liaison anonyme
     if not est_active():
         return Resultat(MAL_CONFIGURE)
-    try:
-        serveur = _serveur()
+
+    @sensitive_variables("mot_de_passe")
+    def sur(serveur):
+        # Recherche et vérification du mot de passe sur le MÊME serveur.
         trouve, dn = _chercher(serveur, login)
         if trouve.statut != TROUVE:
             return trouve
@@ -199,6 +225,9 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         if (agent.result or {}).get("result") == 49:
             return Resultat(MAUVAIS_MOT_DE_PASSE)
         return Resultat(INDISPONIBLE)
+
+    try:
+        return _sur_le_premier_qui_repond(sur)
     except Exception:  # noqa: BLE001
         return Resultat(INDISPONIBLE)
 
@@ -240,9 +269,11 @@ def _echec_connexion(erreur):
     if "timed out" in texte or "timeout" in texte:
         return Etape(False, "L'annuaire ne répond pas (délai dépassé)",
                      "Vérifiez le port (636 en général) et que le pare-feu laisse ce serveur joindre l'annuaire.")
-    if "not known" in texte or "getaddrinfo" in texte or "nodename" in texte or "no address" in texte:
+    inconnu = ("not known", "getaddrinfo", "nodename", "no address", "invalid server address")
+    if any(signe in texte for signe in inconnu):
         return Etape(False, "Nom du serveur de l'annuaire inconnu",
-                     "Vérifiez l'orthographe, ou demandez à la DSI le nom exact du serveur.")
+                     "Vérifiez l'orthographe, ou demandez à la DSI le nom exact du serveur ; ce serveur-ci doit "
+                     "utiliser le DNS de la collectivité pour le trouver.")
     if "refused" in texte:
         return Etape(False, "Connexion refusée par le serveur de l'annuaire",
                      "Le serveur ne répond pas sur ce port : vérifiez le port (636 en général) et que la connexion "
@@ -299,31 +330,53 @@ def _controles(serveur, service, adresse):
                     "Voyez avec la DSI : l'application s'appuie sur cet identifiant pour reconnaître le compte.")
 
 
+def _refus_du_compte_de_service(service):
+    code = (service.result or {}).get("result")
+    if code == 49:
+        return Etape(False, "Compte de service refusé par l'annuaire",
+                     "Vérifiez son nom (SENIORS_LDAP_BIND_DN) et son mot de passe : compte actif, mot de passe ni "
+                     "expiré ni à changer.")
+    return Etape(False, f"Connexion du compte de service impossible (code {code})",
+                 "Voyez avec la DSI ; détail : " + str((service.result or {}).get("description", "")))
+
+
 def diagnostic(adresse=""):
-    """Contrôle pas à pas de la connexion à l'annuaire : liste d'`Etape`. Ne lève jamais d'exception."""
+    """Contrôle pas à pas de la connexion à l'annuaire : liste d'`Etape`. Ne lève jamais d'exception.
+
+    Chaque serveur (le premier et ceux de secours) est essayé ; les contrôles suivants se font sur le premier qui
+    répond."""
     problemes = problemes_config()
     if problemes:
         return [Etape(False, "Réglages de l'annuaire incomplets", " ; ".join(problemes) + ".")]
-    etapes = [Etape(True, f"Réglages complets ({settings.SENIORS_LDAP_URI})")]
-    try:
-        serveur = _serveur()
-        service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD,
-                             delai=DELAI_DIAGNOSTIC)
-        lie = service.bind()
-    except Exception as erreur:  # noqa: BLE001 — réseau, certificat : expliqué en clair
-        etapes.append(_echec_connexion(erreur))
-        return etapes
-    if not lie:
-        code = (service.result or {}).get("result")
-        if code == 49:
-            etapes.append(Etape(False, "Compte de service refusé par l'annuaire",
-                                "Vérifiez son nom (SENIORS_LDAP_BIND_DN) et son mot de passe : compte actif, mot de "
-                                "passe ni expiré ni à changer."))
+    uris = adresses()
+    plusieurs = len(uris) > 1
+    etapes = [Etape(True, f"Réglages complets ({', '.join(uris)})")]
+    serveur = service = None
+    for uri in uris:
+        prefixe = f"{_hote(uri)} : " if plusieurs else ""
+        try:
+            essai_serveur = _serveur(uri)
+            essai = _connexion(essai_serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD,
+                               delai=DELAI_DIAGNOSTIC)
+            lie = essai.bind()
+        except Exception as erreur:  # noqa: BLE001 — réseau, certificat : expliqué en clair
+            echec = _echec_connexion(erreur)
+            etapes.append(Etape(False, prefixe + echec.libelle, echec.conseil))
+            continue
+        if not lie:
+            # Le même compte sert pour tous les serveurs : inutile d'essayer les suivants.
+            etapes.append(_refus_du_compte_de_service(essai))
+            return etapes
+        if plusieurs:
+            etapes.append(Etape(True, prefixe + "connexion chiffrée établie, certificat de l'annuaire reconnu"))
         else:
-            etapes.append(Etape(False, f"Connexion du compte de service impossible (code {code})",
-                                "Voyez avec la DSI ; détail : " + str((service.result or {}).get("description", ""))))
+            etapes.append(Etape(True, "Connexion chiffrée établie, certificat de l'annuaire reconnu"))
+        if service is None:
+            serveur, service = essai_serveur, essai
+        else:
+            essai.unbind()
+    if service is None:
         return etapes
-    etapes.append(Etape(True, "Connexion chiffrée établie, certificat de l'annuaire reconnu"))
     etapes.append(Etape(True, f"Compte de service accepté ({settings.SENIORS_LDAP_BIND_DN})"))
     try:
         etapes.extend(_controles(serveur, service, adresse.strip()))

@@ -238,6 +238,136 @@ afficher_infos_relais() {
     fi
 }
 
+# =============================================================================
+# Annuaire de la collectivité (LDAP / Active Directory, facultatif) : les agents que l'administrateur rattache se
+# connectent avec leur mot de passe Windows. Contrôles des réponses de deploy/install.sh (aucun accès au réseau ici ;
+# l'essai de connexion est « seniors-manage tester_annuaire »).
+# =============================================================================
+# Certificat de l'autorité de l'annuaire, recopié en PEM par install.sh (lisible par le service).
+SENIORS_ANNUAIRE_CA="$SENIORS_CONFIG_DIR/annuaire-ca.pem"
+# Groupes imbriqués compris (règle « LDAP_MATCHING_RULE_IN_CHAIN » d'Active Directory) ; comptes désactivés exclus.
+SENIORS_LDAP_MEMBRE_DE="memberOf:1.2.840.113556.1.4.1941:="
+SENIORS_LDAP_ACTIF="(!(userAccountControl:1.2.840.113556.1.4.803:=2))"
+
+decouper_serveur_annuaire() {
+    # decouper_serveur_annuaire TEXTE : écrit « HÔTE PORT » (PORT vide s'il n'est pas donné) pour dc01.ville.local,
+    # dc01.ville.local:636 ou ldaps://dc01.ville.local:636. Échoue pour ldap:// (liaison non chiffrée, refusée par
+    # l'application), pour un nom invalide ou un port hors de 1 à 65535.
+    local texte="${1//[[:space:]]/}" hote port=""
+    texte="${texte%/}"
+    if [[ "${texte,,}" == ldap://* ]]; then return 1; fi
+    if [[ "${texte,,}" == ldaps://* ]]; then texte="${texte:8}"; fi
+    if [[ "$texte" =~ ^(.*):([0-9]{1,5})$ ]]; then
+        hote="${BASH_REMATCH[1]}"
+        port="$((10#${BASH_REMATCH[2]}))"
+        (( port >= 1 && port <= 65535 )) || return 1
+    else
+        hote="$texte"
+    fi
+    hote="${hote,,}"
+    [[ "$hote" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$ ]] || return 1
+    printf '%s %s\n' "$hote" "$port"
+}
+
+serveur_annuaire_ou_vide() { [[ -z "$1" ]] || decouper_serveur_annuaire "$1" >/dev/null; }
+
+uri_annuaire() {
+    # uri_annuaire SERVEUR PORT [SECOURS] : valeur de SENIORS_LDAP_URI, une adresse ldaps:// par serveur, séparées par
+    # une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de secours,
+    # suivi de « :port » s'il n'écoute pas sur le même port que le premier.
+    local port="${2:-636}" uri hote_port
+    uri="ldaps://$1:$port"
+    if [[ -n "${3:-}" ]] && hote_port="$(decouper_serveur_annuaire "$3")"; then
+        uri+=" ldaps://${hote_port% *}:"
+        if [[ -n "${hote_port#* }" ]]; then uri+="${hote_port#* }"; else uri+="$port"; fi
+    fi
+    printf '%s\n' "$uri"
+}
+
+est_adresse_ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
+
+nom_complet_valide() {
+    # nom_complet_valide TEXTE : vrai pour un nom complet de l'annuaire (« distinguished name ») : des TYPE=valeur
+    # séparés par des virgules, ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local. Une virgule DANS un nom s'écrit \,
+    # (CN=Dupont\, Jean,OU=…).
+    local texte="$1" partie
+    local -a parties=()
+    texte="${texte//\\\\/}"
+    texte="${texte//\\,/}"
+    [[ -n "$texte" && "$texte" != *, ]] || return 1
+    IFS=',' read -r -a parties <<< "$texte"
+    for partie in "${parties[@]}"; do
+        [[ "$partie" =~ ^[[:space:]]*[A-Za-z][A-Za-z0-9-]*[[:space:]]*=[[:space:]]*[^[:space:]=] ]] || return 1
+    done
+}
+
+nom_complet_ou_vide() { [[ -z "$1" ]] || nom_complet_valide "$1"; }
+
+compte_service_valide() {
+    # compte_service_valide TEXTE : nom complet (CN=svc-seniors,OU=…), identifiant (svc-seniors@ville.local) ou
+    # VILLE\svc-seniors : les trois formes qu'Active Directory accepte.
+    nom_complet_valide "$1" || [[ "$1" =~ ^[^@[:space:]]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$ ]] \
+        || [[ "$1" =~ ^[A-Za-z0-9._-]+\\[^\\[:space:]]+$ ]]
+}
+
+base_proposee_annuaire() {
+    # base_proposee_annuaire COMPTE HÔTE : endroit où chercher proposé, tout le domaine (DC=ville,DC=local) : les
+    # parties DC= du nom complet du compte de service, sinon le domaine du serveur de l'annuaire (dc01.ville.local),
+    # sinon celui de l'identifiant du compte (svc@ville.local). Rien si aucun ne le donne.
+    local compte="$1" hote="$2" domaine="" partie resultat=""
+    local -a parties=()
+    if [[ "$compte" == *=* ]]; then
+        IFS=',' read -r -a parties <<< "${compte//\\,/}"
+        for partie in "${parties[@]}"; do
+            if [[ "$partie" =~ ^[[:space:]]*[Dd][Cc][[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]]; then
+                resultat+="${resultat:+,}DC=${BASH_REMATCH[1]}"
+            fi
+        done
+    fi
+    if [[ -z "$resultat" ]]; then
+        if [[ "$hote" == *.* ]] && ! est_adresse_ipv4 "$hote"; then
+            domaine="${hote#*.}"
+        elif [[ "$compte" == *@*.* ]]; then
+            domaine="${compte##*@}"
+        fi
+        IFS='.' read -r -a parties <<< "$domaine"
+        for partie in "${parties[@]}"; do
+            [[ -n "$partie" ]] && resultat+="${resultat:+,}DC=$partie"
+        done
+    fi
+    [[ -z "$resultat" ]] || printf '%s\n' "$resultat"
+}
+
+filtre_annuaire() {
+    # filtre_annuaire GROUPE : filtre des comptes que l'administrateur peut rattacher : les personnes aux comptes
+    # actifs et, si GROUPE (nom complet) est donné, membres de ce groupe, directement ou par un groupe qu'il contient.
+    local groupe="$1" filtre='(objectClass=user)(objectCategory=person)'
+    if [[ -n "$groupe" ]]; then
+        # Caractères réservés d'un filtre (RFC 4515), la barre oblique inverse d'abord.
+        groupe="${groupe//\\/\\5c}"
+        groupe="${groupe//\*/\\2a}"
+        groupe="${groupe//"("/\\28}"
+        groupe="${groupe//")"/\\29}"
+        filtre+="($SENIORS_LDAP_MEMBRE_DE$groupe)"
+    fi
+    printf '(&%s%s)\n' "$filtre" "$SENIORS_LDAP_ACTIF"
+}
+
+groupe_du_filtre() {
+    # groupe_du_filtre FILTRE : le groupe d'un filtre écrit par filtre_annuaire (rien pour celui sans groupe, ou un
+    # filtre vide) ; échoue pour tout autre filtre (écrit à la main par la DSI : gardé tel quel).
+    local filtre="$1" groupe reste
+    if [[ -z "$filtre" || "$filtre" == "$(filtre_annuaire "")" ]]; then return 0; fi
+    [[ "$filtre" =~ \(memberOf:1\.2\.840\.113556\.1\.4\.1941:=([^()]+)\) ]] || return 1
+    groupe="${BASH_REMATCH[1]}"
+    # Chaque \ doit précéder deux chiffres hexadécimaux (\28 = « ( ») ; \28 devient \x28 pour printf.
+    reste="${groupe//\\[0-9A-Fa-f][0-9A-Fa-f]/}"
+    [[ "$reste" != *\\* ]] || return 1
+    printf -v groupe '%b' "${groupe//\\/\\x}"
+    [[ "$(filtre_annuaire "$groupe")" == "$filtre" ]] || return 1
+    printf '%s\n' "$groupe"
+}
+
 # --- Correctifs de sécurité du serveur (scripts/mettre-a-jour-systeme.sh, verifier-installation.sh) ----------------
 # Réglages écrits par seniors-mise-a-jour-systeme : des fichiers à part, ceux de Debian ne sont pas modifiés.
 SENIORS_APT_AUTO="/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto"

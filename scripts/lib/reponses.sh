@@ -3,25 +3,31 @@
 # Activités Seniors — fichier des réponses de l'installation (chargé par « . » après commun.sh).
 #
 # /root/seniors-installation.conf garde les réponses NON secrètes (nom du site, messagerie sans mot de passe,
-# expéditeur, collectivité, premier administrateur, adresse du relais de la DSI) : deploy/install.sh les propose par
-# défaut, ce qui permet de réinstaller sans tout retaper. Écrit par install.sh à la fin, et par desinstaller.sh avant
+# expéditeur, collectivité, annuaire sans mot de passe, premier administrateur, adresse du relais de la DSI) :
+# deploy/install.sh les propose par défaut, ce qui permet de réinstaller sans tout retaper. Écrit par install.sh à la fin, et par desinstaller.sh avant
 # de tout supprimer.
 #
 # Format : NOM=valeur, une par ligne, sans guillemets. Le fichier n'est JAMAIS exécuté par bash (les valeurs
 # peuvent contenir < > ( ) $ et des espaces) : il est lu ligne à ligne.
 # Les lignes SENIORS_…=… sont des réglages supplémentaires recopiés tels quels dans /etc/seniors/seniors.env
-# (connexion par l'annuaire, recette…).
+# (recette…). Les réglages SENIORS_LDAP_… qu'y écrivaient les versions d'avant sont lus comme réponses LDAP_….
 # =============================================================================
 
 # shellcheck disable=SC2034  # variables utilisées par les scripts qui chargent ce fichier
 SENIORS_REPONSES="/root/seniors-installation.conf"
 # Questions de l'installation, dans l'ordre du fichier.
 # RELAIS : adresse(s) du relais de la DSI placé devant ce serveur, séparées par des virgules ; vide = pas de relais.
+# LDAP_… : annuaire de la collectivité (vide = pas de connexion par l'annuaire). LDAP_SECOURS : second serveur,
+# essayé quand le premier ne répond pas (« nom:port » s'il écoute sur un autre port). LDAP_GROUPE : nom complet du groupe
+# des agents autorisés ; LDAP_FILTRE : filtre écrit à la main par la DSI, gardé tel quel (vide en général) ;
+# LDAP_TEST : adresse d'un agent cherchée lors de l'essai de connexion.
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
+    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_CERTIFICAT LDAP_COMPTE LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
     ADMIN_EMAIL ADMIN_NOM RELAIS CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
 # Réglages de seniors.env repris par les questions (jamais recopiés comme « supplémentaires »).
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
-SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER"
+SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_BIND_DN \
+SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
 
 est_secret() {
     # est_secret NOM : vrai pour une clé ou un mot de passe (jamais écrit dans le fichier des réponses).
@@ -85,13 +91,70 @@ lire_reponses() {
     # dans le tableau R_SUPPLEMENTAIRES (« SENIORS_…=valeur »).
     local fichier="$1" cle ligne
     R_SUPPLEMENTAIRES=()
+    for cle in "${REPONSES_CLES[@]}"; do
+        printf -v "R_$cle" '%s' ""
+    done
     [[ -r "$fichier" ]] || return 0
     for cle in "${REPONSES_CLES[@]}"; do
         printf -v "R_$cle" '%s' "$(valeur_dans "$fichier" "$cle")"
     done
+    local -a annuaire=()
     while IFS= read -r ligne; do
-        if [[ "$ligne" =~ ^SENIORS_[A-Z0-9_]+= ]]; then R_SUPPLEMENTAIRES+=("$ligne"); fi
+        if [[ "$ligne" =~ ^SENIORS_LDAP_[A-Z_]+= ]]; then
+            annuaire+=("$ligne")
+        elif [[ "$ligne" =~ ^SENIORS_[A-Z0-9_]+= ]]; then
+            R_SUPPLEMENTAIRES+=("$ligne")
+        fi
     done < "$fichier"
+    # Fichier d'avant 1.0.0 : l'annuaire était dans les réglages supplémentaires.
+    if [[ ${#annuaire[@]} -gt 0 && -z "${R_LDAP_SERVEUR:-}" ]]; then
+        local provisoire
+        provisoire="$(mktemp)"
+        printf '%s\n' "${annuaire[@]}" > "$provisoire"
+        reponses_annuaire "$provisoire"
+        rm -f "$provisoire"
+    fi
+    return 0
+}
+
+reponses_annuaire() {
+    # reponses_annuaire FICHIER : R_LDAP_* d'après les réglages SENIORS_LDAP_* de FICHIER (seniors.env, ou les
+    # anciens réglages supplémentaires du fichier des réponses) ; tout vide si l'annuaire n'y est pas réglé.
+    # R_LDAP_TEST (adresse de l'essai) n'est pas un réglage : elle est gardée.
+    local fichier="$1" uri hote_port filtre groupe
+    local -a uris=()
+    R_LDAP_SERVEUR="" R_LDAP_SECOURS="" R_LDAP_PORT="" R_LDAP_CERTIFICAT="" R_LDAP_COMPTE="" R_LDAP_BASE=""
+    R_LDAP_GROUPE="" R_LDAP_FILTRE="" R_LDAP_ATTRIBUT=""
+    uri="$(valeur_dans "$fichier" SENIORS_LDAP_URI)"
+    read -r -a uris <<< "${uri//,/ }"
+    [[ ${#uris[@]} -gt 0 ]] || return 0
+    if hote_port="$(decouper_serveur_annuaire "${uris[0]}")"; then
+        R_LDAP_SERVEUR="${hote_port% *}"
+        R_LDAP_PORT="${hote_port#* }"
+    else
+        # ldap:// (non chiffré, refusé par l'application) : seul le nom du serveur est repris.
+        R_LDAP_SERVEUR="$(sed -E 's#^[A-Za-z]+://##; s#[:/].*$##' <<< "${uris[0]}")"
+    fi
+    if [[ ${#uris[@]} -gt 1 ]]; then
+        if hote_port="$(decouper_serveur_annuaire "${uris[1]}")"; then
+            R_LDAP_SECOURS="${hote_port% *}"
+            if [[ -n "${hote_port#* }" && "${hote_port#* }" != "${R_LDAP_PORT:-636}" ]]; then
+                R_LDAP_SECOURS+=":${hote_port#* }"
+            fi
+        else
+            R_LDAP_SECOURS="$(sed -E 's#^[A-Za-z]+://##; s#[:/].*$##' <<< "${uris[1]}")"
+        fi
+    fi
+    R_LDAP_CERTIFICAT="$(valeur_dans "$fichier" SENIORS_LDAP_CA_FILE)"
+    R_LDAP_COMPTE="$(valeur_dans "$fichier" SENIORS_LDAP_BIND_DN)"
+    R_LDAP_BASE="$(valeur_dans "$fichier" SENIORS_LDAP_BASE_DN)"
+    R_LDAP_ATTRIBUT="$(valeur_dans "$fichier" SENIORS_LDAP_LOGIN_ATTRIBUTE)"
+    filtre="$(valeur_dans "$fichier" SENIORS_LDAP_USER_FILTER)"
+    if groupe="$(groupe_du_filtre "$filtre")"; then
+        R_LDAP_GROUPE="$groupe"
+    else
+        R_LDAP_FILTRE="$filtre"
+    fi
     return 0
 }
 
@@ -128,7 +191,7 @@ reponses_depuis_config() {
         grep -qxF -- "$ligne" "$modele" 2>/dev/null && continue
         R_SUPPLEMENTAIRES+=("$nom=$(depuis_systemd "$valeur")")
     done < "$env"
-    return 0
+    reponses_annuaire "$env"
 }
 
 ecrire_reponses() {

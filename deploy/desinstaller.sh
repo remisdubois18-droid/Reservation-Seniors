@@ -11,7 +11,7 @@
 #     agents, journal, e-mails… ;
 #   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais et
 #     seniors-mise-a-jour-systeme, l'utilisateur système « seniors » ;
-#   - la configuration (/etc/seniors : clés, mot de passe de la messagerie) ;
+#   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - les sauvegardes (/var/backups/seniors) ;
 #   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
 # Garde :
@@ -19,8 +19,10 @@
 #   - les paquets Debian (PostgreSQL, nginx, Python) et les correctifs automatiques de Debian, s'ils ont été activés
 #     par seniors-mise-a-jour-systeme (ils protègent le serveur, avec ou sans l'application) ;
 #   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité,
-#     adresse et nom du premier administrateur, adresse du relais de la DSI) dans /root/seniors-installation.conf :
-#     deploy/install.sh les propose pour réinstaller sans rien retaper, sauf le mot de passe de la messagerie.
+#     adresse et nom du premier administrateur, adresse du relais de la DSI, annuaire sans le mot de passe du compte
+#     de service) dans /root/seniors-installation.conf, et le certificat de l'autorité de l'annuaire dans
+#     /root/seniors-annuaire-ca.pem : deploy/install.sh les propose pour réinstaller sans rien retaper, sauf les
+#     mots de passe (messagerie, compte de service de l'annuaire).
 #
 # Options :
 #   --garder-sauvegardes     ne supprime pas /var/backups/seniors
@@ -113,6 +115,13 @@ main() {
     if [[ "$garder_reglages" == "1" ]]; then
         lire_reponses "$SENIORS_REPONSES"
         reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+        # Certificat de l'autorité de l'annuaire : /etc/seniors va être supprimé, une copie est gardée.
+        if [[ -n "$R_LDAP_CERTIFICAT" && -f "$R_LDAP_CERTIFICAT" && "$R_LDAP_CERTIFICAT" == "$SENIORS_CONFIG_DIR"/* ]]
+        then
+            install -m 644 "$R_LDAP_CERTIFICAT" /root/seniors-annuaire-ca.pem
+            # shellcheck disable=SC2034  # lue par ecrire_reponses (scripts/lib/reponses.sh)
+            R_LDAP_CERTIFICAT=/root/seniors-annuaire-ca.pem
+        fi
         # Relais de la DSI : lu dans le site nginx, qui va être supprimé (vide s'il gère lui-même HTTPS).
         # shellcheck disable=SC2034  # R_RELAIS est lue par ecrire_reponses (scripts/lib/reponses.sh)
         if [[ -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
@@ -130,7 +139,7 @@ main() {
             fi
         fi
         ecrire_reponses "$SENIORS_REPONSES"
-        ok "Réglages sans secret gardés dans $SENIORS_REPONSES (le mot de passe de la messagerie n'y est pas)."
+        ok "Réglages sans secret gardés dans $SENIORS_REPONSES (aucun mot de passe n'y est)."
     else
         rm -f "$SENIORS_REPONSES"
     fi
