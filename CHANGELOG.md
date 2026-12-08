@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [1.0.0] — 2026-12-07
+## [1.0.0] — 2026-12-08
 
 **Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy
 Manager) et annuaire de la collectivité réglé par l'installation. La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique
