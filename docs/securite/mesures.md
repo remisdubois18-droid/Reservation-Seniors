@@ -17,7 +17,7 @@
 | Limitation des essais | Compte : suspension 1, 5, 15 puis 60 min tous les 5 échecs (annuaire : 30 min après 3) ; adresse IP : 20 échecs en 15 min (connexion, liens d'annulation et liens de pointage comptés séparément) ; nginx : 10 requêtes/min sur `/connexion/`, 30 sur `/annuler/` et `/pointage/`. | `accounts/services.py`, `core/security.py`, `deploy/nginx/` |
 | Sessions limitées | 10 heures au plus ; déconnexion après inactivité (60 min, réglable de 5 à 480) ; cookies `HttpOnly`, `Secure`, `SameSite=Lax` ; nouvelle clé de session à la connexion. | `core/middleware.py` |
 | Droits | Module unique ; menu limité ; refus propre (403) d'une adresse directe ; intervenants extérieurs sans compte, limités par leur lien aux séances du jour de leurs activités. | `core/permissions.py` |
-| Annuaire / Microsoft | Facultatifs, désactivés par défaut, isolés chacun dans un module ; LDAPS et certificat vérifié ; jeton OIDC vérifié entièrement. | `accounts/directory.py`, `accounts/oidc.py` |
+| Annuaire / Microsoft | Facultatifs, désactivés par défaut, isolés chacun dans un module ; LDAPS et certificat vérifié (serveur de secours essayé seulement si le premier ne répond pas) ; comptes rattachés un par un par l'administrateur, limités au groupe choisi, comptes Windows désactivés exclus ; jeton OIDC vérifié entièrement. | `accounts/directory.py`, `accounts/oidc.py` |
 
 ## 2. Échanges et navigateur
 

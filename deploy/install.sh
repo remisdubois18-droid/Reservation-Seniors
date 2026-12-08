@@ -614,10 +614,12 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     fi
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     lire_reponses "$FICHIER_REPONSES"
-    # Réglages en place proposés (sinon ceux du fichier des réponses) ; le mot de passe actuel est gardé si l'on
-    # tape Entrée.
+    # Réglages en place proposés (sinon ceux du fichier des réponses ; avec --oui, ceux du fichier s'il nomme un
+    # serveur) ; le mot de passe actuel est gardé si l'on tape Entrée.
     ANNUAIRE_AVANT="$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)"
-    [[ -n "$ANNUAIRE_AVANT" ]] && reponses_annuaire "$SENIORS_ENV_FICHIER"
+    if [[ -n "$ANNUAIRE_AVANT" ]] && [[ "$OUI" != "1" || -z "$R_LDAP_SERVEUR" ]]; then
+        reponses_annuaire "$SENIORS_ENV_FICHIER"
+    fi
     LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_PASSWORD)}"
     printf "\n\033[1;34m  Activités Seniors : connexion par l'annuaire de la collectivité\033[0m\n" >&2
     if [[ -n "$ANNUAIRE_AVANT" ]]; then

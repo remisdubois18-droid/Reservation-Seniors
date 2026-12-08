@@ -4,8 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [1.0.0] — 2026-12-07
 
-**Première version de production.** Correctifs de sécurité et publication derrière le relais de la DSI (Nginx Proxy
-Manager). La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique
+**Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy
+Manager) et annuaire de la collectivité réglé par l'installation. La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique
 pour tout le service ; 0024 : double authentification réglable par profil, valeur gardée dans la base ; 0025 : deux
 tables pour les e-mails créés par l'administration) ; l'ancienne version fonctionne avec, le retour du code suffit.
 Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
@@ -41,6 +41,25 @@ Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
   profil et se vérifie à chaque page avec les droits réels du compte : s'ils s'élargissent, la session se ferme et le
   code est demandé à la connexion suivante. Connexion sans code notée au journal ; « Mon compte », la fiche du
   collègue et « Qui peut faire quoi ? » l'indiquent. Aucun autre compte n'y échappe.
+- **Annuaire de la collectivité dans l'installation** : `deploy/install.sh` pose, comme pour la messagerie, les
+  questions de la connexion par l'annuaire (facultative, Entrée = aucune) : serveur et serveur de secours (une adresse
+  IP est expliquée puis redemandée : le certificat porte le nom du serveur), port, certificat de l'autorité (`.cer` de
+  Windows ou `.pem`, recopié dans `/etc/seniors/annuaire-ca.pem`), compte de service et son mot de passe (saisie
+  masquée, écrit seulement dans `/etc/seniors/seniors.env`), endroit où chercher (proposé d'après le domaine), groupe
+  des agents autorisés (groupes imbriqués compris, comptes Windows désactivés toujours exclus), champ de l'adresse
+  e-mail, adresse pour l'essai. Récapitulatif sans mot de passe ; à l'étape 8, essai de connexion avec correction et
+  nouvel essai en cas d'échec. Nouvelle option `--annuaire` pour brancher, corriger ou couper l'annuaire d'une
+  installation existante (réglages d'avant remis si l'essai échoue et qu'on le demande ; `--oui` avec
+  `SENIORS_LDAP_BIND_PASSWORD`). Réponses gardées sans mot de passe (`LDAP_…` dans `/root/seniors-installation.conf` ;
+  les anciennes lignes `SENIORS_LDAP_…` y sont reprises) ; la désinstallation garde une copie du certificat de
+  l'autorité (`/root/seniors-annuaire-ca.pem`).
+- **Contrôle pas à pas de l'annuaire** : nouvelle commande `seniors-manage tester_annuaire [adresse]` (connexion
+  chiffrée et certificat de chaque serveur, compte de service, endroit où chercher, groupe, nombre de comptes
+  rattachables, adresse d'un agent), chaque échec expliqué avec un conseil, aucun mot de passe affiché ; utilisée par
+  l'installation et par `verifier-installation.sh` quand l'annuaire est réglé.
+- **Serveur de secours pour l'annuaire** : `SENIORS_LDAP_URI` accepte plusieurs serveurs séparés par des espaces ; le
+  suivant sert seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé.
+  Le nom affiché d'un agent est lu tel que l'annuaire l'envoie (accents compris).
 - **Documentation sans notes de travail** : les questions posées pendant la construction sont retirées des documents et
   du code. Les choix retenus, réglages d'origine compris, sont décrits simplement dans `docs/exigences.md`,
   section 5 « Fonctionnement retenu ».
