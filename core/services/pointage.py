@@ -41,7 +41,8 @@ class ErreurPointage(Exception):
 
 
 def ouvert(seance, maintenant=None):
-    return not seance.annulee and seance.est_commencee(maintenant)
+    """Pointage possible : séance commencée, ni annulée, ni passée la durée de conservation (noms effacés)."""
+    return not seance.annulee and seance.anonymisee_le is None and seance.est_commencee(maintenant)
 
 
 def feuille_de(seance):

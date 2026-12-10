@@ -127,6 +127,10 @@ Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fi
 Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un site ou
 tous. Touchez **« Exporter pour Excel »** pour obtenir le fichier.
 
+Les données des personnes sont gardées 24 mois : une séance plus ancienne n'affiche plus de noms (« Durée de
+conservation passée »), seulement ses nombres d'inscrits, de présents et d'absents, et ne se pointe plus. Les
+statistiques la comptent toujours, sauf pour le nombre de personnes différentes.
+
 ## 9. Intervenant extérieur (lien de pointage)
 
 Un intervenant extérieur n'a pas de compte : il reçoit par e-mail un **lien de pointage** personnel (envoyé par

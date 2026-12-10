@@ -195,11 +195,11 @@ class ParametresForm(forms.ModelForm):
         fields = [
             "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_fiches_mois", "conservation_journal_mois",
+            "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect}
+        widgets = {"periode_absences": forms.RadioSelect, "mention_information": forms.Textarea(attrs={"rows": 16})}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
@@ -211,8 +211,19 @@ class ParametresForm(forms.ModelForm):
                 "qu’à la confirmation. Par défaut : non."
             ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
-            "conservation_fiches_mois": "Vide : rien n’est supprimé.",
-            "conservation_journal_mois": "Vide : rien n’est supprimé.",
+            "conservation_participants_mois": (
+                "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
+                "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
+                "adhésion depuis cette durée est supprimée."
+            ),
+            "conservation_journal_mois": (
+                "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
+                "plus après la durée ci-dessus."
+            ),
+            "mention_information": (
+                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
+                "finit par « ? » devient un titre. Si la durée de conservation change, la changer aussi ici."
+            ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
             ),

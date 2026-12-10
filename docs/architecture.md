@@ -40,7 +40,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `inscriptions.py` | RG-01 à RG-11, RG-17 à RG-20, RG-22 (inscription, série, retrait, liste d'attente, passage automatique) |
 | `pointage.py` | RG-12 à RG-16 |
 | `absences.py` | RG-21 à RG-23 |
-| `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-27, droits des personnes |
+| `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-26, droits des personnes |
+| `conservation.py` | RG-27 : durée de conservation (séances sans les noms, fiches, adhésions, e-mails et journal) |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
 | `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/`) |
 | `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) |
@@ -94,7 +95,7 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 | Timer | Commande | Rôle |
 |---|---|---|
 | `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
-| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation, inactive sans durées). |
+| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut). |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 
 ## 7. Sécurité

@@ -1,22 +1,18 @@
-"""Fin d'année et conservation des données (RG-25 à RG-27).
+"""Fin d'année (RG-25, RG-26).
 
 - RG-26 : au 1er janvier (tâche planifiée), les fiches non renouvelées sont désactivées, leurs inscriptions futures
   sont annulées (places libérées, la liste d'attente avance) ; elles restent consultables en lecture seule. Rapport
   dans le journal. La tâche est rattrapable : si le serveur était arrêté le 1er janvier, elle s'exécute au premier
   passage suivant, une seule fois par année.
-- RG-27 : suppression / anonymisation après les durées de conservation, INACTIVE tant que les durées ne sont pas
-  renseignées dans les paramètres (à fixer avec le délégué à la protection des données).
+La conservation des données (RG-27) est dans core/services/conservation.py.
 """
-
-import datetime as dt
 
 from django.db import transaction
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import Adhesion, Evenement, Inscription, Parametres, Participant
+from core.models import Adhesion, Inscription, Parametres, Participant
 from core.services import inscriptions as regles
-from core.services import rgpd
 
 
 def bascule_due(jour=None):
@@ -72,31 +68,3 @@ def bascule_annuelle(jour=None, forcer=False):
                   f"future(s) annulée(s)", details=rapport)
     return rapport
 
-
-def _mois_avant(jour, mois):
-    annee, rang = divmod(jour.year * 12 + (jour.month - 1) - mois, 12)
-    return dt.date(annee, rang + 1, min(jour.day, 28))
-
-
-def purger(jour=None):
-    """RG-27 : anonymise les fiches désactivées et supprime le journal au-delà des durées. Rien si non réglé."""
-    jour = jour or timeutils.today()
-    parametres = Parametres.charger()
-    rapport = {"actif": False, "fiches_anonymisees": 0, "evenements_supprimes": 0}
-    if parametres.conservation_fiches_mois:
-        rapport["actif"] = True
-        limite = timeutils.aware(dt.datetime.combine(_mois_avant(jour, parametres.conservation_fiches_mois),
-                                                     dt.time(0, 0)))
-        for participant in Participant.objects.filter(actif=False, anonymise_le__isnull=True, desactive_le__lt=limite):
-            rgpd.anonymiser(None, participant, motif="Durée de conservation dépassée")
-            rapport["fiches_anonymisees"] += 1
-    if parametres.conservation_journal_mois:
-        rapport["actif"] = True
-        limite = timeutils.aware(dt.datetime.combine(_mois_avant(jour, parametres.conservation_journal_mois),
-                                                     dt.time(0, 0)))
-        rapport["evenements_supprimes"], _ = Evenement.objects.filter(le__lt=limite).delete()
-    if rapport["actif"]:
-        journal.noter(None, C.RGPD, "purge",
-                      f"Purge : {rapport['fiches_anonymisees']} fiche(s) anonymisée(s), "
-                      f"{rapport['evenements_supprimes']} ligne(s) de journal supprimée(s)", details=rapport)
-    return rapport

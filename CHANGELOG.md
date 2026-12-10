@@ -2,6 +2,33 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.1.0] — 2026-12-10
+
+**Durée de conservation des données des participants et page « Vos données personnelles »**, demandées par le
+délégué à la protection des données. La base change peu (migration 0026 : nombres gardés d'une séance sans les noms,
+durée de conservation des participants, texte « Vos données personnelles » ; l'ancienne colonne de durée des fiches
+désactivées reste dans la base sans être utilisée) ; l'ancienne version fonctionne avec, le retour du code suffit.
+Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+
+- **Conservation 24 mois** (DUA 841/16, services aux personnes âgées, repas et animations diverses) : chaque nuit
+  (tâche de 0 h 20), une séance de plus de 24 mois perd les noms des personnes et ne garde que ses nombres
+  d'inscrits, de présents et d'absents (inscriptions, pointages, corrections, e-mails, demandes de contact et envois
+  hors connexion supprimés ; lignes du journal sans nom de personne) ; une fiche sans inscription, présence, série,
+  adhésion ni modification depuis 24 mois est supprimée ; les adhésions, e-mails et demandes de contact de plus de
+  24 mois aussi. Une ligne au journal (catégorie RGPD) résume chaque passage. Durée réglable (1 à 120 mois) dans
+  « Régler les paramètres », carte **Données personnelles (RGPD)**, qui annonce ce qui sera effacé la nuit suivante ;
+  baisser la durée affiche un avertissement. Le réglage « fiches désactivées » disparaît (remplacé par celui-ci) ; la
+  durée du journal reste facultative.
+- **Séance sans les noms** : la page de la séance montre ses nombres (« Durée de conservation passée ») au lieu des
+  listes ; elle ne se pointe plus (en ligne, sur place ou hors connexion). Les statistiques gardent les nombres ;
+  seul le nombre de personnes différentes ne compte plus ces séances, ce que la page et l'export disent.
+- **Page « Vos données personnelles »** (`/vos-donnees/`, publique) : le texte d'information du délégué à la
+  protection des données, modifiable dans la même carte des paramètres, à imprimer pour la remettre à l'adhésion. Un
+  lien vers elle est ajouté en bas de chaque e-mail aux participants (et des copies au service) et de la page
+  d'annulation.
+- **Commande `purger_donnees --essai`** : dit ce qui serait effacé, sans rien modifier ; `deploy/upgrade.sh` l'affiche
+  en fin de mise à jour.
+
 ## [1.0.0] — 2026-12-08
 
 **Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy

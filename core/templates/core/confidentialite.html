@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block titre %}Vos données personnelles{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="card pad-lg mention">
+  {% include "accounts/_marque.html" %}
+  <h1 class="mb8 mt20">Vos données personnelles</h1>
+  <p class="lead">Inscriptions aux activités du {{ service }}.</p>
+  {% for bloc in blocs %}{% if bloc.titre %}<h2 class="h2 mt20">{{ bloc.texte }}</h2>{% else %}<p class="mt8">{{ bloc.html }}</p>{% endif %}{% endfor %}
+  <div class="btns no-print mt20"><button class="btn btn-secondary btn-lg" type="button" data-imprimer>{% ic 'note' %}Imprimer</button></div>
+</div>
+{% endblock %}
+{% block pied %}<footer class="pied">{{ service }} · Activités Seniors</footer>{% endblock %}

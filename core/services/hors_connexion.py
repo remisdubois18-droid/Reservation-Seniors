@@ -105,6 +105,8 @@ def recevoir(agent, droits, corps):
     seance = Seance.objects.select_related("activite").filter(uuid=seance_uuid).first()
     if seance is None or not droits.peut_pointer(seance):
         raise EnvoiInvalide("droits")
+    if seance.anonymisee_le is not None:
+        raise EnvoiInvalide("conservation")  # durée de conservation dépassée : rien n'est gardé
     presences = _par_identifiant(presences_uuid)
     maintenant = timeutils.now()
     valide_le = min(max(valide_le, seance.debut), maintenant)

@@ -358,4 +358,4 @@ def apercu(email):
         "annulation": "Vous ne pourrez pas venir ? Prévenez-nous avec votre lien personnel, sans compte ni mot de "
         "passe :\n[lien personnel de la personne]\nVotre place pourra être proposée à une autre personne.",
     }
-    return emails.objet(email.sujet, valeurs), emails.remplacer(email.corps, valeurs)
+    return emails.objet(email.sujet, valeurs), emails.remplacer(email.corps, valeurs) + emails.pied_donnees()

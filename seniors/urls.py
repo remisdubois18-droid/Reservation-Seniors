@@ -13,6 +13,8 @@ urlpatterns = [
     path("annuler/", include("participants.urls_annulation")),
     # Lien de pointage d'un intervenant extérieur (sans compte) : séances du jour de ses activités seulement.
     path("pointage/", include("accueil.urls_lien")),
+    # Mention d'information des participants (RGPD), lisible sans compte.
+    path("vos-donnees/", require_safe(core_views.confidentialite), name="confidentialite"),
     path("", include("accounts.urls")),
     path("", include("core.urls")),
     path("accueil/", include("accueil.urls")),

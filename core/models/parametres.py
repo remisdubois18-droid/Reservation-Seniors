@@ -5,6 +5,31 @@ import uuid
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+# Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
+# Une ligne qui finit par « ? » devient un titre (core/views.py, confidentialite).
+MENTION_INFORMATION = """Qui est responsable de vos données ?
+La Ville de Montluçon est le responsable du traitement.
+
+Pourquoi vos données sont-elles utilisées ?
+Ces traitements sont nécessaires pour organiser et gérer les inscriptions aux activités proposées par la structure. \
+La base légale est l’intérêt légitime du responsable de traitement.
+
+Quelles données ?
+Nom et prénom de la personne concernée, date et horaire de l’activité.
+
+Qui y a accès ?
+Les agents habilités de la maison des aînés.
+
+Combien de temps ?
+Les données d’inscription aux activités sont conservées 24 mois après la date.
+
+Quels sont vos droits ?
+Pour toute question : contactez la maison des aînés. Vous pouvez aussi contacter le délégué à la protection des \
+données de la collectivité : dpo@mairie-montlucon.fr
+Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
+ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
+respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
 
 class Parametres(models.Model):
     """Paramètres du service (une seule ligne, pk = 1)."""
@@ -60,13 +85,21 @@ class Parametres(models.Model):
         default=60,
         validators=[MinValueValidator(5), MaxValueValidator(480)],
     )
-    # RG-27 : vides tant que les durées ne sont pas fixées avec le délégué à la protection des données ;
-    # la commande de suppression / anonymisation reste alors inactive.
-    conservation_fiches_mois = models.PositiveSmallIntegerField(
-        "conservation des fiches désactivées (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    # RG-27 : durée fixée par le délégué à la protection des données (tableau de gestion des archives, DUA 841/16
+    # « services aux personnes âgées, repas et animations diverses ») ; appliquée chaque nuit par
+    # core/services/conservation.py. db_default : une version antérieure remise en service écrit sans ce champ.
+    conservation_participants_mois = models.PositiveSmallIntegerField(
+        "conservation des données des participants (mois)", default=24, db_default=24,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
     )
+    # Journal des actions (agents et système) : vide = gardé sans limite.
     conservation_journal_mois = models.PositiveSmallIntegerField(
         "conservation du journal (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    # Texte de la page publique « Vos données personnelles » (lien en bas des e-mails et de la page d'annulation).
+    mention_information = models.TextField(
+        "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
+        db_default=MENTION_INFORMATION,
     )
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)

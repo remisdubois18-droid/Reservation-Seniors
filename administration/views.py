@@ -46,7 +46,7 @@ from core.models import (
 )
 from core.models.participants import nouveau_jeton
 from core.permissions import acces_pointage_seul, double_authentification_exigee, reglages_differents, resume_reglages
-from core.services import comptes, emails_automatiques, rgpd
+from core.services import comptes, conservation, emails_automatiques, rgpd
 from core.services import emails as services_emails
 
 
@@ -392,8 +392,17 @@ def parametres(request):
         if changes:
             journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés", details=changes)
         messages.success(request, "Paramètres enregistrés.")
+        if "conservation_participants_mois" in changes:
+            bilan = conservation.bilan()
+            if bilan["seances"] or bilan["fiches"] or bilan["adhesions"]:
+                messages.warning(
+                    request,
+                    f"Nouvelle durée de conservation : cette nuit, {bilan['seances']} séance(s) perdront les noms, "
+                    f"{bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seront supprimées. "
+                    "C’est définitif.",
+                )
         return redirect("administration:parametres")
-    return render(request, "administration/parametres.html", {"form": form})
+    return render(request, "administration/parametres.html", {"form": form, "bilan": conservation.bilan()})
 
 
 @exige(lambda d: d.peut_gerer_parametres())

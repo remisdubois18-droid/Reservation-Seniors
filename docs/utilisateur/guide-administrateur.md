@@ -132,8 +132,7 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité, **durées de conservation** (à fixer avec le délégué à la protection des
-données).
+confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
 
 ## E-mails aux participants
 
@@ -232,6 +231,18 @@ et motifs de retrait, lien personnel d'annulation). Le même écran s'ouvre depu
 personnelles »). Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre
 inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
 d'une fiche renouvelle aussi le lien automatiquement.
+
+**Durée de conservation** (« Régler les paramètres » → **Données personnelles (RGPD)**) : 24 mois, durée fixée par le
+délégué à la protection des données. Chaque nuit, une séance de plus de 24 mois perd les noms des personnes et ne
+garde que ses nombres d'inscrits, de présents et d'absents (les statistiques restent justes) ; une fiche sans
+inscription, présence, adhésion ni modification depuis 24 mois est supprimée. C'est **définitif**. En haut de la
+carte, l'application annonce ce qui sera effacé la nuit suivante ; si vous baissez la durée, un message le redit
+après l'enregistrement. Le journal peut aussi être vidé après une durée (facultatif ; vide : rien n'est supprimé).
+
+**Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données, modifiable
+dans la même carte (une ligne qui finit par « ? » devient un titre). Elle est en lien en bas de chaque e-mail aux
+participants et de la page d'annulation. Le lien « Voir la page » l'ouvre : bouton **Imprimer**, pour la remettre à
+l'adhésion. Si la durée de conservation change, changez-la aussi dans ce texte.
 
 ## Liste d'attente, fiches et renouvellement
 

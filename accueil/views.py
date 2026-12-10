@@ -157,6 +157,8 @@ def pointage(request, uuid):
     contexte = {"seance": seance, "retour": retour}
     if seance.annulee:
         return render(request, "accueil/pointage_ferme.html", {**contexte, "raison": "annulee"})
+    if seance.anonymisee_le is not None:
+        return render(request, "accueil/pointage_ferme.html", {**contexte, "raison": "anonymisee"})
     if not services.ouvert(seance):
         return render(request, "accueil/pointage_ferme.html", {**contexte, "raison": "futur"})
     feuille = services.feuille_de(seance)

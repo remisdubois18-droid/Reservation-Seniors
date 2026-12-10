@@ -124,6 +124,11 @@ def phrase_annulation(participant, parametres):
     return f"Vous ne pourrez pas venir ? Merci de prévenir le {parametres.nom_service} au plus vite."
 
 
+def pied_donnees():
+    """Fin de chaque e-mail aux participants : lien vers la mention d'information (RGPD), page sans compte."""
+    return f"\n\n—\nVos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}"
+
+
 # La copie au service ne reproduit pas le lien personnel : quiconque lit la boîte du service pourrait sinon annuler
 # la venue de la personne en son nom.
 PHRASE_COPIE = "[Copie pour le service : la personne a reçu son lien personnel d’annulation, non reproduit ici.]"
@@ -182,7 +187,7 @@ def mettre_en_file(participant, seance, code, *, modele=None, **extra):
         destinataire=participant.email,
         copie="" if avec_lien else copie,
         sujet=objet(modele.sujet, donnees),
-        corps=remplacer(modele.corps, donnees),
+        corps=remplacer(modele.corps, donnees) + pied_donnees(),
         **commun,
     )
     if copie and avec_lien:
@@ -190,7 +195,7 @@ def mettre_en_file(participant, seance, code, *, modele=None, **extra):
         EmailEnFile.objects.create(
             destinataire=copie,
             sujet=objet(modele.sujet, sans_lien),
-            corps=remplacer(modele.corps, sans_lien),
+            corps=remplacer(modele.corps, sans_lien) + pied_donnees(),
             est_copie=True,
             **commun,
         )

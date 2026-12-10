@@ -147,8 +147,9 @@ sous-traitant.
 
 7.3. **Points d'attention.**[^4] Les participants sont des personnes âgées : le DPO apprécie la nécessité d'une
 analyse d'impact. La **note interne** est un texte libre : la Collectivité donne consigne aux agents de n'y inscrire
-aucune donnée de santé ni autre donnée sensible. Tout champ supplémentaire de la fiche est validé avec le DPO. Tant
-que les durées de conservation ne sont pas réglées dans l'application, la purge automatique reste inactive.
+aucune donnée de santé ni autre donnée sensible. Tout champ supplémentaire de la fiche est validé avec le DPO. Les
+données d'inscription aux activités sont conservées 24 mois après la date de la séance (durée fixée par le DPO) :
+au-delà, l'application les supprime ou les rend anonymes chaque nuit.
 
 7.4. **Hébergement et exposition sur Internet.** L'hébergement par la DSI et l'accès depuis Internet (tablettes en 4G)
 sont **à valider avec la DSI et le RSSI avant la mise en production** : homologation de sécurité, HTTPS, double
