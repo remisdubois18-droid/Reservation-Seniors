@@ -55,7 +55,6 @@ try:
     SENIORS_VERSION = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() or "inconnue"
 except OSError:
     SENIORS_VERSION = "inconnue"
-SENIORS_AUTHOR_NAME = env("SENIORS_AUTHOR_NAME", "Rémis Dubois").strip()
 SENIORS_LICENSEE_NAME = env("SENIORS_LICENSEE_NAME", "").strip()
 
 # Adresses des frontaux (nginx) dont on accepte l'en-tête X-Forwarded-For.
@@ -229,7 +228,8 @@ else:
 
 # --- Annuaire LDAP / Active Directory (facultatif) ------------------------
 # SENIORS_LDAP_URI vide (par défaut) = fonction absente. Valeurs lues telles quelles : accounts/directory.py
-# les contrôle (une valeur fautive ferme la fonction sans empêcher le site de démarrer).
+# les contrôle (une valeur fautive ferme la fonction sans empêcher le site de démarrer). SENIORS_LDAP_URI : un serveur,
+# ou plusieurs séparés par des espaces (les suivants servent de secours, dans l'ordre).
 SENIORS_LDAP_URI = env("SENIORS_LDAP_URI", "")
 SENIORS_LDAP_CA_FILE = env("SENIORS_LDAP_CA_FILE", "")
 SENIORS_LDAP_BIND_DN = env("SENIORS_LDAP_BIND_DN", "")

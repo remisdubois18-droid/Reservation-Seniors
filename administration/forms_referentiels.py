@@ -48,8 +48,10 @@ class ActiviteForm(forms.ModelForm):
         self.fields["ensemble"].queryset = Ensemble.objects.filter(actif=True)
         self.fields["ensemble"].empty_label = None
         self.fields["ensemble"].label = "Site"
-        lieux = Lieu.objects.filter(actif=True)
+        lieux = Lieu.objects.filter(actif=True).prefetch_related("sites")
+        libelles = Lieu.libelles(lieux)
         self.fields["lieu_defaut"].queryset = lieux
+        self.fields["lieu_defaut"].label_from_instance = lambda lieu: libelles.get(lieu.pk, lieu.nom)
         self.fields["lieu_defaut"].empty_label = "Aucun"
         self.fields["lieu_defaut"].help_text = "Seuls les lieux du site choisi sont proposés (Sites et lieux)."
         self.fields["lieu_defaut"].widget.sites_par_lieu = sites_par_lieu(lieux)
@@ -109,7 +111,11 @@ class LieuForm(forms.ModelForm):
         fields = ["nom", "sites", "actif"]
         widgets = {"sites": forms.CheckboxSelectMultiple}
         labels = {"nom": "Nom du lieu"}
-        help_texts = {"nom": "Salle, parc, gymnase…", "sites": "Un lieu partagé peut servir à plusieurs sites."}
+        help_texts = {
+            "nom": "Salle, parc, gymnase… Un site ne peut pas avoir deux lieux du même nom.",
+            "sites": "Cochez plusieurs sites pour une même salle qui leur sert à tous (lieu partagé). Deux sites "
+                     "peuvent aussi avoir chacun un lieu du même nom : ce sont alors deux lieux distincts.",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -120,14 +126,27 @@ class LieuForm(forms.ModelForm):
         self.fields["sites"].error_messages["required"] = "Cochez au moins un site."
 
     def clean_nom(self):
-        nom = self.cleaned_data["nom"].strip()
-        autre = Lieu.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk).first()
-        if autre:
-            sites = ", ".join(s.nom for s in autre.sites.all()) or "aucun site"
-            raise forms.ValidationError(
-                f"Le lieu « {autre.nom} » existe déjà (sites : {sites}). S’il s’agit de la même salle, ouvrez-le "
-                "dans Sites et lieux et cochez aussi ce site ; sinon, donnez-lui un autre nom.")
-        return nom
+        return self.cleaned_data["nom"].strip()
+
+    def clean(self):
+        """Un seul lieu de ce nom par site (majuscules et minuscules confondues) ; d'un site à l'autre, le même nom
+        désigne deux lieux distincts, sauf lieu partagé (un seul lieu, plusieurs sites cochés)."""
+        donnees = super().clean()
+        nom, sites = donnees.get("nom"), donnees.get("sites")
+        if not nom or not sites:
+            return donnees
+        homonymes = Lieu.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk)
+        for site in sites:
+            autre = homonymes.filter(sites=site).first()
+            if autre is None:
+                continue
+            if autre.actif:
+                self.add_error("nom", f"Le site « {site} » a déjà un lieu « {autre.nom} » : donnez un autre nom à "
+                                      "celui-ci, ou modifiez le lieu existant dans Sites et lieux.")
+            else:
+                self.add_error("nom", f"Le site « {site} » a déjà un lieu « {autre.nom} » (désactivé) : "
+                                      "réactivez-le dans Sites et lieux, ou donnez un autre nom à celui-ci.")
+        return donnees
 
 
 class EnsembleForm(forms.ModelForm):

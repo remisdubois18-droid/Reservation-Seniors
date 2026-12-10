@@ -32,6 +32,12 @@ class Seance(models.Model):
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
+    # Durée de conservation dépassée (core/services/conservation.py) : plus aucune personne n'est reliée à la
+    # séance ; seuls restent ces nombres, pour les statistiques.
+    anonymisee_le = models.DateTimeField("noms effacés le", null=True, blank=True)
+    inscrits_anonymes = models.PositiveIntegerField(null=True, blank=True)
+    presents_anonymes = models.PositiveIntegerField(null=True, blank=True)
+    absents_anonymes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["date", "heure_debut"]

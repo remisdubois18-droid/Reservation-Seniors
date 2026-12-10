@@ -41,7 +41,7 @@
 <main class="main {% block main_class %}{% endblock %}" id="contenu">
 {% block contenu %}{% endblock %}
 </main>
-{% block pied %}<footer class="pied">Usage interne · Activités Seniors {{ version }}{% if auteur %} · © {{ auteur }}{% endif %}{% if licencie %} · licence d’utilisation accordée à {{ licencie }}{% endif %}</footer>{% endblock %}
+{% block pied %}<footer class="pied">Usage interne · Activités Seniors {{ version }}{% if licencie %} · {{ licencie }}{% endif %}</footer>{% endblock %}
 <div id="toasts" aria-live="polite">{% for message in messages %}<div class="toast {{ message.tags }}">{% if message.level_tag == 'success' %}{% ic 'check' %}{% else %}{% ic 'info' %}{% endif %}<span>{{ message }}</span></div>{% endfor %}</div>
 <dialog class="modal" id="confirmation" aria-labelledby="confirmation-titre">
   <div class="modal-head"><h2 id="confirmation-titre"></h2></div>

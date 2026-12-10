@@ -18,6 +18,9 @@
     {% include "core/_champ.html" with champ=identite.nom %}
     {% include "core/_champ.html" with champ=identite.description %}
   </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Connexion</h2>
+    {% include "core/_champ.html" with champ=identite.double_authentification %}
+  </div>
   {% include "administration/_droits_champs.html" %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:modeles' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if modele %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button></div>
 </form>

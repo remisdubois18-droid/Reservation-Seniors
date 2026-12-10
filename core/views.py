@@ -1,6 +1,7 @@
-"""Pages transverses : erreurs, santé du service, refus CSRF."""
+"""Pages transverses : erreurs, santé du service, refus CSRF, page publique « Vos données personnelles »."""
 
 import json
+import re
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
@@ -9,6 +10,8 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
 
 
 def sante(request):
@@ -19,6 +22,50 @@ def sante(request):
     except Exception:  # noqa: BLE001 — la supervision ne doit jamais voir de trace
         return HttpResponse("base indisponible", status=503, content_type="text/plain")
     return HttpResponse("ok", content_type="text/plain")
+
+
+# Adresse e-mail ou site (« www.cnil.fr ») ; la ponctuation qui suit reste du texte. Le filtre urlize de Django
+# perd le point de « (www.cnil.fr). ».
+_LIEN = re.compile(
+    r"(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(?P<site>(?:https?://|www\.)[^\s()<>]*[^\s()<>.,;:!?»])"
+)
+
+
+def avec_liens(texte):
+    """Texte échappé, avec les adresses e-mail et les sites cliquables."""
+    morceaux, position = [], 0
+    for trouve in _LIEN.finditer(texte):
+        morceaux.append(escape(texte[position:trouve.start()]))
+        if trouve["email"]:
+            morceaux.append(format_html('<a href="mailto:{}">{}</a>', trouve["email"], trouve["email"]))
+        else:
+            site = trouve["site"]
+            adresse = site if site.startswith("http") else f"https://{site}"
+            morceaux.append(format_html('<a href="{}" rel="noopener">{}</a>', adresse, site))
+        position = trouve.end()
+    morceaux.append(escape(texte[position:]))
+    return mark_safe("".join(morceaux))  # noqa: S308 — chaque morceau est échappé ci-dessus
+
+
+def blocs_mention(texte):
+    """Texte de la mention d'information → titres (lignes finissant par « ? ») et paragraphes."""
+    return [
+        {"titre": ligne.endswith("?"), "texte": ligne, "html": avec_liens(ligne)}
+        for ligne in (brute.strip() for brute in texte.splitlines())
+        if ligne
+    ]
+
+
+def confidentialite(request):
+    """Mention d'information des participants (RGPD), sans compte : lien en bas des e-mails et de la page
+    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé dans les paramètres."""
+    from core.models import Parametres
+
+    parametres = Parametres.charger()
+    return render(request, "core/confidentialite.html", {
+        "service": parametres.nom_service, "blocs": blocs_mention(parametres.mention_information),
+        "page_publique": True,
+    })
 
 
 def _page_publique(request, status, **cas):

@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if email %}{{ email.nom }}{% else %}Créer un e-mail{% endif %}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:emails' %}">{% ic 'arrowL' %}E-mails aux participants</a>
+<div class="page-head"><div><h1>{% if email %}{{ email.nom }}{% else %}Créer un e-mail{% endif %}</h1><div class="sub">{% if email %}{{ quand }}{% else %}Envoyé automatiquement aux participants, au moment et pour les activités de votre choix.{% endif %}</div></div></div>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  <div class="card pad-lg mb20"><h2 class="h2">Nom</h2>
+    {% include "core/_champ.html" with champ=form.nom %}
+  </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Quand et à qui ?</h2>
+    {% include "core/_choix.html" with champ=form.moment %}
+    <div data-montrer-si="moment=avant,apres">
+      {% include "core/_champ.html" with champ=form.delai %}
+      {% include "core/_choix.html" with champ=form.unite %}
+    </div>
+    <div data-montrer-si="moment=apres">
+      {% include "core/_choix.html" with champ=form.destinataires %}
+      <p class="muted small">Seules les séances dont l’heure d’envoi vient après la mise en service de l’e-mail sont concernées : le créer ne l’envoie pas pour les séances passées.</p>
+    </div>
+    <p class="muted small" data-montrer-si="moment=inscription,avant">L’e-mail va aux personnes inscrites, pas à celles de la liste d’attente (elles le reçoivent si elles passent aux inscrits).</p>
+    <p class="muted small">Comme les autres e-mails, il ne part qu’aux personnes dont la fiche est active et qui ont une adresse e-mail, et jamais deux fois pour la même séance.</p>
+  </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Activités concernées</h2>
+    {% include "core/_choix.html" with champ=form.portee %}
+    <div data-montrer-si="portee=sites">{% include "core/_choix.html" with champ=form.sites %}</div>
+    <div data-montrer-si="portee=activites">{% include "core/_choix.html" with champ=form.activites classe="activites" %}</div>
+  </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Envoi</h2>
+    {% include "core/_champ.html" with champ=form.actif %}{% include "core/_champ.html" with champ=form.copie_service %}
+  </div>
+  <div class="card pad-lg mb20"><h2 class="h2">Texte</h2>
+    <div class="notice p mb16">{% ic 'info' %}<div class="grow">Repères remplacés automatiquement :<ul class="reperes">{% for r, aide in reperes %}<li><code>{{ "{" }}{{ r }}{{ "}" }}</code> : {{ aide }}{% if r == "annulation" %} (pas après la séance){% endif %}</li>{% endfor %}</ul></div></div>
+    {% include "core/_champ.html" with champ=form.sujet %}{% include "core/_champ.html" with champ=form.corps %}
+  </div>
+  {% if apercu %}<div class="card pad-lg mb20"><h2 class="h2">Aperçu</h2>
+    <p class="muted small mb12">Texte enregistré, avec une personne et une séance fictives.</p>
+    <p class="mb8"><b>Objet :</b> {{ apercu.0 }}</p>
+    <pre class="courriel">{{ apercu.1 }}</pre>
+  </div>{% endif %}
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if email %}Enregistrer{% else %}Créer l’e-mail{% endif %}</button></div>
+</form>
+{% if email %}
+<section class="card pad-lg mt20" aria-labelledby="titre-supprimer">
+  <h2 class="h2" id="titre-supprimer">Supprimer cet e-mail</h2>
+  <p class="mb12">Il ne sera plus envoyé. Ceux déjà partis restent visibles dans le suivi des e-mails. Pour l’arrêter un temps sans perdre le texte, décochez plutôt « Envoyer cet e-mail ».</p>
+  <form method="post" action="{% url 'administration:email_automatique_supprimer' email.uuid %}" class="inline" data-confirmer="Supprimer l’e-mail « {{ email.nom }} » ?" data-confirmer-texte="Il ne sera plus envoyé. Cette suppression est notée au journal." data-confirmer-bouton="Oui, supprimer" data-confirmer-classe="btn-red">{% csrf_token %}<button class="btn btn-red" type="submit">{% ic 'trash' %}Supprimer l’e-mail</button></form>
+</section>
+{% endif %}
+{% endblock %}

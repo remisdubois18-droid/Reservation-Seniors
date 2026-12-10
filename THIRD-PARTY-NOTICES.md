@@ -4,16 +4,17 @@
 
 **Activités Seniors** : application web de gestion des activités du Service Seniors (Maison des Aînés, Université du Temps de Vivre).
 Inventaire établi le 4 novembre 2026 pour la version 0.1.0 (fichier `VERSION`), d'après `requirements.txt` après le passage du pilote PostgreSQL à sa version pur Python (13 paquets épinglés avec leurs empreintes SHA-256). Les licences ont été relevées dans les métadonnées (`METADATA`) **et** dans les fichiers de licence (`*.dist-info/licenses/`, ou à la racine du `*.dist-info`) des paquets installés aux mêmes versions dans l'environnement de développement (`.venv`, Python 3.13).
+Mis à jour le 4 décembre 2026 pour la version 1.0.0 : Django passe de 5.2.19 à 5.2.20 (correctifs) ; fichiers de licence de la roue identiques, seule la liste des contributeurs (`AUTHORS`) change.
 
 > Document établi avec l'aide d'un outil d'IA à partir des fichiers réellement présents dans les paquets ; ce n'est pas un avis juridique. Il doit être relu par le service juridique de la collectivité avant la signature de la licence et de la convention, et avant toute livraison de l'archive. Les points incertains sont signalés au §10.
 
 ## 1. Portée : ces composants ne sont PAS couverts par la licence du code original
 
-Le **code original** d'Activités Seniors (code Python, gabarits HTML, feuilles de style et scripts écrits pour ce projet, charte et pictogrammes, documentation, schéma de données) appartient à Rémis Dubois. Il est mis à la disposition de la collectivité signataire de la convention par la licence d'utilisation du fichier `LICENSE` (`LicenseRef-ActivitesSeniors-Usage-Collectivite`).
+Le **code original** d'Activités Seniors (code Python, gabarits HTML, feuilles de style et scripts écrits pour ce projet, charte et pictogrammes, documentation, schéma de données) appartient à son auteur. Il est mis à la disposition de la collectivité signataire de la convention par la licence d'utilisation du fichier `LICENSE` (`LicenseRef-ActivitesSeniors-Usage-Collectivite`).
 
 Les composants énumérés ci-dessous **ne font pas partie du code original** :
 
-- ils appartiennent à leurs auteurs respectifs, et non à Rémis Dubois ou à la collectivité ;
+- ils appartiennent à leurs auteurs respectifs, et non à l'auteur d'Activités Seniors ou à la collectivité ;
 - ils restent soumis **uniquement à leur propre licence**, que la licence du code original ne peut ni restreindre ni écarter (article 14 de `LICENSE`) ;
 - en cas de contradiction, **la licence du composant tiers l'emporte pour ce composant** ;
 - l'auteur du code original ne donne sur eux aucune garantie propre : leurs garanties (le plus souvent aucune) sont celles de leurs licences.
@@ -39,7 +40,7 @@ Aucun fichier de bibliothèque tierce n'est contenu dans le dépôt lui-même (�
 
 | Paquet | Version | Rôle | Métadonnée | Licence retenue (SPDX) | Titulaire (fichier de licence) | Obligation | Annexe |
 |---|---|---|---|---|---|---|---|
-| Django | 5.2.19 | directe : framework web | `License-Expression: BSD-3-Clause` | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non servis, §7.4 | Django Software Foundation et contributeurs (fichier `AUTHORS`) | Conserver le copyright, les conditions et l'avertissement ; ne pas utiliser le nom « Django » pour promouvoir l'application | A5 |
+| Django | 5.2.20 | directe : framework web | `License-Expression: BSD-3-Clause` | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non servis, §7.4 | Django Software Foundation et contributeurs (fichier `AUTHORS`) | Conserver le copyright, les conditions et l'avertissement ; ne pas utiliser le nom « Django » pour promouvoir l'application | A5 |
 | asgiref | 3.13.0 | indirecte (Django) | `License: BSD-3-Clause` | `BSD-3-Clause` | Django Software Foundation et contributeurs | Idem | A6 |
 | sqlparse | 0.6.1 | indirecte (Django) | classificateur « BSD License » seulement | `BSD-3-Clause` (déduit du texte) | © 2016 Andi Albrecht | Idem | A9 |
 | psycopg | 3.2.13 | directe : pilote PostgreSQL, en pur Python (charge la bibliothèque `libpq5` de Debian, §6.1) | `License: LGPL-3.0-only` | `LGPL-3.0-only` | Daniele Varrazzo et l'équipe Psycopg | **§5** (LGPL) | A13, A14 |
@@ -122,7 +123,7 @@ La bibliothèque standard Python (`PSF-2.0`) est fournie par le paquet `python3`
 
 Ils voyagent dans la roue Django avec leurs fichiers de licence. L'application n'active pas `django.contrib.admin` (absent de `INSTALLED_APPS`) : les fichiers statiques de l'administration Django **ne sont ni collectés ni servis**. Ils ne doivent pas être retirés de la roue (empreinte).
 
-| Contenu (roue Django 5.2.19) | Licence | Utilisé par Activités Seniors ? |
+| Contenu (roue Django 5.2.20) | Licence | Utilisé par Activités Seniors ? |
 |---|---|---|
 | jQuery 3.7.1, Select2 4.0.13, XRegExp (`contrib/admin/static/admin/js/vendor/`) | `MIT` | Non |
 | Icônes de l'administration (`contrib/admin/static/admin/img/`), dérivées de Font Awesome | `MIT` (conversion SVG) ; Django cite la SIL OFL 1.1 pour la police d'origine | Non |
@@ -291,9 +292,9 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### A5. BSD-3-Clause : Django 5.2.19
+### A5. BSD-3-Clause : Django 5.2.20
 
-Source du texte : roue django-5.2.19, `dist-info/licenses/LICENSE`.
+Source du texte : roue django-5.2.20, `dist-info/licenses/LICENSE`.
 
 La roue contient aussi `LICENSE.python` (licence `PSF-2.0` du code repris de la bibliothèque standard Python) et `AUTHORS` (liste des contributeurs), conservés avec elle et non reproduits ici ; les licences des éléments du §7.4 sont dans leurs sous-dossiers.
 

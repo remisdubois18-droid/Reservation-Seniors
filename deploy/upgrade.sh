@@ -45,10 +45,19 @@ SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/n
 
 install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
+install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
+install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 activer_version "$CIBLE"
 systemctl restart seniors.service
 if controle_sante; then
+    # Durée de conservation (chaque nuit, 0 h 20) : annoncer ce qui sera effacé, sans rien modifier.
+    if bilan="$(gerer purger_donnees --essai 2>/dev/null)" && [[ -n "$bilan" ]]; then
+        info "Conservation des données des participants, cette nuit à 0 h 20 (définitif) :"
+        printf '    %s\n' "$bilan" >&2
+        printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
+    fi
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
 else
     attention "La nouvelle version ne répond pas : retour à la version précédente."

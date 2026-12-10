@@ -4,7 +4,7 @@
 
 `SPDX-License-Identifier: LicenseRef-ActivitesSeniors-Usage-Collectivite`
 
-Copyright © 2026 Rémis Dubois. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
+Copyright © 2026 [NOM DE L'AUTEUR]. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
 
 Version 1.1, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridique/convention-mise-a-disposition.md`) : **aucun droit n'est concédé avant l'entrée en vigueur de la Convention** (article 15.1), sauf l'installation d'évaluation en recette, avec des données fictives, prévue à l'article 10.2 de la Convention.
 
@@ -14,7 +14,7 @@ Version 1.1, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridiq
 
 ## Résumé (sans valeur juridique propre)
 
-1. Activités Seniors appartient à son auteur, Rémis Dubois. Issu de Rendevo, autre logiciel de l'Auteur, il n'est ni cédé, ni « libre », ni publié.
+1. Activités Seniors appartient à son auteur. Issu de Rendevo, autre logiciel de l'Auteur, il n'est ni cédé, ni « libre », ni publié.
 2. [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] peut l'utiliser **gratuitement** et durablement pour son Service Seniors, et **elle seule** : la licence est personnelle.
 3. Elle l'installe chez sa DSI, fait les copies utiles et reçoit le **code source à chaque version**. Ce code reste **confidentiel** : il ne sort pas de la Collectivité et de ses prestataires.
 4. Elle peut le **modifier** ou le faire maintenir par sa DSI ou un prestataire, même si l'Auteur n'est plus disponible. Même modifié, le Logiciel reste à l'Auteur.
@@ -28,11 +28,11 @@ Version 1.1, projet du 4 novembre 2026. Annexe 1 de la Convention (`docs/juridiq
 
 ## Préambule
 
-Rémis Dubois est l'auteur de Rendevo, application web de réservation qu'il a développée à titre personnel. Activités Seniors en est une adaptation, réalisée avec l'aide d'outils d'intelligence artificielle : elle reprend l'architecture, le modèle de sécurité et les modules de connexion et d'exploitation de Rendevo, et les applique à la gestion des activités d'un service destiné aux personnes âgées. L'Auteur l'a personnalisée pour les besoins du Service Seniors et la destine aussi à d'autres organismes. Il en permet à la Collectivité l'usage gratuit et durable, **sans transfert de propriété**.
+L'Auteur a développé à titre personnel Rendevo, application web de réservation. Activités Seniors en est une adaptation, réalisée avec l'aide d'outils d'intelligence artificielle : elle reprend l'architecture, le modèle de sécurité et les modules de connexion et d'exploitation de Rendevo, et les applique à la gestion des activités d'un service destiné aux personnes âgées. L'Auteur l'a personnalisée pour les besoins du Service Seniors et la destine aussi à d'autres organismes. Il en permet à la Collectivité l'usage gratuit et durable, **sans transfert de propriété**.
 
 ## Article 1 - Définitions
 
-- **Auteur** : Rémis Dubois, [ADRESSE DE L'AUTEUR], agissant à titre personnel.
+- **Auteur** : [NOM DE L'AUTEUR], [ADRESSE DE L'AUTEUR], agissant à titre personnel.
 - **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], personne publique qui exploite le Service Seniors et signe la Convention (commune, centre communal d'action sociale ou autre établissement public).[^1] Le mot inclut le successeur de l'article 15.5.
 - **Service Seniors** : le service de la Collectivité qui organise les activités destinées aux personnes âgées ([STRUCTURES DU SERVICE SENIORS]), quels que soient son nom et ses lieux d'activité.
 - **Logiciel** : l'application Activités Seniors (nom, dépôt de code, numéros de Version) et tout ce qui a été écrit pour elle : code, gabarits, styles, scripts, charte et pictogrammes, scripts d'exploitation, tests, schéma de données, textes de l'interface et des e-mails, ainsi que la **Documentation** remise avec elle. Les éléments repris de Rendevo en font partie dans la mesure où ils y sont intégrés. Sont exclus les Composants tiers et les contenus saisis par la Collectivité.
@@ -174,13 +174,13 @@ Vu [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE]
 
 | Pour l'Auteur | Pour la Collectivité |
 |---|---|
-| Rémis Dubois | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ] |
+| [NOM DE L'AUTEUR] | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ] |
 | « Lu et approuvé », signature : | Signature et cachet : |
 
 ## Annexe A - Mention type (facultative)
 
 ```
-# SPDX-FileCopyrightText: 2026 Rémis Dubois
+# SPDX-FileCopyrightText: 2026 [NOM DE L'AUTEUR]
 # SPDX-License-Identifier: LicenseRef-ActivitesSeniors-Usage-Collectivite
 # Code original d'Activités Seniors. Tous droits réservés, sauf licence d'utilisation
 # (fichier LICENSE). Composants tiers : THIRD-PARTY-NOTICES.md.
@@ -190,7 +190,7 @@ Vu [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE]
 
 | Champ | Par qui |
 |---|---|
-| [ADRESSE DE L'AUTEUR], [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] | L'Auteur |
+| [NOM DE L'AUTEUR], [ADRESSE DE L'AUTEUR], [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] | L'Auteur |
 | [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [STRUCTURES DU SERVICE SENIORS] (par exemple « Maison des Aînés, Université du Temps de Vivre »), [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ], [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité (voir note 1) |
 | [PLAFOND DE RESPONSABILITÉ] | Les deux parties, avec le service juridique |
 | [LIEU DE SIGNATURE], [DATE] | À la signature |

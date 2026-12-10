@@ -14,7 +14,7 @@
   </table>
 </div>
 <h2 class="h2">Modifier ou supprimer un profil préréglé</h2>
-<p class="muted mb16">Modifier un profil s’applique aux comptes créés ensuite ; les comptes existants gardent leurs droits. Supprimer un profil ne retire aucun droit aux comptes qui l’avaient.</p>
+<p class="muted mb16">Modifier un profil s’applique aux comptes créés ensuite ; les comptes existants gardent leurs droits. Seule la double authentification vaut tout de suite pour les comptes du profil. Supprimer un profil ne retire aucun droit aux comptes qui l’avaient.</p>
 <div class="rows">{% for m in modeles %}
   <a class="lrow" href="{% url 'administration:modele' m.code %}"><div class="grow"><div class="t1">{{ m.nom }}</div><div class="t2">{{ m.description }}</div></div>{% ic 'edit' 'chev' %}</a>
 {% endfor %}</div>

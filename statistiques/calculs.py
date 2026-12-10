@@ -1,9 +1,11 @@
 """Calcul des statistiques (7.6).
 
-Définitions (indicateurs exacts du bilan annuel encore à confirmer : docs/points-ouverts.md, PO-04 et PO-12) :
+Définitions (docs/exigences.md, section 7.6) :
 - séances retenues : séances non annulées dont la date est dans la période ;
 - présents / absents : lignes des pointages validés ;
 - personnes différentes : participants présents au moins une fois ;
+- séances passées la durée de conservation (noms effacés) : comptées avec les nombres gardés sur la séance ; leurs
+  présents ne peuvent plus entrer dans les personnes différentes ;
 - taux de présence : présents ÷ (présents + absents) ;
 - taux de remplissage : places occupées (inscrits) ÷ places proposées (capacités).
 """
@@ -45,6 +47,7 @@ class Statistiques:
     activites: list
     personnes: int
     en_attente: int
+    seances_sans_noms: int = 0
 
     @property
     def presents(self):
@@ -94,6 +97,7 @@ def calculer(debut, fin, activites_autorisees, ensemble=None, avec_detail=False)
         activite__in=activites, date__gte=debut, date__lte=fin, statut=Seance.Statut.PREVUE
     )
     stats = {a.id: StatActivite(a) for a in activites}
+    sans_noms = 0
     lignes = (
         seances.annotate(
             occ=Count("inscriptions", filter=Q(inscriptions__statut=Inscription.Statut.INSCRIT), distinct=True),
@@ -107,9 +111,11 @@ def calculer(debut, fin, activites_autorisees, ensemble=None, avec_detail=False)
         s = stats[seance.activite_id]
         s.nb_seances += 1
         s.places += seance.capacite
-        s.occupees += seance.occ
-        s.presents += seance.pres
-        s.absents += seance.abs
+        # Séance passée la durée de conservation : plus de lignes, les nombres gardés les remplacent.
+        s.occupees += seance.occ + (seance.inscrits_anonymes or 0)
+        s.presents += seance.pres + (seance.presents_anonymes or 0)
+        s.absents += seance.abs + (seance.absents_anonymes or 0)
+        sans_noms += seance.anonymisee_le is not None
         if avec_detail:
             s.seances.append(seance)
     presences = LignePointage.objects.filter(present=True, feuille__seance__in=seances)
@@ -124,4 +130,5 @@ def calculer(debut, fin, activites_autorisees, ensemble=None, avec_detail=False)
         activites=[s for s in stats.values() if s.nb_seances or s.activite.actif],
         personnes=presences.values("participant").distinct().count(),
         en_attente=en_attente,
+        seances_sans_noms=sans_noms,
     )

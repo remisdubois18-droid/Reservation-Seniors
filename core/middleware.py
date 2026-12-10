@@ -11,7 +11,7 @@ from django.utils.functional import SimpleLazyObject
 
 from core import timeutils
 from core.models import Parametres
-from core.permissions import Droits
+from core.permissions import Droits, double_authentification_exigee
 from core.security import client_ip
 
 # Pages accessibles sans être connecté (tout le reste exige un agent actif passé par la double authentification).
@@ -20,6 +20,7 @@ PREFIXES_PUBLICS = (
     "/connexion/",
     "/annuler/",
     "/pointage/",
+    "/vos-donnees/",
     "/static/",
     "/sante",
     "/manifest.webmanifest",
@@ -33,6 +34,9 @@ SESSION_MFA = "mfa_verifie"
 SESSION_CONNEXION_LE = "connexion_le"
 SESSION_ACTIVITE = "derniere_activite"
 SESSION_EXPIREE = "session_expiree"
+# Connexion sans double authentification (profil qui la rend facultative, droits limités au pointage).
+SESSION_SANS_CODE = "connexion_sans_code"
+SESSION_CODE_DEMANDE = "code_desormais_demande"
 ECRITURE_ACTIVITE_SECONDES = 60
 
 
@@ -111,6 +115,13 @@ class LoginRequiredMiddleware:
             if request.method != "GET":
                 return redirect(settings_login_url())
             return redirect(f"{settings_login_url()}?suite={quote(path, safe='/')}")
+        if request.session.get(SESSION_SANS_CODE) and double_authentification_exigee(request.user):
+            # Droits élargis (ou profil changé) depuis une connexion sans code : nouvelle connexion, avec le code.
+            logout(request)
+            request.session[SESSION_CODE_DEMANDE] = True
+            if request.headers.get("Accept", "").startswith("application/json"):
+                return JsonResponse({"erreur": "non_connecte"}, status=401)
+            return redirect(settings_login_url())
         response = self.get_response(request)
         response["Cache-Control"] = "no-store"
         return response

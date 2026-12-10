@@ -8,7 +8,7 @@
 
 ## Entre les soussignés
 
-**Rémis Dubois**, demeurant [ADRESSE DE L'AUTEUR], agissant à titre personnel, ci-après « l'Auteur » ;
+**[NOM DE L'AUTEUR]**, demeurant [ADRESSE DE L'AUTEUR], agissant à titre personnel, ci-après « l'Auteur » ;
 
 et
 
@@ -147,8 +147,9 @@ sous-traitant.
 
 7.3. **Points d'attention.**[^4] Les participants sont des personnes âgées : le DPO apprécie la nécessité d'une
 analyse d'impact. La **note interne** est un texte libre : la Collectivité donne consigne aux agents de n'y inscrire
-aucune donnée de santé ni autre donnée sensible. Tout champ supplémentaire de la fiche est validé avec le DPO. Tant
-que les durées de conservation ne sont pas réglées dans l'application, la purge automatique reste inactive.
+aucune donnée de santé ni autre donnée sensible. Tout champ supplémentaire de la fiche est validé avec le DPO. Les
+données d'inscription aux activités sont conservées 24 mois après la date de la séance (durée fixée par le DPO) :
+au-delà, l'application les supprime ou les rend anonymes chaque nuit.
 
 7.4. **Hébergement et exposition sur Internet.** L'hébergement par la DSI et l'accès depuis Internet (tablettes en 4G)
 sont **à valider avec la DSI et le RSSI avant la mise en production** : homologation de sécurité, HTTPS, double
@@ -227,7 +228,7 @@ Fait à [LIEU DE SIGNATURE], le [DATE], en deux exemplaires originaux.
 
 | Pour l'Auteur | Pour la Collectivité |
 |---|---|
-| Rémis Dubois | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ] |
+| [NOM DE L'AUTEUR] | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ] |
 | Signature précédée de « Lu et approuvé » : | Signature et cachet : |
 
 ---
@@ -249,7 +250,7 @@ dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et join
 | Changements | Voir `CHANGELOG.md` |
 | Tests et contrôle des dépendances | [RÉSULTAT DES TESTS ET DE PIP-AUDIT] |
 | Déposée dans | [DÉPÔT DE LA COLLECTIVITÉ] |
-| Remise par / reçue par | Rémis Dubois / [NOM, DSI] |
+| Remise par / reçue par | [NOM DE L'AUTEUR] / [NOM, DSI] |
 
 ---
 
@@ -257,7 +258,7 @@ dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et join
 
 | Champ | Par qui |
 |---|---|
-| [ADRESSE DE L'AUTEUR] | L'Auteur |
+| [NOM DE L'AUTEUR], [ADRESSE DE L'AUTEUR] | L'Auteur |
 | [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [STRUCTURES DU SERVICE SENIORS] (par exemple « Maison des Aînés, Université du Temps de Vivre ») | La Collectivité (voir note 1) |
 | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité |
 | [LIEU D'HÉBERGEMENT], [DÉPÔT DE LA COLLECTIVITÉ], [NOM, DSI] | La DSI |

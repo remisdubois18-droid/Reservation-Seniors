@@ -1,11 +1,13 @@
 """Formulaires de l'administration (comptes, droits, paramètres, e-mails, journal)."""
 
 from django import forms
+from django.db.models import Q
 
 from accounts import directory, oidc
 from core.models import (
     Activite,
     Agent,
+    EmailAutomatique,
     Ensemble,
     Evenement,
     ModeConnexion,
@@ -14,6 +16,8 @@ from core.models import (
     Niveau,
     Parametres,
 )
+from core.permissions import acces_pointage_seul
+from core.services import emails, emails_automatiques
 
 CHOIX_SECTEUR = [("", "Comme le niveau général"), *Niveau.choices]
 CHOIX_SECTEUR_ACTIVITE = [("", "Comme son site"), *Niveau.choices]
@@ -90,10 +94,26 @@ class ProfilForm(forms.Form):
         label="Pour qui ? (une phrase)", max_length=250, required=False,
         help_text="Affichée quand on choisit le rôle d’un nouveau collègue.",
     )
+    double_authentification = forms.BooleanField(
+        label="Double authentification obligatoire à la connexion", required=False, initial=True,
+        help_text="Décochable seulement pour un profil limité au pointage : ni fiches, ni téléphone ni e-mail des "
+                  "participants, ni modification des séances, ni statistiques, ni administration. La personne ne "
+                  "voit alors que le nom et le prénom des inscrits, et se connecte avec son seul mot de passe.",
+    )
 
     def __init__(self, *args, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance = instance
+
+    def verifier_double_authentification(self, droits):
+        """À appeler quand les deux formulaires (nom du rôle, droits) sont valides : la double authentification
+        ne peut être facultative que pour un profil limité au pointage."""
+        if not self.cleaned_data.get("double_authentification", True) and not acces_pointage_seul(droits):
+            self.add_error("double_authentification", "Ce profil a plus de droits que le pointage : la double "
+                                                       "authentification reste obligatoire. Cochez la case, ou "
+                                                       "limitez les droits au pointage.")
+            return False
+        return True
 
     def clean_nom(self):
         nom = self.cleaned_data["nom"].strip()
@@ -175,30 +195,42 @@ class ParametresForm(forms.ModelForm):
         fields = [
             "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_fiches_mois", "conservation_journal_mois",
+            "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect}
+        widgets = {"periode_absences": forms.RadioSelect, "mention_information": forms.Textarea(attrs={"rows": 16})}
         help_texts = {
-            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ». Adresse encore "
-            "à créer.",
+            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
             "seuil_absences": "Nombre d’absences injustifiées à partir duquel les inscriptions sont « à confirmer ».",
-            "a_confirmer_reserve_place": "Point encore ouvert avec le métier (RG-22). Par défaut : non.",
+            "a_confirmer_reserve_place": (
+                "Oui : la place est gardée, s’il en reste, en attendant la confirmation. Non : la place n’est prise "
+                "qu’à la confirmation. Par défaut : non."
+            ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
-            "conservation_fiches_mois": "À fixer avec le délégué à la protection des données. Vide : rien n’est "
-            "supprimé.",
-            "conservation_journal_mois": "À fixer avec le délégué à la protection des données. Vide : rien n’est "
-            "supprimé.",
-            "attente_valable_apres_seuil": "Point ouvert PO-11. Par défaut : oui. Si non, la personne passe « à "
-            "confirmer » quand une place se libère.",
-            "renouvellement_jour": "Point ouvert PO-10 (« à partir de mi-décembre »). Par défaut : le 15.",
+            "conservation_participants_mois": (
+                "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
+                "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
+                "adhésion depuis cette durée est supprimée."
+            ),
+            "conservation_journal_mois": (
+                "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
+                "plus après la durée ci-dessus."
+            ),
+            "mention_information": (
+                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
+                "finit par « ? » devient un titre. Si la durée de conservation change, la changer aussi ici."
+            ),
+            "attente_valable_apres_seuil": (
+                "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
+            ),
+            "renouvellement_jour": "Par défaut : le 15.",
             "renouvellement_mois": "Par défaut : 12 (décembre).",
-            "reactivation_fiches": "Point ouvert PO-09. Par défaut : non (la fiche désactivée reste en lecture seule ; "
-            "pour un retour, créer une nouvelle fiche).",
+            "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
+            "créer une nouvelle fiche).",
         }
 
 
@@ -233,6 +265,119 @@ class ModeleEmailForm(forms.ModelForm):
         )
 
 
+class ActivitesChoix(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.nom} – {obj.ensemble.nom}" + ("" if obj.actif else " (archivée)")
+
+
+class EmailAutomatiqueForm(forms.ModelForm):
+    """E-mail créé par l'administration : nom, moment, destinataires, activités concernées, envoi et texte."""
+
+    activites = ActivitesChoix(
+        label="Activités", queryset=Activite.objects.none(), required=False, widget=forms.CheckboxSelectMultiple
+    )
+
+    class Meta:
+        model = EmailAutomatique
+        fields = ["nom", "moment", "delai", "unite", "destinataires", "portee", "sites", "activites", "actif",
+                  "copie_service", "sujet", "corps"]
+        widgets = {
+            "moment": forms.RadioSelect,
+            "unite": forms.RadioSelect,
+            "destinataires": forms.RadioSelect,
+            "portee": forms.RadioSelect,
+            "sites": forms.CheckboxSelectMultiple,
+            "corps": forms.Textarea(attrs={"rows": 12}),
+        }
+        labels = {
+            "nom": "Nom de l’e-mail",
+            "moment": "Quand l’envoyer ?",
+            "delai": "Combien de temps avant ou après la séance ?",
+            "unite": "Compté en",
+            "destinataires": "À qui l’envoyer après la séance ?",
+            "portee": "Pour quelles activités ?",
+            "sites": "Sites",
+        }
+        help_texts = {
+            "nom": "Pour le retrouver dans la liste et dans le suivi des e-mails. Les participants ne le voient pas.",
+            "moment": "À l’inscription : une seule fois, même pour une inscription chaque semaine. Avant la séance : "
+            "une personne inscrite plus tard le reçoit aussitôt, tant que la séance n’a pas commencé.",
+            "delai": "De 1 à 168 heures, ou de 1 à 60 jours.",
+            "destinataires": "Présents et absents d’après le pointage : sans pointage validé, l’e-mail attend le "
+            "pointage, au plus 7 jours.",
+            "portee": "Choisir des sites concerne aussi les activités créées plus tard sur ces sites.",
+            "actif": "Décochez pour suspendre l’envoi sans perdre le texte.",
+        }
+
+    def __init__(self, *args, adresse_service="", **kwargs):
+        super().__init__(*args, **kwargs)
+        deja = self.instance.activites.all() if self.instance.pk else Activite.objects.none()
+        self.fields["activites"].queryset = (
+            Activite.objects.filter(Q(actif=True) | Q(pk__in=deja))
+            .select_related("ensemble").order_by("ensemble__ordre", "ensemble__nom", "nom")
+        )
+        self.fields["sites"].queryset = Ensemble.objects.order_by("ordre", "nom")
+        # Champs qui ne valent que pour certains choix : obligatoires seulement pour ces choix (à l'écran, ils ne
+        # s'affichent que pour eux) ; sinon, la valeur par défaut (voir clean).
+        moment = self.data.get("moment") if self.is_bound else None
+        portee = self.data.get("portee") if self.is_bound else None
+        M, P = EmailAutomatique.Moment, EmailAutomatique.Portee
+        for champ, condition, message in (
+            ("delai", moment in (M.AVANT, M.APRES), "Indiquez le délai."),
+            ("unite", moment in (M.AVANT, M.APRES), "Choisissez heures ou jours."),
+            ("destinataires", moment == M.APRES, "Choisissez à qui l’envoyer."),
+            ("sites", portee == P.SITES, "Cochez au moins un site."),
+            ("activites", portee == P.ACTIVITES, "Cochez au moins une activité."),
+        ):
+            self.fields[champ].required = condition or not self.is_bound
+            self.fields[champ].error_messages["required"] = message
+        self.fields["copie_service"].help_text = (
+            f"Adresse du service : {adresse_service}. Une copie par personne : à éviter pour un e-mail envoyé à "
+            "beaucoup de monde." if adresse_service
+            else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
+        )
+
+    def clean_nom(self):
+        nom = " ".join(self.cleaned_data["nom"].split())
+        autres = EmailAutomatique.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk)
+        if autres.exists() or nom.casefold() in {libelle.casefold() for libelle in emails.LIBELLES_CODE.values()}:
+            raise forms.ValidationError("Un e-mail porte déjà ce nom.")
+        return nom
+
+    def clean(self):
+        donnees = super().clean()
+        moment = donnees.get("moment")
+        if moment == EmailAutomatique.Moment.INSCRIPTION:
+            donnees["delai"] = None
+        elif moment:
+            unite = donnees["unite"] = donnees.get("unite") or EmailAutomatique.Unite.JOURS
+            maximum = emails_automatiques.DELAI_MAX[unite]
+            delai = donnees.get("delai")
+            if delai is not None and not 1 <= delai <= maximum:
+                self.add_error("delai", f"Entre 1 et {maximum} {EmailAutomatique.Unite(unite).label}.")
+        if moment != EmailAutomatique.Moment.APRES or not donnees.get("destinataires"):
+            donnees["destinataires"] = EmailAutomatique.Destinataires.INSCRITS
+        if not donnees.get("unite"):
+            donnees["unite"] = EmailAutomatique.Unite.JOURS
+        portee = donnees.get("portee")
+        if portee != EmailAutomatique.Portee.SITES:
+            donnees["sites"] = Ensemble.objects.none()
+        if portee != EmailAutomatique.Portee.ACTIVITES:
+            donnees["activites"] = Activite.objects.none()
+        if moment:
+            permis = emails_automatiques.reperes(moment)
+            for champ in ("sujet", "corps"):
+                inconnus = sorted(emails.reperes_utilises(donnees.get(champ)) - set(permis))
+                if "annulation" in inconnus:
+                    self.add_error(champ, "Le lien d’annulation n’a plus de sens après la séance : retirez "
+                                          "{annulation}.")
+                    inconnus.remove("annulation")
+                if inconnus:
+                    liste = ", ".join("{" + r + "}" for r in inconnus)
+                    self.add_error(champ, f"Repère inconnu : {liste}. Vérifiez l’orthographe (liste ci-dessus).")
+        return donnees
+
+
 class AnnulationParLienForm(forms.ModelForm):
     class Meta:
         model = Parametres
@@ -241,8 +386,8 @@ class AnnulationParLienForm(forms.ModelForm):
         help_texts = {
             "annulation_par_lien": "Le lien figure dans les e-mails de confirmation et de rappel. Désactivé, il "
             "affiche « Annulation en ligne indisponible » et les e-mails invitent à prévenir le service.",
-            "annulation_tardive_lien": "Point ouvert PO-22. Par défaut : à qualifier par un agent, qui choisit "
-            "ensuite « Justifié » ou « Non justifié » (comme pour un retrait fait par un agent).",
+            "annulation_tardive_lien": "Par défaut : à qualifier par un agent, qui choisit ensuite « Justifié » ou "
+            "« Non justifié » (comme pour un retrait fait par un agent).",
         }
 
 

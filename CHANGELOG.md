@@ -2,6 +2,143 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.1.0] — 2026-12-10
+
+**Durée de conservation des données des participants et page « Vos données personnelles »**, demandées par le
+délégué à la protection des données. La base change peu (migration 0026 : nombres gardés d'une séance sans les noms,
+durée de conservation des participants, texte « Vos données personnelles » ; l'ancienne colonne de durée des fiches
+désactivées reste dans la base sans être utilisée) ; l'ancienne version fonctionne avec, le retour du code suffit.
+Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
+
+- **Conservation 24 mois** (DUA 841/16, services aux personnes âgées, repas et animations diverses) : chaque nuit
+  (tâche de 0 h 20), une séance de plus de 24 mois perd les noms des personnes et ne garde que ses nombres
+  d'inscrits, de présents et d'absents (inscriptions, pointages, corrections, e-mails, demandes de contact et envois
+  hors connexion supprimés ; lignes du journal sans nom de personne) ; une fiche sans inscription, présence, série,
+  adhésion ni modification depuis 24 mois est supprimée ; les adhésions, e-mails et demandes de contact de plus de
+  24 mois aussi. Une ligne au journal (catégorie RGPD) résume chaque passage. Durée réglable (1 à 120 mois) dans
+  « Régler les paramètres », carte **Données personnelles (RGPD)**, qui annonce ce qui sera effacé la nuit suivante ;
+  baisser la durée affiche un avertissement. Le réglage « fiches désactivées » disparaît (remplacé par celui-ci) ; la
+  durée du journal reste facultative.
+- **Séance sans les noms** : la page de la séance montre ses nombres (« Durée de conservation passée ») au lieu des
+  listes ; elle ne se pointe plus (en ligne, sur place ou hors connexion). Les statistiques gardent les nombres ;
+  seul le nombre de personnes différentes ne compte plus ces séances, ce que la page et l'export disent.
+- **Page « Vos données personnelles »** (`/vos-donnees/`, publique) : le texte d'information du délégué à la
+  protection des données, modifiable dans la même carte des paramètres, à imprimer pour la remettre à l'adhésion. Un
+  lien vers elle est ajouté en bas de chaque e-mail aux participants (et des copies au service) et de la page
+  d'annulation.
+- **Commande `purger_donnees --essai`** : dit ce qui serait effacé, sans rien modifier ; `deploy/upgrade.sh` l'affiche
+  en fin de mise à jour.
+
+## [1.0.0] — 2026-12-08
+
+**Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy
+Manager) et annuaire de la collectivité réglé par l'installation. La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique
+pour tout le service ; 0024 : double authentification réglable par profil, valeur gardée dans la base ; 0025 : deux
+tables pour les e-mails créés par l'administration) ; l'ancienne version fonctionne avec, le retour du code suffit.
+Sans relais, l'installation reste celle d'avant. Mise à jour pas à pas :
+`docs/exploitation/procedure-mise-a-jour.md`.
+
+- **Écrans présentables** : le pied de page n'affiche plus que « Usage interne · Activités Seniors <version> » et la
+  collectivité (plus de nom de personne : réglage `SENIORS_AUTHOR_NAME` supprimé ; dans `/etc/seniors/seniors.env`,
+  `deploy/install.sh` et `deploy/upgrade.sh` le laissent vide, pour qu'une version antérieure remise en service
+  n'affiche pas non plus de nom) ; page de connexion sans la phrase
+  « Réservé aux agents du Service Seniors » ; plus aucune note de travail dans l'application : la carte des paramètres
+  s'appelle « Liste d'attente, fiches et renouvellement », les aides disent seulement le réglage par défaut. Le nom
+  de l'auteur est remplacé dans la licence et la convention par le champ à remplir `[NOM DE L'AUTEUR]`.
+- **Lieux propres à chaque site** : deux sites peuvent avoir chacun un lieu du même nom (« Salle 1 » de la Maison
+  des Aînés et « Salle 1 » de l'Université du Temps de Vivre) ; ce sont deux lieux distincts, une séance dans l'un
+  n'occupe pas l'autre. Le nom reste unique dans chaque site (majuscules et minuscules confondues, lieux désactivés
+  compris). Un lieu partagé (plusieurs sites cochés) reste un seul lieu pour tous ses sites. En enregistrant un lieu
+  dont le nom existe dans un autre site, un message rappelle que ce sont deux lieux et comment les réunir s'il
+  s'agit de la même salle. Dans les listes de choix, deux lieux du même nom sont suivis de leur site. Les messages
+  à l'écran restent le temps d'être lus (4,5 secondes pour un message court, plus pour un long).
+- **E-mails créés par l'administration** : dans « Choisir les e-mails envoyés aux participants », le bouton « Créer
+  un e-mail » ajoute des e-mails aux cinq prévus : à l'inscription (un seul pour une inscription chaque semaine, y
+  compris le passage depuis la liste d'attente), de 1 à 168 heures ou de 1 à 60 jours avant la séance, ou le même délai
+  après la séance aux inscrits, aux présents ou aux absents (d'après le pointage, attendu au plus 7 jours) ; pour
+  toutes les activités, celles de certains sites ou certaines activités ; texte avec les repères habituels (un repère
+  mal écrit est signalé), aperçu, copie au service, suspension, suppression. Un e-mail ne part jamais deux fois pour
+  une même personne et une même séance, ni pour les séances passées avant sa création ; il est refait si la séance
+  change avant son départ. Nom de l'e-mail dans le suivi des e-mails ; création, réglages et suppression au journal.
+  Le journal d'un e-mail abandonné donne son nom (« Rappel avant la séance ») au lieu de son code.
+- **Double authentification réglable par profil** : obligatoire pour tous les profils, comme avant. Une case de la
+  fiche du profil la rend facultative, seulement pour un profil limité au pointage (ni fiches, ni téléphone ni e-mail
+  des participants, « Voir seulement » sur les séances, ni statistiques ni administration) : la personne se connecte
+  avec son mot de passe seul, y compris avec un compte Microsoft. Le réglage vaut tout de suite pour les comptes du
+  profil et se vérifie à chaque page avec les droits réels du compte : s'ils s'élargissent, la session se ferme et le
+  code est demandé à la connexion suivante. Connexion sans code notée au journal ; « Mon compte », la fiche du
+  collègue et « Qui peut faire quoi ? » l'indiquent. Aucun autre compte n'y échappe.
+- **Annuaire de la collectivité dans l'installation** : `deploy/install.sh` pose, comme pour la messagerie, les
+  questions de la connexion par l'annuaire (facultative, Entrée = aucune) : serveur et serveur de secours (une adresse
+  IP est expliquée puis redemandée : le certificat porte le nom du serveur), port, certificat de l'autorité (`.cer` de
+  Windows ou `.pem`, recopié dans `/etc/seniors/annuaire-ca.pem`), compte de service et son mot de passe (saisie
+  masquée, écrit seulement dans `/etc/seniors/seniors.env`), endroit où chercher (proposé d'après le domaine), groupe
+  des agents autorisés (groupes imbriqués compris, comptes Windows désactivés toujours exclus), champ de l'adresse
+  e-mail, adresse pour l'essai. Récapitulatif sans mot de passe ; à l'étape 8, essai de connexion avec correction et
+  nouvel essai en cas d'échec. Nouvelle option `--annuaire` pour brancher, corriger ou couper l'annuaire d'une
+  installation existante (réglages d'avant remis si l'essai échoue et qu'on le demande ; `--oui` avec
+  `SENIORS_LDAP_BIND_PASSWORD`). Réponses gardées sans mot de passe (`LDAP_…` dans `/root/seniors-installation.conf` ;
+  les anciennes lignes `SENIORS_LDAP_…` y sont reprises) ; la désinstallation garde une copie du certificat de
+  l'autorité (`/root/seniors-annuaire-ca.pem`).
+- **Contrôle pas à pas de l'annuaire** : nouvelle commande `seniors-manage tester_annuaire [adresse]` (connexion
+  chiffrée et certificat de chaque serveur, compte de service, endroit où chercher, groupe, nombre de comptes
+  rattachables, adresse d'un agent), chaque échec expliqué avec un conseil, aucun mot de passe affiché ; utilisée par
+  l'installation et par `verifier-installation.sh` quand l'annuaire est réglé.
+- **Serveur de secours pour l'annuaire** : `SENIORS_LDAP_URI` accepte plusieurs serveurs séparés par des espaces ; le
+  suivant sert seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé.
+  Le nom affiché d'un agent est lu tel que l'annuaire l'envoie (accents compris).
+- **Documentation sans notes de travail** : les questions posées pendant la construction sont retirées des documents et
+  du code. Les choix retenus, réglages d'origine compris, sont décrits simplement dans `docs/exigences.md`,
+  section 5 « Fonctionnement retenu ».
+- **Procédures** : contrôle du certificat du relais (commande `curl` sur `/sante`, date de fin avec `openssl`)
+  dans les étapes de vérification.
+
+- **Django 5.2.20** (au lieu de 5.2.19) : dernière version corrective de la série 5.2 LTS, publiée le 2 décembre 2026
+  (les correctifs de sécurité de Django passent par ces versions). `pip-audit` : aucune faille connue dans les
+  bibliothèques livrées. Fichiers de licence de la roue
+  inchangés (`THIRD-PARTY-NOTICES.md`).
+- **Correctifs de sécurité du serveur** : nouvelle commande `seniors-mise-a-jour-systeme`
+  (`scripts/mettre-a-jour-systeme.sh`, installée par `deploy/install.sh` et `deploy/upgrade.sh`, retirée par la
+  désinstallation). Elle met à jour tout ce qui n'est pas l'application (Debian, nginx, PostgreSQL, OpenSSL, Python,
+  noyau) : liste des mises à jour (« * » : correctif de sécurité) et confirmation, copie de sécurité de la base,
+  installation (fichiers de réglages modifiés sur le serveur gardés, rien n'est retiré), correctifs automatiques
+  chaque matin (`unattended-upgrades`) avec redémarrage des services qui utilisaient une bibliothèque corrigée
+  (`needrestart`), contrôle de l'application, avis quand un nouveau noyau demande un redémarrage du serveur. Réglages
+  dans des fichiers à part (`/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto`, `/etc/needrestart/conf.d/seniors.conf`) ;
+  signale un réglage de la DSI qui couperait les correctifs automatiques ; `--sans-automatique` si la DSI applique ses
+  propres règles. La désinstallation garde ces correctifs automatiques (ils protègent le serveur).
+- **Vérification** (`verifier-installation.sh`) : nouveau contrôle « Correctifs de sécurité de Debian automatiques »,
+  nombre de mises à jour Debian en attente, avis de redémarrage pour un nouveau noyau ; derrière le relais, signale
+  (« À VOIR ») une adresse de relais sans doute mal déclarée : presque toutes les visites viennent d'une même adresse
+  interne non déclarée (les adresses publiques des visiteurs ne sont jamais écrites dans le rapport).
+- Fin de l'installation : rappel de lancer `seniors-mise-a-jour-systeme`.
+- **Relais de la DSI** : les informations pour la personne qui gère le relais indiquent aussi « Access List :
+  Publicly Accessible » et les cases à laisser décochées (« Cache Assets », « Websockets Support »).
+- **Mode « derrière le relais de la DSI »**, désactivé par défaut : quand le relais Nginx Proxy Manager de la DSI
+  détient le certificat HTTPS et transmet les visites en HTTP, `deploy/install.sh` le prend en charge avec l'option
+  `--frontal IP[,IP…]` ou la nouvelle question « Adresse IP du relais de la DSI placé devant ce serveur (Entrée =
+  aucun) » (réponse gardée dans `/root/seniors-installation.conf`, ligne `RELAIS=`, et affichée au récapitulatif).
+  Avec un relais : pas d'étape certificat (« certificat géré par le relais »), site nginx
+  `deploy/nginx/seniors-frontal.conf` (HTTP seulement, mêmes emplacements, limitations et journaux que
+  `seniors.conf`, adresse réelle du visiteur crue seulement venant du relais, `X-Forwarded-Proto` forcé à `https`),
+  contrôle final en HTTP sur `127.0.0.1` avec le nom du site. Changer d'adresse ou revenir sans relais : relancer
+  l'installation, le site nginx est remplacé et l'ancien gardé (`seniors.ancien-<date>`).
+- **Informations pour le relais** : à la fin de l'installation, et à tout moment avec la nouvelle commande
+  `seniors-infos-relais` (`scripts/infos-relais.sh`, installée aussi par `deploy/upgrade.sh`) : nom du site, adresse
+  IPv4 interne du serveur (sans 127.0.0.1 ni adresses de Docker), protocole et port à renseigner (`http` / `80` avec
+  relais, `https` / `443` sinon), réglages de Nginx Proxy Manager à cocher (et HSTS à ne pas cocher).
+- **Vérification** (`scripts/verifier-installation.sh`) : reconnaît le mode relais d'après le site nginx installé ;
+  contrôle alors la page en HTTP local, l'en-tête HSTS, et que les visites ne sont pas notées à l'adresse du relais
+  (adresse réelle des visiteurs bien transmise), au lieu du certificat et de HTTPS.
+- `--changer-certificat` derrière le relais : explique que le certificat se change dans le relais, sans rien modifier.
+- Désinstallation : retire aussi `seniors-infos-relais` et les anciens sites nginx gardés ; garde l'adresse du relais
+  pour la réinstallation.
+- Adresse réelle des visiteurs vue par l'application (`core/security.py`) : déjà correcte derrière le relais (nginx du
+  serveur reste le seul à parler à l'application) ; tests ajoutés (`core/tests/test_relais.py`).
+- **Documentation** : `installation.md`, « Installation derrière le relais de la DSI (Nginx Proxy Manager) » (réglages
+  de NPM : Scheme `http`, Forward Hostname / IP, Forward Port `80`, Block Common Exploits, certificat et Force SSL,
+  pas de HSTS ; quatre conditions à faire confirmer) ; procédure d'installation, dépannage, mesures de sécurité.
+
 ## [0.2.2] — 2026-12-04
 
 Désinstallation et réinstallation. Aucun changement de l'application ni de la base.
@@ -44,7 +181,7 @@ avertissement au démarrage).
 - **Formule toujours contrôlée**, y compris une fois la séance commencée : l'ajout sur place ne propose que les
   personnes dont l'adhésion de l'année comprend une formule de l'activité, et le refuse sinon ; la création rapide
   d'une fiche demande la formule (adhésion créée avec elle). Réglage « contrôler l'adhésion à l'ajout sur place »
-  supprimé (migration 0019, PO-13 retiré).
+  supprimé (migration 0019).
 - **Activités** : « Modifier ou supprimer une activité » depuis le calendrier et la séance (retour à la page de
   départ) ; suppression seulement sans inscription ni pointage, sinon archivage (refusé tant qu'il reste des séances
   à venir), journalisé.
@@ -161,7 +298,7 @@ Première version.
 - Services systemd durcis (application, e-mails chaque minute, tâches de la nuit, sauvegarde), configuration nginx
   (HTTPS, limitation des essais de connexion), modèle de configuration.
 - Documentation : exigences (RG-xx et droits reliés aux tests), architecture, guide du développeur, exploitation,
-  guides de l'agent et de l'administrateur, mesures de sécurité, registre RGPD (modèle), points ouverts.
+  guides de l'agent et de l'administrateur, mesures de sécurité, registre RGPD (modèle).
 - Licence d'utilisation « tous droits réservés » (`LicenseRef-ActivitesSeniors-Usage-Collectivite`), mentions des
   composants tiers, modèle de convention de mise à disposition : projets à faire relire par le service juridique.
 - Intégration continue à la demande (tests, couverture ≥ 85 %, ruff, shellcheck, check --deploy, pip-audit).
@@ -194,8 +331,8 @@ Première version.
   « Activités du jour » et bandeau des jours avec le week-end quand il y a des séances ; « Modifier » et « Annuler la
   séance » visibles dès l'ouverture d'une séance ; intervenant retirable ; formules obligatoires ; activités suivies
   et 3 prochaines séances sur la fiche ; tâche « Données personnelles » ; anonymisation des motifs de retrait et
-  export complété ; noms d'onglets Excel ; même pointage validé sur deux appareils (écart montré) ; points ouverts
-  PO-09, 10, 11 et 13 réglables dans les paramètres, nouvelles questions PO-17 à 21.
+  export complété ; noms d'onglets Excel ; même pointage validé sur deux appareils (écart montré) ; réactivation
+  d'une fiche, date du renouvellement, place en liste d'attente et contrôle de l'ajout sur place réglables.
 - Aperçu navigable pour relire l'application sans serveur (`outils/apercu/fabriquer.sh`, hors archive de livraison).
 - Archive de livraison : tous les tests, dont le test de bout en bout `e2e/` ; licence d'utilisation (version 1.1),
   convention de mise à disposition et mentions des composants tiers jointes.
@@ -208,8 +345,8 @@ Première version.
   par défaut, une seule fois, refait si l'horaire change), préparé chaque minute par `envoyer_emails`.
 - **Lien personnel d'annulation** dans ces e-mails : sans compte, la personne voit ses séances à venir et annule sa
   venue ou quitte une liste d'attente, après confirmation ; la place libérée va à la liste d'attente. Une annulation
-  après le délai de retrait est « à qualifier » par un agent (accueil, page « Absences répétées », fiche) ; réglable
-  (PO-22). Jeton de 256 bits par fiche, essais limités, absent des journaux, effacé à l'anonymisation, révocable
+  après le délai de retrait est « à qualifier » par un agent (accueil, page « Absences répétées », fiche) ; réglable.
+  Jeton de 256 bits par fiche, essais limités, absent des journaux, effacé à l'anonymisation, révocable
   depuis l'écran des données personnelles.
 - Administration → **« Choisir les e-mails envoyés aux participants et leur texte »** : chaque e-mail envoyé ou non,
   copie au service ou non, délai du rappel, texte (repères `{seances}` et `{annulation}` en plus) ; réglage du lien
@@ -237,7 +374,7 @@ Première version.
   corrigée : les e-mails encore en file partent à la nouvelle adresse avec le nouveau lien (adresse retirée : « À
   contacter ») ; étape de confirmation de la page d'annulation par simple adresse (retour arrière sans erreur). Installation existante : reprendre `deploy/nginx/seniors.conf` (format du journal, `/annuler/`).
 - Rappel avant la séance **48 h avant** par défaut (au lieu de 24 h, migration 0012) : une annulation faite avec le
-  lien du rappel dans les 24 h qui suivent reste avant le délai de retrait. Point ouvert PO-24 tranché.
+  lien du rappel dans les 24 h qui suivent reste avant le délai de retrait.
 
 ### Sites et lieux, lien de pointage des intervenants extérieurs (avant livraison)
 - **Sites et lieux** : « ensemble » devient « site » à l'écran (Maison des Aînés, Université du Temps de Vivre, site
@@ -250,8 +387,8 @@ Première version.
   Intervenants : e-mail, activités pointées, date de fin, « Envoyer le lien de pointage », « Rendre le lien
   inutilisable » (droit « comptes et droits »). Le lien (`/pointage/<jeton>/`, sans compte) ouvre seulement les
   séances du jour de ses activités et leur pointage (prénoms et noms, Présent / Absent, confirmation), avec les mêmes
-  protections que le lien d'annulation. Point ouvert PO-19 sans objet (les activités sont choisies par
-  l'administration).
+  protections que le lien d'annulation. Ses activités sont choisies par
+  l'administration.
 - Installation existante : reprendre `deploy/nginx/seniors.conf` (`location ~ ^/(annuler|pointage)/`).
 - Relecture contradictoire : anciens comptes « pointage seul » désactivés et vidés de leurs droits (une réactivation
   ne rend rien) ; seul un intervenant relié à un tel compte devient « extérieur » ; adresse de la salle quand elle
@@ -267,4 +404,4 @@ Première version.
   personne », pour une inscription de dernière minute (ajout sur place, RG-14 : dans la limite des places).
 - Ajout sur place : séance complète → dépassement des places possible après confirmation, enregistré au nom de l'agent
   (inscription, séance, journal) ; animateur désigné dans la fiche de l'activité → ajout possible sur ses activités
-  seulement ; intervenant extérieur : jamais (migration 0018). Point ouvert PO-15 tranché.
+  seulement ; intervenant extérieur : jamais (migration 0018).

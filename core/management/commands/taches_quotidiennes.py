@@ -1,12 +1,12 @@
 """Tâches quotidiennes (timer systemd seniors-quotidien, chaque nuit) :
 - vider les listes d'attente des séances passées (RG-17) ;
 - bascule annuelle au 1er janvier (RG-26), rattrapée si le serveur était arrêté ;
-- suppression / anonymisation selon les durées de conservation (RG-27), inactive tant qu'elles ne sont pas réglées.
+- durées de conservation des données (RG-27 : 24 mois par défaut pour les participants).
 """
 
 from django.core.management.base import BaseCommand
 
-from core.services import annee, inscriptions
+from core.services import annee, conservation, inscriptions
 
 
 class Command(BaseCommand):
@@ -20,8 +20,4 @@ class Command(BaseCommand):
         elif annee.bascule_due():
             rapport = annee.bascule_annuelle()
             self.stdout.write(f"Bascule annuelle : {rapport}")
-        rapport = annee.purger()
-        if rapport["actif"]:
-            self.stdout.write(f"Conservation : {rapport}")
-        else:
-            self.stdout.write("Conservation : durées non réglées, rien n'est supprimé (RG-27).")
+        self.stdout.write(conservation.resume(conservation.appliquer()))

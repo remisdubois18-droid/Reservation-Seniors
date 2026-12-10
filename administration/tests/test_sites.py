@@ -6,6 +6,7 @@ from django.test import Client
 
 from core.models import Activite, Ensemble, Lieu, ModeleEmail
 from core.services import emails
+from core.services import seances as services_seances
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
@@ -102,12 +103,6 @@ class CorrectionsRelecture(TestAvecHeure):
         seance = creer_seance(creer_activite("Gym", ens=self.mda), date=dt.date(2026, 11, 19), lieu=amphi)
         self.assertEqual(seance.lieu_complet, "Amphithéâtre – Université du Temps de Vivre, 3 place de la Mairie")
 
-    def test_nom_de_lieu_deja_pris(self):
-        creer_lieu("Salle 1", sites=[self.mda])
-        reponse = self.client.post("/administration/listes/lieux/nouveau/",
-                                   {"nom": "salle 1", "sites": [self.utv.pk], "actif": "on"})
-        self.assertContains(reponse, "existe déjà (sites : Maison des Aînés)")
-
     def test_lieu_par_defaut_inchange_accepte(self):
         salle = creer_lieu("Salle MDA", sites=[self.mda])
         activite = creer_activite("Gym", ens=self.mda, lieu_defaut=salle)
@@ -117,3 +112,86 @@ class CorrectionsRelecture(TestAvecHeure):
             "pictogramme": "a_gym", "couleur": "vert", "formules": [1], "actif": "on"})
         self.assertEqual(reponse.status_code, 302)
         self.assertContains(self.client.get("/administration/listes/formules/nouveau/"), "Ajouter : formule")
+
+
+class LieuxParSite(TestAvecHeure):
+    """Le nom d'un lieu est propre à chaque site : deux sites peuvent avoir chacun leur « Salle 1 » (deux lieux
+    distincts) ; un lieu partagé reste un seul lieu pour tous ses sites."""
+
+    NOUVEAU = "/administration/listes/lieux/nouveau/"
+
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        connecter(self.client, creer_agent("administrateur"))
+        self.mda = Ensemble.objects.get(nom="Maison des Aînés")
+        self.utv = Ensemble.objects.get(nom="Université du Temps de Vivre")
+        self.gymnase = Ensemble.objects.create(nom="Gymnase municipal")
+        self.salle_mda = creer_lieu("Salle 1", sites=[self.mda])
+
+    def creer(self, nom, *sites, **extra):
+        return self.client.post(self.NOUVEAU, {"nom": nom, "sites": [s.pk for s in sites], "actif": "on", **extra},
+                                follow=True)
+
+    def test_meme_nom_dans_un_autre_site(self):
+        reponse = self.creer("Salle 1", self.utv)
+        self.assertContains(reponse, "Enregistré.")
+        self.assertContains(reponse, "Un lieu « Salle 1 » existe aussi pour le site « Maison des Aînés » : ce sont "
+                                     "deux lieux distincts")
+        salle_utv = Lieu.objects.exclude(pk=self.salle_mda.pk).get(nom="Salle 1")
+        self.assertEqual(list(salle_utv.sites.all()), [self.utv])
+        self.assertEqual(list(self.salle_mda.sites.all()), [self.mda])
+
+    def test_meme_nom_dans_le_meme_site_refuse(self):
+        reponse = self.creer(" salle 1 ", self.mda)
+        self.assertContains(reponse, "Le site « Maison des Aînés » a déjà un lieu « Salle 1 » : donnez un autre nom")
+        self.assertEqual(Lieu.objects.filter(nom__iexact="salle 1").count(), 1)
+
+    def test_lieu_desactive_du_meme_nom(self):
+        self.salle_mda.actif = False
+        self.salle_mda.save()
+        self.assertContains(self.creer("Salle 1", self.mda), "« Salle 1 » (désactivé) : réactivez-le")
+
+    def test_lieu_partage_compte_pour_chacun_de_ses_sites(self):
+        creer_lieu("Parc", sites=[self.mda, self.utv])
+        self.assertContains(self.creer("Parc", self.utv), "Le site « Université du Temps de Vivre » a déjà un lieu")
+        self.assertContains(self.creer("Parc", self.gymnase), "Enregistré.")
+        self.assertEqual(Lieu.objects.filter(nom="Parc").count(), 2)
+
+    def test_cocher_un_site_qui_a_deja_ce_nom_refuse(self):
+        salle_utv = creer_lieu("Salle 1", sites=[self.utv])
+        reponse = self.client.post(f"/administration/listes/lieux/{salle_utv.uuid}/",
+                                   {"nom": "Salle 1", "sites": [self.utv.pk, self.mda.pk], "actif": "on"})
+        self.assertContains(reponse, "Le site « Maison des Aînés » a déjà un lieu « Salle 1 »")
+        self.assertEqual(list(salle_utv.sites.all()), [self.utv])
+
+    def test_modifier_un_lieu_sans_toucher_au_nom(self):
+        creer_lieu("Salle 1", sites=[self.utv])
+        reponse = self.client.post(f"/administration/listes/lieux/{self.salle_mda.uuid}/",
+                                   {"nom": "Salle 1", "sites": [self.mda.pk]}, follow=True)
+        self.assertContains(reponse, "Enregistré.")
+        self.assertNotContains(reponse, "existe aussi")
+        self.salle_mda.refresh_from_db()
+        self.assertFalse(self.salle_mda.actif)
+
+    def test_salle_deja_prise_seulement_pour_le_meme_lieu(self):
+        salle_utv = creer_lieu("Salle 1", sites=[self.utv])
+        partagee = creer_lieu("Salle polyvalente", sites=[self.mda, self.utv])
+        jour = dt.date(2026, 11, 20)
+        creer_seance(creer_activite("Gym douce", ens=self.mda), date=jour, lieu=self.salle_mda)
+        creer_seance(creer_activite("Chorale", ens=self.mda), date=jour, lieu=partagee)
+        heure = (dt.time(10, 0), dt.time(11, 0))
+        self.assertEqual(services_seances.salle_occupee(salle_utv, jour, *heure), [])
+        self.assertEqual(len(services_seances.salle_occupee(self.salle_mda, jour, *heure)), 1)
+        self.assertEqual(len(services_seances.salle_occupee(partagee, jour, *heure)), 1)
+
+    def test_listes_de_choix(self):
+        salle_utv = creer_lieu("Salle 1", sites=[self.utv])
+        page = self.client.get("/administration/activites/nouvelle/")
+        self.assertContains(page, "Salle 1 – Maison des Aînés")
+        self.assertContains(page, "Salle 1 – Université du Temps de Vivre")
+        seance = self.client.get(f"/activites/nouvelle-seance/{creer_activite('Yoga', ens=self.utv).uuid}/")
+        self.assertContains(seance, f'value="{salle_utv.pk}"')
+        self.assertNotContains(seance, f'value="{self.salle_mda.pk}"')
+        self.assertNotContains(seance, "Salle 1 –")
+        self.assertEqual(Lieu.libelles([self.salle_mda]), {self.salle_mda.pk: "Salle 1"})

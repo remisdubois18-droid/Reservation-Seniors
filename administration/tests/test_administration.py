@@ -157,7 +157,7 @@ class Collegues(TestAvecHeure):
             "nom": ModeleDroits.objects.get(code="agent").nom,
             "niveau_general": "modification", "acces_coordonnees": "toutes", "participants": "modification",
             "peut_pointer": "on", "statistiques": "on", "referentiels": "on", "parametres": "on", "journal": "on",
-            "donnees_personnelles": "on",  # « comptes » décoché : l'administration l'a décidé
+            "donnees_personnelles": "on", "double_authentification": "on",  # « comptes » décoché exprès
         })
         self.assertFalse(ModeleDroits.objects.get(code="agent").comptes)
 
@@ -178,12 +178,14 @@ class ParametresEtJournal(TestAvecHeure):
 
     def test_regler_les_parametres(self):
         page = self.client.get("/administration/parametres/")
-        self.assertContains(page, "À fixer avec le délégué à la protection des données")
+        self.assertContains(page, "durée fixée par le délégué à la protection des données")
+        self.assertContains(page, "rien ne sera effacé cette nuit")
         self.client.post("/administration/parametres/", {
             "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
             "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",
             "creation_rapide_pointage": "on", "attente_valable_apres_seuil": "on",
-            "renouvellement_jour": "10", "renouvellement_mois": "12",
+            "renouvellement_jour": "10", "renouvellement_mois": "12", "conservation_participants_mois": "24",
+            "mention_information": "Qui est responsable de vos données ?\nLa Ville.",
         })
         p = Parametres.charger()
         self.assertEqual((p.delai_retrait_heures, p.seuil_absences, p.inactivite_minutes), (48, 4, 90))

@@ -26,6 +26,7 @@ from core.decorators import exige
 from core.feries import ferie
 from core.models import Activite, Adhesion, Inscription, Parametres, Participant, Seance
 from core.services import inscriptions as regles
+from core.services import pointage
 from core.services import seances as services_seances
 
 Statut = Inscription.Statut
@@ -129,6 +130,8 @@ def seance(request, uuid):
     onglet = request.GET.get("onglet", "inscrits")
     if onglet not in ("inscrits", "attente", "seance"):
         onglet = "inscrits"
+    if seance.anonymisee_le is not None:
+        onglet = "seance"  # durée de conservation passée : plus de liste de personnes, seulement les nombres
     inscrits = list(
         seance.inscriptions.filter(statut=Statut.INSCRIT)
         .select_related("participant", "depassement_autorise_par")
@@ -139,6 +142,8 @@ def seance(request, uuid):
     for inscription in [*inscrits, *attente, *a_confirmer]:
         inscription.fiche_visible = request.droits.peut_voir_fiche(inscription.participant)
     occupees = regles.places_occupees(seance)
+    if seance.anonymisee_le is not None:
+        occupees = seance.inscrits_anonymes or 0
     libres = max(0, seance.capacite - occupees)
     gere = request.droits.peut_gerer_seance(seance)
     commencee = seance.est_commencee()
@@ -156,10 +161,9 @@ def seance(request, uuid):
             "remplissage": min(100, round(100 * occupees / seance.capacite) // 5 * 5) if seance.capacite else 0,
             "peut_gerer": gere and not seance.annulee,
             "peut_inscrire": gere and not seance.annulee and not commencee,
-            "peut_pointer": request.droits.peut_pointer(seance) and commencee and not seance.annulee,
+            "peut_pointer": request.droits.peut_pointer(seance) and pointage.ouvert(seance),
             # Séance commencée : une personne arrivée au dernier moment s'ajoute encore (RG-14, ajout sur place).
-            "peut_ajouter_sur_place": commencee and not seance.annulee
-            and request.droits.peut_ajouter_sur_place(seance),
+            "peut_ajouter_sur_place": pointage.ouvert(seance) and request.droits.peut_ajouter_sur_place(seance),
             "commencee": commencee,
             "peut_modifier_activite": request.droits.peut_gerer_referentiels(),
             "animee_par": animee_par(seance),

@@ -8,8 +8,7 @@ Pensée pour des agents peu à l'aise avec l'informatique, sur **tablette 10 pou
 pour un objectif, gros boutons, texte de 18 px, confirmation de chaque action importante. Issue de Rendevo, du même auteur, dont elle
 reprend l'architecture, la sécurité et le style de code (sans dépendance technique).
 
-Version : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CHANGELOG.md) ·
-Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
+Version : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CHANGELOG.md)
 
 ## En bref
 
@@ -23,7 +22,7 @@ Points encore ouverts : [`docs/points-ouverts.md`](docs/points-ouverts.md)
 
 ## Licence et propriété du code
 
-**Activités Seniors appartient à son auteur, Rémis Dubois. Ce n'est pas un logiciel libre**, il n'est pas publié et
+**Activités Seniors appartient à son auteur. Ce n'est pas un logiciel libre**, il n'est pas publié et
 il n'est pas cédé : tous droits réservés, sauf la licence d'utilisation **gratuite, durable et réservée à la
 collectivité** (hébergement par la DSI, modification et maintenance par la DSI ou un prestataire, réception du code
 source, qui reste confidentiel), sans droit de revente, de redistribution ni de partage avec un autre organisme. La
@@ -79,15 +78,14 @@ deploy/               install.sh, upgrade.sh, rollback.sh, desinstaller.sh, syst
 scripts/              backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh (seniors-manage)
 e2e/                  test de bout en bout du pointage hors connexion (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
-docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique,
-                      points ouverts
+docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
 ```
 
 ## Documentation
 
 | Pour qui | Documents |
 |---|---|
-| Métier et projet | [Exigences (RG-xx, droits)](docs/exigences.md) · [Points ouverts](docs/points-ouverts.md) |
+| Métier et projet | [Exigences, droits et fonctionnement retenu](docs/exigences.md) |
 | Utilisateurs | [Guide de l'agent](docs/utilisateur/guide-agent.md) · [Guide de l'administrateur](docs/utilisateur/guide-administrateur.md) |
 | DSI | [Installation](docs/exploitation/installation.md) · [Mise à jour et retour arrière](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Désinstallation](docs/exploitation/desinstallation.md) · [Tout effacer et réinstaller](docs/exploitation/repartir-de-zero.md) · [Configuration](docs/exploitation/configuration.md) · [Supervision](docs/exploitation/supervision.md) · [Annuaire LDAP](docs/exploitation/annuaire-ldap.md) · [Compte Microsoft](docs/exploitation/connexion-oidc.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |

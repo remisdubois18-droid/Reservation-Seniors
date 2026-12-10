@@ -14,6 +14,8 @@ SENIORS_ENV_FICHIER="$SENIORS_CONFIG_DIR/seniors.env"
 SENIORS_SAUVEGARDES="/var/backups/seniors"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
+# Site nginx actif (lien vers sites-available/seniors) : dit si ce serveur est derrière le relais de la DSI.
+SENIORS_SITE_NGINX="/etc/nginx/sites-enabled/seniors"
 
 # « su » sans « - » garde le PATH de l'utilisateur : sans /usr/sbin, ldconfig, nginx… sont introuvables.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -120,4 +122,297 @@ activer_version() {
     # activer_version DOSSIER : bascule le lien « current » de façon atomique.
     ln -sfn "$1" "$SENIORS_RACINE/.current.nouveau"
     mv -Tf "$SENIORS_RACINE/.current.nouveau" "$SENIORS_COURANTE"
+}
+
+# =============================================================================
+# Relais de la DSI (Nginx Proxy Manager) placé devant ce serveur : c'est lui qui gère alors le certificat HTTPS et
+# transmet les visites en HTTP. Sans relais, nginx de ce serveur gère lui-même HTTPS (mode par défaut).
+# =============================================================================
+
+adresse_relais_valide() {
+    # adresse_relais_valide TEXTE : vrai pour UNE adresse IPv4 (192.0.2.10) ou IPv6, ni 127.x / ::1 (ce serveur
+    # lui-même), ni 0.0.0.0 / :: (« n'importe qui »). Pas de réseau entier (/24…) : on ne croit que le relais.
+    local a="${1,,}" octet="(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])" sans
+    if [[ "$a" =~ ^$octet\.$octet\.$octet\.$octet$ ]]; then
+        [[ "$a" != 127.* && "$a" != 0.0.0.0 ]]
+        return
+    fi
+    # IPv6 : 3 à 8 groupes hexadécimaux séparés par « : », au plus un « :: » (qui remplace les groupes absents).
+    [[ "$a" =~ ^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$ ]] || return 1
+    sans="${a/::/}"
+    [[ "$sans" != *::* ]] || return 1
+    if [[ "$a" != *::* ]]; then
+        [[ "$a" =~ ^[0-9a-f]{1,4}(:[0-9a-f]{1,4}){7}$ ]] || return 1
+    fi
+    [[ "$a" != *:::* && "$a" != "::" && "$a" != "::1" ]]
+}
+
+normaliser_relais() {
+    # normaliser_relais TEXTE : la liste des adresses du relais, toujours écrite de la même façon : sans espaces, en
+    # minuscules (IPv6).
+    local texte="${1//[[:space:]]/}"
+    printf '%s\n' "${texte,,}"
+}
+
+relais_valide() {
+    # relais_valide TEXTE : vrai si TEXTE est vide (pas de relais) ou une liste d'adresses du relais séparées par
+    # des virgules (espaces tolérés).
+    local texte adresse
+    local -a adresses=()
+    texte="$(normaliser_relais "$1")"
+    [[ -z "$texte" ]] && return 0
+    [[ "$texte" != ,* && "$texte" != *, && "$texte" != *,,* ]] || return 1
+    IFS=',' read -r -a adresses <<< "$texte"
+    for adresse in "${adresses[@]}"; do
+        adresse_relais_valide "$adresse" || return 1
+    done
+}
+
+site_nginx() {
+    # site_nginx MODÈLE NOM [RELAIS] : écrit le site nginx à installer. « seniors.exemple.fr » devient NOM ; le joker
+    # « # @FRONTAUX@ » du modèle (seniors-frontal.conf) devient une ligne « set_real_ip_from ADRESSE; » par adresse
+    # du relais (RELAIS : adresses séparées par des virgules). seniors.conf, sans joker, ressort tel que sed le donne.
+    local modele="$1" nom="$2" relais="${3:-}" lignes="" adresse
+    local -a adresses=()
+    IFS=',' read -r -a adresses <<< "$relais"
+    for adresse in "${adresses[@]}"; do
+        [[ -n "$adresse" ]] && lignes+="    set_real_ip_from $adresse;"$'\n'
+    done
+    sed "s/seniors.exemple.fr/$nom/g" "$modele" | LIGNES="$lignes" awk '
+        /^[[:space:]]*# @FRONTAUX@[[:space:]]*$/ { printf "%s", ENVIRON["LIGNES"]; next }
+        { print }'
+}
+
+relais_du_site() {
+    # relais_du_site FICHIER : adresses du relais déclarées dans le site nginx FICHIER (en général
+    # $SENIORS_SITE_NGINX : lignes set_real_ip_from), séparées par des virgules ; rien si le site gère lui-même HTTPS
+    # (certificat) ou s'il n'est pas installé.
+    local site="$1"
+    [[ -r "$site" ]] || return 0
+    grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$site" && return 0
+    sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' "$site" \
+        | paste -sd, -
+}
+
+filtrer_adresses_ipv4() {
+    # Lit la sortie de « ip -o -4 addr show » et écrit, une par ligne, les adresses IPv4 par lesquelles le relais
+    # peut joindre ce serveur : ni 127.x (la machine elle-même), ni celles de Docker (docker0, br-…, veth…).
+    awk '{
+        interface = $2; sub(/@.*/, "", interface); split($4, morceaux, "/"); adresse = morceaux[1]
+        if (adresse == "" || interface == "lo" || adresse ~ /^127\./) next
+        if (interface ~ /^(docker|br-|veth)/) next
+        print adresse
+    }'
+}
+
+adresses_ipv4_internes() {
+    # Adresses IPv4 internes de ce serveur, séparées par « , » (vide si la commande « ip » manque).
+    { ip -o -4 addr show 2>/dev/null || true; } | filtrer_adresses_ipv4 | paste -sd, - | sed 's/,/, /g'
+}
+
+afficher_infos_relais() {
+    # afficher_infos_relais NOM RELAIS : ce que la personne qui gère le relais de la DSI (Nginx Proxy Manager) doit
+    # renseigner pour publier le site. RELAIS vide : nginx de ce serveur gère lui-même le certificat (https / 443).
+    local nom="$1" relais="$2" adresses schema=https port=443
+    adresses="$(adresses_ipv4_internes)"
+    if [[ -n "$relais" ]]; then schema=http; port=80; fi
+    echo "Informations à donner à la personne qui gère le relais (Nginx Proxy Manager) :"
+    echo "  Nom du site (Domain Names)                  : ${nom:-introuvable}"
+    echo "  Adresse du serveur (Forward Hostname / IP)  : ${adresses:-introuvable (voir la commande « ip -4 addr »)}"
+    echo "  Protocole (Scheme)                          : $schema"
+    echo "  Port (Forward Port)                         : $port"
+    if [[ "$adresses" == *,* ]]; then
+        echo "  (Plusieurs adresses : donner celle du réseau par lequel le relais joint ce serveur.)"
+    fi
+    if [[ -n "$relais" ]]; then
+        echo "  Adresse du relais attendue par ce serveur   : $relais"
+        echo "  Accès (Access List) : « Publicly Accessible »."
+        echo "  À cocher : « Block Common Exploits » ; onglet SSL : le certificat du site et « Force SSL »."
+        echo "  À NE PAS cocher : « Cache Assets », « Websockets Support » ; onglet SSL : « HSTS Enabled »"
+        echo "  (ce serveur gère déjà la mise en cache de ses fichiers, et l'application pose déjà HSTS)."
+        echo "  Pare-feu : le port 80 de ce serveur doit être joignable SEULEMENT depuis le relais."
+    else
+        echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
+        echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
+        echo "  ./deploy/install.sh avec l'adresse du relais (docs/exploitation/installation.md)."
+    fi
+}
+
+# =============================================================================
+# Annuaire de la collectivité (LDAP / Active Directory, facultatif) : les agents que l'administrateur rattache se
+# connectent avec leur mot de passe Windows. Contrôles des réponses de deploy/install.sh (aucun accès au réseau ici ;
+# l'essai de connexion est « seniors-manage tester_annuaire »).
+# =============================================================================
+# Certificat de l'autorité de l'annuaire, recopié en PEM par install.sh (lisible par le service).
+SENIORS_ANNUAIRE_CA="$SENIORS_CONFIG_DIR/annuaire-ca.pem"
+# Groupes imbriqués compris (règle « LDAP_MATCHING_RULE_IN_CHAIN » d'Active Directory) ; comptes désactivés exclus.
+SENIORS_LDAP_MEMBRE_DE="memberOf:1.2.840.113556.1.4.1941:="
+SENIORS_LDAP_ACTIF="(!(userAccountControl:1.2.840.113556.1.4.803:=2))"
+
+decouper_serveur_annuaire() {
+    # decouper_serveur_annuaire TEXTE : écrit « HÔTE PORT » (PORT vide s'il n'est pas donné) pour dc01.ville.local,
+    # dc01.ville.local:636 ou ldaps://dc01.ville.local:636. Échoue pour ldap:// (liaison non chiffrée, refusée par
+    # l'application), pour un nom invalide ou un port hors de 1 à 65535.
+    local texte="${1//[[:space:]]/}" hote port=""
+    texte="${texte%/}"
+    if [[ "${texte,,}" == ldap://* ]]; then return 1; fi
+    if [[ "${texte,,}" == ldaps://* ]]; then texte="${texte:8}"; fi
+    if [[ "$texte" =~ ^(.*):([0-9]{1,5})$ ]]; then
+        hote="${BASH_REMATCH[1]}"
+        port="$((10#${BASH_REMATCH[2]}))"
+        (( port >= 1 && port <= 65535 )) || return 1
+    else
+        hote="$texte"
+    fi
+    hote="${hote,,}"
+    [[ "$hote" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$ ]] || return 1
+    printf '%s %s\n' "$hote" "$port"
+}
+
+serveur_annuaire_ou_vide() { [[ -z "$1" ]] || decouper_serveur_annuaire "$1" >/dev/null; }
+
+uri_annuaire() {
+    # uri_annuaire SERVEUR PORT [SECOURS] : valeur de SENIORS_LDAP_URI, une adresse ldaps:// par serveur, séparées par
+    # une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de secours,
+    # suivi de « :port » s'il n'écoute pas sur le même port que le premier.
+    local port="${2:-636}" uri hote_port
+    uri="ldaps://$1:$port"
+    if [[ -n "${3:-}" ]] && hote_port="$(decouper_serveur_annuaire "$3")"; then
+        uri+=" ldaps://${hote_port% *}:"
+        if [[ -n "${hote_port#* }" ]]; then uri+="${hote_port#* }"; else uri+="$port"; fi
+    fi
+    printf '%s\n' "$uri"
+}
+
+est_adresse_ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
+
+nom_complet_valide() {
+    # nom_complet_valide TEXTE : vrai pour un nom complet de l'annuaire (« distinguished name ») : des TYPE=valeur
+    # séparés par des virgules, ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local. Une virgule DANS un nom s'écrit \,
+    # (CN=Dupont\, Jean,OU=…).
+    local texte="$1" partie
+    local -a parties=()
+    texte="${texte//\\\\/}"
+    texte="${texte//\\,/}"
+    [[ -n "$texte" && "$texte" != *, ]] || return 1
+    IFS=',' read -r -a parties <<< "$texte"
+    for partie in "${parties[@]}"; do
+        [[ "$partie" =~ ^[[:space:]]*[A-Za-z][A-Za-z0-9-]*[[:space:]]*=[[:space:]]*[^[:space:]=] ]] || return 1
+    done
+}
+
+nom_complet_ou_vide() { [[ -z "$1" ]] || nom_complet_valide "$1"; }
+
+compte_service_valide() {
+    # compte_service_valide TEXTE : nom complet (CN=svc-seniors,OU=…), identifiant (svc-seniors@ville.local) ou
+    # VILLE\svc-seniors : les trois formes qu'Active Directory accepte.
+    nom_complet_valide "$1" || [[ "$1" =~ ^[^@[:space:]]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$ ]] \
+        || [[ "$1" =~ ^[A-Za-z0-9._-]+\\[^\\[:space:]]+$ ]]
+}
+
+base_proposee_annuaire() {
+    # base_proposee_annuaire COMPTE HÔTE : endroit où chercher proposé, tout le domaine (DC=ville,DC=local) : les
+    # parties DC= du nom complet du compte de service, sinon le domaine du serveur de l'annuaire (dc01.ville.local),
+    # sinon celui de l'identifiant du compte (svc@ville.local). Rien si aucun ne le donne.
+    local compte="$1" hote="$2" domaine="" partie resultat=""
+    local -a parties=()
+    if [[ "$compte" == *=* ]]; then
+        IFS=',' read -r -a parties <<< "${compte//\\,/}"
+        for partie in "${parties[@]}"; do
+            if [[ "$partie" =~ ^[[:space:]]*[Dd][Cc][[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]]; then
+                resultat+="${resultat:+,}DC=${BASH_REMATCH[1]}"
+            fi
+        done
+    fi
+    if [[ -z "$resultat" ]]; then
+        if [[ "$hote" == *.* ]] && ! est_adresse_ipv4 "$hote"; then
+            domaine="${hote#*.}"
+        elif [[ "$compte" == *@*.* ]]; then
+            domaine="${compte##*@}"
+        fi
+        IFS='.' read -r -a parties <<< "$domaine"
+        for partie in "${parties[@]}"; do
+            [[ -n "$partie" ]] && resultat+="${resultat:+,}DC=$partie"
+        done
+    fi
+    [[ -z "$resultat" ]] || printf '%s\n' "$resultat"
+}
+
+filtre_annuaire() {
+    # filtre_annuaire GROUPE : filtre des comptes que l'administrateur peut rattacher : les personnes aux comptes
+    # actifs et, si GROUPE (nom complet) est donné, membres de ce groupe, directement ou par un groupe qu'il contient.
+    local groupe="$1" filtre='(objectClass=user)(objectCategory=person)'
+    if [[ -n "$groupe" ]]; then
+        # Caractères réservés d'un filtre (RFC 4515), la barre oblique inverse d'abord.
+        groupe="${groupe//\\/\\5c}"
+        groupe="${groupe//\*/\\2a}"
+        groupe="${groupe//"("/\\28}"
+        groupe="${groupe//")"/\\29}"
+        filtre+="($SENIORS_LDAP_MEMBRE_DE$groupe)"
+    fi
+    printf '(&%s%s)\n' "$filtre" "$SENIORS_LDAP_ACTIF"
+}
+
+groupe_du_filtre() {
+    # groupe_du_filtre FILTRE : le groupe d'un filtre écrit par filtre_annuaire (rien pour celui sans groupe, ou un
+    # filtre vide) ; échoue pour tout autre filtre (écrit à la main par la DSI : gardé tel quel).
+    local filtre="$1" groupe reste
+    if [[ -z "$filtre" || "$filtre" == "$(filtre_annuaire "")" ]]; then return 0; fi
+    [[ "$filtre" =~ \(memberOf:1\.2\.840\.113556\.1\.4\.1941:=([^()]+)\) ]] || return 1
+    groupe="${BASH_REMATCH[1]}"
+    # Chaque \ doit précéder deux chiffres hexadécimaux (\28 = « ( ») ; \28 devient \x28 pour printf.
+    reste="${groupe//\\[0-9A-Fa-f][0-9A-Fa-f]/}"
+    [[ "$reste" != *\\* ]] || return 1
+    printf -v groupe '%b' "${groupe//\\/\\x}"
+    [[ "$(filtre_annuaire "$groupe")" == "$filtre" ]] || return 1
+    printf '%s\n' "$groupe"
+}
+
+# --- Correctifs de sécurité du serveur (scripts/mettre-a-jour-systeme.sh, verifier-installation.sh) ----------------
+# Réglages écrits par seniors-mise-a-jour-systeme : des fichiers à part, ceux de Debian ne sont pas modifiés.
+SENIORS_APT_AUTO="/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto"
+SENIORS_NEEDRESTART="/etc/needrestart/conf.d/seniors.conf"
+
+lire_simulation_apt() {
+    # Lit la sortie de « apt-get -s upgrade » : une ligne par paquet à mettre à jour, son nom suivi de « * » quand la
+    # nouvelle version vient du dépôt des correctifs de sécurité de Debian.
+    awk '/^Inst / { print $2 ($0 ~ /-security|Debian-Security/ ? "*" : "") }'
+}
+
+maj_auto_dans_config() {
+    # Lit la sortie de « apt-config dump » : vrai si les correctifs s'installent tout seuls (listes rafraîchies et
+    # installation sans surveillance, au moins une fois par jour) et que rien ne coupe ces tâches.
+    awk '
+        function actif(valeur) { return valeur ~ /^"([1-9][0-9]*[smhd]?|always)";$/ }
+        /^APT::Periodic::Enable / { coupe = ($2 == "\"0\";") }
+        /^APT::Periodic::Update-Package-Lists / { listes = actif($2) }
+        /^APT::Periodic::Unattended-Upgrade / { auto = actif($2) }
+        END { exit !(listes && auto && !coupe) }'
+}
+
+services_a_redemarrer() {
+    # Lit la sortie de « needrestart -b » : les services qui utilisent encore une ancienne bibliothèque, un par ligne.
+    awk -F': ' '$1 == "NEEDRESTART-SVC" && $2 != "" { print $2 }'
+}
+
+noyau_a_changer() {
+    # Lit la sortie de « needrestart -b » : vrai si un nouveau noyau est installé mais pas encore utilisé (le serveur
+    # doit redémarrer pour qu'il serve).
+    awk -F': ' '$1 == "NEEDRESTART-KSTA" && ($2 == 2 || $2 == 3) { trouve = 1 } END { exit !trouve }'
+}
+
+# --- Réglages abandonnés (deploy/install.sh, deploy/upgrade.sh) ---------------------------------------------
+# retirer_reglages_abandonnes FICHIER : retire de seniors.env le nom de l'auteur (plus affiché depuis 1.0.0).
+# Le réglage reste, vide : sans lui, une version d'avant 1.0.0 remise en service (retour arrière automatique
+# ou deploy/rollback.sh) afficherait de nouveau un nom en pied de page.
+retirer_reglages_abandonnes() {
+    local fichier="$1"
+    [[ -f "$fichier" ]] || return 0
+    grep -qx 'SENIORS_AUTHOR_NAME=' "$fichier" && return 0
+    sed -i -e '/^SENIORS_AUTHOR_NAME=/d' -e "/^# Laissé vide exprès : une version d'avant /d" \
+        -e 's/^# Titulaire des droits et collectivité .*/# Collectivité, affichée en pied de page./' \
+        "$fichier"
+    [[ -z "$(tail -c 1 "$fichier")" ]] || echo >>"$fichier"
+    printf '%s\n' "# Laissé vide exprès : une version d'avant 1.0.0 remise en service n'affiche ainsi aucun nom." \
+        'SENIORS_AUTHOR_NAME=' >>"$fichier"
 }

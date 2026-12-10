@@ -39,7 +39,7 @@ class Inscription(models.Model):
         "core.Agent", verbose_name="dépassement des places autorisé par", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="+",
     )
-    # PO-01 : avec le paramètre « une inscription à confirmer réserve une place », seule une inscription « à
+    # Avec le paramètre « une inscription à confirmer réserve une place », seule une inscription « à
     # confirmer » créée alors qu'il restait une place la réserve (jamais au-delà de la capacité).
     place_reservee = models.BooleanField("place réservée en attendant la confirmation", default=False)
     depuis_liste_attente = models.BooleanField("inscrit depuis la liste d'attente", default=False)

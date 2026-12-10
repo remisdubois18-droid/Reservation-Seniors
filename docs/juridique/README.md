@@ -7,7 +7,7 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 
 ## En bref
 
-- Le logiciel **appartient à son auteur, Rémis Dubois**. Il est issu de Rendevo, autre logiciel du même auteur. Ce
+- Le logiciel **appartient à son auteur**. Il est issu de Rendevo, autre logiciel du même auteur. Ce
   n'est pas un logiciel libre, il n'est pas publié et il n'est pas cédé.
 - La collectivité a le **droit de l'utiliser gratuitement et durablement** pour son Service Seniors, et **elle seule** :
   elle peut le faire héberger par sa DSI, et le faire modifier ou maintenir par sa DSI ou un prestataire, y compris si
@@ -56,7 +56,8 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 
 Ils sont entre crochets en majuscules, par exemple `[DÉNOMINATION EXACTE DE LA COLLECTIVITÉ]`,
 `[ADRESSE DE L'AUTEUR]` ou `[PLAFOND DE RESPONSABILITÉ]`. La liste complète, avec la personne qui remplit chaque champ,
-figure à l'annexe B de la licence et à la fin de la convention. Le nom de l'auteur, Rémis Dubois, est déjà inscrit.
+figure à l'annexe B de la licence et à la fin de la convention. Le nom de l'auteur (`[NOM DE L'AUTEUR]`) s'inscrit
+à la signature.
 
 ## Après la signature
 

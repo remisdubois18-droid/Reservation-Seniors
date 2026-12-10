@@ -10,6 +10,10 @@
  timers systemd : e-mails (chaque minute), nuit (00 h 20), sauvegarde      └── Entra ID / OIDC (facultatif)
 ```
 
+Variante, si la DSI publie le site par son relais (désactivée par défaut) : `Tablettes ──HTTPS──▶ relais de la DSI
+(Nginx Proxy Manager, certificat) ──HTTP──▶ nginx ──▶ gunicorn…` ; nginx du serveur n'écoute alors qu'en HTTP, depuis
+le relais seulement (`deploy/nginx/seniors-frontal.conf`).
+
 Un seul serveur Debian 13. Aucun service tiers, aucun nuage, aucune bibliothèque JavaScript extérieure ni outil de
 compilation : gabarits Django, une feuille de style et quelques scripts simples. Django parle à PostgreSQL par le
 pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de Debian (paquet système installé par
@@ -36,7 +40,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `inscriptions.py` | RG-01 à RG-11, RG-17 à RG-20, RG-22 (inscription, série, retrait, liste d'attente, passage automatique) |
 | `pointage.py` | RG-12 à RG-16 |
 | `absences.py` | RG-21 à RG-23 |
-| `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-27, droits des personnes |
+| `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-26, droits des personnes |
+| `conservation.py` | RG-27 : durée de conservation (séances sans les noms, fiches, adhésions, e-mails et journal) |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
 | `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/`) |
 | `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) |
@@ -74,7 +79,7 @@ tiré par l'appareil, unique en base). L'envoi des e-mails verrouille chaque mes
 |---|---|
 | `core/static/core/sw.js` (servi à `/sw.js`) | Service worker : garde les fichiers de l'application et la page `/accueil/hors-connexion/` ; sans réseau, cette page remplace toute page demandée. Message `garder-page` : recharge cette page (cookies du site, en-tête `X-Seniors-Automatique`) et la range seulement si la réponse est correcte et non redirigée. Message `oublier` (déconnexion) : abandonne une remise en cache encore en route et vide le cache. Aucune donnée de participant dans son cache. |
 | `accueil/static/accueil/hors-connexion.js` | Sur toutes les pages : garde les séances du jour et les prénoms et noms des inscrits (`/accueil/hors-connexion/donnees/`, jamais de coordonnées) dans le stockage local ; après chaque rafraîchissement réussi, demande au service worker de remettre en cache la page hors connexion pour l'agent connecté (`garder-page`) ; file des pointages validés hors connexion ; bandeau ; envoi automatique (`/accueil/hors-connexion/envoyer/`, jeton CSRF frais) ; effacement après envoi et à la déconnexion (avertissement s'il reste des envois). Les éléments `[data-hors-ligne-seulement]` (bouton de l'Accueil) ne sont visibles que si `navigator.onLine` est faux. Page hors connexion : ordre et affichage des noms mémorisés par l'écran de pointage ; si le réseau est là, « Faire le pointage » mène à l'écran habituel `/accueil/pointage/<uuid>/` ; un pointage en cours de saisie n'est jamais redessiné. |
-| `accueil/static/accueil/pointage.js` | Écran de pointage : le pointage validé part par `fetch` (formulaire et jeton CSRF), avec un délai d'attente de 15 s. Échec réseau ou délai dépassé (réseau faible resté « en ligne ») : le pointage va dans la file, comme hors connexion ; un double envoi est sans danger (« identique »). Les choix en cours (`sessionStorage`) ne sont effacés qu'après une réponse du serveur. Les messages de la page reçue sont recopiés pour la page suivante ; une page d'erreur (même en code 200) signale que rien n'est enregistré. Pointage validé entre-temps sur un autre appareil (PO-17) : le formulaire est renvoyé normalement pour afficher l'écran des différences. Session terminée : réponse 401 (en-tête `Accept`), l'avis de déconnexion reste affiché. Pendant l'envoi, les choix sont figés. Navigateur déjà hors ligne : file directe. Le service worker sert la page hors connexion en cache si le réseau ne répond pas en 5 s ; « Faire le pointage » n'y mène à l'écran en ligne qu'une fois le serveur joint. |
+| `accueil/static/accueil/pointage.js` | Écran de pointage : le pointage validé part par `fetch` (formulaire et jeton CSRF), avec un délai d'attente de 15 s. Échec réseau ou délai dépassé (réseau faible resté « en ligne ») : le pointage va dans la file, comme hors connexion ; un double envoi est sans danger (« identique »). Les choix en cours (`sessionStorage`) ne sont effacés qu'après une réponse du serveur. Les messages de la page reçue sont recopiés pour la page suivante ; une page d'erreur (même en code 200) signale que rien n'est enregistré. Pointage validé entre-temps sur un autre appareil : le formulaire est renvoyé normalement pour afficher l'écran des différences. Session terminée : réponse 401 (en-tête `Accept`), l'avis de déconnexion reste affiché. Pendant l'envoi, les choix sont figés. Navigateur déjà hors ligne : file directe. Le service worker sert la page hors connexion en cache si le réseau ne répond pas en 5 s ; « Faire le pointage » n'y mène à l'écran en ligne qu'une fois le serveur joint. |
 | `core/services/hors_connexion.py` | Réception : applique, ou constate « identique », ou garde les deux versions en cas d'écart (`EnvoiHorsConnexion`) ; l'agent choisit ensuite (`/accueil/ecarts-hors-connexion/`). |
 
 À la déconnexion (« Quitter »), la page efface les données du mode hors connexion (séances du jour, noms, pointages en
@@ -90,7 +95,7 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 | Timer | Commande | Rôle |
 |---|---|---|
 | `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
-| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation, inactive sans durées). |
+| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut). |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 
 ## 7. Sécurité

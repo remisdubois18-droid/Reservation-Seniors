@@ -93,6 +93,10 @@ class ModeleDroits(Droits):
     nom = models.CharField("nom", max_length=60)
     description = models.CharField("description", max_length=250, blank=True)
     ordre = models.PositiveSmallIntegerField("ordre", default=0)
+    # Facultative seulement pour un profil limité au pointage (core/permissions.py, acces_pointage_seul) ; vérifié
+    # aussi à chaque connexion sur les droits réels du compte. Pas recopié dans les comptes : le profil décide.
+    # db_default : une version antérieure (retour arrière) qui crée un profil sans cette colonne reste acceptée.
+    double_authentification = models.BooleanField("double authentification obligatoire", default=True, db_default=True)
 
     class Meta:
         ordering = ["ordre", "nom"]

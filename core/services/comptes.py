@@ -136,16 +136,22 @@ PROFILS_PROTEGES = {"administrateur"}  # le premier compte est créé avec ce pr
 
 
 @transaction.atomic
-def modifier_modele(par, modele, droits, nom=None, description=None):
-    avant = {**modele.droits_dict(), "nom": modele.nom, "description": modele.description}
+def modifier_modele(par, modele, droits, nom=None, description=None, double_authentification=None):
+    def etat():
+        return {**modele.droits_dict(), "nom": modele.nom, "description": modele.description,
+                "double_authentification": modele.double_authentification}
+
+    avant = etat()
     for champ in CHAMPS_DROITS:
         setattr(modele, champ, droits[champ])
     if nom is not None:
         modele.nom = nom.strip()
     if description is not None:
         modele.description = description.strip()
+    if double_authentification is not None:
+        modele.double_authentification = double_authentification
     modele.save()
-    apres = {**modele.droits_dict(), "nom": modele.nom, "description": modele.description}
+    apres = etat()
     changements = {c: {"avant": avant[c], "apres": apres[c]} for c in apres if avant[c] != apres[c]}
     if changements:
         journal.noter(par, C.COMPTE, "modele_droits_modifie", f"Profil préréglé « {modele.nom} » modifié",
@@ -166,16 +172,16 @@ def _code_libre(nom):
 
 
 @transaction.atomic
-def creer_modele(par, nom, description, droits):
+def creer_modele(par, nom, description, droits, double_authentification=True):
     """Nouveau profil préréglé (rôle), proposé ensuite à « Ajouter un collègue »."""
     dernier = ModeleDroits.objects.order_by("-ordre").first()
     modele = ModeleDroits(code=_code_libre(nom), nom=nom.strip(), description=description.strip(),
-                          ordre=(dernier.ordre + 1) if dernier else 1)
+                          ordre=(dernier.ordre + 1) if dernier else 1, double_authentification=double_authentification)
     for champ in CHAMPS_DROITS:
         setattr(modele, champ, droits[champ])
     modele.save()
     journal.noter(par, C.COMPTE, "modele_droits_cree", f"Profil préréglé « {modele.nom} » créé",
-                  details=modele.droits_dict())
+                  details={**modele.droits_dict(), "double_authentification": modele.double_authentification})
     return modele
 
 

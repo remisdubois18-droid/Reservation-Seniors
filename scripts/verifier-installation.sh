@@ -6,7 +6,9 @@
 #     sudo bash verifier-installation.sh seniors.ville.fr
 #
 # Les contrôles HTTPS passent par la machine elle-même (127.0.0.1) : ils marchent même si le nom n'existe pas
-# encore dans le DNS (installation de test).
+# encore dans le DNS (installation de test). Derrière le relais de la DSI (site nginx installé avec --frontal : lignes
+# set_real_ip_from, pas de certificat), le certificat et HTTPS sont l'affaire du relais : la page est contrôlée en HTTP
+# sur 127.0.0.1, avec le nom du site.
 #
 # Écrit /root/rapport-verification-seniors-<date>.txt. Le rapport ne contient AUCUN secret : ni clé, ni mot de
 # passe, ni donnée de participant (les valeurs sensibles sont remplacées par « renseigné » / « vide »).
@@ -21,6 +23,14 @@ ENV=/etc/seniors/seniors.env
 NOM="${1:-$(sed -n 's/^SENIORS_ALLOWED_HOSTS=[[:space:]]*\([^,[:space:]]*\).*/\1/p' "$ENV" 2>/dev/null | head -n 1)}"
 if [[ -z "$NOM" ]]; then echo "Nom du site introuvable dans $ENV. Usage : bash $0 <nom> (en root)" >&2; exit 1; fi
 OK=0; KO=0
+# Relais de la DSI déclaré dans le site nginx (vide : nginx gère lui-même HTTPS) — même lecture que relais_du_site
+# (scripts/lib/commun.sh), ce script étant aussi livré seul dans le kit.
+SITE_NGINX=/etc/nginx/sites-enabled/seniors
+RELAIS=""
+if [[ -r "$SITE_NGINX" ]] && ! grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$SITE_NGINX"; then
+    RELAIS=$(sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' \
+        "$SITE_NGINX" | paste -sd, -)
+fi
 
 titre() { printf '\n===== %s =====\n' "$1"; }
 resultat() {  # resultat <libellé> <0|autre>
@@ -39,6 +49,7 @@ cles_presentes() { [[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_
 exec > >(tee "$RAPPORT") 2>&1
 echo "Rapport de vérification — Activités Seniors"
 echo "Date : $(date '+%d/%m/%Y %H:%M:%S %Z')   Serveur : $(hostname)   Nom vérifié : $NOM"
+[[ -n "$RELAIS" ]] && echo "Publication : derrière le relais de la DSI ($RELAIS), qui gère le certificat HTTPS"
 
 titre "1. Système"
 grep -E '^(PRETTY_NAME)=' /etc/os-release
@@ -46,6 +57,19 @@ echo "Mémoire : $(free -h | awk '/^Mem/ {print $2}')   Processeurs : $(nproc)  
 echo "Version installée : $(cat /opt/seniors/current/VERSION 2>/dev/null || echo 'introuvable')   ($(readlink -f /opt/seniors/current 2>/dev/null))"
 python3 --version 2>&1; psql --version 2>&1 | head -1; nginx -v 2>&1
 ldconfig -p | grep -q 'libpq\.so\.5 '; resultat "Bibliothèque PostgreSQL libpq5 présente" $?
+# Correctifs de Debian : même lecture de « apt-config dump » que maj_auto_dans_config (scripts/lib/commun.sh).
+echo "Mises à jour de Debian en attente (dernière recherche) : $(apt-get -s upgrade 2>/dev/null | grep -c '^Inst ')"
+apt-config dump 2>/dev/null | awk '
+    function actif(valeur) { return valeur ~ /^"([1-9][0-9]*[smhd]?|always)";$/ }
+    /^APT::Periodic::Enable / { coupe = ($2 == "\"0\";") }
+    /^APT::Periodic::Update-Package-Lists / { listes = actif($2) }
+    /^APT::Periodic::Unattended-Upgrade / { auto = actif($2) }
+    END { exit !(listes && auto && !coupe) }'
+resultat "Correctifs de sécurité de Debian automatiques (sinon : seniors-mise-a-jour-systeme)" $?
+NOYAU=$(find /boot -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' 2>/dev/null | sed 's/^vmlinuz-//' | sort -V | tail -n 1)
+if [[ -e /run/reboot-required || ( -n "$NOYAU" && "$NOYAU" != "$(uname -r)" ) ]]; then
+    echo "Redémarrage du serveur en attente : nouveau noyau installé (systemctl reboot, à un moment calme)."
+fi
 
 titre "2. Services"
 for unite in seniors postgresql nginx seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer; do
@@ -81,11 +105,21 @@ stat -c 'Droits de %n : %a %U:%G' "$ENV" 2>&1
 verifie "Fichier de configuration protégé (640)" test "$(stat -c %a "$ENV" 2>/dev/null)" = 640
 verifie "Adresse du site = https://$NOM" test "$(valeur SENIORS_SITE_URL)" = "https://$NOM"
 verifie "Clés générées présentes" cles_presentes
+if [[ -n "$(valeur SENIORS_LDAP_URI)" ]]; then
+    echo "SENIORS_LDAP_URI=$(valeur SENIORS_LDAP_URI)"
+    echo "SENIORS_LDAP_BIND_DN=$(valeur SENIORS_LDAP_BIND_DN)   SENIORS_LDAP_BIND_PASSWORD : $(secret SENIORS_LDAP_BIND_PASSWORD)"
+    echo "SENIORS_LDAP_BASE_DN=$(valeur SENIORS_LDAP_BASE_DN)"
+    # Contrôle pas à pas (connexion chiffrée, compte de service, endroit, groupe), sans aucun mot de passe affiché.
+    seniors-manage tester_annuaire 2>&1 | sed 's/^/  /'
+    resultat "Connexion à l'annuaire de la collectivité (seniors-manage tester_annuaire)" "${PIPESTATUS[0]}"
+fi
 
-titre "5. HTTPS et nginx"
+if [[ -n "$RELAIS" ]]; then titre "5. nginx (derrière le relais de la DSI)"; else titre "5. HTTPS et nginx"; fi
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
-# shellcheck disable=SC2012  # affichage pour le rapport
-ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
+if [[ -z "$RELAIS" ]]; then
+    # shellcheck disable=SC2012  # affichage pour le rapport
+    ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
+fi
 if ! systemctl is-active --quiet nginx; then
     echo "nginx arrêté — dernières lignes de son journal :"
     journalctl -u nginx -n 8 --no-pager 2>/dev/null | tail -8
@@ -93,15 +127,49 @@ fi
 grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
-# --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
-EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)
-echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
-echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
-echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
-FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
-echo "Certificat : ${FIN:-illisible}"
-verifie "Certificat TLS lisible" test -n "$FIN"
-curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+if [[ -n "$RELAIS" ]]; then
+    echo "Relais de la DSI attendu : $RELAIS ; certificat et redirection HTTP → HTTPS : faits par le relais."
+    # Comme le relais : en HTTP, avec le nom du site (la page doit répondre sans renvoyer vers HTTPS).
+    EN_TETES=$(curl -sS -I --max-time 15 -H "Host: $NOM" "http://127.0.0.1/" 2>&1)
+    echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
+    echo "$EN_TETES" | head -1 | grep -qE ' 200'
+    resultat "Page de connexion accessible en local (http://127.0.0.1, nom $NOM)" $?
+    echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent (posé par l'application)" $?
+    # Adresse réelle des visiteurs : si le relais ne complète pas X-Forwarded-For, nginx note SON adresse pour
+    # chaque visite (et la limitation des essais par adresse bloquerait tout le monde à la fois).
+    VUES_DU_RELAIS=0
+    IFS=',' read -r -a ADRESSES_RELAIS <<< "$RELAIS"
+    for adresse in "${ADRESSES_RELAIS[@]}"; do
+        n=$(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null \
+            | awk -v a="$adresse" '$1 == a { n++ } END { print n + 0 }')
+        VUES_DU_RELAIS=$((VUES_DU_RELAIS + n))
+    done
+    verifie "Adresse réelle des visiteurs transmise par le relais (visites à l'adresse du relais : $VUES_DU_RELAIS)" \
+        test "$VUES_DU_RELAIS" = 0
+    # Adresse du relais mal déclarée : nginx ne croit pas le vrai relais et note l'adresse de celui-ci pour presque
+    # chaque visite. Signalé si au moins 8 visites sur 10 (sur 20 au moins) viennent d'une même adresse INTERNE non
+    # déclarée. Les adresses publiques des visiteurs ne sont jamais écrites dans le rapport.
+    read -r PLUS_VUE NB_PLUS_VUE NB_VISITES < <(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null | awk '
+        $1 != "127.0.0.1" && $1 != "::1" { n[$1]++; total++ }
+        END { for (a in n) if (n[a] > max) { max = n[a]; adresse = a }
+              if (total >= 20 && max * 10 >= total * 8) print adresse, max, total }')
+    if [[ -n "${PLUS_VUE:-}" && ",$RELAIS," != *",$PLUS_VUE,"* ]] \
+        && [[ "$PLUS_VUE" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd][0-9a-f]{2}:) ]]; then
+        echo "[À VOIR]  $NB_PLUS_VUE visites sur $NB_VISITES viennent de $PLUS_VUE (adresse interne, non déclarée)."
+        echo "          Si c'est l'adresse du relais, elle est mal déclarée (déclarée : $RELAIS) : tous les visiteurs"
+        echo "          auraient la même adresse. Corriger : relancer ./deploy/install.sh avec $PLUS_VUE."
+    fi
+else
+    # --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.
+    EN_TETES=$(curl -sS -k -I --max-time 15 --resolve "$NOM:443:127.0.0.1" "https://$NOM/" 2>&1)
+    echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
+    echo "$EN_TETES" | head -1 | grep -qE ' 200'; resultat "Page de connexion accessible en HTTPS (https://$NOM/)" $?
+    echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent" $?
+    FIN=$(echo | openssl s_client -servername "$NOM" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -subject 2>/dev/null)
+    echo "Certificat : ${FIN:-illisible}"
+    verifie "Certificat TLS lisible" test -n "$FIN"
+    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
+fi
 
 titre "6. Sauvegardes"
 # shellcheck disable=SC2012  # affichage pour le rapport

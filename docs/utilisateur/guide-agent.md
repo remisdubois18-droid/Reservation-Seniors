@@ -15,6 +15,10 @@ ou sur l'ordinateur.
 votre téléphone (Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, puis tapez le code à 6 chiffres. Notez
 ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone.
 
+**Compte limité au pointage** : si l'administration l'a réglé pour votre profil, le mot de passe suffit (pas de code
+ni de téléphone) ; « Mon compte » l'indique. Si vos droits s'élargissent ensuite, l'application vous déconnecte et vous
+demandera le code à la connexion suivante.
+
 **Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 
@@ -122,6 +126,10 @@ Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fi
 
 Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un site ou
 tous. Touchez **« Exporter pour Excel »** pour obtenir le fichier.
+
+Les données des personnes sont gardées 24 mois : une séance plus ancienne n'affiche plus de noms (« Durée de
+conservation passée »), seulement ses nombres d'inscrits, de présents et d'absents, et ne se pointe plus. Les
+statistiques la comptent toujours, sauf pour le nombre de personnes différentes.
 
 ## 9. Intervenant extérieur (lien de pointage)
 

@@ -230,27 +230,6 @@ class RenouvellementEtBascule(TestAvecHeure):
         p.refresh_from_db()
         self.assertTrue(p.actif)
 
-    def test_rg27_purge_inactive_tant_que_les_durees_ne_sont_pas_reglees(self):
-        p = creer_participant(actif=False, desactive_le=self.maintenant - dt.timedelta(days=4000))
-        sortie = StringIO()
-        call_command("purger_donnees", stdout=sortie)
-        self.assertIn("rien n'est supprimé", sortie.getvalue())
-        p.refresh_from_db()
-        self.assertEqual(p.anonymise_le, None)
-
-    def test_rg27_purge_selon_les_durees(self):
-        ancien = creer_participant(nom="Ancien", actif=False, desactive_le=self.maintenant - dt.timedelta(days=800))
-        recent = creer_participant(nom="Récent", actif=False, desactive_le=self.maintenant - dt.timedelta(days=30))
-        vieux = Evenement.objects.create(categorie="systeme", action="x", resume="vieux")
-        Evenement.objects.filter(pk=vieux.pk).update(le=self.maintenant - dt.timedelta(days=4000))
-        Parametres.objects.filter(pk=1).update(conservation_fiches_mois=24, conservation_journal_mois=60)
-        rapport = annee.purger()
-        ancien.refresh_from_db()
-        recent.refresh_from_db()
-        self.assertEqual(ancien.nom, "Anonyme")
-        self.assertEqual(recent.nom, "Récent")
-        self.assertEqual(rapport["evenements_supprimes"], 1)
-
 
 class DroitsDesPersonnes(TestAvecHeure):
     def test_export_et_anonymisation(self):

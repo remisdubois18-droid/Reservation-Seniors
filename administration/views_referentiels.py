@@ -136,7 +136,8 @@ REFERENTIELS = {
                     "Formules d’adhésion. Leur nombre et leurs noms se modifient ici ; chaque activité indique les "
                     "formules qui y donnent accès."),
         Referentiel("lieux", "Lieux", "lieu", Lieu, LieuForm,
-                    "Endroit précis d’une séance (salle, parc, gymnase…), rattaché à un ou plusieurs sites.",
+                    "Endroit précis d’une séance (salle, parc, gymnase…), rattaché à un ou plusieurs sites. Le nom est "
+                    "unique dans chaque site : deux sites peuvent avoir chacun un lieu du même nom.",
                     "administration:sites"),
         Referentiel("sites", "Sites", "site", Ensemble, EnsembleForm,
                     "Maison des Aînés, Université du Temps de Vivre ou site extérieur, avec son adresse. Chaque "
@@ -182,8 +183,25 @@ def referentiel_objet(request, code, uuid=None):
                       f"{ref.singulier.capitalize()} « {objet} » {'modifié(e)' if instance else 'créé(e)'}",
                       details=_changements(form))
         messages.success(request, "Enregistré.")
+        if code == "lieux" and (instance is None or {"nom", "sites"} & set(form.changed_data)):
+            _signaler_homonymes(request, objet)
         return redirect(ref.retour, code=code) if ref.retour == "administration:referentiel" else redirect(ref.retour)
     return render(request, "administration/referentiel_form.html", {"ref": ref, "form": form, "instance": instance})
+
+
+def _signaler_homonymes(request, lieu):
+    """Même nom qu'un lieu d'un autre site : deux lieux distincts (une séance dans l'un n'occupe pas l'autre). On le
+    dit, au cas où il s'agirait en fait de la même salle, à partager."""
+    for autre in Lieu.objects.filter(nom__iexact=lieu.nom).exclude(pk=lieu.pk).prefetch_related("sites"):
+        sites = [f"« {site.nom} »" for site in autre.sites.all()]
+        ou = (f"pour le site {sites[0]}" if len(sites) == 1 else f"pour les sites {', '.join(sites)}" if sites
+              else "sans site")
+        messages.info(
+            request,
+            f"Un lieu « {autre.nom} » existe aussi {ou} : ce sont deux lieux distincts, une séance dans l’un "
+            "n’occupe pas l’autre. S’il s’agit de la même salle, cochez tous ses sites sur un seul des deux lieux "
+            "et désactivez l’autre.",
+        )
 
 
 def _uuid(valeur):

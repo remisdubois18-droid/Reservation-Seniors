@@ -5,6 +5,31 @@ import uuid
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+# Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
+# Une ligne qui finit par « ? » devient un titre (core/views.py, confidentialite).
+MENTION_INFORMATION = """Qui est responsable de vos données ?
+La Ville de Montluçon est le responsable du traitement.
+
+Pourquoi vos données sont-elles utilisées ?
+Ces traitements sont nécessaires pour organiser et gérer les inscriptions aux activités proposées par la structure. \
+La base légale est l’intérêt légitime du responsable de traitement.
+
+Quelles données ?
+Nom et prénom de la personne concernée, date et horaire de l’activité.
+
+Qui y a accès ?
+Les agents habilités de la maison des aînés.
+
+Combien de temps ?
+Les données d’inscription aux activités sont conservées 24 mois après la date.
+
+Quels sont vos droits ?
+Pour toute question : contactez la maison des aînés. Vous pouvez aussi contacter le délégué à la protection des \
+données de la collectivité : dpo@mairie-montlucon.fr
+Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
+ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
+respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
 
 class Parametres(models.Model):
     """Paramètres du service (une seule ligne, pk = 1)."""
@@ -35,7 +60,7 @@ class Parametres(models.Model):
     a_confirmer_reserve_place = models.BooleanField(
         "une inscription « à confirmer » réserve une place", default=False
     )
-    # Points ouverts (docs/points-ouverts.md) : la valeur par défaut est le comportement retenu en attendant le métier.
+    # Choix qui complètent le cahier des charges (docs/exigences.md, section 5) : valeur par défaut = choix retenu.
     attente_valable_apres_seuil = models.BooleanField(
         "une place en liste d'attente prise avant le seuil d'absences reste valable", default=True
     )
@@ -47,7 +72,7 @@ class Parametres(models.Model):
     )
     reactivation_fiches = models.BooleanField("permettre de réactiver une fiche désactivée", default=False)
     # Lien personnel d'annulation envoyé dans les e-mails (confirmation, rappel) : la personne annule sa venue sans
-    # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09, PO-22).
+    # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09).
     annulation_par_lien = models.BooleanField(
         "les participants peuvent annuler leur venue avec le lien personnel de leurs e-mails", default=True
     )
@@ -60,13 +85,21 @@ class Parametres(models.Model):
         default=60,
         validators=[MinValueValidator(5), MaxValueValidator(480)],
     )
-    # RG-27 : vides tant que les durées ne sont pas fixées avec le délégué à la protection des données ;
-    # la commande de suppression / anonymisation reste alors inactive.
-    conservation_fiches_mois = models.PositiveSmallIntegerField(
-        "conservation des fiches désactivées (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    # RG-27 : durée fixée par le délégué à la protection des données (tableau de gestion des archives, DUA 841/16
+    # « services aux personnes âgées, repas et animations diverses ») ; appliquée chaque nuit par
+    # core/services/conservation.py. db_default : une version antérieure remise en service écrit sans ce champ.
+    conservation_participants_mois = models.PositiveSmallIntegerField(
+        "conservation des données des participants (mois)", default=24, db_default=24,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
     )
+    # Journal des actions (agents et système) : vide = gardé sans limite.
     conservation_journal_mois = models.PositiveSmallIntegerField(
         "conservation du journal (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    # Texte de la page publique « Vos données personnelles » (lien en bas des e-mails et de la page d'annulation).
+    mention_information = models.TextField(
+        "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
+        db_default=MENTION_INFORMATION,
     )
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
@@ -107,6 +140,85 @@ class ModeleEmail(models.Model):
     class Meta:
         ordering = ["code"]
         verbose_name = "modèle d'e-mail"
+
+
+class EmailAutomatique(models.Model):
+    """E-mail créé par l'administration : envoyé à l'inscription, avant ou après les séances des activités choisies
+    (core/services/emails_automatiques.py). Les cinq e-mails de ModeleEmail, eux, sont prévus par l'application."""
+
+    class Moment(models.TextChoices):
+        INSCRIPTION = "inscription", "À l’inscription"
+        AVANT = "avant", "Avant la séance"
+        APRES = "apres", "Après la séance"
+
+    class Unite(models.TextChoices):
+        HEURES = "heures", "heures"
+        JOURS = "jours", "jours"
+
+    class Destinataires(models.TextChoices):
+        INSCRITS = "inscrits", "Toutes les personnes inscrites"
+        PRESENTS = "presents", "Les personnes venues (pointées présentes)"
+        ABSENTS = "absents", "Les personnes inscrites qui ne sont pas venues (pointées absentes)"
+
+    class Portee(models.TextChoices):
+        TOUTES = "toutes", "Toutes les activités"
+        SITES = "sites", "Les activités de certains sites"
+        ACTIVITES = "activites", "Certaines activités"
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    nom = models.CharField("nom de l’e-mail", max_length=80, unique=True)
+    moment = models.CharField("moment de l’envoi", max_length=12, choices=Moment.choices, default=Moment.AVANT)
+    delai = models.PositiveSmallIntegerField(
+        "délai", null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(168)]
+    )
+    unite = models.CharField("unité du délai", max_length=6, choices=Unite.choices, default=Unite.JOURS)
+    # Après la séance seulement : avant la séance et à l'inscription, l'e-mail va aux personnes inscrites.
+    destinataires = models.CharField(
+        "destinataires", max_length=10, choices=Destinataires.choices, default=Destinataires.INSCRITS
+    )
+    portee = models.CharField("activités concernées", max_length=10, choices=Portee.choices, default=Portee.TOUTES)
+    sites = models.ManyToManyField("core.Ensemble", verbose_name="sites", blank=True, related_name="+")
+    activites = models.ManyToManyField("core.Activite", verbose_name="activités", blank=True, related_name="+")
+    sujet = models.CharField("objet", max_length=200)
+    corps = models.TextField("texte", max_length=4000)
+    actif = models.BooleanField("envoyer cet e-mail", default=True)
+    # Dernière mise en service : un e-mail « après la séance » ne part jamais pour une séance dont l'heure d'envoi
+    # est antérieure (sinon, créer l'e-mail l'enverrait pour tout l'historique).
+    actif_depuis = models.DateTimeField(null=True, blank=True, editable=False)
+    copie_service = models.BooleanField("mettre l’adresse générique du service en copie", default=False)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    modifie_le = models.DateTimeField(auto_now=True)
+    modifie_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "e-mail automatique"
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def code(self):
+        """Code des messages en file (EmailEnFile.code) : « auto_12 »."""
+        return f"{PREFIXE_AUTOMATIQUE}{self.pk}"
+
+
+PREFIXE_AUTOMATIQUE = "auto_"
+
+
+class EnvoiAutomatique(models.Model):
+    """Un e-mail automatique traité pour une personne et une séance : il ne part jamais deux fois."""
+
+    email = models.ForeignKey(EmailAutomatique, on_delete=models.CASCADE, related_name="envois")
+    participant = models.ForeignKey("core.Participant", on_delete=models.CASCADE, related_name="+")
+    seance = models.ForeignKey("core.Seance", on_delete=models.CASCADE, related_name="+")
+    le = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["email", "participant", "seance"], name="envoi_automatique_unique"),
+        ]
 
 
 class EmailEnFile(models.Model):

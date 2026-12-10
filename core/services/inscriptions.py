@@ -22,7 +22,7 @@ from core.models import (
     Seance,
     SerieInscriptions,
 )
-from core.services import absences, emails
+from core.services import absences, emails, emails_automatiques
 
 Statut = Inscription.Statut
 
@@ -55,7 +55,7 @@ def refus(code, **valeurs):
 
 
 def filtre_places_occupees(prefixe=""):
-    """Inscriptions qui occupent une place : les inscrits, et — seulement si le paramètre PO-01 est activé — les
+    """Inscriptions qui occupent une place : les inscrits, et — seulement si le paramètre correspondant est activé — les
     inscriptions « à confirmer » qui ont réservé une place à leur création (RG-22 : non par défaut)."""
     filtre = Q(**{f"{prefixe}statut": Statut.INSCRIT})
     if Parametres.charger().a_confirmer_reserve_place:
@@ -444,8 +444,9 @@ def promouvoir(seance, acteur=None):
         if candidate is None:
             break
         if not Parametres.charger().attente_valable_apres_seuil and absences.seuil_atteint(candidate.participant):
-            # PO-11 réglé à « non » : la personne a atteint le seuil depuis son arrivée sur la liste ; sa place
-            # devient une inscription « à confirmer » (RG-22 : sans e-mail), la suivante peut être prise.
+            # Réglage « place en liste d'attente gardée après le seuil » à non : la personne a atteint le seuil
+            # depuis son arrivée sur la liste ; sa place devient une inscription « à confirmer » (RG-22 : sans
+            # e-mail), la suivante peut être prise.
             candidate.statut = Statut.A_CONFIRMER
             candidate.position = None
             candidate.place_reservee = Parametres.charger().a_confirmer_reserve_place
@@ -466,6 +467,7 @@ def promouvoir(seance, acteur=None):
                                   detail=f"Inscrit(e) depuis la liste d’attente : {libelle_seance(seance)}")
         if isinstance(message, EmailEnFile):
             emails.rappel_deja_du([candidate])
+        emails_automatiques.a_l_inscription(candidate.participant, [candidate])
         promues.append(candidate)
     renumeroter(seance)
     return promues

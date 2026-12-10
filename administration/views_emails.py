@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from core.decorators import exige
 from core.models import AContacter, EmailEnFile, Participant
 from core.services import emails as services_emails
+from core.services import emails_automatiques
 
 S = EmailEnFile.Statut
 VUES = (
@@ -28,11 +29,11 @@ def _section(request):
     request.section = "administration"
 
 
-def _preparer(request, message, a_prevenir):
+def _preparer(request, message, a_prevenir, libelles):
     """Ce que l'écran affiche pour un e-mail, selon les droits de l'agent."""
     d = request.droits
     p = message.participant
-    message.libelle = services_emails.LIBELLES_CODE.get(message.code, "E-mail")
+    message.libelle = emails_automatiques.libelle(message.code, libelles)
     if message.est_copie:
         message.qui, message.adresse_visible = "Copie à l’adresse du service", True
     elif p is not None:
@@ -76,8 +77,9 @@ def suivi(request):
     page = Paginator(liste.select_related("participant", "seance__activite").order_by("-cree_le"), 50).get_page(
         request.GET.get("page"))
     a_prevenir = _a_prevenir([m.pk for m in page])
+    libelles = emails_automatiques.libelles()
     for message in page:
-        _preparer(request, message, a_prevenir)
+        _preparer(request, message, a_prevenir, libelles)
     onglets = [(code, libelle, comptes.get(statut, 0) if statut else sum(comptes.values()))
                for code, libelle, statut in VUES]
     return render(request, "administration/suivi_emails.html", {
@@ -94,7 +96,7 @@ def suivi(request):
 def detail(request, uuid):
     _section(request)
     message = get_object_or_404(EmailEnFile.objects.select_related("participant", "seance__activite"), uuid=uuid)
-    _preparer(request, message, _a_prevenir([message.pk]))
+    _preparer(request, message, _a_prevenir([message.pk]), emails_automatiques.libelles())
     peut_agir = request.droits.peut_marquer_prevenu()
     return render(request, "administration/suivi_email.html", {
         "m": message,

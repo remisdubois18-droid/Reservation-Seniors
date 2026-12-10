@@ -10,7 +10,7 @@ from django.shortcuts import render
 from core import journal
 from core.decorators import exige
 from core.journal import C
-from core.models import Ensemble
+from core.models import Ensemble, Parametres
 from statistiques import calculs, xlsx
 from statistiques.xlsx import DATE, GRAS, POURCENT, TITRE, Cellule
 
@@ -67,6 +67,7 @@ def accueil(request):
             "ensemble": ensemble,
             "ensembles": Ensemble.objects.filter(actif=True),
             "requete": _requete(debut, fin, ensemble),
+            "duree_conservation": Parametres.charger().conservation_participants_mois,
         },
     )
 
@@ -89,7 +90,9 @@ def exporter(request):
         [Cellule("Question", GRAS), Cellule("Réponse", GRAS)],
         ["Combien de présences sur la période ?", stats.presents],
         ["Combien d’absences au pointage ?", stats.absents],
-        ["Combien de personnes différentes sont venues ?", stats.personnes],
+        ["Combien de personnes différentes sont venues ?", stats.personnes]
+        + ([f"sans les {stats.seances_sans_noms} séance(s) passée(s) la durée de conservation (noms effacés)"]
+           if stats.seances_sans_noms else []),
         ["Les personnes inscrites viennent-elles ? (taux de présence)", Cellule(_pct(stats.taux_presence), POURCENT)],
         ["Les activités sont-elles remplies ? (taux de remplissage)", Cellule(_pct(stats.remplissage), POURCENT)],
         ["Combien de séances ?", stats.nb_seances],

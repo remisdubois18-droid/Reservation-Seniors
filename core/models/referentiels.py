@@ -5,10 +5,13 @@ Deux niveaux pour savoir où se passent les activités :
   de Vivre, ou un site extérieur, avec son adresse. Chaque activité appartient à un site ; les droits des collègues
   et les statistiques peuvent se régler par site ;
 - le **lieu** : salle, parc, gymnase…, rattaché à un ou plusieurs sites (une salle partagée sert à plusieurs). Pour
-  une activité, on ne choisit que parmi les lieux de son site.
+  une activité, on ne choisit que parmi les lieux de son site. Le nom d'un lieu est propre à chaque site : deux
+  sites peuvent avoir chacun leur « Salle 1 », qui sont deux lieux distincts (une séance dans l'une n'occupe pas
+  l'autre). Un lieu partagé, lui, est un seul et même lieu pour tous ses sites.
 """
 
 import uuid
+from collections import Counter
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -52,10 +55,11 @@ class Formule(models.Model):
 
 
 class Lieu(models.Model):
-    """Salle, parc, gymnase… : rattaché à un ou plusieurs sites."""
+    """Salle, parc, gymnase… : rattaché à un ou plusieurs sites. Le nom est unique dans chaque site, pas d'un site à
+    l'autre (administration/forms_referentiels.py, LieuForm)."""
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    nom = models.CharField("nom", max_length=120, unique=True)
+    nom = models.CharField("nom", max_length=120)
     sites = models.ManyToManyField(Ensemble, verbose_name="sites", related_name="lieux")
     actif = models.BooleanField("actif", default=True)
 
@@ -65,6 +69,21 @@ class Lieu(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def noms_des_sites(self):
+        return ", ".join(site.nom for site in self.sites.all())
+
+    @staticmethod
+    def libelles(lieux):
+        """{pk: libellé} pour une liste de choix : le nom, suivi des sites quand un autre lieu de la liste porte le
+        même nom (« Salle 1 – Maison des Aînés »)."""
+        lieux = list(lieux)
+        doubles = Counter(lieu.nom.casefold() for lieu in lieux)
+        return {
+            lieu.pk: f"{lieu.nom} – {lieu.noms_des_sites() or 'sans site'}" if doubles[lieu.nom.casefold()] > 1
+            else lieu.nom
+            for lieu in lieux
+        }
 
 
 class Intervenant(models.Model):

@@ -3,9 +3,9 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <div class="done">
-  <div class="done-ico grey">{% if raison == 'annulee' %}{% ic 'x' %}{% else %}{% ic 'clock' %}{% endif %}</div>
-  <h1>{% if raison == 'annulee' %}Séance annulée{% else %}Pointage le jour même{% endif %}</h1>
-  <p class="lead">{% if raison == 'annulee' %}Il n’y a rien à pointer.{% else %}Le pointage de cette séance s’ouvrira le {{ seance.date|date_texte }} à {{ seance.heure_debut|heure }}.{% endif %}</p>
+  <div class="done-ico grey">{% if raison == 'annulee' %}{% ic 'x' %}{% elif raison == 'anonymisee' %}{% ic 'shield' %}{% else %}{% ic 'clock' %}{% endif %}</div>
+  <h1>{% if raison == 'annulee' %}Séance annulée{% elif raison == 'anonymisee' %}Pointage effacé{% else %}Pointage le jour même{% endif %}</h1>
+  <p class="lead">{% if raison == 'annulee' %}Il n’y a rien à pointer.{% elif raison == 'anonymisee' %}La durée de conservation des données est passée : la séance ne garde que ses nombres ({{ seance.presents_anonymes }} présent(s), {{ seance.absents_anonymes }} absent(s)), sans les noms.{% else %}Le pointage de cette séance s’ouvrira le {{ seance.date|date_texte }} à {{ seance.heure_debut|heure }}.{% endif %}</p>
   {% include "core/_seance_recap.html" %}
   <div class="done-actions"><a class="btn btn-primary btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Retour aux activités du jour</a></div>
 </div>
