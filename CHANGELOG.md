@@ -18,7 +18,7 @@ pas : `docs/exploitation/procedure-mise-a-jour.md`.
 - **Adresse du contrôleur dans `/etc/hosts`** : l'adresse IP du serveur d'annuaire (et du secours) peut être donnée ;
   la ligne est marquée « Activités Seniors » et seule elle est modifiée ou retirée.
 - **Mêmes informations que le conservatoire** : `deploy/annuaire.sh --depuis-conservatoire` reprend les réglages
-  `RESCO_LDAP_*` de Rendevo (même serveur, ou fichier exporté par `scripts/exporter-annuaire-conservatoire.sh` sur le
+  `RESCO_LDAP_*` de Rendevo, sauf le groupe des agents autorisés (propre au service senior, demandé) (même serveur, ou fichier exporté par `scripts/exporter-annuaire-conservatoire.sh` sur le
   serveur du conservatoire, à supprimer après usage), serveur de secours compris. `deploy/desinstaller.sh` retire les
   lignes « Activités Seniors » de `/etc/hosts`.
 - **`scripts/collecter-infos.sh`** : relevé en lecture seule de l'état d'un serveur (versions, réglages sans les

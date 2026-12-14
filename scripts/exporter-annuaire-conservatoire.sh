@@ -61,7 +61,7 @@ ca_source="$(valeur RESCO_LDAP_CA_FILE)"
     echo "# Réglages de l'annuaire de Rendevo (conservatoire), exportés le $(date '+%d/%m/%Y à %H:%M') depuis $(hostname -f 2>/dev/null || hostname)."
     echo "# À utiliser sur le serveur d'Activités Seniors : ./deploy/annuaire.sh --depuis-conservatoire $CONF"
     echo "# CONTIENT UN MOT DE PASSE (sauf --sans-mot-de-passe) : à effacer une fois l'annuaire réglé."
-    for nom in RESCO_LDAP_URI RESCO_LDAP_TLS RESCO_LDAP_BIND_DN RESCO_LDAP_BASE_DN RESCO_LDAP_USER_FILTER \
+    for nom in RESCO_LDAP_URI RESCO_LDAP_TLS RESCO_LDAP_BIND_DN RESCO_LDAP_BASE_DN \
         RESCO_LDAP_LOGIN_ATTRIBUTE; do
         premiere "$nom"
     done

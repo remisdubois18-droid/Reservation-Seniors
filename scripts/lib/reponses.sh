@@ -231,24 +231,11 @@ ecrire_reponses() {
 # Rendevo, soit dans /etc/resco/resco.env (Rendevo installé sur ce serveur), soit dans le fichier écrit par
 # scripts/exporter-annuaire-conservatoire.sh sur le serveur du conservatoire puis copié ici.
 
-# Filtre écrit par l'assistant de Rendevo (deploy/assistant.sh, filtre_annuaire) : même sens que celui d'ici, autre
-# ordre. Reconnu pour reprendre le groupe comme une réponse (sinon le filtre est gardé tel quel).
-filtre_rendevo() {
-    local filtre='(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))' groupe
-    if [[ -n "$1" ]]; then
-        groupe="${1//\\/\\5c}"
-        groupe="${groupe//"("/\\28}"
-        groupe="${groupe//")"/\\29}"
-        groupe="${groupe//\*/\\2a}"
-        filtre+="(memberOf:1.2.840.113556.1.4.1941:=$groupe)"
-    fi
-    printf '%s)\n' "$filtre"
-}
-
 reponses_depuis_conservatoire() {
-    # reponses_depuis_conservatoire FICHIER : R_LDAP_* (et LDAP_MDP) d'après les réglages RESCO_LDAP_* de Rendevo.
+    # reponses_depuis_conservatoire FICHIER : R_LDAP_* (et LDAP_MDP) d'après les réglages RESCO_LDAP_* de Rendevo :
+    # serveurs, chiffrement, compte de service, endroit où chercher, champ de l'e-mail ; jamais le groupe des agents.
     # Échoue (sans rien changer) si FICHIER ne règle pas l'annuaire. Le mot de passe n'est jamais affiché.
-    local fichier="$1" uri hote_port hote_secours filtre groupe mdp compte_avant="${R_LDAP_COMPTE:-}"
+    local fichier="$1" uri hote_port hote_secours mdp compte_avant="${R_LDAP_COMPTE:-}"
     local -a uris=()
     [[ -r "$fichier" ]] || { attention "Fichier illisible : $fichier"; return 1; }
     # Une ou plusieurs adresses (séparées par des espaces ou des virgules) : la première, puis celle de secours.
@@ -291,25 +278,8 @@ reponses_depuis_conservatoire() {
     R_LDAP_BASE="$(valeur_dans "$fichier" RESCO_LDAP_BASE_DN)"
     R_LDAP_ATTRIBUT="$(valeur_dans "$fichier" RESCO_LDAP_LOGIN_ATTRIBUTE)"
     R_LDAP_ATTRIBUT="${R_LDAP_ATTRIBUT:-mail}"
-    filtre="$(valeur_dans "$fichier" RESCO_LDAP_USER_FILTER)"
-    R_LDAP_GROUPE=""
-    R_LDAP_FILTRE=""
-    groupe=""
-    if [[ "$filtre" =~ \(memberOf:1\.2\.840\.113556\.1\.4\.1941:=([^()]+)\)\)$ ]]; then
-        groupe="${BASH_REMATCH[1]}"
-        if [[ "${groupe//\\[0-9A-Fa-f][0-9A-Fa-f]/}" != *\\* ]]; then
-            printf -v groupe '%b' "${groupe//\\/\\x}"
-        else
-            groupe=""
-        fi
-    fi
-    if [[ -n "$groupe" && "$(filtre_rendevo "$groupe")" == "$filtre" ]]; then
-        R_LDAP_GROUPE="$groupe"
-    elif [[ -z "$filtre" || "$filtre" == "$(filtre_rendevo "")" ]]; then
-        :
-    else
-        R_LDAP_FILTRE="$filtre"
-    fi
+    # Le groupe (ou filtre) des agents autorisés n'est PAS repris : les agents du site senior ne sont pas ceux du
+    # conservatoire. Celui déjà réglé ici reste proposé ; sinon, il est demandé.
     mdp="$(valeur_dans "$fichier" RESCO_LDAP_BIND_PASSWORD)"
     # Mot de passe absent du fichier : celui en place n'est gardé que pour le même compte de service.
     # shellcheck disable=SC2034  # lu par deploy/install.sh

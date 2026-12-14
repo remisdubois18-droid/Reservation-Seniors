@@ -245,42 +245,45 @@ class SansChiffrementEtHosts(SimpleTestCase):
 class RepriseDuConservatoire(SimpleTestCase):
     """deploy/annuaire.sh --depuis-conservatoire : les réglages RESCO_LDAP_* de Rendevo deviennent les réponses."""
 
-    GROUPE = r"CN=Rendevo (agents)\, Ville,OU=Groupes,DC=ville,DC=local"
+    FILTRE_CONSERVATOIRE = (
+        "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))"
+        "(memberOf:1.2.840.113556.1.4.1941:=CN=GG_Conservatoire,OU=Groupes,DC=ville,DC=local))"
+    )
+    GROUPE_SENIORS = "CN=GG_Seniors,OU=Groupes,DC=ville,DC=local"
 
     def setUp(self):
         dossier = tempfile.TemporaryDirectory()
         self.addCleanup(dossier.cleanup)
         self.dossier = Path(dossier.name)
 
-    def reprendre(self, lignes):
+    def reprendre(self, lignes, groupe_en_place=""):
         fichier = self.dossier / "resco.env"
         fichier.write_text("\n".join(lignes) + "\n", encoding="utf-8")
         sortie = bash(
-            f'SENIORS_HOSTS="{self.dossier}/hosts"; LDAP_MDP=""; reponses_depuis_conservatoire "$1"; '
+            f'SENIORS_HOSTS="{self.dossier}/hosts"; LDAP_MDP=""; R_LDAP_GROUPE="$2"; R_LDAP_FILTRE=""; '
+            'reponses_depuis_conservatoire "$1"; '
             'printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_IP" "$R_LDAP_CERTIFICAT" '
             '"$R_LDAP_COMPTE" "$R_LDAP_BASE" "$R_LDAP_GROUPE" "$R_LDAP_FILTRE" "$R_LDAP_ATTRIBUT" "$LDAP_MDP"',
-            str(fichier),
+            str(fichier), groupe_en_place,
         )
         return sortie.split("|")[:-1]
 
-    def filtre_rendevo(self, groupe):
-        return bash('filtre_rendevo "$1"', groupe).rstrip("\n")
-
-    def test_sans_chiffrement_avec_groupe(self):
+    def test_sans_chiffrement_groupe_du_conservatoire_jamais_repris(self):
+        """Les agents du site senior ne sont pas ceux du conservatoire : le groupe en place reste, celui de Rendevo non."""
         valeurs = self.reprendre([
             "RESCO_LDAP_URI=ldap://dc1.ville.local:389", "RESCO_LDAP_TLS=non", "RESCO_LDAP_CA_FILE=",
             "RESCO_LDAP_BIND_DN=CN=svc-resco,OU=Services,DC=ville,DC=local", "RESCO_LDAP_BIND_PASSWORD=a$b#c!d",
             "RESCO_LDAP_BASE_DN=OU=Agents,DC=ville,DC=local",
-            f"RESCO_LDAP_USER_FILTER={self.filtre_rendevo(self.GROUPE)}",
+            f"RESCO_LDAP_USER_FILTER={self.FILTRE_CONSERVATOIRE}",
             "RESCO_LDAP_LOGIN_ATTRIBUTE=userPrincipalName", "RESCO_LDAP_AD_LOCKOUT_THRESHOLD=5",
             "ANNUAIRE_IP=10.1.2.3",
-        ])
+        ], groupe_en_place=self.GROUPE_SENIORS)
         self.assertEqual(valeurs, [
             "dc1.ville.local", "389", "oui", "10.1.2.3", "", "CN=svc-resco,OU=Services,DC=ville,DC=local",
-            "OU=Agents,DC=ville,DC=local", self.GROUPE, "", "userPrincipalName", "a$b#c!d",
+            "OU=Agents,DC=ville,DC=local", self.GROUPE_SENIORS, "", "userPrincipalName", "a$b#c!d",
         ])
 
-    def test_ldaps_avec_autorite_et_filtre_a_la_main(self):
+    def test_ldaps_avec_autorite_filtre_du_conservatoire_ignore(self):
         filtre = "(&(objectClass=user)(department=Seniors))"
         valeurs = self.reprendre([
             "RESCO_LDAP_URI=ldaps://dc1.ville.local:636", "RESCO_LDAP_TLS=",
@@ -289,19 +292,13 @@ class RepriseDuConservatoire(SimpleTestCase):
         ])
         self.assertEqual(valeurs, [
             "dc1.ville.local", "636", "", "", "/etc/resco/ldap-ca.pem", "svc@ville.local", "DC=ville,DC=local", "",
-            filtre, "mail", "",
+            "", "mail", "",
         ])
 
     def test_starttls_devient_ldaps(self):
         valeurs = self.reprendre(["RESCO_LDAP_URI=ldap://dc1.ville.local:389", "RESCO_LDAP_TLS=",
                                   "RESCO_LDAP_BIND_DN=svc@ville.local"])
         self.assertEqual(valeurs[1:3], ["636", ""])
-
-    def test_filtre_sans_groupe_de_rendevo(self):
-        valeurs = self.reprendre(["RESCO_LDAP_URI=ldaps://dc1.ville.local",
-                                  f"RESCO_LDAP_USER_FILTER={self.filtre_rendevo('')}"])
-        self.assertEqual(valeurs[1], "636")
-        self.assertEqual(valeurs[7:9], ["", ""])
 
     def test_serveur_de_secours_repris(self):
         """Rendevo avec deux serveurs : le second devient le secours, avec son adresse IP exportée."""
@@ -341,7 +338,7 @@ class RepriseDuConservatoire(SimpleTestCase):
         resco.write_text(
             "RESCO_SECRET_KEY=ne-doit-pas-sortir\nRESCO_LDAP_URI=ldaps://dc1.ville.local:636\n"
             f"RESCO_LDAP_CA_FILE={ca}\nRESCO_LDAP_BIND_DN=svc@ville.local\nRESCO_LDAP_BIND_PASSWORD=Mdp$#1\n"
-            "RESCO_LDAP_BASE_DN=DC=ville,DC=local\n",
+            "RESCO_LDAP_BASE_DN=DC=ville,DC=local\nRESCO_LDAP_USER_FILTER=(memberOf=CN=GG_Conservatoire)\n",
             encoding="utf-8",
         )
         sortie = self.dossier / "export"
@@ -355,6 +352,7 @@ class RepriseDuConservatoire(SimpleTestCase):
         )
         texte = (sortie / "annuaire-conservatoire.conf").read_text(encoding="utf-8")
         self.assertNotIn("ne-doit-pas-sortir", texte)
+        self.assertNotIn("RESCO_LDAP_USER_FILTER", texte)  # groupe des agents du conservatoire : jamais exporté
         self.assertEqual((sortie / "annuaire-conservatoire.conf").stat().st_mode & 0o777, 0o600)
         self.assertTrue((sortie / "annuaire-conservatoire-ca.pem").is_file())
         valeurs = bash(

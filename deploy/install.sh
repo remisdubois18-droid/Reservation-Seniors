@@ -843,7 +843,12 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
                 "fichier écrit ici et relancer avec --depuis-conservatoire /root/annuaire-conservatoire.conf"
         [[ -z "${SENIORS_LDAP_BIND_PASSWORD:-}" ]] || LDAP_MDP="$SENIORS_LDAP_BIND_PASSWORD"
         explication "Réglages de Rendevo (le site du conservatoire) repris de $DEPUIS_CONSERVATOIRE et proposés" \
-            "(Entrée = garder ; mot de passe du compte de service $([[ -n "$LDAP_MDP" ]] && echo repris || echo 'à taper'))."
+            "(Entrée = garder ; mot de passe du compte de service $([[ -n "$LDAP_MDP" ]] && echo repris || echo 'à taper'))." \
+            "Le groupe des agents autorisés n'est PAS repris : celui du site senior est demandé."
+        if [[ "$OUI" == "1" && -z "${R_LDAP_GROUPE:-}" && -z "${R_LDAP_FILTRE:-}" ]]; then
+            echec "--depuis-conservatoire --oui : indiquez le groupe des agents du site senior (LDAP_GROUPE=" \
+                "dans $FICHIER_REPONSES) ; celui du conservatoire n'est pas repris."
+        fi
     elif [[ -n "$ANNUAIRE_AVANT" ]]; then
         explication "Réglages actuels proposés (Entrée = garder). Pour couper la connexion par l'annuaire : effacer" \
             "le nom du serveur."
