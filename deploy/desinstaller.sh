@@ -170,6 +170,10 @@ main() {
         fi
     fi
     ok "Site nginx retiré."
+    if grep -qF "$SENIORS_HOSTS_MARQUE" "$SENIORS_HOSTS" 2>/dev/null; then
+        retirer_marques_de_hosts
+        ok "Lignes « Activités Seniors » retirées de $SENIORS_HOSTS (serveur de l'annuaire)."
+    fi
 
     info "3. Base de données"
     if [[ "$base" == "1" ]]; then

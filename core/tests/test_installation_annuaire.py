@@ -1,13 +1,14 @@
 """Questions « Annuaire de la collectivité » de deploy/install.sh : contrôles des réponses, filtre du groupe, réglages
 écrits dans seniors.env et relus (scripts/lib/commun.sh et reponses.sh)."""
 
+import subprocess
 import tempfile
 from pathlib import Path
 
 from django.test import SimpleTestCase
 
 from accounts import directory
-from core.tests.test_relais import bash
+from core.tests.test_relais import BASH, RACINE, bash
 
 GROUPE = "CN=GG_Seniors,OU=Groupes,DC=montlucon,DC=local"
 
@@ -26,7 +27,10 @@ class ReponsesControlees(SimpleTestCase):
         for saisie, attendu in cas.items():
             with self.subTest(saisie):
                 self.assertEqual(bash('decouper_serveur_annuaire "$1"', saisie), attendu)
-        for refuse in ("ldap://dc01.montlucon.local", "dc01:0", "dc01:70000", "dc_01.local", "dc01..local"):
+        # ldap:// est lu comme les autres formes : le chiffrement se décide à part (schema_annuaire, SENIORS_LDAP_TLS).
+        self.assertEqual(bash('decouper_serveur_annuaire "$1"', "ldap://DC01.montlucon.local:389"),
+                         "dc01.montlucon.local 389\n")
+        for refuse in ("ldap://", "dc01:0", "dc01:70000", "dc_01.local", "dc01..local"):
             with self.subTest(refuse):
                 self.assertFalse(vrai("serveur_annuaire_ou_vide", refuse))
         self.assertTrue(vrai("serveur_annuaire_ou_vide", ""))
@@ -158,3 +162,201 @@ class ReglagesEtReponses(SimpleTestCase):
         texte = reponses.read_text(encoding="utf-8")
         self.assertIn("LDAP_SERVEUR=dc01.ville.local\n", texte)
         self.assertNotIn("SENIORS_LDAP", texte)
+
+
+class SansChiffrementEtHosts(SimpleTestCase):
+    """Liaison en clair (SENIORS_LDAP_TLS=non) et serveurs inscrits dans /etc/hosts, comme Rendevo 0.7.0-rc9/rc10."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.dossier = Path(dossier.name)
+        self.hosts = self.dossier / "hosts"
+        self.hosts.write_text("127.0.0.1\tlocalhost\n10.9.9.9  dc09.ville.local  # Rendevo : contrôleur de l'annuaire\n",
+                              encoding="utf-8")
+
+    def h(self, script, *arguments):
+        return bash(f'SENIORS_HOSTS="{self.hosts}"; ' + script, *arguments)
+
+    def test_schema_et_adresses(self):
+        self.assertEqual(bash('schema_annuaire "$1"', "LDAP://dc01.x.local"), "ldap\n")
+        self.assertEqual(bash('schema_annuaire "$1"', "ldaps://dc01.x.local"), "ldaps\n")
+        self.assertEqual(bash('schema_annuaire "$1"', "dc01.x.local"), "ldaps\n")
+        self.assertEqual(bash('uri_annuaire dc01.x.local "" "" oui'), "ldap://dc01.x.local:389\n")
+        self.assertEqual(bash('uri_annuaire dc01.x.local 389 dc02.x.local oui'),
+                         "ldap://dc01.x.local:389 ldap://dc02.x.local:389\n")
+        self.assertEqual(bash('uri_annuaire dc01.x.local "" dc02.x.local ""'),
+                         "ldaps://dc01.x.local:636 ldaps://dc02.x.local:636\n")
+
+    def test_ipv4(self):
+        for valide in ("10.0.0.5", "192.168.1.254", ""):
+            with self.subTest(valide):
+                self.assertTrue(vrai("ipv4_ou_vide", valide))
+        for invalide in ("10.0.0.256", "127.0.0.1", "0.0.0.0", "dc01", "10.0.0", "::1"):  # noqa: S104
+            with self.subTest(invalide):
+                self.assertFalse(vrai("ipv4_ou_vide", invalide))
+
+    def test_inscrire_remplacer_retirer(self):
+        self.h('inscrire_dans_hosts 10.0.0.5 DC01.ville.local')
+        self.assertEqual(self.h('adresse_dans_hosts dc01.ville.local'), "10.0.0.5\n")
+        self.h('inscrire_dans_hosts 10.0.0.6 dc01.ville.local')
+        texte = self.hosts.read_text(encoding="utf-8")
+        self.assertEqual(texte.count("dc01.ville.local"), 1)
+        self.assertIn("10.0.0.6  dc01.ville.local  # Activités Seniors : serveur de l'annuaire", texte)
+        self.h('retirer_de_hosts dc01.ville.local')
+        texte = self.hosts.read_text(encoding="utf-8")
+        self.assertNotIn("dc01.ville.local", texte)
+        self.assertIn("127.0.0.1\tlocalhost", texte)
+
+    def test_ligne_d_un_autre_jamais_touchee(self):
+        # Ligne de Rendevo (même serveur) : laissée telle quelle, même avec une autre adresse.
+        self.h('inscrire_dans_hosts 10.9.9.9 dc09.ville.local')
+        self.h('inscrire_dans_hosts 10.1.1.1 dc09.ville.local')
+        self.h('retirer_de_hosts dc09.ville.local')
+        texte = self.hosts.read_text(encoding="utf-8")
+        self.assertIn("10.9.9.9  dc09.ville.local  # Rendevo", texte)
+        self.assertNotIn("10.1.1.1", texte)
+
+    def test_desinstallation_retire_seulement_nos_lignes(self):
+        self.h('inscrire_dans_hosts 10.0.0.5 dc01.ville.local; inscrire_dans_hosts 10.0.0.6 dc02.ville.local')
+        self.h('retirer_marques_de_hosts')
+        texte = self.hosts.read_text(encoding="utf-8")
+        self.assertNotIn("Activités Seniors", texte)
+        self.assertIn("127.0.0.1\tlocalhost", texte)
+        self.assertIn("10.9.9.9  dc09.ville.local  # Rendevo", texte)
+
+    def test_hosts_jamais_vide_par_une_lecture_ratee(self):
+        """Garde-fou : un contenu qui a perdu plusieurs lignes ne remplace pas /etc/hosts."""
+        provisoire = self.dossier / "provisoire"
+        provisoire.write_text("", encoding="utf-8")
+        avant = self.hosts.read_text(encoding="utf-8")
+        self.assertEqual(self.h('_remplacer_hosts "$1" 2>/dev/null && echo oui || echo non', str(provisoire)), "non\n")
+        self.assertEqual(self.hosts.read_text(encoding="utf-8"), avant)
+
+    def test_reglages_en_clair_relus(self):
+        env = self.dossier / "seniors.env"
+        env.write_text("SENIORS_LDAP_URI=ldap://dc09.ville.local:389\nSENIORS_LDAP_TLS=non\n"
+                       "SENIORS_LDAP_CA_FILE=/etc/seniors/annuaire-ca.pem\n", encoding="utf-8")
+        sortie = self.h('reponses_annuaire "$1"; printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" '
+                        '"$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_IP" "$R_LDAP_CERTIFICAT"', str(env))
+        self.assertEqual(sortie.split("|")[:-1], ["dc09.ville.local", "389", "oui", "10.9.9.9", ""])
+
+
+class RepriseDuConservatoire(SimpleTestCase):
+    """deploy/annuaire.sh --depuis-conservatoire : les réglages RESCO_LDAP_* de Rendevo deviennent les réponses."""
+
+    FILTRE_CONSERVATOIRE = (
+        "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))"
+        "(memberOf:1.2.840.113556.1.4.1941:=CN=GG_Conservatoire,OU=Groupes,DC=ville,DC=local))"
+    )
+    GROUPE_SENIORS = "CN=GG_Seniors,OU=Groupes,DC=ville,DC=local"
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.dossier = Path(dossier.name)
+
+    def reprendre(self, lignes, groupe_en_place=""):
+        fichier = self.dossier / "resco.env"
+        fichier.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+        sortie = bash(
+            f'SENIORS_HOSTS="{self.dossier}/hosts"; LDAP_MDP=""; R_LDAP_GROUPE="$2"; R_LDAP_FILTRE=""; '
+            'reponses_depuis_conservatoire "$1"; '
+            'printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_IP" "$R_LDAP_CERTIFICAT" '
+            '"$R_LDAP_COMPTE" "$R_LDAP_BASE" "$R_LDAP_GROUPE" "$R_LDAP_FILTRE" "$R_LDAP_ATTRIBUT" "$LDAP_MDP"',
+            str(fichier), groupe_en_place,
+        )
+        return sortie.split("|")[:-1]
+
+    def test_sans_chiffrement_groupe_du_conservatoire_jamais_repris(self):
+        """Les agents du site senior ne sont pas ceux du conservatoire : le groupe en place reste, celui de Rendevo non."""
+        valeurs = self.reprendre([
+            "RESCO_LDAP_URI=ldap://dc1.ville.local:389", "RESCO_LDAP_TLS=non", "RESCO_LDAP_CA_FILE=",
+            "RESCO_LDAP_BIND_DN=CN=svc-resco,OU=Services,DC=ville,DC=local", "RESCO_LDAP_BIND_PASSWORD=a$b#c!d",
+            "RESCO_LDAP_BASE_DN=OU=Agents,DC=ville,DC=local",
+            f"RESCO_LDAP_USER_FILTER={self.FILTRE_CONSERVATOIRE}",
+            "RESCO_LDAP_LOGIN_ATTRIBUTE=userPrincipalName", "RESCO_LDAP_AD_LOCKOUT_THRESHOLD=5",
+            "ANNUAIRE_IP=10.1.2.3",
+        ], groupe_en_place=self.GROUPE_SENIORS)
+        self.assertEqual(valeurs, [
+            "dc1.ville.local", "389", "oui", "10.1.2.3", "", "CN=svc-resco,OU=Services,DC=ville,DC=local",
+            "OU=Agents,DC=ville,DC=local", self.GROUPE_SENIORS, "", "userPrincipalName", "a$b#c!d",
+        ])
+
+    def test_ldaps_avec_autorite_filtre_du_conservatoire_ignore(self):
+        filtre = "(&(objectClass=user)(department=Seniors))"
+        valeurs = self.reprendre([
+            "RESCO_LDAP_URI=ldaps://dc1.ville.local:636", "RESCO_LDAP_TLS=",
+            "RESCO_LDAP_CA_FILE=/etc/resco/ldap-ca.pem", "RESCO_LDAP_BIND_DN=svc@ville.local",
+            "RESCO_LDAP_BASE_DN=DC=ville,DC=local", f"RESCO_LDAP_USER_FILTER={filtre}",
+        ])
+        self.assertEqual(valeurs, [
+            "dc1.ville.local", "636", "", "", "/etc/resco/ldap-ca.pem", "svc@ville.local", "DC=ville,DC=local", "",
+            "", "mail", "",
+        ])
+
+    def test_starttls_devient_ldaps(self):
+        valeurs = self.reprendre(["RESCO_LDAP_URI=ldap://dc1.ville.local:389", "RESCO_LDAP_TLS=",
+                                  "RESCO_LDAP_BIND_DN=svc@ville.local"])
+        self.assertEqual(valeurs[1:3], ["636", ""])
+
+    def test_serveur_de_secours_repris(self):
+        """Rendevo avec deux serveurs : le second devient le secours, avec son adresse IP exportée."""
+        fichier = self.dossier / "resco.env"
+        fichier.write_text(
+            "RESCO_LDAP_URI=ldaps://dc1.ville.local:636 ldaps://dc2.ville.local:636\n"
+            "RESCO_LDAP_BIND_DN=svc@ville.local\nANNUAIRE_IP=10.1.2.3\nANNUAIRE_SECOURS_IP=10.1.2.4\n",
+            encoding="utf-8",
+        )
+        sortie = bash(
+            'SENIORS_HOSTS=/dev/null; reponses_depuis_conservatoire "$1"; '
+            'printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_IP" "$R_LDAP_SECOURS" "$R_LDAP_SECOURS_IP"',
+            str(fichier),
+        )
+        self.assertEqual(sortie.split("|")[:-1], ["dc1.ville.local", "636", "10.1.2.3", "dc2.ville.local", "10.1.2.4"])
+
+    def test_mot_de_passe_garde_seulement_pour_le_meme_compte(self):
+        """Fichier sans mot de passe : celui en place reste pour le même compte, il est à taper pour un autre."""
+        fichier = self.dossier / "resco.env"
+        fichier.write_text("RESCO_LDAP_URI=ldaps://dc1.ville.local\nRESCO_LDAP_BIND_DN=svc@ville.local\n",
+                           encoding="utf-8")
+        script = ('SENIORS_HOSTS=/dev/null; R_LDAP_COMPTE="$2"; LDAP_MDP=ancien; '
+                  'reponses_depuis_conservatoire "$1"; printf "%s" "$LDAP_MDP"')
+        self.assertEqual(bash(script, str(fichier), "SVC@ville.local"), "ancien")
+        self.assertEqual(bash(script, str(fichier), "autre@ville.local"), "")
+
+    def test_annuaire_absent(self):
+        fichier = self.dossier / "resco.env"
+        fichier.write_text("RESCO_LDAP_URI=\n", encoding="utf-8")
+        self.assertFalse(vrai("reponses_depuis_conservatoire", str(fichier)))
+
+    def test_export_du_serveur_du_conservatoire(self):
+        """scripts/exporter-annuaire-conservatoire.sh écrit un fichier relu à l'identique (mot de passe compris)."""
+        resco = self.dossier / "resco.env"
+        ca = self.dossier / "ldap-ca.pem"
+        ca.write_text("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", encoding="utf-8")
+        resco.write_text(
+            "RESCO_SECRET_KEY=ne-doit-pas-sortir\nRESCO_LDAP_URI=ldaps://dc1.ville.local:636\n"
+            f"RESCO_LDAP_CA_FILE={ca}\nRESCO_LDAP_BIND_DN=svc@ville.local\nRESCO_LDAP_BIND_PASSWORD=Mdp$#1\n"
+            "RESCO_LDAP_BASE_DN=DC=ville,DC=local\nRESCO_LDAP_USER_FILTER=(memberOf=CN=GG_Conservatoire)\n",
+            encoding="utf-8",
+        )
+        sortie = self.dossier / "export"
+        sortie.mkdir()
+        # Un ancien export lisible par tous : recréé en 600, jamais réécrit avec ses droits.
+        (sortie / "annuaire-conservatoire.conf").write_text("ancien\n", encoding="utf-8")
+        (sortie / "annuaire-conservatoire.conf").chmod(0o644)
+        subprocess.run(  # noqa: S603
+            [BASH, "scripts/exporter-annuaire-conservatoire.sh"], cwd=RACINE, check=True, capture_output=True,
+            env={"PATH": "/usr/bin:/bin", "RESCO_ENV_FILE": str(resco), "EXPORT_DOSSIER": str(sortie)},
+        )
+        texte = (sortie / "annuaire-conservatoire.conf").read_text(encoding="utf-8")
+        self.assertNotIn("ne-doit-pas-sortir", texte)
+        self.assertNotIn("RESCO_LDAP_USER_FILTER", texte)  # groupe des agents du conservatoire : jamais exporté
+        self.assertEqual((sortie / "annuaire-conservatoire.conf").stat().st_mode & 0o777, 0o600)
+        self.assertTrue((sortie / "annuaire-conservatoire-ca.pem").is_file())
+        valeurs = bash(
+            f'SENIORS_HOSTS=/dev/null; LDAP_MDP=""; reponses_depuis_conservatoire "{sortie}/annuaire-conservatoire.conf"; '
+            'printf "%s|" "$R_LDAP_CERTIFICAT" "$LDAP_MDP"'
+        ).split("|")[:-1]
+        self.assertEqual(valeurs, [f"{sortie}/annuaire-conservatoire-ca.pem", "Mdp$#1"])

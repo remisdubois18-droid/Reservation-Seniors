@@ -8,8 +8,10 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
 - un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
   seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
-- liaison chiffrée obligatoire (ldaps://), certificat vérifié ; jamais de liaison anonyme (mot de passe vide
-  refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
+- liaison chiffrée obligatoire (ldaps://), certificat vérifié. Seule exception, sur décision de la DSI (version 1.2.0,
+  comme Rendevo 0.7.0-rc9) : SENIORS_LDAP_TLS=non, liaison EN CLAIR vers des adresses ldap:// (ni LDAPS, ni StartTLS,
+  ni certificat) ; les mots de passe circulent alors en clair sur le réseau. Jamais de liaison anonyme (mot de passe
+  vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
   identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
 - le mot de passe est transmis tel que saisi, sans normalisation.
 
@@ -61,14 +63,44 @@ def _hote(uri):
     return urlsplit(uri).hostname or uri
 
 
+def _choix_chiffrement():
+    """SENIORS_LDAP_TLS : vide ou « oui » = liaison chiffrée obligatoire (True) ; « non » = liaison en clair, sur
+    décision de la DSI (False) ; toute autre valeur = None (réglage fautif : la fonction reste fermée)."""
+    valeur = (settings.SENIORS_LDAP_TLS or "").strip().lower()
+    if valeur in ("", "oui"):
+        return True
+    if valeur == "non":
+        return False
+    return None
+
+
+def est_en_clair():
+    """Vrai si la connexion par l'annuaire est réglée SANS chiffrement (SENIORS_LDAP_TLS=non). Ne lève jamais."""
+    try:
+        return bool(adresses()) and _choix_chiffrement() is False
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def problemes_config():
     """Liste des réglages fautifs (vide si tout va bien)."""
     problemes = []
     uris = adresses()
     if not uris:
         return ["SENIORS_LDAP_URI vide"]
-    if not all(uri.lower().startswith("ldaps://") for uri in uris):
-        problemes.append("SENIORS_LDAP_URI doit commencer par ldaps:// (liaison chiffrée obligatoire)")
+    chiffre = _choix_chiffrement()
+    if chiffre is None:
+        problemes.append("SENIORS_LDAP_TLS doit rester vide (liaison chiffrée) ou valoir non (liaison en clair)")
+    elif chiffre and not all(uri.lower().startswith("ldaps://") for uri in uris):
+        problemes.append(
+            "SENIORS_LDAP_URI doit commencer par ldaps:// (liaison chiffrée obligatoire ; liaison en clair vers "
+            "ldap:// seulement avec SENIORS_LDAP_TLS=non, sur décision de la DSI)"
+        )
+    elif not chiffre and not all(uri.lower().startswith("ldap://") for uri in uris):
+        problemes.append(
+            "SENIORS_LDAP_TLS=non va avec des adresses ldap://nom:389, jamais ldaps:// : pour une liaison chiffrée, "
+            "laissez SENIORS_LDAP_TLS vide"
+        )
     if not settings.SENIORS_LDAP_BASE_DN:
         problemes.append("SENIORS_LDAP_BASE_DN manquant")
     if not settings.SENIORS_LDAP_BIND_DN or not settings.SENIORS_LDAP_BIND_PASSWORD:
@@ -77,7 +109,7 @@ def problemes_config():
     if attribut not in ATTRIBUTS_CONNEXION:
         problemes.append("SENIORS_LDAP_LOGIN_ATTRIBUTE doit valoir mail ou userPrincipalName")
     ca = settings.SENIORS_LDAP_CA_FILE
-    if ca and not Path(ca).is_file():
+    if ca and chiffre is not False and not Path(ca).is_file():
         problemes.append("SENIORS_LDAP_CA_FILE introuvable")
     return problemes
 
@@ -89,6 +121,9 @@ def est_active():
 def _serveur(uri):
     import ldap3
 
+    if _choix_chiffrement() is False:
+        # SENIORS_LDAP_TLS=non (décision de la DSI) : ni LDAPS ni StartTLS, aucun certificat.
+        return ldap3.Server(uri, use_ssl=False, connect_timeout=DELAI, get_info=ldap3.NONE)
     tls = ldap3.Tls(
         validate=ssl.CERT_REQUIRED,
         version=ssl.PROTOCOL_TLS_CLIENT,
@@ -240,6 +275,15 @@ class Etape:
     reussi: bool
     libelle: str
     conseil: str = ""
+    # Étape réussie mais à signaler (liaison en clair) : affichée « [ATTENTION] », sans faire échouer le contrôle.
+    avertissement: bool = False
+
+
+AVERTISSEMENT_EN_CLAIR = (
+    "Le mot de passe du compte de service, et celui de chaque agent qui se connecte (son mot de passe Windows), "
+    "circulent EN CLAIR entre ce serveur et l'annuaire. Dès que l'annuaire a un certificat valable, passez en ldaps:// "
+    "et videz SENIORS_LDAP_TLS (./deploy/annuaire.sh)."
+)
 
 
 def groupe_du_filtre(filtre):
@@ -257,6 +301,15 @@ def groupe_du_filtre(filtre):
 def _echec_connexion(erreur):
     """Étape en échec, en clair, pour une connexion impossible (réseau, certificat)."""
     texte = str(erreur).lower()
+    if _choix_chiffrement() is False:
+        if "timed out" in texte or "timeout" in texte:
+            return Etape(False, "L'annuaire ne répond pas (délai dépassé)",
+                         "Vérifiez le port (389 en général, liaison sans chiffrement) et que le pare-feu laisse ce "
+                         "serveur joindre l'annuaire.")
+        if "refused" in texte:
+            return Etape(False, "Connexion refusée par le serveur de l'annuaire",
+                         "Le serveur ne répond pas sur ce port : vérifiez le port (389 en général, liaison sans "
+                         "chiffrement).")
     if "doesn't match" in texte or "does not match" in texte or "hostname mismatch" in texte:
         return Etape(False, "Le nom du serveur ne correspond pas au certificat de l'annuaire",
                      "Indiquez le nom complet du serveur tel qu'il figure dans son certificat (ex. "
@@ -336,6 +389,11 @@ def _refus_du_compte_de_service(service):
         return Etape(False, "Compte de service refusé par l'annuaire",
                      "Vérifiez son nom (SENIORS_LDAP_BIND_DN) et son mot de passe : compte actif, mot de passe ni "
                      "expiré ni à changer.")
+    if code == 8 and _choix_chiffrement() is False:
+        return Etape(False, "L'annuaire refuse la liaison sans chiffrement (code 8)",
+                     "Le serveur de l'annuaire exige une connexion signée ou chiffrée (stratégie « exigences de "
+                     "signature du serveur LDAP » de la DSI). Il faut alors un certificat valable sur l'annuaire et "
+                     "des adresses ldaps:// (SENIORS_LDAP_TLS vide).")
     return Etape(False, f"Connexion du compte de service impossible (code {code})",
                  "Voyez avec la DSI ; détail : " + str((service.result or {}).get("description", "")))
 
@@ -350,7 +408,14 @@ def diagnostic(adresse=""):
         return [Etape(False, "Réglages de l'annuaire incomplets", " ; ".join(problemes) + ".")]
     uris = adresses()
     plusieurs = len(uris) > 1
+    en_clair = _choix_chiffrement() is False
     etapes = [Etape(True, f"Réglages complets ({', '.join(uris)})")]
+    if en_clair:
+        etapes.append(Etape(True, "Liaison SANS chiffrement (SENIORS_LDAP_TLS=non, décision de la DSI)",
+                            AVERTISSEMENT_EN_CLAIR, avertissement=True))
+    etablie = "connexion chiffrée établie, certificat de l'annuaire reconnu"
+    if en_clair:
+        etablie = "connexion établie SANS chiffrement"
     serveur = service = None
     for uri in uris:
         prefixe = f"{_hote(uri)} : " if plusieurs else ""
@@ -368,9 +433,9 @@ def diagnostic(adresse=""):
             etapes.append(_refus_du_compte_de_service(essai))
             return etapes
         if plusieurs:
-            etapes.append(Etape(True, prefixe + "connexion chiffrée établie, certificat de l'annuaire reconnu"))
+            etapes.append(Etape(True, prefixe + etablie))
         else:
-            etapes.append(Etape(True, "Connexion chiffrée établie, certificat de l'annuaire reconnu"))
+            etapes.append(Etape(True, etablie[0].upper() + etablie[1:]))
         if service is None:
             serveur, service = essai_serveur, essai
         else:

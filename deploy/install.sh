@@ -29,8 +29,15 @@
 #
 # Les réponses (jamais le mot de passe) sont gardées dans /root/seniors-installation.conf et proposées au
 # lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
-# demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur). L'annuaire d'une
-# installation existante se règle, se corrige ou se coupe avec --annuaire.
+# demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur).
+#
+# Après l'installation, chaque partie se règle à part, avec son propre script (qui appelle celui-ci), lancé depuis le
+# dossier de l'archive ou depuis /opt/seniors/current :
+#   ./deploy/annuaire.sh     connexion des agents par l'annuaire de la collectivité (= --annuaire) ; avec
+#                            --depuis-conservatoire, les réglages de Rendevo (le site du conservatoire) sont repris
+#   ./deploy/ouverture.sh    ouverture sur l'extérieur : nom public du site, relais de la DSI, certificat (= --ouverture)
+#   ./deploy/certificat.sh   installer ou remplacer le certificat HTTPS (= --changer-certificat)
+#   ./deploy/messagerie.sh   relais d'envoi des e-mails, puis e-mail de test (= --messagerie)
 #
 # Options :
 #   --server-name NOM      nom du site (sinon demandé)
@@ -40,6 +47,14 @@
 #   --changer-certificat   seulement installer ou remplacer le certificat HTTPS, puis recharger nginx
 #   --annuaire             seulement régler (ou corriger, ou couper) la connexion par l'annuaire de la collectivité,
 #                          puis l'essayer ; réglages d'avant remis si l'essai échoue et qu'on le demande
+#   --depuis-conservatoire [FICHIER]
+#                          avec --annuaire : réglages proposés = ceux de Rendevo (le site du conservatoire), lus dans
+#                          FICHIER (défaut : /etc/resco/resco.env, Rendevo installé sur ce serveur ; sinon le fichier
+#                          écrit par scripts/exporter-annuaire-conservatoire.sh), mot de passe du compte de service
+#                          compris (jamais affiché)
+#   --ouverture            seulement ouvrir le site sur l'extérieur (ou changer cette ouverture) : nom public du site,
+#                          relais de la DSI, certificat ; adresse des liens envoyés par e-mail et site nginx mis à jour
+#   --messagerie           seulement régler le relais d'envoi des e-mails, puis envoyer un e-mail de test
 #   --sans-nginx           n'installe pas le site nginx
 #   --oui                  aucune question : réponses du fichier et des options ; mot de passe du relais dans la
 #                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD, du
@@ -62,6 +77,10 @@ OPTION_RELAIS=""
 AVEC_NGINX=1
 SEULEMENT_CERTIFICAT=0
 SEULEMENT_ANNUAIRE=0
+SEULEMENT_OUVERTURE=0
+SEULEMENT_MESSAGERIE=0
+# --depuis-conservatoire : fichier des réglages de Rendevo à reprendre (vide = non).
+DEPUIS_CONSERVATOIRE=""
 FICHIER_REPONSES="$SENIORS_REPONSES"
 # Adresses du relais de la DSI retenues (vide = pas de relais : nginx gère HTTPS lui-même).
 RELAIS=""
@@ -74,6 +93,11 @@ while [[ $# -gt 0 ]]; do
         --reponses) FICHIER_REPONSES="${2:-}"; shift 2 ;;
         --changer-certificat) SEULEMENT_CERTIFICAT=1; shift ;;
         --annuaire) SEULEMENT_ANNUAIRE=1; shift ;;
+        --depuis-conservatoire)
+            if [[ -n "${2:-}" && "${2:-}" != --* ]]; then DEPUIS_CONSERVATOIRE="$2"; shift 2
+            else DEPUIS_CONSERVATOIRE="/etc/resco/resco.env"; shift; fi ;;
+        --ouverture) SEULEMENT_OUVERTURE=1; shift ;;
+        --messagerie) SEULEMENT_MESSAGERIE=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
         --oui) OUI=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -81,8 +105,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
-if [[ "$SEULEMENT_CERTIFICAT" == "1" && "$SEULEMENT_ANNUAIRE" == "1" ]]; then
-    echec "--changer-certificat et --annuaire : l'un après l'autre, pas ensemble."
+if (( SEULEMENT_CERTIFICAT + SEULEMENT_ANNUAIRE + SEULEMENT_OUVERTURE + SEULEMENT_MESSAGERIE > 1 )); then
+    echec "--changer-certificat, --annuaire, --ouverture et --messagerie : l'un après l'autre, pas ensemble."
+fi
+if [[ -n "$DEPUIS_CONSERVATOIRE" && "$SEULEMENT_ANNUAIRE" != "1" ]]; then
+    echec "--depuis-conservatoire va avec --annuaire (ou ./deploy/annuaire.sh --depuis-conservatoire)."
 fi
 if [[ -n "$OPTION_RELAIS" && "$AVEC_NGINX" == "0" ]]; then
     echec "--frontal et --sans-nginx ne vont pas ensemble : derrière le relais de la DSI, c'est nginx qui reçoit" \
@@ -262,7 +289,7 @@ question_certificat() {
     else
         explication "1) J'ai les fichiers du certificat (donnés par la DSI : .pem, .crt, .cer, .key, ou un seul .pfx)" \
             "2) Certificat de test (autosigné) : le navigateur affiche un avertissement et les tablettes ne pourront" \
-            "   pas installer l'application ; à remplacer ensuite (./deploy/install.sh --changer-certificat)" \
+            "   pas installer l'application ; à remplacer ensuite (./deploy/certificat.sh)" \
             "3) Plus tard : le site ne répondra pas en HTTPS d'ici là"
         while [[ ! "$choix" =~ ^[123]$ ]]; do
             read -r -p "  Votre choix [1/2/3] : " choix
@@ -325,7 +352,7 @@ installer_certificat() {
             ok "Certificat installé dans $SSL_DIR ($(resume_certificat "$SSL_DIR/fullchain.pem"))." ;;
         garder) ok "Certificat gardé : $(resume_certificat "$SSL_DIR/fullchain.pem")." ;;
         *) attention "Pas de certificat : déposez fullchain.pem et privkey.pem plus tard avec" \
-            "« ./deploy/install.sh --changer-certificat »." ;;
+            "« ./deploy/certificat.sh »." ;;
     esac
 }
 
@@ -408,59 +435,118 @@ resume_autorite() {
 }
 
 question_serveur_annuaire() {
-    # question_serveur_annuaire VARIABLE "Question" : nom d'un serveur de l'annuaire, écrit « nom » ou « nom:port »
-    # (vide accepté). Une adresse IP est expliquée, et gardée seulement si on le confirme.
+    # question_serveur_annuaire VARIABLE "Question" : nom d'un serveur de l'annuaire, écrit « nom », « nom:port »,
+    # « ldaps://nom:port » ou « ldap://nom:port » (vide accepté). Une adresse IP est expliquée, et gardée seulement si
+    # on le confirme. ldap:// tapé : SCHEMA_TAPE=ldap (liaison en clair demandée, confirmée ensuite).
     local variable="$1" hote_port hote port
     while true; do
         demander_valide "$variable" "$2" serveur_annuaire_ou_vide \
-            "Nom invalide (ex. dc01.ville.local ; la liaison doit être chiffrée : ldaps://, jamais ldap://)"
+            "Nom invalide (ex. dc01.ville.local, dc01.ville.local:636 ou ldap://dc01.ville.local:389)"
         [[ -n "${!variable}" ]] || return 0
+        [[ "$(schema_annuaire "${!variable}")" == ldap ]] && SCHEMA_TAPE=ldap
         hote_port="$(decouper_serveur_annuaire "${!variable}")"
         hote="${hote_port% *}"
         port="${hote_port#* }"
         printf -v "$variable" '%s' "$hote${port:+:$port}"
         if est_adresse_ipv4 "$hote"; then
-            attention "$hote est une adresse IP : le certificat de l'annuaire porte le NOM du serveur, la connexion" \
-                "serait refusée. Sur un PC de la mairie, « nslookup $hote » donne ce nom (ligne « Nom : »)."
+            attention "$hote est une adresse IP : le certificat de l'annuaire porte le NOM du serveur, une connexion" \
+                "chiffrée serait refusée. Sur un PC de la mairie, « nslookup $hote » donne ce nom (ligne « Nom : »)."
             [[ "$OUI" == "1" ]] && return 0
             oui_non "Garder quand même cette adresse IP ?" n || continue
-        elif ! getent hosts "$hote" >/dev/null; then
-            explication "(« $hote » n'est pas connu du DNS de ce serveur : à voir avec la DSI.)"
         fi
         return 0
     done
 }
 
+question_ip_annuaire() {
+    # question_ip_annuaire VARIABLE NOM : adresse IPv4 du serveur NOM, inscrite dans /etc/hosts (vide = le DNS). Celle
+    # déjà inscrite est proposée ; si le DNS ne connaît pas NOM, on explique qu'il en faut une.
+    local variable="$1" nom="$2"
+    est_adresse_ipv4 "$nom" && { printf -v "$variable" '%s' ""; return 0; }
+    [[ -n "${!variable:-}" ]] || printf -v "$variable" '%s' "$(adresse_dans_hosts "$nom")"
+    if [[ -z "${!variable}" ]] && ! getent hosts "$nom" >/dev/null 2>&1; then
+        explication "« $nom » n'est pas connu du DNS de ce serveur : donnez son adresse IP (fournie par la DSI)."
+    fi
+    demander_valide "$variable" "Adresse IP de $nom, inscrite dans /etc/hosts (Entrée vide = passer par le DNS)" \
+        ipv4_ou_vide "Adresse IPv4 invalide (ex. 10.0.0.5), ou rien"
+}
+
 poser_questions_annuaire() {
     # Remplit R_LDAP_* et LDAP_MDP (mot de passe du compte de service, jamais écrit ailleurs que dans seniors.env).
     # Nom du serveur vide : pas de connexion par l'annuaire.
-    local saisie
+    local saisie defaut_port avant_clair="${R_LDAP_SANS_CHIFFREMENT:-}"
+    local serveur_avant="${R_LDAP_SERVEUR:-}" secours_avant="${R_LDAP_SECOURS:-}"
     titre "Annuaire de la collectivité (Active Directory) : facultatif"
     explication "Pour que des agents se connectent avec leur identifiant et leur mot de passe Windows. Aucun compte" \
         "n'est créé tout seul : l'administrateur choisit, compte par compte, qui se connecte ainsi." \
-        "À demander à la DSI : nom des serveurs, certificat de leur autorité, compte de service, groupe des agents." \
-        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/install.sh --annuaire)."
-    explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP."
+        "À demander à la DSI : nom des serveurs, certificat de leur autorité, compte de service, groupe des agents" \
+        "(ce sont les mêmes que pour Rendevo, le site du conservatoire : ./deploy/annuaire.sh --depuis-conservatoire)." \
+        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/annuaire.sh)."
+    explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP." \
+        "Liaison SANS chiffrement décidée par la DSI : écrire ldap://nom:389."
+    SCHEMA_TAPE=""
+    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui && -n "${R_LDAP_SERVEUR:-}" && "$R_LDAP_SERVEUR" != ldap://* ]]; then
+        R_LDAP_SERVEUR="ldap://$R_LDAP_SERVEUR${R_LDAP_PORT:+:$R_LDAP_PORT}"
+    fi
     question_serveur_annuaire R_LDAP_SERVEUR "Serveur de l'annuaire"
-    if [[ -z "$R_LDAP_SERVEUR" ]]; then LDAP_MDP=""; return 0; fi
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then LDAP_MDP=""; R_LDAP_SANS_CHIFFREMENT=""; return 0; fi
     if [[ "$R_LDAP_SERVEUR" == *:* ]]; then
         R_LDAP_PORT="${R_LDAP_SERVEUR##*:}"
         R_LDAP_SERVEUR="${R_LDAP_SERVEUR%:*}"
+    elif [[ "$SCHEMA_TAPE" == ldap && "${R_LDAP_SANS_CHIFFREMENT:-}" != oui ]]; then
+        R_LDAP_PORT=""
     fi
+    if [[ "$SCHEMA_TAPE" == ldap ]]; then
+        explication "Liaison SANS chiffrement : le mot de passe du compte de service, et celui de chaque agent qui se" \
+            "connecte, circuleront EN CLAIR entre ce serveur et l'annuaire. Seulement si la DSI l'a décidé (par" \
+            "exemple, annuaire sans certificat valable). Sinon : liaison chiffrée (LDAPS, port 636)."
+        if oui_non "Connexion SANS chiffrement, décidée par la DSI ?" "$([[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && echo o || echo n)"; then
+            R_LDAP_SANS_CHIFFREMENT=oui
+            attention "Connexion par l'annuaire SANS chiffrement : à remplacer par ldaps:// dès que l'annuaire aura" \
+                "un certificat valable (docs/exploitation/annuaire-ldap.md)."
+        else
+            R_LDAP_SANS_CHIFFREMENT=""
+            [[ "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+        fi
+    else
+        R_LDAP_SANS_CHIFFREMENT=""
+        # Liaison en clair abandonnée : son port (389) n'est plus le bon.
+        [[ "$avant_clair" == oui && "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+    fi
+    # Adresse IP proposée seulement pour le serveur auquel elle se rapporte (autre serveur = autre adresse).
+    [[ "${R_LDAP_SERVEUR,,}" == "${serveur_avant,,}" ]] || R_LDAP_IP=""
+    question_ip_annuaire R_LDAP_IP "$R_LDAP_SERVEUR"
     explication "Second serveur, de secours : il sert quand le premier ne répond pas (Entrée = aucun)."
     while true; do
         question_serveur_annuaire R_LDAP_SECOURS "Serveur de secours"
+        R_LDAP_SECOURS="${R_LDAP_SECOURS#ldap://}"
+        R_LDAP_SECOURS="${R_LDAP_SECOURS#ldaps://}"
         [[ "${R_LDAP_SECOURS%:*}" != "$R_LDAP_SERVEUR" ]] && break
         [[ "$OUI" == "1" ]] && echec "Le serveur de secours est le même que le premier (fichier $FICHIER_REPONSES)."
         attention "C'est le même serveur que le premier : indiquez l'autre, ou rien."
     done
-    R_LDAP_PORT="${R_LDAP_PORT:-636}"
-    demander_valide R_LDAP_PORT "Port de la connexion chiffrée (LDAPS, 636 en général)" port_valide \
-        "Port invalide (en général 636)"
-    explication "Certificat de l'autorité qui a signé celui des serveurs de l'annuaire (fichier .cer ou .pem de la" \
-        "DSI, déposé par exemple dans /root/). Entrée sans rien : autorités publiques reconnues par Debian."
-    demander_valide R_LDAP_CERTIFICAT "Fichier du certificat de l'autorité" preparer_ca_annuaire \
-        "Indiquez le certificat de l'autorité (.cer ou .pem), ou rien"
+    if [[ -n "$R_LDAP_SECOURS" ]]; then
+        [[ "${R_LDAP_SECOURS%:*}" == "${secours_avant%:*}" ]] || R_LDAP_SECOURS_IP=""
+        question_ip_annuaire R_LDAP_SECOURS_IP "${R_LDAP_SECOURS%:*}"
+    else
+        R_LDAP_SECOURS_IP=""
+    fi
+    if [[ "$R_LDAP_SANS_CHIFFREMENT" == oui ]]; then
+        defaut_port=389
+        R_LDAP_PORT="${R_LDAP_PORT:-$defaut_port}"
+        demander_valide R_LDAP_PORT "Port de la connexion sans chiffrement (389 en général)" port_valide \
+            "Port invalide (en général 389)"
+        R_LDAP_CERTIFICAT=""
+        rm -f "$TRAVAIL/annuaire-ca.pem"
+    else
+        R_LDAP_PORT="${R_LDAP_PORT:-636}"
+        demander_valide R_LDAP_PORT "Port de la connexion chiffrée (LDAPS, 636 en général)" port_valide \
+            "Port invalide (en général 636)"
+        explication "Certificat de l'autorité qui a signé celui des serveurs de l'annuaire (fichier .cer ou .pem de la" \
+            "DSI, déposé par exemple dans /root/). Entrée sans rien : autorités publiques reconnues par Debian."
+        demander_valide R_LDAP_CERTIFICAT "Fichier du certificat de l'autorité" preparer_ca_annuaire \
+            "Indiquez le certificat de l'autorité (.cer ou .pem), ou rien"
+    fi
     explication "Compte de service en lecture seule, créé par la DSI pour l'application : nom complet" \
         "(CN=svc-seniors,OU=…,DC=ville,DC=local) ou identifiant (svc-seniors@ville.local)."
     demander_valide R_LDAP_COMPTE "Compte de service" compte_service_valide \
@@ -500,6 +586,11 @@ poser_questions_annuaire() {
     demander_valide R_LDAP_TEST "Adresse pour l'essai" email_ou_vide "Adresse e-mail invalide"
 }
 
+uri_des_reponses() {
+    # Valeur de SENIORS_LDAP_URI d'après les réponses.
+    uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS" "${R_LDAP_SANS_CHIFFREMENT:-}"
+}
+
 recapitulatif_annuaire() {
     # Lignes de l'annuaire dans le récapitulatif (aucun mot de passe affiché).
     local ligne
@@ -507,13 +598,22 @@ recapitulatif_annuaire() {
         printf '  Annuaire       : %s\n' "aucun (pas de connexion par l'annuaire)" >&2
         return 0
     fi
-    printf '  Annuaire       : %s\n' "$(uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS")" >&2
-    if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
-        ligne="$(resume_autorite "$TRAVAIL/annuaire-ca.pem")"
+    printf '  Annuaire       : %s\n' "$(uri_des_reponses)" >&2
+    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]]; then
+        printf '  Chiffrement    : %s\n' "AUCUN, décidé par la DSI (mots de passe en clair sur le réseau)" >&2
     else
-        ligne="autorités publiques reconnues par Debian"
+        if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
+            ligne="$(resume_autorite "$TRAVAIL/annuaire-ca.pem")"
+        else
+            ligne="autorités publiques reconnues par Debian"
+        fi
+        printf '  Autorité       : %s\n' "$ligne" >&2
     fi
-    printf '  Autorité       : %s\n' "$ligne" >&2
+    if [[ -n "${R_LDAP_IP:-}${R_LDAP_SECOURS_IP:-}" ]]; then
+        ligne="${R_LDAP_IP:+$R_LDAP_SERVEUR = $R_LDAP_IP}"
+        [[ -z "${R_LDAP_SECOURS_IP:-}" ]] || ligne+="${ligne:+ ; }${R_LDAP_SECOURS%:*} = $R_LDAP_SECOURS_IP"
+        printf '  /etc/hosts     : %s\n' "$ligne" >&2
+    fi
     printf '  Compte service : %s\n' "$R_LDAP_COMPTE, mot de passe $([[ -n "$LDAP_MDP" ]] && echo saisi || echo 'NON saisi')" >&2
     printf '  Chercher dans  : %s\n' "$R_LDAP_BASE" >&2
     if [[ -n "$R_LDAP_FILTRE" ]]; then
@@ -529,29 +629,60 @@ recapitulatif_annuaire() {
 
 ecrire_annuaire() {
     # Réglages de l'annuaire dans seniors.env (le mot de passe du compte de service ne va QUE là) ; certificat de
-    # l'autorité recopié en PEM dans $SENIORS_ANNUAIRE_CA. Nom du serveur vide : connexion par l'annuaire coupée.
-    local nom ca=""
+    # l'autorité recopié en PEM dans $SENIORS_ANNUAIRE_CA ; serveurs inscrits dans /etc/hosts si leur adresse est
+    # donnée. Nom du serveur vide : connexion par l'annuaire coupée. Les lignes de /etc/hosts écrites pour des serveurs
+    # qui ne servent plus sont retirées.
+    local nom ca="" uri_avant hote_port
+    local -a avant=()
+    uri_avant="$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)"
+    read -r -a avant <<< "${uri_avant//,/ }"
+    for nom in "${avant[@]}"; do
+        hote_port="$(decouper_serveur_annuaire "$nom")" || continue
+        nom="${hote_port% *}"
+        [[ "$nom" == "${R_LDAP_SERVEUR:-}" && -n "${R_LDAP_IP:-}" ]] && continue
+        [[ "$nom" == "${R_LDAP_SECOURS%:*}" && -n "${R_LDAP_SECOURS_IP:-}" ]] && continue
+        retirer_de_hosts "$nom"
+    done
     if [[ -z "$R_LDAP_SERVEUR" ]]; then
-        for nom in URI CA_FILE BIND_DN BIND_PASSWORD BASE_DN USER_FILTER; do
+        for nom in URI CA_FILE TLS BIND_DN BIND_PASSWORD BASE_DN USER_FILTER; do
             regler "$SENIORS_ENV_FICHIER" "SENIORS_LDAP_$nom" ""
         done
         regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE mail
         return 0
     fi
-    if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
-        cmp -s "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA" \
-            || install -m 644 -o root -g root "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA"
-        ca="$SENIORS_ANNUAIRE_CA"
-        # shellcheck disable=SC2034  # lue par ecrire_reponses (scripts/lib/reponses.sh)
-        R_LDAP_CERTIFICAT="$SENIORS_ANNUAIRE_CA"
+    if [[ -n "${R_LDAP_IP:-}" ]]; then
+        inscrire_dans_hosts "$R_LDAP_IP" "$R_LDAP_SERVEUR"
+    else
+        retirer_de_hosts "$R_LDAP_SERVEUR"
     fi
-    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI "$(uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS")"
+    if [[ -n "$R_LDAP_SECOURS" ]]; then
+        if [[ -n "${R_LDAP_SECOURS_IP:-}" ]]; then
+            inscrire_dans_hosts "$R_LDAP_SECOURS_IP" "${R_LDAP_SECOURS%:*}"
+        else
+            retirer_de_hosts "${R_LDAP_SECOURS%:*}"
+        fi
+    fi
+    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]]; then
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_TLS non
+        R_LDAP_CERTIFICAT=""
+    else
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_TLS ""
+        if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
+            cmp -s "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA" \
+                || install -m 644 -o root -g root "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA"
+            ca="$SENIORS_ANNUAIRE_CA"
+            # shellcheck disable=SC2034  # lue par ecrire_reponses (scripts/lib/reponses.sh)
+            R_LDAP_CERTIFICAT="$SENIORS_ANNUAIRE_CA"
+        fi
+    fi
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_CA_FILE "$ca"
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_DN "$R_LDAP_COMPTE"
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_PASSWORD "$LDAP_MDP"
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BASE_DN "$R_LDAP_BASE"
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_USER_FILTER "${R_LDAP_FILTRE:-$(filtre_annuaire "$R_LDAP_GROUPE")}"
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE "$R_LDAP_ATTRIBUT"
+    # L'adresse, qui ouvre la fonction, en dernier.
+    regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI "$(uri_des_reponses)"
 }
 
 essayer_annuaire() {
@@ -567,7 +698,7 @@ essayer_annuaire() {
         attention "La connexion à l'annuaire ne fonctionne pas encore :"
         sed 's/^/      /' "$TRAVAIL/annuaire.txt" >&2
         if [[ "$OUI" == "1" ]] || ! oui_non "Corriger les réglages de l'annuaire et réessayer ?" o; then
-            attention "À reprendre plus tard, depuis le dossier de l'archive : ./deploy/install.sh --annuaire"
+            attention "À reprendre plus tard, depuis le dossier de l'archive : ./deploy/annuaire.sh"
             return 1
         fi
         poser_questions_annuaire
@@ -575,10 +706,92 @@ essayer_annuaire() {
         systemctl restart seniors.service
         controle_sante || true
         if [[ -z "$R_LDAP_SERVEUR" ]]; then
-            attention "Connexion par l'annuaire coupée (réglable plus tard : ./deploy/install.sh --annuaire)."
+            attention "Connexion par l'annuaire coupée (réglable plus tard : ./deploy/annuaire.sh)."
             return 1
         fi
     done
+}
+
+poser_questions_messagerie() {
+    titre "Messagerie (relais SMTP de la collectivité, donné par la DSI)"
+    explication "Les e-mails partent par ce relais : invitations des agents, confirmations, rappels, annulations."
+    demander R_SMTP_SERVEUR "Serveur du relais (vide = régler plus tard)"
+    [[ -z "$R_SMTP_SERVEUR" ]] && return 0
+    R_SMTP_PORT="${R_SMTP_PORT:-587}"
+    demander_valide R_SMTP_PORT "Port (587 = STARTTLS, 465 = SSL, 25 = sans chiffrement)" port_valide \
+        "Port invalide (un nombre, en général 587)"
+    explication "Identifiant : laisser vide si le relais accepte ce serveur sans mot de passe (autorisé par son adresse IP)."
+    demander R_SMTP_IDENTIFIANT "Identifiant"
+    if [[ -n "$R_SMTP_IDENTIFIANT" && "$OUI" != "1" ]]; then
+        local saisie=""
+        read -r -s -p "  Mot de passe du relais (saisie masquée${SMTP_MDP:+ ; Entrée = garder celui déjà tapé}) : " saisie
+        echo >&2
+        [[ -n "$saisie" ]] && SMTP_MDP="$saisie"
+    fi
+    [[ -z "$R_SMTP_IDENTIFIANT" ]] && SMTP_MDP=""
+    if [[ -z "$R_EXPEDITEUR_ADRESSE" ]] && email_valide "$R_SMTP_IDENTIFIANT"; then
+        R_EXPEDITEUR_ADRESSE="$R_SMTP_IDENTIFIANT"
+    fi
+    explication "Adresse d'expédition : une vraie boîte du service, consultée (les avis de non-remise y arrivent)."
+    demander_valide R_EXPEDITEUR_ADRESSE "Adresse d'expédition" email_valide "Adresse e-mail invalide"
+    R_EXPEDITEUR_NOM="${R_EXPEDITEUR_NOM:-Service Seniors}"
+    demander R_EXPEDITEUR_NOM "Nom affiché de l'expéditeur"
+}
+
+ecrire_messagerie() {
+    # Réglages de la messagerie dans seniors.env (le mot de passe ne va QUE là).
+    local depart
+    [[ -n "$R_SMTP_SERVEUR" ]] || return 0
+    depart="$R_EXPEDITEUR_ADRESSE"
+    [[ -n "$R_EXPEDITEUR_NOM" ]] && depart="$R_EXPEDITEUR_NOM <$R_EXPEDITEUR_ADRESSE>"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_MAIL_FROM "$depart"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST "$R_SMTP_SERVEUR"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PORT "$R_SMTP_PORT"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_USER "$R_SMTP_IDENTIFIANT"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD "$SMTP_MDP"
+}
+
+installer_site_nginx() {
+    # installer_site_nginx : site nginx de NOM (avec ou sans le relais RELAIS), d'après le modèle de cette version.
+    # Site en place différent : remplacé (copie gardée) si le relais change, sinon gardé avec le modèle à côté
+    # (.nouveau), sauf FORCER_SITE=1 (ouverture : le nom change, le site doit suivre ; copie gardée).
+    if [[ -n "$RELAIS" ]]; then
+        # Derrière le relais de la DSI : HTTP seulement, adresse réelle des visiteurs crue seulement venant du relais.
+        site_nginx "$SOURCE/deploy/nginx/seniors-frontal.conf" "$NOM" "$RELAIS" > "$TRAVAIL/seniors.conf"
+    else
+        site_nginx "$SOURCE/deploy/nginx/seniors.conf" "$NOM" > "$TRAVAIL/seniors.conf"
+    fi
+    if [[ ! -e /proc/net/if_inet6 ]]; then
+        # Serveur sans IPv6 : nginx refuserait de démarrer sur « [::] ».
+        sed -i '/listen \[::\]/d' "$TRAVAIL/seniors.conf"
+        if [[ -e /etc/nginx/sites-enabled/default ]] && grep -q 'listen \[::\]' /etc/nginx/sites-enabled/default; then
+            rm -f /etc/nginx/sites-enabled/default
+            attention "IPv6 absent : site nginx par défaut désactivé (il écoute sur IPv6)."
+        fi
+    fi
+    if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
+        if [[ "${FORCER_SITE:-0}" == "1" || "$(relais_du_site /etc/nginx/sites-available/seniors)" != "$RELAIS" ]]; then
+            # Relais ajouté, changé ou retiré, ou nom changé : le site en place ne convient plus, il est remplacé
+            # (copie gardée).
+            ANCIEN_SITE="/etc/nginx/sites-available/seniors.ancien-$(date +%Y%m%d-%H%M%S)"
+            mv -f /etc/nginx/sites-available/seniors "$ANCIEN_SITE"
+            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
+            if [[ "${FORCER_SITE:-0}" == "1" ]]; then
+                attention "Site nginx récrit pour $NOM ; l'ancien est gardé : $ANCIEN_SITE"
+            elif [[ -n "$RELAIS" ]]; then
+                attention "Site nginx remplacé pour le relais de la DSI ($RELAIS) ; l'ancien est gardé : $ANCIEN_SITE"
+            else
+                attention "Site nginx remplacé : plus de relais, ce serveur gère HTTPS ;" \
+                    "l'ancien est gardé : $ANCIEN_SITE"
+            fi
+        else
+            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
+            attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+        fi
+    else
+        install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
+    fi
+    ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
 }
 
 # --- Changer seulement le certificat ------------------------------------------------------------------------
@@ -610,7 +823,7 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
     if [[ ! -f "$SENIORS_COURANTE/accounts/management/commands/tester_annuaire.py" ]]; then
         echec "La version installée ne sait pas encore essayer la connexion à l'annuaire : mettez-la d'abord à jour" \
-            "(./deploy/upgrade.sh), puis relancez ./deploy/install.sh --annuaire."
+            "(./deploy/upgrade.sh), puis relancez ./deploy/annuaire.sh."
     fi
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     lire_reponses "$FICHIER_REPONSES"
@@ -622,7 +835,21 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     fi
     LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_BIND_PASSWORD)}"
     printf "\n\033[1;34m  Activités Seniors : connexion par l'annuaire de la collectivité\033[0m\n" >&2
-    if [[ -n "$ANNUAIRE_AVANT" ]]; then
+    if [[ -n "$DEPUIS_CONSERVATOIRE" ]]; then
+        # Les mêmes informations que Rendevo (le site du conservatoire), mot de passe compris s'il y est.
+        reponses_depuis_conservatoire "$DEPUIS_CONSERVATOIRE" \
+            || echec "Réglages du conservatoire introuvables dans $DEPUIS_CONSERVATOIRE (voir ci-dessus)." \
+                "Sur le serveur du conservatoire : bash scripts/exporter-annuaire-conservatoire.sh, puis copier le" \
+                "fichier écrit ici et relancer avec --depuis-conservatoire /root/annuaire-conservatoire.conf"
+        [[ -z "${SENIORS_LDAP_BIND_PASSWORD:-}" ]] || LDAP_MDP="$SENIORS_LDAP_BIND_PASSWORD"
+        explication "Réglages de Rendevo (le site du conservatoire) repris de $DEPUIS_CONSERVATOIRE et proposés" \
+            "(Entrée = garder ; mot de passe du compte de service $([[ -n "$LDAP_MDP" ]] && echo repris || echo 'à taper'))." \
+            "Le groupe des agents autorisés n'est PAS repris : celui du site senior est demandé."
+        if [[ "$OUI" == "1" && -z "${R_LDAP_GROUPE:-}" && -z "${R_LDAP_FILTRE:-}" ]]; then
+            echec "--depuis-conservatoire --oui : indiquez le groupe des agents du site senior (LDAP_GROUPE=" \
+                "dans $FICHIER_REPONSES) ; celui du conservatoire n'est pas repris."
+        fi
+    elif [[ -n "$ANNUAIRE_AVANT" ]]; then
         explication "Réglages actuels proposés (Entrée = garder). Pour couper la connexion par l'annuaire : effacer" \
             "le nom du serveur."
     fi
@@ -645,9 +872,14 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
             *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
         esac
     done
+    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && ! grep -q SENIORS_LDAP_TLS "$SENIORS_COURANTE/seniors/settings.py"; then
+        echec "La version installée ne sait pas se connecter à l'annuaire sans chiffrement : mettez-la d'abord à jour" \
+            "(./deploy/upgrade.sh), puis relancez ./deploy/annuaire.sh."
+    fi
     # Réglages d'avant gardés de côté : remis si l'essai échoue et qu'on le demande.
     cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
     [[ -f "$SENIORS_ANNUAIRE_CA" ]] && cp -p "$SENIORS_ANNUAIRE_CA" "$TRAVAIL/annuaire-ca.avant"
+    [[ -f "$SENIORS_HOSTS" ]] && cp -p "$SENIORS_HOSTS" "$TRAVAIL/hosts.avant"
     ecrire_annuaire
     systemctl restart seniors.service
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
@@ -660,6 +892,7 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
             && oui_non "Remettre les réglages de l'annuaire d'avant (ceux qui étaient en place) ?" o; then
             cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
             if [[ -f "$TRAVAIL/annuaire-ca.avant" ]]; then cat "$TRAVAIL/annuaire-ca.avant" > "$SENIORS_ANNUAIRE_CA"; fi
+            if [[ -f "$TRAVAIL/hosts.avant" ]]; then cat "$TRAVAIL/hosts.avant" > "$SENIORS_HOSTS"; fi
             systemctl restart seniors.service
             controle_sante || true
             ok "Réglages d'avant remis : rien n'a changé."
@@ -672,6 +905,177 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
         [[ -e "$SENIORS_SITE_NGINX" ]] && R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
     fi
     ecrire_reponses "$SENIORS_REPONSES"
+    exit "$RESULTAT"
+fi
+
+# --- Régler seulement la messagerie (installation existante) ------------------------------------------------------
+if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    lire_reponses "$FICHIER_REPONSES"
+    reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+    SMTP_MDP="${SENIORS_SMTP_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD)}"
+    printf "\n\033[1;34m  Activités Seniors : envoi des e-mails\033[0m\n" >&2
+    explication "Réglages actuels proposés (Entrée = garder ; le mot de passe en place est gardé si l'on tape Entrée)."
+    while true; do
+        poser_questions_messagerie
+        [[ -n "$R_SMTP_SERVEUR" ]] || { info "Aucun relais indiqué : rien n'a été modifié."; exit 0; }
+        demander_valide R_ADMIN_EMAIL "Adresse qui recevra l'e-mail de test" email_valide "Adresse e-mail invalide"
+        [[ "$OUI" == "1" ]] && break
+        reponse=""
+        read -r -p "  Enregistrer et envoyer l'e-mail de test ? o = oui, c = corriger, a = abandonner [o/c/a] " reponse
+        case "$reponse" in
+            [oOyY]*) break ;;
+            [aA]*) info "Abandon : rien n'a été modifié."; exit 0 ;;
+            *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
+        esac
+    done
+    cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
+    ecrire_messagerie
+    systemctl restart seniors.service
+    controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
+    RESULTAT=0
+    if bash "$SOURCE/scripts/tester-email.sh" "$R_ADMIN_EMAIL" > "$TRAVAIL/email.txt" 2>&1 \
+        && ! grep -q '^\[ÉCHEC\]' "$TRAVAIL/email.txt"; then
+        ok "E-mail de test accepté par le relais : regardez la boîte de $R_ADMIN_EMAIL (et les indésirables)."
+    else
+        RESULTAT=1
+        attention "L'e-mail de test n'est pas parti :"
+        grep -E '^\[ÉCHEC\]|^ +→' "$TRAVAIL/email.txt" | sed 's/^/      /' >&2 || true
+        if [[ "$OUI" != "1" ]] && oui_non "Remettre les réglages de la messagerie d'avant ?" o; then
+            cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
+            systemctl restart seniors.service
+            controle_sante || true
+            ok "Réglages d'avant remis : rien n'a changé."
+            exit 1
+        fi
+    fi
+    ecrire_reponses "$SENIORS_REPONSES"
+    exit "$RESULTAT"
+fi
+
+# --- Ouvrir le site sur l'extérieur (installation existante) -------------------------------------------------------
+# Nom public du site, relais de la DSI, certificat : SENIORS_SITE_URL (adresse des liens des e-mails) et
+# SENIORS_ALLOWED_HOSTS suivent le nom, le site nginx est récrit (copie gardée), puis tout est contrôlé.
+if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    [[ "$AVEC_NGINX" == "1" ]] || echec "--ouverture et --sans-nginx ne vont pas ensemble."
+    command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
+    lire_reponses "$FICHIER_REPONSES"
+    NOM_AVANT="$(nom_du_site)"
+    RELAIS_AVANT="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    R_NOM_DU_SITE="${OPTION_NOM:-$NOM_AVANT}"
+    R_RELAIS="${OPTION_RELAIS:-$RELAIS_AVANT}"
+    printf "\n\033[1;34m  Activités Seniors : ouverture sur l'extérieur\033[0m\n" >&2
+    explication "Aujourd'hui : https://$NOM_AVANT, $([[ -n "$RELAIS_AVANT" ]] && echo "derrière le relais de la DSI ($RELAIS_AVANT)" || echo "sans relais (ce serveur gère HTTPS)")." \
+        "Les valeurs actuelles sont proposées : Entrée les garde."
+    while true; do
+        titre "Nom public du site"
+        explication "Le nom que tapent les agents et les tablettes depuis l'extérieur, sans https:// (ex. seniors.ville.fr)." \
+            "La DSI le fait pointer vers ce serveur, ou vers son relais (DNS public)."
+        demander_valide R_NOM_DU_SITE "Nom du site" nom_valide "Nom invalide (lettres minuscules, chiffres, points, tirets)"
+        R_NOM_DU_SITE="${R_NOM_DU_SITE,,}"
+        NOM="$R_NOM_DU_SITE"
+        question_relais
+        CERT_CHOIX=relais
+        CERT_RESUME="géré par le relais de la DSI (rien à installer sur ce serveur)"
+        if [[ -z "$R_RELAIS" ]]; then question_certificat; fi
+        titre "Récapitulatif"
+        printf '  Site           : %s\n' "https://$NOM$([[ "$NOM" != "$NOM_AVANT" ]] && echo " (avant : $NOM_AVANT)")" >&2
+        if [[ -n "$R_RELAIS" ]]; then
+            printf '  Relais DSI     : %s\n' "$R_RELAIS (visites reçues en HTTP, port 80, depuis le relais seulement)" >&2
+        else
+            printf '  Relais DSI     : %s\n' "aucun (ce serveur gère lui-même HTTPS, ports 80 et 443)" >&2
+        fi
+        printf '  Certificat     : %s\n' "$CERT_RESUME" >&2
+        if [[ "$NOM" != "$NOM_AVANT" ]]; then
+            explication "Les liens déjà envoyés par e-mail avec l'ancien nom ne marcheront plus (annulation, pointage," \
+                "choix du mot de passe) : à renvoyer si besoin."
+        fi
+        echo >&2
+        [[ "$OUI" == "1" ]] && break
+        reponse=""
+        read -r -p "  Appliquer ? o = oui, c = corriger une réponse, a = abandonner [o/c/a] " reponse
+        case "$reponse" in
+            [oOyY]*) break ;;
+            [aA]*) info "Abandon : rien n'a été modifié."; exit 0 ;;
+            *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
+        esac
+    done
+    RELAIS="$R_RELAIS"
+    if [[ "$NOM" == "$NOM_AVANT" && "$RELAIS" == "$RELAIS_AVANT" && "$CERT_CHOIX" =~ ^(garder|relais|plus_tard)$ ]]; then
+        info "Rien à changer : le site est déjà ouvert ainsi."
+        afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+        exit 0
+    fi
+    # État d'avant gardé (réglages, site nginx, certificat) pour pouvoir le remettre si le contrôle échoue.
+    cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
+    install -d -m 700 "$TRAVAIL/ouverture.avant"
+    [[ ! -f /etc/nginx/sites-available/seniors ]] || cp -p /etc/nginx/sites-available/seniors "$TRAVAIL/ouverture.avant/site"
+    for f in fullchain.pem privkey.pem; do
+        [[ ! -f "$SSL_DIR/$f" ]] || cp -p "$SSL_DIR/$f" "$TRAVAIL/ouverture.avant/$f"
+    done
+    regler "$SENIORS_ENV_FICHIER" SENIORS_SITE_URL "https://$NOM"
+    regler "$SENIORS_ENV_FICHIER" SENIORS_ALLOWED_HOSTS "$NOM"
+    ok "Adresse du site : https://$NOM (liens des e-mails et nom accepté)."
+    if [[ "$CERT_CHOIX" != relais ]]; then installer_certificat; fi
+    FORCER_SITE=0
+    [[ "$NOM" != "$NOM_AVANT" ]] && FORCER_SITE=1
+    installer_site_nginx
+    systemctl restart seniors.service
+    controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
+    RESULTAT=0
+    if [[ -n "$RELAIS" ]]; then
+        if recharger_nginx && controle_http_local "$NOM"; then
+            ok "La page de connexion répond en local (http://127.0.0.1, nom $NOM) ; HTTPS est assuré par le relais."
+        else
+            RESULTAT=1
+            attention "La page de connexion ne répond pas en local : « nginx -t » et « journalctl -u nginx -n 30 »."
+        fi
+    elif recharger_nginx && controle_https "$NOM"; then
+        ok "https://$NOM/ répond (sur ce serveur)."
+    elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
+        RESULTAT=1
+        attention "HTTPS en attente du certificat : ./deploy/certificat.sh"
+    else
+        RESULTAT=1
+        attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
+    fi
+    if [[ "$RESULTAT" == "1" && "$OUI" != "1" ]] \
+        && oui_non "Remettre l'ouverture d'avant (https://$NOM_AVANT, réglages, site nginx et certificat) ?" o; then
+        cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
+        if [[ -f "$TRAVAIL/ouverture.avant/site" ]]; then
+            install -m 644 "$TRAVAIL/ouverture.avant/site" /etc/nginx/sites-available/seniors
+        fi
+        for f in fullchain.pem privkey.pem; do
+            [[ ! -f "$TRAVAIL/ouverture.avant/$f" ]] || install -m 600 "$TRAVAIL/ouverture.avant/$f" "$SSL_DIR/$f"
+        done
+        systemctl restart seniors.service
+        controle_sante || true
+        RELAIS="$RELAIS_AVANT"
+        recharger_nginx || attention "nginx refuse encore sa configuration : « nginx -t »."
+        ok "Ouverture d'avant remise (https://$NOM_AVANT) : rien n'a changé."
+        exit 1
+    fi
+    R_NOM_DU_SITE="$NOM"
+    case "$CERT_CHOIX" in garder|relais) R_CERTIFICAT="" ;; *) R_CERTIFICAT="$CERT_CHOIX" ;; esac
+    if [[ ! -r "$FICHIER_REPONSES" ]]; then
+        reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+    fi
+    ecrire_reponses "$SENIORS_REPONSES"
+    echo >&2
+    echo "  Reste à faire par la DSI pour l'ouverture sur l'extérieur :" >&2
+    echo "    - DNS public : « $NOM » doit pointer vers $([[ -n "$RELAIS" ]] && echo "le relais de la DSI" || echo "l'adresse publique de ce serveur")." >&2
+    if [[ -n "$RELAIS" ]]; then
+        echo "    - Pare-feu : le port 80 de ce serveur joignable SEULEMENT depuis le relais ($RELAIS)." >&2
+        echo "    - Relais : publier le site avec les informations ci-dessous, et son certificat pour $NOM." >&2
+    else
+        echo "    - Pare-feu : ports 443 (et 80, redirection) de ce serveur ouverts depuis Internet ; SSH seulement" >&2
+        echo "      depuis le réseau d'administration." >&2
+    fi
+    echo "    - Contrôle depuis l'extérieur (tablette en 4G, Wi-Fi coupé) : https://$NOM/ affiche le cadenas." >&2
+    echo >&2
+    afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+    echo >&2
     exit "$RESULTAT"
 fi
 
@@ -708,31 +1112,6 @@ if [[ "$OUI" == "1" && "$EXISTANTE" == "0" && -z "${R_NOM_DU_SITE:-}" ]]; then
     echec "Indiquez le nom du site : --server-name seniors.ville.fr (ou NOM_DU_SITE dans $FICHIER_REPONSES)."
 fi
 
-poser_questions_messagerie() {
-    titre "Messagerie (relais SMTP de la collectivité, donné par la DSI)"
-    explication "Les e-mails partent par ce relais : invitations des agents, confirmations, rappels, annulations."
-    demander R_SMTP_SERVEUR "Serveur du relais (vide = régler plus tard)"
-    [[ -z "$R_SMTP_SERVEUR" ]] && return 0
-    R_SMTP_PORT="${R_SMTP_PORT:-587}"
-    demander_valide R_SMTP_PORT "Port (587 = STARTTLS, 465 = SSL, 25 = sans chiffrement)" port_valide \
-        "Port invalide (un nombre, en général 587)"
-    explication "Identifiant : laisser vide si le relais accepte ce serveur sans mot de passe (autorisé par son adresse IP)."
-    demander R_SMTP_IDENTIFIANT "Identifiant"
-    if [[ -n "$R_SMTP_IDENTIFIANT" && "$OUI" != "1" ]]; then
-        local saisie=""
-        read -r -s -p "  Mot de passe du relais (saisie masquée${SMTP_MDP:+ ; Entrée = garder celui déjà tapé}) : " saisie
-        echo >&2
-        [[ -n "$saisie" ]] && SMTP_MDP="$saisie"
-    fi
-    [[ -z "$R_SMTP_IDENTIFIANT" ]] && SMTP_MDP=""
-    if [[ -z "$R_EXPEDITEUR_ADRESSE" ]] && email_valide "$R_SMTP_IDENTIFIANT"; then
-        R_EXPEDITEUR_ADRESSE="$R_SMTP_IDENTIFIANT"
-    fi
-    explication "Adresse d'expédition : une vraie boîte du service, consultée (les avis de non-remise y arrivent)."
-    demander_valide R_EXPEDITEUR_ADRESSE "Adresse d'expédition" email_valide "Adresse e-mail invalide"
-    R_EXPEDITEUR_NOM="${R_EXPEDITEUR_NOM:-Service Seniors}"
-    demander R_EXPEDITEUR_NOM "Nom affiché de l'expéditeur"
-}
 
 poser_questions() {
     local messagerie_a_regler=1
@@ -741,7 +1120,8 @@ poser_questions() {
         titre "Installation existante trouvée : $NOM"
         explication "Sa configuration ($SENIORS_ENV_FICHIER, clés comprises) est gardée telle quelle." \
             "Pour une mise à jour : ./deploy/upgrade.sh ; pour tout effacer : ./deploy/desinstaller.sh" \
-            "Pour régler la connexion par l'annuaire de la collectivité : ./deploy/install.sh --annuaire"
+            "Pour régler une partie à part : ./deploy/annuaire.sh (annuaire), ./deploy/ouverture.sh (nom public," \
+            "relais de la DSI), ./deploy/certificat.sh, ./deploy/messagerie.sh"
         if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
             && "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" != *exemple.fr ]]; then
             messagerie_a_regler=0
@@ -844,7 +1224,7 @@ recapitulatif() {
     if [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
         recapitulatif_annuaire
     else
-        printf '  Annuaire       : %s\n' "réglages actuels gardés (pour les changer : ./deploy/install.sh --annuaire)" >&2
+        printf '  Annuaire       : %s\n' "réglages actuels gardés (pour les changer : ./deploy/annuaire.sh)" >&2
     fi
     echo >&2
 }
@@ -869,18 +1249,6 @@ if [[ "$AVEC_NGINX" == "1" ]]; then RELAIS="$R_RELAIS"; fi
 ETAPES=9
 etape() { printf '\n\033[1;34m==> Étape %s/%s : %s\033[0m\n' "$1" "$ETAPES" "$2" >&2; }
 
-ecrire_messagerie() {
-    # Réglages de la messagerie dans seniors.env (le mot de passe ne va QUE là).
-    local depart
-    [[ -n "$R_SMTP_SERVEUR" ]] || return 0
-    depart="$R_EXPEDITEUR_ADRESSE"
-    [[ -n "$R_EXPEDITEUR_NOM" ]] && depart="$R_EXPEDITEUR_NOM <$R_EXPEDITEUR_ADRESSE>"
-    regler "$SENIORS_ENV_FICHIER" SENIORS_MAIL_FROM "$depart"
-    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST "$R_SMTP_SERVEUR"
-    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PORT "$R_SMTP_PORT"
-    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_USER "$R_SMTP_IDENTIFIANT"
-    regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD "$SMTP_MDP"
-}
 
 etape 1 "Paquets Debian"
 if [[ "${SENIORS_SANS_APT:-0}" != "1" ]]; then
@@ -971,40 +1339,7 @@ controle_sante || echec "L'application ne répond pas : voir « journalctl -u se
 ok "Application démarrée."
 HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
-    if [[ -n "$RELAIS" ]]; then
-        # Derrière le relais de la DSI : HTTP seulement, adresse réelle des visiteurs crue seulement venant du relais.
-        site_nginx "$SOURCE/deploy/nginx/seniors-frontal.conf" "$NOM" "$RELAIS" > "$TRAVAIL/seniors.conf"
-    else
-        site_nginx "$SOURCE/deploy/nginx/seniors.conf" "$NOM" > "$TRAVAIL/seniors.conf"
-    fi
-    if [[ ! -e /proc/net/if_inet6 ]]; then
-        # Serveur sans IPv6 : nginx refuserait de démarrer sur « [::] ».
-        sed -i '/listen \[::\]/d' "$TRAVAIL/seniors.conf"
-        if [[ -e /etc/nginx/sites-enabled/default ]] && grep -q 'listen \[::\]' /etc/nginx/sites-enabled/default; then
-            rm -f /etc/nginx/sites-enabled/default
-            attention "IPv6 absent : site nginx par défaut désactivé (il écoute sur IPv6)."
-        fi
-    fi
-    if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
-        if [[ "$(relais_du_site /etc/nginx/sites-available/seniors)" != "$RELAIS" ]]; then
-            # Relais ajouté, changé ou retiré : le site en place ne convient plus, il est remplacé (copie gardée).
-            ANCIEN_SITE="/etc/nginx/sites-available/seniors.ancien-$(date +%Y%m%d-%H%M%S)"
-            mv -f /etc/nginx/sites-available/seniors "$ANCIEN_SITE"
-            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
-            if [[ -n "$RELAIS" ]]; then
-                attention "Site nginx remplacé pour le relais de la DSI ($RELAIS) ; l'ancien est gardé : $ANCIEN_SITE"
-            else
-                attention "Site nginx remplacé : plus de relais, ce serveur gère HTTPS ;" \
-                    "l'ancien est gardé : $ANCIEN_SITE"
-            fi
-        else
-            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
-            attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
-        fi
-    else
-        install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
-    fi
-    ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
+    installer_site_nginx
     if [[ -n "$RELAIS" ]]; then
         if recharger_nginx && controle_http_local "$NOM"; then
             HTTPS_OK=1
@@ -1017,7 +1352,7 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
         HTTPS_OK=1
         ok "https://$NOM/ répond."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
-        attention "HTTPS en attente du certificat : ./deploy/install.sh --changer-certificat"
+        attention "HTTPS en attente du certificat : ./deploy/certificat.sh"
     else
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi
@@ -1062,7 +1397,7 @@ ANNUAIRE_OK=1
 if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)" ]]; then
     essayer_annuaire || ANNUAIRE_OK=0
 elif [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
-    explication "Pas de connexion par l'annuaire (réglable plus tard : ./deploy/install.sh --annuaire)."
+    explication "Pas de connexion par l'annuaire (réglable plus tard : ./deploy/annuaire.sh)."
 fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
@@ -1099,9 +1434,9 @@ if [[ "$ADMIN_A_CREER" == "1" ]]; then
     echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
-[[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/install.sh --annuaire" >&2
+[[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/annuaire.sh" >&2
 [[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
-    "./deploy/install.sh --changer-certificat" >&2
+    "./deploy/certificat.sh" >&2
 if [[ -n "$RELAIS" ]]; then
     if [[ "$HTTPS_OK" == "0" ]]; then
         echo "    - La page de connexion ne répond pas encore en local (voir ci-dessus)." >&2

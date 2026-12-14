@@ -20,14 +20,17 @@ SENIORS_REPONSES="/root/seniors-installation.conf"
 # LDAP_… : annuaire de la collectivité (vide = pas de connexion par l'annuaire). LDAP_SECOURS : second serveur,
 # essayé quand le premier ne répond pas (« nom:port » s'il écoute sur un autre port). LDAP_GROUPE : nom complet du groupe
 # des agents autorisés ; LDAP_FILTRE : filtre écrit à la main par la DSI, gardé tel quel (vide en général) ;
-# LDAP_TEST : adresse d'un agent cherchée lors de l'essai de connexion.
+# LDAP_TEST : adresse d'un agent cherchée lors de l'essai de connexion. LDAP_SANS_CHIFFREMENT=oui : liaison en clair
+# (ldap://, SENIORS_LDAP_TLS=non), seulement sur décision de la DSI. LDAP_IP, LDAP_SECOURS_IP : adresses IPv4 des
+# serveurs, inscrites dans /etc/hosts (vide = le DNS les trouve).
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
-    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_CERTIFICAT LDAP_COMPTE LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
+    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_SANS_CHIFFREMENT LDAP_IP LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
+    LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
     ADMIN_EMAIL ADMIN_NOM RELAIS CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
 # Réglages de seniors.env repris par les questions (jamais recopiés comme « supplémentaires »).
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
-SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_BIND_DN \
-SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
+SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_TLS \
+SENIORS_LDAP_BIND_DN SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
 
 est_secret() {
     # est_secret NOM : vrai pour une clé ou un mot de passe (jamais écrit dans le fichier des réponses).
@@ -121,31 +124,36 @@ reponses_annuaire() {
     # reponses_annuaire FICHIER : R_LDAP_* d'après les réglages SENIORS_LDAP_* de FICHIER (seniors.env, ou les
     # anciens réglages supplémentaires du fichier des réponses) ; tout vide si l'annuaire n'y est pas réglé.
     # R_LDAP_TEST (adresse de l'essai) n'est pas un réglage : elle est gardée.
-    local fichier="$1" uri hote_port filtre groupe
+    local fichier="$1" uri hote_port filtre groupe defaut=636
     local -a uris=()
     R_LDAP_SERVEUR="" R_LDAP_SECOURS="" R_LDAP_PORT="" R_LDAP_CERTIFICAT="" R_LDAP_COMPTE="" R_LDAP_BASE=""
-    R_LDAP_GROUPE="" R_LDAP_FILTRE="" R_LDAP_ATTRIBUT=""
+    R_LDAP_GROUPE="" R_LDAP_FILTRE="" R_LDAP_ATTRIBUT="" R_LDAP_SANS_CHIFFREMENT="" R_LDAP_IP="" R_LDAP_SECOURS_IP=""
     uri="$(valeur_dans "$fichier" SENIORS_LDAP_URI)"
     read -r -a uris <<< "${uri//,/ }"
     [[ ${#uris[@]} -gt 0 ]] || return 0
+    if [[ "$(valeur_dans "$fichier" SENIORS_LDAP_TLS | tr '[:upper:]' '[:lower:]')" == non ]]; then
+        R_LDAP_SANS_CHIFFREMENT=oui
+        defaut=389
+    fi
     if hote_port="$(decouper_serveur_annuaire "${uris[0]}")"; then
         R_LDAP_SERVEUR="${hote_port% *}"
         R_LDAP_PORT="${hote_port#* }"
     else
-        # ldap:// (non chiffré, refusé par l'application) : seul le nom du serveur est repris.
         R_LDAP_SERVEUR="$(sed -E 's#^[A-Za-z]+://##; s#[:/].*$##' <<< "${uris[0]}")"
     fi
     if [[ ${#uris[@]} -gt 1 ]]; then
         if hote_port="$(decouper_serveur_annuaire "${uris[1]}")"; then
             R_LDAP_SECOURS="${hote_port% *}"
-            if [[ -n "${hote_port#* }" && "${hote_port#* }" != "${R_LDAP_PORT:-636}" ]]; then
+            if [[ -n "${hote_port#* }" && "${hote_port#* }" != "${R_LDAP_PORT:-$defaut}" ]]; then
                 R_LDAP_SECOURS+=":${hote_port#* }"
             fi
         else
             R_LDAP_SECOURS="$(sed -E 's#^[A-Za-z]+://##; s#[:/].*$##' <<< "${uris[1]}")"
         fi
     fi
-    R_LDAP_CERTIFICAT="$(valeur_dans "$fichier" SENIORS_LDAP_CA_FILE)"
+    R_LDAP_IP="$(adresse_dans_hosts "$R_LDAP_SERVEUR")"
+    [[ -z "$R_LDAP_SECOURS" ]] || R_LDAP_SECOURS_IP="$(adresse_dans_hosts "${R_LDAP_SECOURS%:*}")"
+    [[ -n "$R_LDAP_SANS_CHIFFREMENT" ]] || R_LDAP_CERTIFICAT="$(valeur_dans "$fichier" SENIORS_LDAP_CA_FILE)"
     R_LDAP_COMPTE="$(valeur_dans "$fichier" SENIORS_LDAP_BIND_DN)"
     R_LDAP_BASE="$(valeur_dans "$fichier" SENIORS_LDAP_BASE_DN)"
     R_LDAP_ATTRIBUT="$(valeur_dans "$fichier" SENIORS_LDAP_LOGIN_ATTRIBUTE)"
@@ -216,4 +224,69 @@ ecrire_reponses() {
         } > "$fichier.tmp"
         mv -f "$fichier.tmp" "$fichier"
     )
+}
+
+# --- Reprise des réglages de l'annuaire de Rendevo (le site du conservatoire) ------------------------------------
+# « On utilise les mêmes informations » : deploy/annuaire.sh --depuis-conservatoire lit les réglages RESCO_LDAP_* de
+# Rendevo, soit dans /etc/resco/resco.env (Rendevo installé sur ce serveur), soit dans le fichier écrit par
+# scripts/exporter-annuaire-conservatoire.sh sur le serveur du conservatoire puis copié ici.
+
+reponses_depuis_conservatoire() {
+    # reponses_depuis_conservatoire FICHIER : R_LDAP_* (et LDAP_MDP) d'après les réglages RESCO_LDAP_* de Rendevo :
+    # serveurs, chiffrement, compte de service, endroit où chercher, champ de l'e-mail ; jamais le groupe des agents.
+    # Échoue (sans rien changer) si FICHIER ne règle pas l'annuaire. Le mot de passe n'est jamais affiché.
+    local fichier="$1" uri hote_port hote_secours mdp compte_avant="${R_LDAP_COMPTE:-}"
+    local -a uris=()
+    [[ -r "$fichier" ]] || { attention "Fichier illisible : $fichier"; return 1; }
+    # Une ou plusieurs adresses (séparées par des espaces ou des virgules) : la première, puis celle de secours.
+    read -r -a uris <<< "$(valeur_dans "$fichier" RESCO_LDAP_URI | tr ',' ' ')"
+    uri="${uris[0]:-}"
+    if [[ -z "$uri" ]] || ! hote_port="$(decouper_serveur_annuaire "$uri")"; then
+        attention "Aucune connexion par l'annuaire réglée dans $fichier (RESCO_LDAP_URI vide ou illisible)."
+        return 1
+    fi
+    R_LDAP_SERVEUR="${hote_port% *}"
+    R_LDAP_SECOURS=""
+    R_LDAP_SECOURS_IP=""
+    if [[ -n "${uris[1]:-}" ]] && hote_secours="$(decouper_serveur_annuaire "${uris[1]}")"; then
+        R_LDAP_SECOURS="${hote_secours% *}"
+        R_LDAP_SECOURS_IP="$(valeur_dans "$fichier" ANNUAIRE_SECOURS_IP)"
+        [[ -n "$R_LDAP_SECOURS_IP" ]] || R_LDAP_SECOURS_IP="$(adresse_dans_hosts "$R_LDAP_SECOURS")"
+    fi
+    if (( ${#uris[@]} > 2 )); then
+        attention "Rendevo déclare ${#uris[@]} serveurs d'annuaire : seuls les deux premiers sont repris."
+    fi
+    R_LDAP_SANS_CHIFFREMENT=""
+    if [[ "$(valeur_dans "$fichier" RESCO_LDAP_TLS | tr '[:upper:]' '[:lower:]')" == non ]]; then
+        R_LDAP_SANS_CHIFFREMENT=oui
+    fi
+    R_LDAP_PORT="${hote_port#* }"
+    if [[ -z "$R_LDAP_PORT" ]]; then
+        if [[ "$(schema_annuaire "$uri")" == ldap ]]; then R_LDAP_PORT=389; else R_LDAP_PORT=636; fi
+    fi
+    if [[ "$(schema_annuaire "$uri")" == ldap && -z "$R_LDAP_SANS_CHIFFREMENT" ]]; then
+        # Rendevo en ldap:// avec chiffrement = StartTLS, que cette application ne fait pas : LDAPS (636) proposé.
+        attention "Rendevo se connecte en ldap:// avec StartTLS ; ici, la liaison chiffrée passe par LDAPS : port 636" \
+            "proposé (à confirmer avec la DSI)."
+        R_LDAP_PORT=636
+    fi
+    R_LDAP_CERTIFICAT=""
+    [[ -n "$R_LDAP_SANS_CHIFFREMENT" ]] || R_LDAP_CERTIFICAT="$(valeur_dans "$fichier" RESCO_LDAP_CA_FILE)"
+    R_LDAP_IP="$(valeur_dans "$fichier" ANNUAIRE_IP)"
+    [[ -n "$R_LDAP_IP" ]] || R_LDAP_IP="$(adresse_dans_hosts "$R_LDAP_SERVEUR")"
+    R_LDAP_COMPTE="$(valeur_dans "$fichier" RESCO_LDAP_BIND_DN)"
+    R_LDAP_BASE="$(valeur_dans "$fichier" RESCO_LDAP_BASE_DN)"
+    R_LDAP_ATTRIBUT="$(valeur_dans "$fichier" RESCO_LDAP_LOGIN_ATTRIBUTE)"
+    R_LDAP_ATTRIBUT="${R_LDAP_ATTRIBUT:-mail}"
+    # Le groupe (ou filtre) des agents autorisés n'est PAS repris : les agents du site senior ne sont pas ceux du
+    # conservatoire. Celui déjà réglé ici reste proposé ; sinon, il est demandé.
+    mdp="$(valeur_dans "$fichier" RESCO_LDAP_BIND_PASSWORD)"
+    # Mot de passe absent du fichier : celui en place n'est gardé que pour le même compte de service.
+    # shellcheck disable=SC2034  # lu par deploy/install.sh
+    if [[ -n "$mdp" ]]; then
+        LDAP_MDP="$mdp"
+    elif [[ "${R_LDAP_COMPTE,,}" != "${compte_avant,,}" ]]; then
+        LDAP_MDP=""
+    fi
+    return 0
 }
