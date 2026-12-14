@@ -74,8 +74,10 @@ activites/            calendrier de la semaine, séance en onglets, inscriptions
 participants/         liste et fiche, adhésions, renouvellement, absences répétées, à contacter
 statistiques/         statistiques et export .xlsx
 administration/       « Je veux… » : comptes et droits, référentiels, paramètres, journal, RGPD
-deploy/               install.sh, upgrade.sh, rollback.sh, desinstaller.sh, systemd/, nginx/, env/
-scripts/              backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh (seniors-manage)
+deploy/               install.sh, annuaire.sh, ouverture.sh, certificat.sh, messagerie.sh, upgrade.sh,
+                      rollback.sh, desinstaller.sh, systemd/, nginx/, env/
+scripts/              backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh (seniors-manage),
+                      collecter-infos.sh, exporter-annuaire-conservatoire.sh
 e2e/                  test de bout en bout du pointage hors connexion (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
 docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
@@ -99,7 +101,8 @@ scripts/build_release.sh       # dist/seniors-<version>.tar.gz + SHA256SUMS
 ```
 
 Sur le serveur : `deploy/install.sh` (première fois, toutes les questions au début), `deploy/upgrade.sh` (mise à
-jour) ou `deploy/desinstaller.sh` (tout effacer).
+jour) ou `deploy/desinstaller.sh` (tout effacer). Réglages séparés ensuite : `deploy/annuaire.sh` (LDAP),
+`deploy/ouverture.sh` (nom public, relais de la DSI), `deploy/certificat.sh`, `deploy/messagerie.sh`.
 
 ## Signaler une faille de sécurité
 

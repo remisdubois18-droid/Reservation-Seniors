@@ -234,7 +234,7 @@ afficher_infos_relais() {
     else
         echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
         echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
-        echo "  ./deploy/install.sh avec l'adresse du relais (docs/exploitation/installation.md)."
+        echo "  ./deploy/ouverture.sh avec l'adresse du relais (docs/exploitation/installation.md)."
     fi
 }
 
@@ -251,11 +251,11 @@ SENIORS_LDAP_ACTIF="(!(userAccountControl:1.2.840.113556.1.4.803:=2))"
 
 decouper_serveur_annuaire() {
     # decouper_serveur_annuaire TEXTE : écrit « HÔTE PORT » (PORT vide s'il n'est pas donné) pour dc01.ville.local,
-    # dc01.ville.local:636 ou ldaps://dc01.ville.local:636. Échoue pour ldap:// (liaison non chiffrée, refusée par
-    # l'application), pour un nom invalide ou un port hors de 1 à 65535.
+    # dc01.ville.local:636, ldaps://dc01.ville.local:636 ou ldap://dc01.ville.local:389 (le chiffrement se lit à
+    # part : schema_annuaire). Échoue pour un nom invalide ou un port hors de 1 à 65535.
     local texte="${1//[[:space:]]/}" hote port=""
     texte="${texte%/}"
-    if [[ "${texte,,}" == ldap://* ]]; then return 1; fi
+    if [[ "${texte,,}" == ldap://* ]]; then texte="${texte:7}"; fi
     if [[ "${texte,,}" == ldaps://* ]]; then texte="${texte:8}"; fi
     if [[ "$texte" =~ ^(.*):([0-9]{1,5})$ ]]; then
         hote="${BASH_REMATCH[1]}"
@@ -271,20 +271,124 @@ decouper_serveur_annuaire() {
 
 serveur_annuaire_ou_vide() { [[ -z "$1" ]] || decouper_serveur_annuaire "$1" >/dev/null; }
 
+schema_annuaire() {
+    # schema_annuaire TEXTE : « ldap » si TEXTE commence par ldap:// (liaison en clair demandée), sinon « ldaps ».
+    local texte="${1//[[:space:]]/}"
+    if [[ "${texte,,}" == ldap://* ]]; then echo ldap; else echo ldaps; fi
+}
+
 uri_annuaire() {
-    # uri_annuaire SERVEUR PORT [SECOURS] : valeur de SENIORS_LDAP_URI, une adresse ldaps:// par serveur, séparées par
-    # une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de secours,
-    # suivi de « :port » s'il n'écoute pas sur le même port que le premier.
-    local port="${2:-636}" uri hote_port
-    uri="ldaps://$1:$port"
+    # uri_annuaire SERVEUR PORT [SECOURS] [SANS_CHIFFREMENT] : valeur de SENIORS_LDAP_URI, une adresse par serveur,
+    # séparées par une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de
+    # secours, suivi de « :port » s'il n'écoute pas sur le même port que le premier. SANS_CHIFFREMENT=oui (décision
+    # de la DSI, SENIORS_LDAP_TLS=non) : adresses ldap://, port 389 par défaut.
+    local schema=ldaps defaut=636 port uri hote_port
+    if [[ "${4:-}" == oui ]]; then schema=ldap; defaut=389; fi
+    port="${2:-$defaut}"
+    uri="$schema://$1:$port"
     if [[ -n "${3:-}" ]] && hote_port="$(decouper_serveur_annuaire "$3")"; then
-        uri+=" ldaps://${hote_port% *}:"
+        uri+=" $schema://${hote_port% *}:"
         if [[ -n "${hote_port#* }" ]]; then uri+="${hote_port#* }"; else uri+="$port"; fi
     fi
     printf '%s\n' "$uri"
 }
 
 est_adresse_ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
+
+ipv4_valide() {
+    # ipv4_valide TEXTE : une adresse IPv4 utilisable (chaque nombre de 0 à 255), ni 0.0.0.0 ni 127.x.
+    local octet="(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+    [[ "$1" =~ ^$octet\.$octet\.$octet\.$octet$ && "$1" != 127.* && "$1" != 0.0.0.0 ]]
+}
+
+ipv4_ou_vide() { [[ -z "$1" ]] || ipv4_valide "$1"; }
+
+# --- Serveurs de l'annuaire inscrits dans /etc/hosts (comme Rendevo : la connexion ne dépend plus du DNS) -----------
+# Une ligne écrite par ces scripts porte la marque ci-dessous : elle seule est remplacée ou retirée. Une ligne écrite
+# par quelqu'un d'autre (la DSI, ou Rendevo installé sur le même serveur) n'est jamais touchée.
+SENIORS_HOSTS="${SENIORS_HOSTS_FICHIER:-/etc/hosts}"
+SENIORS_HOSTS_MARQUE="# Activités Seniors : serveur de l'annuaire"
+
+_hosts_sans_nom() {
+    # _hosts_sans_nom NOM : /etc/hosts sans la ligne MARQUÉE qui nomme NOM (les autres lignes telles quelles).
+    awk -v nom="$1" -v marque="$SENIORS_HOSTS_MARQUE" '
+        index($0, marque) { ligne = $0; sub(/#.*/, "", ligne); n = split(ligne, champs, /[[:space:]]+/)
+            for (i = 1; i <= n; i++) if (tolower(champs[i]) == nom) next }
+        { print }' "$SENIORS_HOSTS"
+}
+
+_remplacer_hosts() {
+    # _remplacer_hosts PROVISOIRE : met PROVISOIRE à la place du contenu de /etc/hosts (mêmes droits, même
+    # propriétaire), seulement s'il n'a pas perdu plus d'une ligne (garde-fou contre une lecture ratée).
+    local provisoire="$1" avant apres
+    avant="$(wc -l < "$SENIORS_HOSTS" 2>/dev/null || echo 0)"
+    apres="$(wc -l < "$provisoire")"
+    if (( apres + 1 < avant )); then
+        rm -f -- "$provisoire"
+        attention "$SENIORS_HOSTS n'a pas été modifié (lecture incomplète) : à vérifier à la main."
+        return 1
+    fi
+    cat -- "$provisoire" > "$SENIORS_HOSTS"
+    rm -f -- "$provisoire"
+}
+
+adresse_dans_hosts() {
+    # adresse_dans_hosts NOM [FICHIER] : l'adresse inscrite pour NOM dans /etc/hosts (commentaires ignorés), ou rien.
+    local fichier="${2:-$SENIORS_HOSTS}"
+    [[ -n "$1" && -r "$fichier" ]] || return 0
+    awk -v nom="${1,,}" '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (tolower($i) == nom) { print $1; exit } }' \
+        "$fichier"
+}
+
+inscrire_dans_hosts() {
+    # inscrire_dans_hosts IP NOM : la ligne « IP  NOM  # marque » dans /etc/hosts. Une ligne marquée pour NOM est
+    # remplacée ; si une ligne NON marquée nomme déjà NOM, rien n'est écrit (avertissement si l'adresse diffère).
+    local ip="$1" nom="${2,,}" autre provisoire
+    autre="$({ grep -vF "$SENIORS_HOSTS_MARQUE" "$SENIORS_HOSTS" 2>/dev/null || true; } \
+        | awk -v nom="$nom" '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (tolower($i) == nom) { print $1; exit } }')"
+    if [[ -n "$autre" ]]; then
+        if [[ "$autre" == "$ip" ]]; then
+            ok "$SENIORS_HOSTS : $nom y est déjà inscrit avec l'adresse $ip."
+        else
+            attention "$SENIORS_HOSTS associe déjà $nom à l'adresse $autre (ligne écrite par quelqu'un d'autre) :" \
+                "laissée telle quelle. Voyez avec la DSI laquelle de $autre et $ip est la bonne."
+        fi
+        return 0
+    fi
+    provisoire="$(mktemp)"
+    if [[ -e "$SENIORS_HOSTS" ]] && ! _hosts_sans_nom "$nom" > "$provisoire"; then
+        rm -f -- "$provisoire"
+        attention "$SENIORS_HOSTS illisible : $nom n'y est pas inscrit."
+        return 1
+    fi
+    printf '%s  %s  %s\n' "$ip" "$nom" "$SENIORS_HOSTS_MARQUE" >> "$provisoire"
+    _remplacer_hosts "$provisoire" || return 1
+    ok "$SENIORS_HOSTS : $nom inscrit avec l'adresse $ip."
+    if grep -q 'manage_etc_hosts' "$SENIORS_HOSTS" 2>/dev/null; then
+        attention "$SENIORS_HOSTS est réécrit par cloud-init à chaque démarrage : ajoutez aussi « $ip  $nom » au" \
+            "modèle /etc/cloud/templates/hosts.debian.tmpl, sinon la ligne disparaîtra au prochain redémarrage."
+    fi
+}
+
+retirer_de_hosts() {
+    # retirer_de_hosts NOM : retire la ligne marquée qui nomme NOM (rien d'autre n'est touché).
+    local nom="${1,,}" provisoire
+    [[ -n "$nom" ]] || return 0
+    grep -qF "$SENIORS_HOSTS_MARQUE" "$SENIORS_HOSTS" 2>/dev/null || return 0
+    provisoire="$(mktemp)"
+    _hosts_sans_nom "$nom" > "$provisoire" || { rm -f -- "$provisoire"; return 1; }
+    _remplacer_hosts "$provisoire"
+}
+
+retirer_marques_de_hosts() {
+    # retirer_marques_de_hosts : retire toutes les lignes marquées « Activités Seniors » (désinstallation).
+    local provisoire
+    grep -qF "$SENIORS_HOSTS_MARQUE" "$SENIORS_HOSTS" 2>/dev/null || return 0
+    provisoire="$(mktemp)"
+    grep -vF "$SENIORS_HOSTS_MARQUE" "$SENIORS_HOSTS" > "$provisoire" || true
+    cat -- "$provisoire" > "$SENIORS_HOSTS"
+    rm -f -- "$provisoire"
+}
 
 nom_complet_valide() {
     # nom_complet_valide TEXTE : vrai pour un nom complet de l'annuaire (« distinguished name ») : des TYPE=valeur

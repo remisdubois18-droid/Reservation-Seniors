@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.2.0] — 2026-12-14
+
+**Annuaire LDAP aligné sur le conservatoire et scripts séparés après l'installation.** Aucune migration de la base :
+la mise à jour depuis 1.1.0 se fait avec `deploy/upgrade.sh`, le retour en arrière avec `deploy/rollback.sh`. Pas à
+pas : `docs/exploitation/procedure-mise-a-jour.md`.
+
+- **Scripts séparés** : `deploy/install.sh` reste l'installation complète ; ensuite `deploy/annuaire.sh` (annuaire
+  LDAP), `deploy/ouverture.sh` (nom public, relais de la DSI, certificat), `deploy/certificat.sh` (changer le
+  certificat) et `deploy/messagerie.sh` (serveur d'envoi des e-mails). Chacun pose ses seules questions, montre un
+  récapitulatif, garde une copie de ce qu'il remplace et propose de remettre l'état d'avant si son contrôle échoue.
+- **Liaison LDAP sans chiffrement** (`SENIORS_LDAP_TLS=non`, adresses `ldap://`, port 389), seulement sur décision
+  de la DSI, comme pour le conservatoire : `tester_annuaire` l'affiche en avertissement. Vide (par défaut), seul
+  `ldaps://` est accepté, comme avant.
+- **Adresse du contrôleur dans `/etc/hosts`** : l'adresse IP du serveur d'annuaire (et du secours) peut être donnée ;
+  la ligne est marquée « Activités Seniors » et seule elle est modifiée ou retirée.
+- **Mêmes informations que le conservatoire** : `deploy/annuaire.sh --depuis-conservatoire` reprend les réglages
+  `RESCO_LDAP_*` de Rendevo (même serveur, ou fichier exporté par `scripts/exporter-annuaire-conservatoire.sh` sur le
+  serveur du conservatoire, à supprimer après usage), serveur de secours compris. `deploy/desinstaller.sh` retire les
+  lignes « Activités Seniors » de `/etc/hosts`.
+- **`scripts/collecter-infos.sh`** : relevé en lecture seule de l'état d'un serveur (versions, réglages sans les
+  secrets, site, ouverture, annuaire, messagerie) à transmettre pour préparer une intervention.
+
 ## [1.1.0] — 2026-12-10
 
 **Durée de conservation des données des participants et page « Vos données personnelles »**, demandées par le

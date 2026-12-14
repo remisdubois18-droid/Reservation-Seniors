@@ -2,10 +2,10 @@
 
     sudo seniors-manage tester_annuaire [prenom.nom@ville.fr]
 
-Lit les réglages SENIORS_LDAP_* comme l'application, sans rien modifier : connexion chiffrée et certificat, compte de
-service, endroit où chercher, groupe, nombre de comptes qui peuvent être rattachés et, si elle est donnée, l'adresse
-d'un agent. Aucun mot de passe n'est affiché. Code de sortie 1 au premier échec (utilisé par deploy/install.sh et
-scripts/verifier-installation.sh).
+Lit les réglages SENIORS_LDAP_* comme l'application, sans rien modifier : connexion chiffrée et certificat (ou liaison
+en clair, signalée « [ATTENTION] », avec SENIORS_LDAP_TLS=non), compte de service, endroit où chercher, groupe, nombre
+de comptes qui peuvent être rattachés et, si elle est donnée, l'adresse d'un agent. Aucun mot de passe n'est affiché.
+Code de sortie 1 au premier échec (utilisé par deploy/install.sh et scripts/verifier-installation.sh).
 """
 
 from django.conf import settings
@@ -26,6 +26,11 @@ class Command(BaseCommand):
             return
         echecs = 0
         for etape in directory.diagnostic(adresse):
+            if etape.reussi and etape.avertissement:
+                self.stdout.write(f"[ATTENTION] {etape.libelle}")
+                if etape.conseil:
+                    self.stdout.write(f"         → {etape.conseil}")
+                continue
             if etape.reussi:
                 self.stdout.write(f"[OK]     {etape.libelle}")
                 continue
