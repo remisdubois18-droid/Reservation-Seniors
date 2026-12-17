@@ -349,7 +349,7 @@ question_certificat() {
     else
         explication "1) J'ai les fichiers du certificat (donnés par la DSI : .pem, .crt, .cer, .key, ou un seul .pfx)" \
             "2) Certificat de test (autosigné) : le navigateur affiche un avertissement et les tablettes ne pourront" \
-            "   pas installer l'application ; à remplacer ensuite (./deploy/regler-ouverture.sh)" \
+            "   pas installer l'application ; à remplacer ensuite (./deploy/install.sh --changer-certificat)" \
             "3) Plus tard : le site ne répondra pas en HTTPS d'ici là"
         while [[ ! "$choix" =~ ^[123]$ ]]; do
             read -r -p "  Votre choix [1/2/3] : " choix
@@ -412,7 +412,7 @@ installer_certificat() {
             ok "Certificat installé dans $SSL_DIR ($(resume_certificat "$SSL_DIR/fullchain.pem"))." ;;
         garder) ok "Certificat gardé : $(resume_certificat "$SSL_DIR/fullchain.pem")." ;;
         *) attention "Pas de certificat : déposez fullchain.pem et privkey.pem plus tard avec" \
-            "« ./deploy/regler-ouverture.sh »." ;;
+            "« ./deploy/install.sh --changer-certificat »." ;;
     esac
 }
 
@@ -1095,7 +1095,7 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
         ok "https://$NOM/ répond (sur ce serveur)."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
         RESULTAT=1
-        attention "HTTPS en attente du certificat : ./deploy/regler-ouverture.sh"
+        attention "HTTPS en attente du certificat : ./deploy/install.sh --changer-certificat"
     else
         RESULTAT=1
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
@@ -1412,7 +1412,7 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
         HTTPS_OK=1
         ok "https://$NOM/ répond."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
-        attention "HTTPS en attente du certificat : ./deploy/regler-ouverture.sh"
+        attention "HTTPS en attente du certificat : ./deploy/install.sh --changer-certificat"
     else
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi

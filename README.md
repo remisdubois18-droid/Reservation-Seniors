@@ -74,7 +74,7 @@ activites/            calendrier de la semaine, séance en onglets, inscriptions
 participants/         liste et fiche, adhésions, renouvellement, absences répétées, à contacter
 statistiques/         statistiques et export .xlsx
 administration/       « Je veux… » : comptes et droits, référentiels, paramètres, journal, RGPD
-deploy/               install.sh, annuaire.sh, ouverture.sh, certificat.sh, messagerie.sh, upgrade.sh,
+deploy/               assistant.sh, install.sh, regler-systeme.sh, regler-annuaire.sh, regler-ouverture.sh, regler-messagerie.sh, upgrade.sh,
                       rollback.sh, desinstaller.sh, systemd/, nginx/, env/
 scripts/              backup.sh, restore.sh, build_release.sh (kit-seniors-<version>.zip remis à la DSI),
                       mise-a-jour-automatique.sh, fabriquer-procedure-word.sh (procédure d'exploitation en Word, dossier/),

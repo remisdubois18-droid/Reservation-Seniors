@@ -21,7 +21,7 @@
 # (./deploy/assistant.sh). Même script, même rôle que pour Rendevo, le site du conservatoire.
 #
 # Options :
-#   --serveurs-temps "NOM [NOM…]"   serveurs de temps de la DSI (sinon demandés ; vide = ceux de Debian)
+#   --serveurs-temps "NOM [NOM…]"   serveurs de temps de la DSI (sinon demandés, Entrée garde ceux déjà réglés ; --serveurs-temps "" = ceux de Debian)
 #   --sans-correctifs-automatiques  ne touche pas aux correctifs automatiques (la DSI applique ses propres règles)
 #   --oui                           aucune question (serveurs de temps : option ci-dessus, sinon ceux de Debian)
 #   --aide                          affiche cette aide
@@ -83,9 +83,24 @@ else
 fi
 
 # --- 2. Questions (toutes avant de modifier quoi que ce soit) ---------------------------------------------------------
-if [[ "$SERVEURS_TEMPS_DONNES" == "0" && "$OUI" == "0" ]]; then
-    printf '\nServeurs de temps de la DSI, séparés par des espaces (Entrée : ceux de Debian) : ' >&2
-    read -r SERVEURS_TEMPS || SERVEURS_TEMPS=""
+CONF_TEMPS="/etc/systemd/timesyncd.conf.d/seniors.conf"
+SERVEURS_TEMPS_ACTUELS=""
+if [[ -f "$CONF_TEMPS" ]]; then
+    SERVEURS_TEMPS_ACTUELS="$(sed -n 's/^NTP=//p' "$CONF_TEMPS" | tail -n 1)"
+fi
+if [[ "$SERVEURS_TEMPS_DONNES" == "0" ]]; then
+    # Relancé sans --serveurs-temps : les serveurs déjà réglés sont gardés (Entrée les garde aussi).
+    SERVEURS_TEMPS="$SERVEURS_TEMPS_ACTUELS"
+    if [[ "$OUI" == "0" ]]; then
+        if [[ -n "$SERVEURS_TEMPS_ACTUELS" ]]; then
+            printf '\nServeurs de temps de la DSI, séparés par des espaces (Entrée : garder « %s ») : ' \
+                "$SERVEURS_TEMPS_ACTUELS" >&2
+        else
+            printf '\nServeurs de temps de la DSI, séparés par des espaces (Entrée : ceux de Debian) : ' >&2
+        fi
+        read -r reponse_temps || reponse_temps=""
+        [[ -n "$reponse_temps" ]] && SERVEURS_TEMPS="$reponse_temps"
+    fi
 fi
 serveurs_temps_valides "$SERVEURS_TEMPS" || echec "Serveurs de temps mal écrits : « $SERVEURS_TEMPS »."
 if [[ "$OUI" == "0" ]]; then
@@ -139,7 +154,6 @@ fi
 
 # --- 5. Heure -----------------------------------------------------------------------------------------------------
 info "4/6 Heure"
-CONF_TEMPS="/etc/systemd/timesyncd.conf.d/seniors.conf"
 if [[ -n "$SERVEURS_TEMPS" ]]; then
     install -d -m 755 "$(dirname "$CONF_TEMPS")"
     printf '# Activités Seniors (deploy/regler-systeme.sh) : serveurs de temps de la DSI.\n[Time]\nNTP=%s\n' \

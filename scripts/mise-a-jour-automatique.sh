@@ -111,7 +111,7 @@ for dossier in $SENIORS_KIT_DOSSIERS; do
     done < <(find "$dossier" -maxdepth 3 -type f -name "$ARCHIVE_NOM" -print0 2>/dev/null)
 done
 if [[ "${#CANDIDATS[@]}" -eq 0 ]]; then
-    arret "Archive $ARCHIVE_NOM introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-seniors-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-seniors-$VERSION."
+    arret "Archive $ARCHIVE_NOM introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-seniors-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-seniors-$VERSION/serveur."
 fi
 ARCHIVE=""
 for fichier in "${CANDIDATS[@]}"; do
