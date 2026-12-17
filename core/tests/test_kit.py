@@ -16,6 +16,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 from unittest import skipUnless
 
@@ -127,7 +128,8 @@ class ProcedureExploitation(SimpleTestCase):
         premiere = [ligne for ligne in historique.splitlines() if ligne.startswith("|")][2]
         self.assertTrue(premiere.startswith(f"| {version} "), premiere)
         self.assertIn("## 1. Ce qui change dans la version @VERSION@ {#change}", self.texte)
-        self.assertEqual(set(re.findall(r"@[A-Z]+@", self.texte)), {"@VERSION@", "@DOCVERSION@"})
+        self.assertLessEqual(set(re.findall(r"@[A-Z]+@", self.texte)), {"@VERSION@", "@DOCVERSION@"})
+        self.assertIn("@VERSION@", self.texte)
 
     def test_sommaire_mene_aux_titres(self):
         sommaire = self.texte.split("::: sommaire", 1)[1].split(":::", 1)[0]
@@ -154,7 +156,7 @@ class ProcedureExploitation(SimpleTestCase):
             "seniors-@VERSION@.tar.gz": 'NOM="seniors-$VERSION"',
             "seniors-@VERSION@-source.tar.gz": 'SOURCE_NOM="$NOM-source"',
             "Seniors-mise-a-jour-automatique-@VERSION@.sh": 'SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"',
-            "DSI_Procedure-Exploitation-Seniors_v@DOCVERSION@.docx": "fabriquer-procedure-word.sh",
+            "PRJ-RESSE-Procedure-Exploitation-v1.0.docx": 'PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"',
         }
         for chemin in fichiers:
             fichier = chemin.rsplit("/", 1)[-1]
@@ -375,6 +377,29 @@ def _outils_word():
         [BASH, str(RACINE / "scripts" / "fabriquer-procedure-word.sh"), "--verifier"],
         capture_output=True, timeout=30, check=False,
     ).returncode == 0
+
+
+class ProcedureDuKit(SimpleTestCase):
+    """La procédure remise dans le kit : au format validé pour Rendevo, aux valeurs du site senior."""
+
+    def test_procedure_au_numero_du_kit_et_sans_trace_du_conservatoire(self):
+        chemin = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
+        with zipfile.ZipFile(chemin) as z:
+            texte = re.sub(r"<[^>]+>", "", z.read("word/document.xml").decode("utf-8"))
+            entete = " ".join(
+                re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8")) for n in z.namelist() if "header" in n
+            )
+        version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(f"kit-seniors-{version}.zip", texte)
+        self.assertIn("seniors.montlucon.fr", texte)
+        self.assertIn("PRJ-RESSE", texte)
+        self.assertIn("Mairie de Montluçon", entete)
+        for etape in ("A1", "A6", "C1", "C9", "B1", "B11", "D1", "D2", "E1", "E2", "F1", "F2"):
+            self.assertIn(etape, texte)
+        for trace in ("Rendevo", "resco-", "planning-des-messagers", "permanences", "conservatoire", "GG_RESCO"):
+            self.assertNotIn(trace, texte)
+        build = BUILD.read_text(encoding="utf-8")
+        self.assertIn('PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"', build)
 
 
 class ProcedureEnWord(SimpleTestCase):

@@ -35,20 +35,20 @@
 #                                                        remplir (reponses-modele.conf, produit par deploy/assistant.sh
 #                                                        --modele) et SHA256SUMS (empreintes de tous ces fichiers) ;
 #                                       documentation/   ce qui se lit : la procédure d'exploitation en Word, modifiable
-#                                                        (DSI_Procedure-Exploitation-Seniors_v<X.Y>.docx, faite par
-#                                                        scripts/fabriquer-procedure-word.sh), les guides en texte
+#                                                        (PRJ-RESSE-Procedure-Exploitation-v1.0.docx), les guides en
+#                                                        texte
 #                                                        (PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md,
 #                                                        GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
 #                                                        GUIDE-ADMINISTRATEUR.md) et code-source/ (le code source complet,
 #                                                        à conserver).
 #
 # Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
-# version reconstruite donne les mêmes archives (dates figées à celle du dernier commit) ; le document Word, lui, porte
-# sa date de fabrication : l'empreinte du kit change donc à chaque construction, pas celles des archives.
+# version reconstruite donne les mêmes archives et le même kit (dates figées à celle du dernier commit).
 #
-# Procédure d'exploitation : docs/exploitation/dossier-exploitation.md, mise en Word selon la charte documentaire de la
-# DSI. Outils nécessaires sur le poste qui construit : pandoc et python-docx (requirements-dev.txt) ; absents, la
-# construction s'arrête au début (sauf avec --sans-procedure).
+# Procédure d'exploitation : docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx, au format de la procédure
+# validée par la DSI pour Rendevo (PRJ-RESCO), mise telle quelle dans le kit (--sans-procedure : kit sans elle). Le
+# dossier détaillé (docs/exploitation/dossier-exploitation.md, scripts/fabriquer-procedure-word.sh) reste dans le dépôt.
+PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
 # « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier, et le script de mise à jour vérifie
@@ -77,10 +77,15 @@ done
 VERSION="$(tr -d '[:space:]' < VERSION)"
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || { echo "VERSION invalide : « $VERSION »." >&2; exit 1; }
 if [[ "$PROCEDURE" == "1" ]]; then
-    # Vérifié dès le début : inutile de télécharger les roues pour s'arrêter à la fin.
-    scripts/fabriquer-procedure-word.sh --verifier || { echo "La procédure d'exploitation en Word ne peut pas être" \
-        "fabriquée sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-procedure" \
-        "(kit à ne pas remettre à la DSI)." >&2; exit 1; }
+    # Vérifiée dès le début : la procédure au format validé par la DSI, au numéro de ce kit.
+    [[ -f "$PROCEDURE_WORD" ]] || { echo "Procédure d'exploitation absente : $PROCEDURE_WORD." >&2; exit 1; }
+    python3 -I - "$PROCEDURE_WORD" "kit-seniors-$VERSION.zip" <<'PYEOF' ||
+import sys, zipfile
+texte = zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode("utf-8")
+sys.exit(0 if sys.argv[2] in texte else 1)
+PYEOF
+        { echo "La procédure $PROCEDURE_WORD ne cite pas kit-seniors-$VERSION.zip : mettez-la au numéro de ce kit." >&2
+          exit 1; }
 else
     echo " /!\\ --sans-procedure : le kit n'aura PAS la procédure d'exploitation. Ne le remettez pas à la DSI." >&2
 fi
@@ -161,8 +166,7 @@ cp docs/exploitation/repartir-de-zero.md "$KIT_DOC/GUIDE-TOUT-EFFACER-ET-REINSTA
 cp docs/utilisateur/guide-administrateur.md "$KIT_DOC/GUIDE-ADMINISTRATEUR.md"
 PROCEDURE_NOM="(procédure d'exploitation en Word : absente de ce kit d'essai)"
 if [[ "$PROCEDURE" == "1" ]]; then
-    DOCX="$(scripts/fabriquer-procedure-word.sh --sortie "$TRAVAIL/procedure" | tail -n 1)"
-    [[ -f "$DOCX" ]] || { echo "Procédure d'exploitation non fabriquée (scripts/fabriquer-procedure-word.sh)." >&2; exit 1; }
+    DOCX="$PROCEDURE_WORD"
     cp "$DOCX" "$KIT_DOC/"
     PROCEDURE_NOM="$(basename "$DOCX")"
 fi
