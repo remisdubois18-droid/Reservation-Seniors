@@ -20,6 +20,8 @@
     var liste = document.getElementById('liste-pointage');
     var lignes = Array.prototype.slice.call(liste.querySelectorAll('.pt-row'));
     var cleEtat = 'seniors.pointage.encours.' + form.dataset.seance;
+    // Aperçu « Voir comme » : les choix ne sont ni repris ni gardés (rien ne reste dans l'onglet après l'aperçu).
+    var apercu = document.body.hasAttribute('data-apercu');
 
     function pluriel(n, s, p) { return n <= 1 ? s : p; }
 
@@ -44,7 +46,7 @@
 
     // Choix en cours gardés le temps d'aller ajouter une personne (onglet seulement, effacés après validation).
     try {
-      var sauve = JSON.parse(sessionStorage.getItem(cleEtat) || 'null');
+      var sauve = apercu ? null : JSON.parse(sessionStorage.getItem(cleEtat) || 'null');
       if (sauve) {
         Object.keys(sauve).forEach(function (nom) {
           var r = form.querySelector('input[name="' + nom + '"][value="' + sauve[nom] + '"]');
@@ -55,6 +57,7 @@
 
     form.addEventListener('change', function () {
       compter();
+      if (apercu) return;
       try { sessionStorage.setItem(cleEtat, JSON.stringify(etatCourant())); } catch (e) { /* rien */ }
     });
 

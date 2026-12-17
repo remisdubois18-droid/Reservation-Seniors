@@ -155,10 +155,20 @@ SOURCE="$TRAVAIL/seniors-$VERSION"
 [[ -f "$SOURCE/deploy/upgrade.sh" ]] ||
     arret "L'archive ne contient pas l'outil de mise à jour (deploy/upgrade.sh)."
 
+# Empreinte du code de l'archive : la même que celle notée à l'installation (empreinte_code, scripts/lib/commun.sh).
+# Une version en service au même numéro mais au code différent (ancienne version d'essai) est remplacée.
+CODE_KIT="$(cd "$SOURCE" && find . -type f ! -path './wheels/*' ! -path './venv/*' ! -path './static_collected/*' \
+    ! -path './.git/*' ! -path './dist/*' ! -name '.empreinte-code' ! -name '*.pyc' -print0 \
+    | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)"
+CODE_EN_SERVICE="$(cat "$AVANT/.empreinte-code" 2>/dev/null || true)"
+
 # --- 3. L'application -----------------------------------------------------------------------------------------------
 APPLI="à jour"
 CODE=0
-if [[ "$EN_SERVICE" == "$VERSION" ]]; then
+if [[ "$EN_SERVICE" == "$VERSION" && "$CODE_EN_SERVICE" != "$CODE_KIT" ]]; then
+    info "La version en service porte le numéro $VERSION mais son code est différent (ancienne version d'essai) : elle est remplacée."
+fi
+if [[ "$EN_SERVICE" == "$VERSION" && "$CODE_EN_SERVICE" == "$CODE_KIT" ]]; then
     info "✓ déjà à jour : la version $VERSION est en service, l'application n'est pas réinstallée."
     APPLI="déjà à jour ($VERSION)"
 else

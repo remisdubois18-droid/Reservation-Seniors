@@ -21,6 +21,8 @@ def site(request):
                 "parametres": parametres,
                 "donnees_demo": parametres.donnees_demo,
                 "section": getattr(request, "section", ""),
+                # Aperçu « Voir comme » en cours (core/voir_comme.py) : bandeau en haut de chaque page.
+                "voir_comme": getattr(request, "voir_comme", None),
             }
         )
     return contexte

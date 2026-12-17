@@ -13,6 +13,8 @@ from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from core import voir_comme
+
 
 def sante(request):
     """Supervision : 200 si la base répond (aucune information sensible)."""
@@ -90,6 +92,8 @@ def csrf_failure(request, reason=""):
 
 
 def erreur_403(request, exception=None):
+    if isinstance(exception, voir_comme.LectureSeule):
+        return voir_comme.page_lecture_seule(request)
     return render(
         request,
         "core/erreur.html",
