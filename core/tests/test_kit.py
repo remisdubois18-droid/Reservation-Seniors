@@ -153,13 +153,13 @@ class ProcedureExploitation(SimpleTestCase):
             "seniors-@VERSION@.tar.gz": 'NOM="seniors-$VERSION"',
             "seniors-@VERSION@-source.tar.gz": 'SOURCE_NOM="$NOM-source"',
             "Seniors-mise-a-jour-automatique-@VERSION@.sh": 'SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"',
-            "DSI_Procedure-Exploitation-Seniors_v@DOCVERSION@.pdf": "fabriquer-dossier-pdf.sh",
+            "DSI_Procedure-Exploitation-Seniors_v@DOCVERSION@.docx": "fabriquer-procedure-word.sh",
         }
         for fichier in fichiers:
             with self.subTest(fichier=fichier):
                 self.assertIn(attendus.get(fichier, fichier), build)
-        pdf = (RACINE / "scripts" / "fabriquer-dossier-pdf.sh").read_text(encoding="utf-8")
-        self.assertIn('PDF="$SORTIE/DSI_Procedure-Exploitation-Seniors_v$VERSION_DOC.pdf"', pdf)
+        word = (RACINE / "scripts" / "fabriquer-procedure-word.sh").read_text(encoding="utf-8")
+        self.assertIn('DOCX="$SORTIE/DSI_Procedure-Exploitation-Seniors_v$VERSION_DOC.docx"', word)
         self.assertIn('KIT="kit-seniors-$VERSION.zip"', build)
 
     def test_rien_n_est_depose_hors_de_root(self):
@@ -313,3 +313,47 @@ class MiseAJourAutomatique(SimpleTestCase):
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 2)
             self.assertIn("NE RÉPOND PAS", resultat.stdout)
+
+
+def _outils_word():
+    return subprocess.run(  # noqa: S603
+        [BASH, str(RACINE / "scripts" / "fabriquer-procedure-word.sh"), "--verifier"],
+        capture_output=True, timeout=30, check=False,
+    ).returncode == 0
+
+
+class ProcedureEnWord(SimpleTestCase):
+    """Le document Word du kit : modifiable, à la charte (A4, en-tête et pied de page, versions cohérentes)."""
+
+    @skipUnless(_outils_word(), "pandoc ou python-docx absents (outils du poste qui construit la livraison)")
+    def test_document_word_a_la_charte(self):
+        from docx import Document  # outil de développement (requirements-dev.txt)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            resultat = subprocess.run(  # noqa: S603
+                [BASH, str(RACINE / "scripts" / "fabriquer-procedure-word.sh"), "--sortie", tmp],
+                capture_output=True, text=True, timeout=120, check=True,
+            )
+            chemin = Path(resultat.stdout.strip().splitlines()[-1])
+            version_doc = re.search(r'^version-document: "(\d+\.\d+)"$', DOSSIER.read_text(encoding="utf-8"), re.M)[1]
+            self.assertEqual(chemin.name, f"DSI_Procedure-Exploitation-Seniors_v{version_doc}.docx")
+            document = Document(str(chemin))
+            section = document.sections[0]
+            self.assertEqual((round(section.page_width.cm, 1), round(section.page_height.cm, 1)), (21.0, 29.7))
+            entete = " ".join(c.text for t in section.header.tables for c in t.rows[0].cells)
+            self.assertIn("Mairie de Montluçon", entete)
+            self.assertIn(f"Version {version_doc}", entete)
+            pied = " ".join(c.text for t in section.footer.tables for c in t.rows[0].cells)
+            self.assertIn("Usage interne", pied)
+            version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+            self.assertIn(f"Activités Seniors {version}", pied)
+            texte = "\n".join(p.text for p in document.paragraphs)
+            self.assertNotIn("@VERSION@", texte)
+            self.assertNotIn("-->", texte)
+            self.assertIn("PROCÉDURE D’EXPLOITATION", texte.replace("'", "’"))
+            titres = [p.text for p in document.paragraphs if p.style.name == "Heading 2"]
+            self.assertIn("7. Partie E — Connexion par l’annuaire de la collectivité", [t.replace("'", "’") for t in titres])
+            historique = next(t for t in document.tables if t.rows[0].cells[0].text == "Version")
+            self.assertEqual(historique.rows[1].cells[0].text, version_doc)
+            self.assertFalse([p.text for p in document.paragraphs if p.style.name == "Definition Term"],
+                             "une ligne commençant par « : » a été lue comme une définition")

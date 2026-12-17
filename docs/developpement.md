@@ -90,8 +90,7 @@ rm -rf wheels && git init && git add -A && git commit -m "Version <version> remi
    des scripts tels quels.
 3. `scripts/build_release.sh` → dans `dist/` : `seniors-<version>.tar.gz` (code, roues vérifiées),
    `seniors-<version>-source.tar.gz`, `SHA256SUMS` et **le kit à remettre**, `kit-seniors-<version>.zip` (avec la
-   procédure en PDF : pandoc, node avec playwright, pdftotext et la police Carlito ou Calibri sur le poste ; sinon
-   `--sans-dossier-pdf`, kit à ne pas remettre).
+   procédure en Word : pandoc et python-docx sur le poste ; sinon `--sans-procedure`, kit à ne pas remettre).
 4. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-automatique-<version>.sh`), ou
    `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).
 

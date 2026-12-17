@@ -26,8 +26,8 @@ pas : `docs/exploitation/procedure-mise-a-jour.md`.
   l'archive d'installation, le **code source complet** (`seniors-<version>-source.tar.gz`), `SHA256SUMS` (les deux
   archives), la **mise à jour sans question** `Seniors-mise-a-jour-automatique-<version>.sh` (empreinte de l'archive
   écrite dedans ; application puis Debian, redémarrage seulement si un nouveau noyau le demande), la **procédure
-  d'exploitation** en PDF à la charte de la DSI (`DSI_Procedure-Exploitation-Seniors_v<X.Y>.pdf`, source
-  `docs/exploitation/dossier-exploitation.md`, fabriquée par `scripts/fabriquer-dossier-pdf.sh`), les guides en texte,
+  d'exploitation** en Word, modifiable, à la charte de la DSI (`DSI_Procedure-Exploitation-Seniors_v<X.Y>.docx`,
+  source `docs/exploitation/dossier-exploitation.md`, fabriquée par `scripts/fabriquer-procedure-word.sh`), les guides en texte,
   `verifier-installation.sh`, `tester-email.sh`, `collecter-infos.sh`, le fichier de réponses `reponses-modele.conf`
   (`deploy/install.sh --modele`, rempli pour `seniors.montlucon.fr`) et `LISEZMOI.txt`.
 - **Une seule page de connexion** pour les comptes de l'annuaire et les comptes de l'application (déjà le cas, rappelé

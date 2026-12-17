@@ -28,3 +28,7 @@ openpyxl==3.1.*
 # Vérification des scripts d'exploitation (programme « shellcheck » sans paquet système) :
 #   shellcheck -x -P SCRIPTDIR scripts/lib/commun.sh deploy/*.sh scripts/*.sh
 shellcheck-py==0.10.*
+
+# Procédure d'exploitation en Word (kit remis à la DSI) :  scripts/fabriquer-procedure-word.sh
+# (avec pandoc, outil du système). Jamais sur le serveur.
+python-docx==1.2.*

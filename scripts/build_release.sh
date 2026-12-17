@@ -3,8 +3,8 @@
 # Activités Seniors — fabrique la livraison dans dist/ (sur le poste de développement, avec Internet).
 #
 #     scripts/build_release.sh                   livraison complète (dépôt git propre exigé)
-#     scripts/build_release.sh --sans-dossier-pdf
-#                                                kit SANS la procédure d'exploitation en PDF (poste sans les outils
+#     scripts/build_release.sh --sans-procedure
+#                                                kit SANS la procédure d'exploitation en Word (poste sans les outils
 #                                                ci-dessous, intégration continue) : à ne jamais remettre à la DSI
 #     scripts/build_release.sh --aide
 #
@@ -27,9 +27,9 @@
 #                                     SHA256SUMS, le script de mise à jour SANS QUESTION
 #                                     Seniors-mise-a-jour-automatique-<version>.sh (fait depuis
 #                                     scripts/mise-a-jour-automatique.sh : il contient l'empreinte de l'archive
-#                                     d'installation), la procédure d'exploitation à imprimer
-#                                     (DSI_Procedure-Exploitation-Seniors_v<X.Y>.pdf, faite par
-#                                     scripts/fabriquer-dossier-pdf.sh), les guides en texte (PROCEDURE-INSTALLATION.md,
+#                                     d'installation), la procédure d'exploitation en Word, modifiable
+#                                     (DSI_Procedure-Exploitation-Seniors_v<X.Y>.docx, faite par
+#                                     scripts/fabriquer-procedure-word.sh), les guides en texte (PROCEDURE-INSTALLATION.md,
 #                                     GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ANNUAIRE.md,
 #                                     GUIDE-ADMINISTRATEUR.md), les outils sans effet sur le serveur
 #                                     verifier-installation.sh, tester-email.sh, collecter-infos.sh et
@@ -38,12 +38,12 @@
 #                                     deploy/install.sh --modele) et LISEZMOI.txt.
 #
 # Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
-# version reconstruite donne les mêmes archives (dates figées à celle du dernier commit) ; le PDF, lui, porte sa date
-# de fabrication : l'empreinte du kit change donc à chaque construction, pas celles des archives.
+# version reconstruite donne les mêmes archives (dates figées à celle du dernier commit) ; le document Word, lui, porte
+# sa date de fabrication : l'empreinte du kit change donc à chaque construction, pas celles des archives.
 #
-# Procédure d'exploitation : docs/exploitation/dossier-exploitation.md, mise en PDF selon la charte documentaire de la
-# DSI. Outils nécessaires sur le poste qui construit : pandoc, node avec playwright, pdftotext, la police Calibri ou
-# Carlito ; absents, la construction s'arrête au début (sauf avec --sans-dossier-pdf).
+# Procédure d'exploitation : docs/exploitation/dossier-exploitation.md, mise en Word selon la charte documentaire de la
+# DSI. Outils nécessaires sur le poste qui construit : pandoc et python-docx (requirements-dev.txt) ; absents, la
+# construction s'arrête au début (sauf avec --sans-procedure).
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
 # « sha256sum -c SHA256SUMS » répond OK pour chaque archive, et le script de mise à jour vérifie l'archive avec
@@ -53,10 +53,10 @@ set -Eeuo pipefail
 umask 022
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-DOSSIER_PDF=1
+PROCEDURE=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --sans-dossier-pdf) DOSSIER_PDF=0; shift ;;
+        --sans-procedure) PROCEDURE=0; shift ;;
         -h | --aide | --help) sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --aide)." >&2; exit 1 ;;
     esac
@@ -71,13 +71,13 @@ for obligatoire in LICENSE THIRD-PARTY-NOTICES.md docs/juridique/convention-mise
 done
 VERSION="$(tr -d '[:space:]' < VERSION)"
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || { echo "VERSION invalide : « $VERSION »." >&2; exit 1; }
-if [[ "$DOSSIER_PDF" == "1" ]]; then
+if [[ "$PROCEDURE" == "1" ]]; then
     # Vérifié dès le début : inutile de télécharger les roues pour s'arrêter à la fin.
-    scripts/fabriquer-dossier-pdf.sh --verifier || { echo "La procédure d'exploitation en PDF ne peut pas être" \
-        "fabriquée sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf" \
+    scripts/fabriquer-procedure-word.sh --verifier || { echo "La procédure d'exploitation en Word ne peut pas être" \
+        "fabriquée sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-procedure" \
         "(kit à ne pas remettre à la DSI)." >&2; exit 1; }
 else
-    echo " /!\\ --sans-dossier-pdf : le kit n'aura PAS la procédure d'exploitation en PDF. Ne le remettez pas à la DSI." >&2
+    echo " /!\\ --sans-procedure : le kit n'aura PAS la procédure d'exploitation. Ne le remettez pas à la DSI." >&2
 fi
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
 export SOURCE_DATE_EPOCH
@@ -150,12 +150,12 @@ cp docs/utilisateur/guide-administrateur.md "$KIT_DOSSIER/GUIDE-ADMINISTRATEUR.m
 bash deploy/install.sh --modele > "$KIT_DOSSIER/reponses-modele.conf"
 grep -q '^NOM_DU_SITE=' "$KIT_DOSSIER/reponses-modele.conf" \
     || { echo "Modèle du fichier de réponses vide ou incomplet (deploy/install.sh --modele)." >&2; exit 1; }
-PDF_NOM="la procédure d'exploitation en PDF"
-if [[ "$DOSSIER_PDF" == "1" ]]; then
-    PDF="$(scripts/fabriquer-dossier-pdf.sh --sortie "$TRAVAIL/pdf" | tail -n 1)"
-    [[ -f "$PDF" ]] || { echo "Procédure d'exploitation en PDF non fabriquée (scripts/fabriquer-dossier-pdf.sh)." >&2; exit 1; }
-    cp "$PDF" "$KIT_DOSSIER/"
-    PDF_NOM="$(basename "$PDF")"
+PROCEDURE_NOM="la procédure d'exploitation en Word"
+if [[ "$PROCEDURE" == "1" ]]; then
+    DOCX="$(scripts/fabriquer-procedure-word.sh --sortie "$TRAVAIL/procedure" | tail -n 1)"
+    [[ -f "$DOCX" ]] || { echo "Procédure d'exploitation non fabriquée (scripts/fabriquer-procedure-word.sh)." >&2; exit 1; }
+    cp "$DOCX" "$KIT_DOSSIER/"
+    PROCEDURE_NOM="$(basename "$DOCX")"
 fi
 cat > "$KIT_DOSSIER/LISEZMOI.txt" <<EOF
 Activités Seniors $VERSION : le kit complet
@@ -164,7 +164,7 @@ Activités Seniors $VERSION : le kit complet
 Site : seniors.montlucon.fr. Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf. Sur le
 serveur, il se copie dans /root et se décompresse dans /root/kit-seniors-$VERSION ; rien n'est rangé ailleurs.
 
-À suivre étape par étape : $PDF_NOM (à imprimer).
+À suivre étape par étape : $PROCEDURE_NOM (Word, modifiable, à imprimer).
   Partie A : mettre à jour sans rien effacer (cas normal)
   Partie B : tout effacer et réinstaller
   Partie C : installer sur un serveur neuf
