@@ -157,7 +157,7 @@ if [[ -n "$RELAIS" ]]; then
         && [[ "$PLUS_VUE" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd][0-9a-f]{2}:) ]]; then
         echo "[À VOIR]  $NB_PLUS_VUE visites sur $NB_VISITES viennent de $PLUS_VUE (adresse interne, non déclarée)."
         echo "          Si c'est l'adresse du relais, elle est mal déclarée (déclarée : $RELAIS) : tous les visiteurs"
-        echo "          auraient la même adresse. Corriger : relancer ./deploy/install.sh avec $PLUS_VUE."
+        echo "          auraient la même adresse. Corriger : relancer ./deploy/assistant.sh avec $PLUS_VUE."
     fi
 else
     # --resolve : on interroge ce serveur-ci même si le DNS ne connaît pas encore le nom ; -k : certificat de test accepté.

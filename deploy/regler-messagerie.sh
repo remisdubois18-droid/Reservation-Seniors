@@ -3,8 +3,8 @@
 # Activités Seniors — envoi des e-mails (relais SMTP de la collectivité).
 #
 # À lancer en root (sans sudo : « su - » d'abord), depuis le dossier de l'archive décompressée ou depuis
-# /opt/seniors/current, sur un serveur où Activités Seniors est déjà installé (./deploy/install.sh) :
-#     ./deploy/messagerie.sh
+# /opt/seniors/current, sur un serveur où Activités Seniors est déjà installé (./deploy/assistant.sh) :
+#     ./deploy/regler-messagerie.sh
 #
 # Serveur du relais, port, identifiant et mot de passe (saisie masquée ; Entrée garde celui en place), adresse et nom
 # de l'expéditeur, puis e-mail de test (scripts/tester-email.sh). Si le test échoue, les réglages d'avant peuvent

@@ -27,6 +27,9 @@ REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT 
     LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_SANS_CHIFFREMENT LDAP_IP LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
     LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
     ADMIN_EMAIL ADMIN_NOM RELAIS CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
+# Réponses qui désignent une personne : lues (fichier modèle rempli pour --oui) mais jamais écrites dans le fichier
+# gardé sur le serveur, et jamais pré-remplies dans les questions.
+REPONSES_PERSONNELLES=(ADMIN_EMAIL ADMIN_NOM LDAP_TEST)
 # Réglages de seniors.env repris par les questions (jamais recopiés comme « supplémentaires »).
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
 SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_TLS \
@@ -101,6 +104,13 @@ lire_reponses() {
     for cle in "${REPONSES_CLES[@]}"; do
         printf -v "R_$cle" '%s' "$(valeur_dans "$fichier" "$cle")"
     done
+    # Questions posées à l'écran : l'adresse et le nom d'une personne ne sont jamais pré-remplis (même si un fichier
+    # d'une version précédente les contient). Avec --oui, le fichier modèle rempli par la DSI fait foi.
+    if [[ "${OUI:-0}" != "1" ]]; then
+        for cle in "${REPONSES_PERSONNELLES[@]}"; do
+            printf -v "R_$cle" '%s' ""
+        done
+    fi
     local -a annuaire=()
     while IFS= read -r ligne; do
         if [[ "$ligne" =~ ^SENIORS_LDAP_[A-Z_]+= ]]; then
@@ -213,6 +223,9 @@ ecrire_reponses() {
             echo "# Écrit le $(date '+%d/%m/%Y à %H:%M')."
             for cle in "${REPONSES_CLES[@]}"; do
                 valeur="R_$cle"
+                # Personne (premier administrateur, adresse de l'essai de l'annuaire) : jamais gardée, jamais
+                # proposée à l'installation suivante.
+                if [[ " ${REPONSES_PERSONNELLES[*]} " == *" $cle "* ]]; then echo "$cle="; continue; fi
                 echo "$cle=${!valeur:-}"
             done
             if [[ ${#R_SUPPLEMENTAIRES[@]} -gt 0 ]]; then
@@ -227,7 +240,7 @@ ecrire_reponses() {
 }
 
 # --- Reprise des réglages de l'annuaire de Rendevo (le site du conservatoire) ------------------------------------
-# « On utilise les mêmes informations » : deploy/annuaire.sh --depuis-conservatoire lit les réglages RESCO_LDAP_* de
+# « On utilise les mêmes informations » : deploy/regler-annuaire.sh --depuis-conservatoire lit les réglages RESCO_LDAP_* de
 # Rendevo, soit dans /etc/resco/resco.env (Rendevo installé sur ce serveur), soit dans le fichier écrit par
 # scripts/exporter-annuaire-conservatoire.sh sur le serveur du conservatoire puis copié ici.
 

@@ -234,7 +234,7 @@ afficher_infos_relais() {
     else
         echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
         echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
-        echo "  ./deploy/ouverture.sh avec l'adresse du relais (docs/exploitation/installation.md)."
+        echo "  ./deploy/regler-ouverture.sh avec l'adresse du relais (docs/exploitation/installation.md)."
     fi
 }
 

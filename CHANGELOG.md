@@ -2,7 +2,26 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [1.2.0] — 2026-12-14
+## [1.0.0] — 2026-12-17
+
+**Version stable, base de référence.** Les versions d'essai numérotées 1.0.0, 1.1.0 et 1.2.0 (ci-dessous, rc1 à rc3)
+sont regroupées ici ; la numérotation repart de 1.0.0, comme pour Rendevo (le site du conservatoire).
+
+- **Kit identique à celui du conservatoire** : `kit-seniors-1.0.0.zip`, rangé en deux parties, `serveur/` (archive
+  d'installation, mise à jour sans question, `seniors-fiche-infos.sh`, fichier de réponses, `SHA256SUMS`) et
+  `documentation/` (procédure d'exploitation en Word, guides, code source).
+- **Mêmes scripts que le conservatoire** : `deploy/assistant.sh` (installation complète), `deploy/regler-systeme.sh`
+  (nouveau : système seul), `deploy/regler-annuaire.sh`, `deploy/regler-ouverture.sh` (certificat compris) et
+  `deploy/regler-messagerie.sh` ; `seniors-fiche-infos.sh` relève la fiche des valeurs propres à Montluçon.
+- **Procédure d'exploitation en Word** (`PRJ-RESSE-Procedure-Exploitation-v1.0.docx`), modifiable, sur le modèle
+  validé pour le conservatoire.
+- **Kit renommé `kit-RESSE-<version>.zip`** (dossier `kit-RESSE-<version>/`), comme demandé par la DSI ; procédure
+  Word (groupe CN=GG_RESSE complété par la DSI), guides et scripts mis au nouveau nom.
+- **Premier administrateur jamais pré-rempli** : son adresse e-mail et son nom (et l'adresse de l'essai de l'annuaire)
+  ne sont plus gardés dans `/root/seniors-installation.conf` ni proposés à l'écran, même s'ils sont dans un fichier
+  d'une version précédente ; ils se tapent à chaque installation. Avec `--oui`, le fichier de réponses rempli fait foi.
+
+## [1.0.0-rc3] — 2026-12-14 (numérotée 1.2.0 pendant les essais)
 
 **Annuaire LDAP aligné sur le conservatoire et scripts séparés après l'installation.** Aucune migration de la base :
 la mise à jour depuis 1.1.0 se fait avec `deploy/upgrade.sh`, le retour en arrière avec `deploy/rollback.sh`. Pas à
@@ -21,10 +40,22 @@ pas : `docs/exploitation/procedure-mise-a-jour.md`.
   `RESCO_LDAP_*` de Rendevo, sauf le groupe des agents autorisés (propre au service senior, demandé) (même serveur, ou fichier exporté par `scripts/exporter-annuaire-conservatoire.sh` sur le
   serveur du conservatoire, à supprimer après usage), serveur de secours compris. `deploy/desinstaller.sh` retire les
   lignes « Activités Seniors » de `/etc/hosts`.
+- **Un seul kit, comme pour le conservatoire** : `scripts/build_release.sh` fabrique `kit-seniors-<version>.zip`, à
+  copier dans `/root` du serveur et à décompresser dans `/root/kit-seniors-<version>` (rien ailleurs). Il contient
+  l'archive d'installation, le **code source complet** (`seniors-<version>-source.tar.gz`), `SHA256SUMS` (les deux
+  archives), la **mise à jour sans question** `Seniors-mise-a-jour-automatique-<version>.sh` (empreinte de l'archive
+  écrite dedans ; application puis Debian, redémarrage seulement si un nouveau noyau le demande), la **procédure
+  d'exploitation** en Word, modifiable, à la charte de la DSI (`DSI_Procedure-Exploitation-Seniors_v<X.Y>.docx`,
+  source `docs/exploitation/dossier-exploitation.md`, fabriquée par `scripts/fabriquer-procedure-word.sh`), les guides en texte,
+  `verifier-installation.sh`, `tester-email.sh`, `collecter-infos.sh`, le fichier de réponses `reponses-modele.conf`
+  (`deploy/install.sh --modele`, rempli pour `seniors.montlucon.fr`) et `LISEZMOI.txt`.
+- **Une seule page de connexion** pour les comptes de l'annuaire et les comptes de l'application (déjà le cas, rappelé
+  dans la procédure) : le mode de connexion de chaque compte, choisi par l'administrateur, dit quel mot de passe est
+  vérifié.
 - **`scripts/collecter-infos.sh`** : relevé en lecture seule de l'état d'un serveur (versions, réglages sans les
   secrets, site, ouverture, annuaire, messagerie) à transmettre pour préparer une intervention.
 
-## [1.1.0] — 2026-12-10
+## [1.0.0-rc2] — 2026-12-10 (numérotée 1.1.0 pendant les essais)
 
 **Durée de conservation des données des participants et page « Vos données personnelles »**, demandées par le
 délégué à la protection des données. La base change peu (migration 0026 : nombres gardés d'une séance sans les noms,
@@ -51,7 +82,7 @@ Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
 - **Commande `purger_donnees --essai`** : dit ce qui serait effacé, sans rien modifier ; `deploy/upgrade.sh` l'affiche
   en fin de mise à jour.
 
-## [1.0.0] — 2026-12-08
+## [1.0.0-rc1] — 2026-12-08 (numérotée 1.0.0 pendant les essais)
 
 **Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy
 Manager) et annuaire de la collectivité réglé par l'installation. La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique

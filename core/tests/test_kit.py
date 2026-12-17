@@ -1,0 +1,439 @@
+"""Kit remis à la DSI (kit-RESSE-<version>.zip) et procédure d'exploitation qui le décrit.
+
+- la procédure (docs/exploitation/dossier-exploitation.md) : versions cohérentes, sommaire qui mène à ses titres,
+  messages cités qui existent mot pour mot dans les scripts et les écrans, fichiers de l'annexe 1 mis dans le kit par
+  scripts/build_release.sh ;
+- le modèle du fichier de réponses (deploy/install.sh --modele) : les mêmes clés que l'installation, rempli pour
+  seniors.montlucon.fr ;
+- le script de mise à jour sans question (scripts/mise-a-jour-automatique.sh) : le modèle refuse de servir ; une fois
+  rempli, il refuse une archive abîmée, ne réinstalle pas la version en service, et met à jour sinon (essais en root
+  seulement : le script l'exige).
+"""
+
+import hashlib
+import os
+import re
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+from unittest import skipUnless
+
+from django.test import SimpleTestCase
+
+from core.tests.test_relais import BASH, RACINE, bash
+
+DOSSIER = RACINE / "docs" / "exploitation" / "dossier-exploitation.md"
+BUILD = RACINE / "scripts" / "build_release.sh"
+AUTO = RACINE / "scripts" / "mise-a-jour-automatique.sh"
+FICHIERS_DU_CODE = [
+    *sorted((RACINE / "deploy").glob("*.sh")),
+    *sorted((RACINE / "scripts").glob("*.sh")),
+    *sorted((RACINE / "scripts" / "lib").glob("*.sh")),
+    *sorted(RACINE.glob("*/management/commands/*.py")),
+    *sorted(RACINE.glob("*/*.py")),
+    *sorted(RACINE.glob("*/templates/**/*.html")),
+    *sorted(RACINE.glob("*/templates/**/*.txt")),
+]
+
+# Messages affichés par les scripts ou les écrans, cités tels quels dans la procédure.
+MESSAGES = [
+    "Activités Seniors : mise à jour automatique vers la version",
+    "(empreinte conforme).",
+    "Version en service :",
+    "Kit trouvé, mais pas celui attendu",
+    "Activités Seniors n'est pas installé sur ce serveur",
+    "✓ déjà à jour",
+    "Bilan de la mise à jour automatique :",
+    "Mise à jour automatique terminée.",
+    "INTERVENTION nécessaire",
+    "Journal de cette mise à jour :",
+    "remise en service",
+    "base de données déjà modifiée par la",
+    "est plus ancien que la version en service",
+    "Une mise à jour est déjà en cours sur ce serveur",
+    "NE RÉPOND PAS",
+    "Mise à jour vers",
+    "Conservation des données des participants, cette nuit à 0 h 20 (définitif) :",
+    "Ce script doit être lancé en root",
+    "Version installée :",
+    "Pour confirmer, tapez",
+    "(autre chose = annuler) :",
+    "Activités Seniors est désinstallé : plus aucune donnée de l'application sur ce serveur.",
+    "Annulé : rien n'a été supprimé.",
+    "Pour réinstaller (les réglages gardés seront proposés)",
+    "Installer ces mises à jour maintenant ?",
+    "L'application peut s'interrompre une minute.",
+    "Debian est à jour : aucune mise à jour en attente.",
+    "Les dépôts de Debian ne répondent pas",
+    "Correctifs automatiques    : actifs (chaque matin)",
+    "Correctifs automatiques    : NON actifs",
+    "Redémarrage du serveur     : ",
+    "Un autre réglage",
+    "Serveur du relais (vide = régler plus tard)",
+    "Port (587 = STARTTLS, 465 = SSL, 25 = sans chiffrement)",
+    "Mot de passe du relais (saisie masquée",
+    "Adresse d'expédition",
+    "Nom affiché de l'expéditeur",
+    "Adresse IP du relais de la DSI placé devant ce serveur (Entrée = aucun)",
+    "Le garder ?",
+    "Votre choix [1/2/3]",
+    "Son adresse e-mail professionnelle",
+    "Lancer l'installation ? o = oui, c = corriger une réponse, a = abandonner",
+    "Vérifications réussies",
+    "Installation terminée : https://",
+    "Fichier introuvable ou illisible",
+    "Corriger les réglages de la messagerie et réessayer ?",
+    "Activités Seniors : ouverture sur l'extérieur",
+    "Adresse invalide",
+    "Rien à changer : le site est déjà ouvert ainsi.",
+    "Informations à donner à la personne qui gère le relais (Nginx Proxy Manager) :",
+    "Nom du site (Domain Names)",
+    "Adresse du serveur (Forward Hostname / IP)",
+    "Écrit : ",
+    "Réglages de Rendevo (le site du conservatoire) repris de",
+    "Groupe des agents autorisés",
+    "Adresse pour l'essai",
+    "Enregistrer ? o = oui, c = corriger une réponse, a = abandonner [o/c/a]",
+    "trouvée dans l'annuaire",
+    "Connexion par l'annuaire prête : l'administrateur peut rattacher les comptes des agents.",
+    "Liaison SANS chiffrement",
+    "Réglages du conservatoire introuvables",
+    "est une adresse IP",
+    "Corriger les réglages de l'annuaire et réessayer ?",
+    "L'annuaire ne répond pas",
+    "Annuaire de la collectivité (mot de passe Windows)",
+    "Adresse e-mail ou mot de passe incorrect.",
+    "L’annuaire de la collectivité ne répond pas.",
+    "Votre accès à Activités Seniors",
+    "Votre mot de passe est enregistré",
+    "Réinitialiser la double authentification",
+    "Lien pour choisir le mot de passe",
+    "Fiche écrite dans :",
+]
+
+
+def texte_du_code():
+    return "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in FICHIERS_DU_CODE if f.is_file())
+
+
+class ProcedureExploitation(SimpleTestCase):
+    def setUp(self):
+        self.texte = DOSSIER.read_text(encoding="utf-8")
+
+    def test_versions_coherentes(self):
+        version = re.search(r'^version-document: "(\d+\.\d+)"$', self.texte, re.M).group(1)
+        historique = self.texte.split("::: {.tableau .historique}", 1)[1].split(":::", 1)[0]
+        premiere = [ligne for ligne in historique.splitlines() if ligne.startswith("|")][2]
+        self.assertTrue(premiere.startswith(f"| {version} "), premiere)
+        self.assertIn("## 1. Ce qui change dans la version @VERSION@ {#change}", self.texte)
+        self.assertLessEqual(set(re.findall(r"@[A-Z]+@", self.texte)), {"@VERSION@", "@DOCVERSION@"})
+        self.assertIn("@VERSION@", self.texte)
+
+    def test_sommaire_mene_aux_titres(self):
+        sommaire = self.texte.split("::: sommaire", 1)[1].split(":::", 1)[0]
+        liens = re.findall(r"\]\(#([a-z0-9-]+)\)", sommaire)
+        self.assertGreaterEqual(len(liens), 10)
+        for ident in liens:
+            self.assertRegex(self.texte, rf"(?m)^## .*\{{#{ident}( [^}}]*)?\}}$", f"aucun titre {{#{ident}}}")
+
+    def test_messages_cites_existent_dans_le_code(self):
+        code = texte_du_code()
+        # Lignes de la procédure recollées : un message peut y être coupé en fin de ligne.
+        procedure = re.sub(r"[ \t]*\n[ \t]*", " ", self.texte)
+        for message in MESSAGES:
+            with self.subTest(message=message):
+                self.assertIn(message, procedure, "message absent de la procédure (liste à tenir à jour)")
+                self.assertIn(message, code, "message cité par la procédure mais absent des scripts et des écrans")
+
+    def test_fichiers_de_l_annexe_mis_dans_le_kit(self):
+        annexe = self.texte.split("{#annexe-1", 1)[1].split("## Annexe 2", 1)[0]
+        fichiers = re.findall(r"(?m)^\| `([^`]+)`", annexe)
+        self.assertGreaterEqual(len(fichiers), 13)
+        build = BUILD.read_text(encoding="utf-8")
+        attendus = {
+            "seniors-@VERSION@.tar.gz": 'NOM="seniors-$VERSION"',
+            "seniors-@VERSION@-source.tar.gz": 'SOURCE_NOM="$NOM-source"',
+            "Seniors-mise-a-jour-automatique-@VERSION@.sh": 'SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"',
+            "PRJ-RESSE-Procedure-Exploitation-v1.0.docx": 'PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"',
+        }
+        for chemin in fichiers:
+            fichier = chemin.rsplit("/", 1)[-1]
+            with self.subTest(fichier=chemin):
+                self.assertIn(attendus.get(fichier, fichier), build)
+        word = (RACINE / "scripts" / "fabriquer-procedure-word.sh").read_text(encoding="utf-8")
+        self.assertIn('DOCX="$SORTIE/DSI_Procedure-Exploitation-Seniors_v$VERSION_DOC.docx"', word)
+        self.assertIn('KIT="kit-RESSE-$VERSION.zip"', build)
+
+    def test_kit_range_en_deux_parties_comme_le_conservatoire(self):
+        # Même forme que le kit de Rendevo : serveur/ (ce qui sert sur le serveur) et documentation/ (ce qui se lit).
+        build = BUILD.read_text(encoding="utf-8")
+        self.assertIn('KIT_SERVEUR="$KIT_DOSSIER/serveur"', build)
+        self.assertIn('KIT_DOC="$KIT_DOSSIER/documentation"', build)
+        self.assertIn('"$KIT_SERVEUR/seniors-fiche-infos.sh"', build)
+        self.assertIn('"$KIT_DOC/code-source/"', build)
+        annexe = self.texte.split("{#annexe-1", 1)[1].split("## Annexe 2", 1)[0]
+        for chemin in ("serveur/seniors-fiche-infos.sh", "serveur/SHA256SUMS", "documentation/GUIDE-INSTALLATION-SIMPLE.md"):
+            self.assertIn(f"`{chemin}`", annexe)
+        for script in ("assistant.sh", "regler-systeme.sh", "regler-annuaire.sh", "regler-ouverture.sh"):
+            self.assertTrue((RACINE / "deploy" / script).is_file(), script)
+
+    def test_rien_n_est_depose_hors_de_root(self):
+        # Les fichiers copiés par la personne vont dans /root/ ; la procédure ne fait rien déposer ailleurs.
+        for ligne in self.texte.splitlines():
+            if ligne.startswith("**Faire :**") and "copier" in ligne and "/root/" not in ligne:
+                self.assertNotRegex(ligne, r"dans `/(?!root)", ligne)
+
+
+class ScriptsDuKit(SimpleTestCase):
+    def test_aides_et_refus_hors_root(self):
+        for script in (RACINE / "scripts" / "seniors-fiche-infos.sh", RACINE / "deploy" / "regler-systeme.sh",
+                       RACINE / "deploy" / "assistant.sh"):
+            with self.subTest(script=script.name):
+                aide = subprocess.run([BASH, str(script), "--aide"], capture_output=True, text=True,  # noqa: S603
+                                      timeout=30, check=True)
+                self.assertIn("Activités Seniors" if script.name != "seniors-fiche-infos.sh" else "Montluçon",
+                              aide.stdout)
+        if os.geteuid() != 0:
+            refus = subprocess.run([BASH, str(RACINE / "scripts" / "seniors-fiche-infos.sh")],  # noqa: S603
+                                   capture_output=True, text=True, timeout=30, check=False)
+            self.assertEqual(refus.returncode, 1)
+            self.assertIn("À lancer en root", refus.stderr)
+
+    @skipUnless(os.geteuid() == 0, "essai en root seulement")
+    def test_fiche_sans_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp) / "opt"
+            (racine / "current").mkdir(parents=True)
+            (racine / "current" / "VERSION").write_text("1.0.0\n")
+            env = Path(tmp) / "seniors.env"
+            env.write_text(
+                "SENIORS_SITE_URL=https://seniors.montlucon.fr\nSENIORS_SMTP_HOST=mail.montlucon.com\n"
+                "SENIORS_SMTP_PASSWORD=secret-a-ne-pas-montrer\nSENIORS_LDAP_URI=ldap://dc01.montlucon.local:389\n"
+                "SENIORS_LDAP_TLS=non\nSENIORS_LDAP_BIND_PASSWORD=autre-secret\n"
+            )
+            resultat = subprocess.run(  # noqa: S603
+                [BASH, str(RACINE / "scripts" / "seniors-fiche-infos.sh")], capture_output=True, text=True,
+                timeout=60, check=False,
+                env={**os.environ, "SENIORS_FICHE_ENV": str(env), "SENIORS_FICHE_RACINE": str(racine),
+                     "SENIORS_FICHE_SORTIE": tmp},
+            )
+            self.assertEqual(resultat.returncode, 0, resultat.stderr)
+            self.assertIn("seniors.montlucon.fr", resultat.stdout)
+            self.assertIn("Connexion sans chiffrement décidée par la DSI", resultat.stdout)
+            self.assertIn("Fiche écrite dans :", resultat.stdout)
+            self.assertNotIn("secret", resultat.stdout)
+
+
+class ModeleDesReponses(SimpleTestCase):
+    def test_memes_cles_que_l_installation_et_site_rempli(self):
+        modele = subprocess.run(  # noqa: S603
+            [BASH, str(RACINE / "deploy" / "install.sh"), "--modele"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout
+        cles = re.findall(r"(?m)^([A-Z_]+)=", modele)
+        self.assertEqual(cles, bash('printf "%s\\n" "${REPONSES_CLES[@]}"').split())
+        self.assertIn("NOM_DU_SITE=seniors.montlucon.fr\n", modele)
+        self.assertNotRegex(modele, r"(?m)^[A-Z_]*(PASSWORD|MDP)[A-Z_]*=")
+        with tempfile.NamedTemporaryFile("w", suffix=".conf", encoding="utf-8") as fichier:
+            fichier.write(modele)
+            fichier.flush()
+            lu = bash('lire_reponses "$1"; echo "$R_NOM_DU_SITE|$R_COLLECTIVITE|$R_EXPEDITEUR_NOM"', fichier.name)
+        self.assertEqual(lu.strip(), "seniors.montlucon.fr|Ville de Montluçon|Service Seniors")
+
+
+class MiseAJourAutomatique(SimpleTestCase):
+    def test_le_modele_refuse_de_servir(self):
+        resultat = subprocess.run([BASH, str(AUTO)], capture_output=True, text=True, timeout=30, check=False)  # noqa: S603
+        self.assertEqual(resultat.returncode, 1)
+        self.assertIn("modèle des scripts de mise à jour", resultat.stderr)
+
+    def test_aide(self):
+        resultat = subprocess.run([BASH, str(AUTO), "--aide"], capture_output=True, text=True, timeout=30, check=True)  # noqa: S603
+        self.assertIn("SANS AUCUNE QUESTION", resultat.stdout)
+
+    # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
+
+    def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False):
+        """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
+        racine = dossier / "opt"
+        (racine / "releases" / en_service).mkdir(parents=True)
+        (racine / "releases" / en_service / "VERSION").write_text(en_service + "\n")
+        (racine / "current").symlink_to(racine / "releases" / en_service)
+        source = dossier / "construction" / "seniors-9.9.9"
+        (source / "deploy").mkdir(parents=True)
+        (source / "scripts").mkdir()
+        if upgrade_reussit:
+            corps = (f'mkdir -p "{racine}/releases/9.9.9" && echo 9.9.9 > "{racine}/releases/9.9.9/VERSION"\n'
+                     f'ln -sfn "{racine}/releases/9.9.9" "{racine}/current"\n'
+                     'echo " ok Mise à jour vers 9.9.9 terminée." >&2\n')
+        else:
+            repere = f'echo 9.9.9 > "{racine}/.base-modifiee-par-maj"\n' if base_modifiee else ""
+            corps = f'{repere}echo "ÉCHEC Mise à jour annulée." >&2; exit 1\n'
+        (source / "deploy" / "upgrade.sh").write_text(f'[[ "$1" == --oui ]] || exit 9\n{corps}')
+        debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
+        (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
+            f'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n{debian}')
+        kit = dossier / "kit"
+        kit.mkdir()
+        archive = kit / "seniors-9.9.9.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(source, arcname="seniors-9.9.9")
+        empreinte = hashlib.sha256(archive.read_bytes()).hexdigest()
+        script = kit / "Seniors-mise-a-jour-automatique-9.9.9.sh"
+        script.write_text(AUTO.read_text(encoding="utf-8").replace("@VERSION@", "9.9.9").replace("@EMPREINTE@", empreinte))
+        env = {**os.environ, "SENIORS_RACINE": str(racine), "SENIORS_KIT_DOSSIERS": str(dossier / "vide"),
+               "SENIORS_MAJ_TRAVAIL": str(dossier / "travail"), "SENIORS_MAJ_JOURNAUX": str(dossier / "journaux")}
+        return script, env, racine, archive
+
+    def _lancer(self, script, env):
+        return subprocess.run(  # noqa: S603
+            [BASH, str(script), "--sans-redemarrage"], capture_output=True, text=True, timeout=60, env=env,
+            stdin=subprocess.DEVNULL, check=False,
+        )
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_mise_a_jour_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp))
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertIn("(empreinte conforme).", resultat.stdout)
+            self.assertIn("Application            : mise à jour vers 9.9.9", resultat.stdout)
+            self.assertIn("Mise à jour automatique terminée.", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "9.9.9")
+            self.assertEqual(len(list((Path(tmp) / "journaux").iterdir())), 1)
+            laisses = [f.name for f in (Path(tmp) / "travail").iterdir() if f.name != ".verrou"]
+            self.assertEqual(laisses, [], "dossier de travail laissé")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_archive_abimee_refusee_sans_rien_changer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, archive = self._preparer(Path(tmp))
+            with archive.open("ab") as fichier:
+                fichier.write(b"abime")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("Kit trouvé, mais pas celui attendu", resultat.stdout)
+            self.assertIn("Rien n'a été modifié.", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_version_deja_en_service_pas_reinstallee(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, _, _ = self._preparer(Path(tmp), en_service="9.9.9")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertIn("✓ déjà à jour", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_echec_avec_ancienne_version_remise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), upgrade_reussit=False)
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("ancienne version 0.2.3 remise en service", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_serveur_sans_application(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp))
+            (racine / "current").unlink()
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("Activités Seniors n'est pas installé sur ce serveur", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_kit_plus_ancien_refuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), en_service="10.0.0")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("est plus ancien que la version en service", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "10.0.0")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_echec_apres_changement_de_la_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), upgrade_reussit=False, base_modifiee=True)
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 2)
+            self.assertIn("base de données déjà modifiée par la 9.9.9", resultat.stdout)
+            self.assertIn("INTERVENTION nécessaire", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_application_qui_ne_repond_plus_apres_debian(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, _, _ = self._preparer(Path(tmp), debian_ko=True)
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 2)
+            self.assertIn("NE RÉPOND PAS", resultat.stdout)
+
+
+def _outils_word():
+    return subprocess.run(  # noqa: S603
+        [BASH, str(RACINE / "scripts" / "fabriquer-procedure-word.sh"), "--verifier"],
+        capture_output=True, timeout=30, check=False,
+    ).returncode == 0
+
+
+class ProcedureDuKit(SimpleTestCase):
+    """La procédure remise dans le kit : au format validé pour Rendevo, aux valeurs du site senior."""
+
+    def test_procedure_au_numero_du_kit_et_sans_trace_du_conservatoire(self):
+        chemin = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
+        with zipfile.ZipFile(chemin) as z:
+            texte = re.sub(r"<[^>]+>", "", z.read("word/document.xml").decode("utf-8"))
+            entete = " ".join(
+                re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8")) for n in z.namelist() if "header" in n
+            )
+        version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(f"kit-RESSE-{version}.zip", texte)
+        self.assertIn("seniors.montlucon.fr", texte)
+        self.assertIn("PRJ-RESSE", texte)
+        self.assertIn("Mairie de Montluçon", entete)
+        for etape in ("A1", "A6", "C1", "C9", "B1", "B11", "D1", "D2", "E1", "E2", "F1", "F2"):
+            self.assertIn(etape, texte)
+        for trace in ("Rendevo", "resco-", "planning-des-messagers", "permanences", "conservatoire", "GG_RESCO"):
+            self.assertNotIn(trace, texte)
+        build = BUILD.read_text(encoding="utf-8")
+        self.assertIn('PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"', build)
+
+
+class ProcedureEnWord(SimpleTestCase):
+    """Le document Word du kit : modifiable, à la charte (A4, en-tête et pied de page, versions cohérentes)."""
+
+    @skipUnless(_outils_word(), "pandoc ou python-docx absents (outils du poste qui construit la livraison)")
+    def test_document_word_a_la_charte(self):
+        from docx import Document  # outil de développement (requirements-dev.txt)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            resultat = subprocess.run(  # noqa: S603
+                [BASH, str(RACINE / "scripts" / "fabriquer-procedure-word.sh"), "--sortie", tmp],
+                capture_output=True, text=True, timeout=120, check=True,
+            )
+            chemin = Path(resultat.stdout.strip().splitlines()[-1])
+            version_doc = re.search(r'^version-document: "(\d+\.\d+)"$', DOSSIER.read_text(encoding="utf-8"), re.M)[1]
+            self.assertEqual(chemin.name, f"DSI_Procedure-Exploitation-Seniors_v{version_doc}.docx")
+            document = Document(str(chemin))
+            section = document.sections[0]
+            self.assertEqual((round(section.page_width.cm, 1), round(section.page_height.cm, 1)), (21.0, 29.7))
+            entete = " ".join(c.text for t in section.header.tables for c in t.rows[0].cells)
+            self.assertIn("Mairie de Montluçon", entete)
+            self.assertIn(f"Version {version_doc}", entete)
+            pied = " ".join(c.text for t in section.footer.tables for c in t.rows[0].cells)
+            self.assertIn("Usage interne", pied)
+            version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+            self.assertIn(f"Activités Seniors {version}", pied)
+            texte = "\n".join(p.text for p in document.paragraphs)
+            self.assertNotIn("@VERSION@", texte)
+            self.assertNotIn("-->", texte)
+            self.assertIn("PROCÉDURE D’EXPLOITATION", texte.replace("'", "’"))
+            titres = [p.text for p in document.paragraphs if p.style.name == "Heading 2"]
+            self.assertIn("7. Partie E — Connexion par l’annuaire de la collectivité", [t.replace("'", "’") for t in titres])
+            historique = next(t for t in document.tables if t.rows[0].cells[0].text == "Version")
+            self.assertEqual(historique.rows[1].cells[0].text, version_doc)
+            self.assertFalse([p.text for p in document.paragraphs if p.style.name == "Definition Term"],
+                             "une ligne commençant par « : » a été lue comme une définition")

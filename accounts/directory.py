@@ -8,7 +8,7 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
 - un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
   seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
-- liaison chiffrée obligatoire (ldaps://), certificat vérifié. Seule exception, sur décision de la DSI (version 1.2.0,
+- liaison chiffrée obligatoire (ldaps://), certificat vérifié. Seule exception, sur décision de la DSI (version 1.0.0,
   comme Rendevo 0.7.0-rc9) : SENIORS_LDAP_TLS=non, liaison EN CLAIR vers des adresses ldap:// (ni LDAPS, ni StartTLS,
   ni certificat) ; les mots de passe circulent alors en clair sur le réseau. Jamais de liaison anonyme (mot de passe
   vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
@@ -282,7 +282,7 @@ class Etape:
 AVERTISSEMENT_EN_CLAIR = (
     "Le mot de passe du compte de service, et celui de chaque agent qui se connecte (son mot de passe Windows), "
     "circulent EN CLAIR entre ce serveur et l'annuaire. Dès que l'annuaire a un certificat valable, passez en ldaps:// "
-    "et videz SENIORS_LDAP_TLS (./deploy/annuaire.sh)."
+    "et videz SENIORS_LDAP_TLS (./deploy/regler-annuaire.sh)."
 )
 
 

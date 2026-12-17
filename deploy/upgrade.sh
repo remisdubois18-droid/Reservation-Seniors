@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
-[[ -L "$SENIORS_COURANTE" ]] || echec "Aucune installation trouvée : utilisez deploy/install.sh."
+[[ -L "$SENIORS_COURANTE" ]] || echec "Aucune installation trouvée : utilisez deploy/assistant.sh."
 
 ANCIENNE="$(readlink -f "$SENIORS_COURANTE")"
 NOUVELLE_VERSION="$(version_de "$SOURCE")"
@@ -39,6 +39,12 @@ echo "$SAUVEGARDE" > "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj"
 echo "$ANCIENNE" > "$SENIORS_RACINE/.version-precedente"
 
 CIBLE="$(installer_version "$SOURCE")"
+# Repère lu par la mise à jour sans question (scripts/mise-a-jour-automatique.sh) : la base change-t-elle ? Plan
+# illisible = on le suppose (prudence).
+rm -f "$SENIORS_RACINE/.base-modifiee-par-maj"
+if ! SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --plan 2>/dev/null | grep -q "No planned migration operations"; then
+    echo "$NOUVELLE_VERSION" > "$SENIORS_RACINE/.base-modifiee-par-maj"
+fi
 info "Migrations"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --noinput -v 0
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/null
