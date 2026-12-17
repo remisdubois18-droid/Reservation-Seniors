@@ -13,8 +13,11 @@ sont regroupées ici ; la numérotation repart de 1.0.0, comme pour Rendevo (le 
 - **Mêmes scripts que le conservatoire** : `deploy/assistant.sh` (installation complète), `deploy/regler-systeme.sh`
   (nouveau : système seul), `deploy/regler-annuaire.sh`, `deploy/regler-ouverture.sh` (certificat compris) et
   `deploy/regler-messagerie.sh` ; `seniors-fiche-infos.sh` relève la fiche des valeurs propres à Montluçon.
-- **Procédure d'exploitation en Word** (`DSI_Procedure-Exploitation-Seniors_v1.0.docx`), modifiable, à la charte de
-  la DSI.
+- **Procédure d'exploitation en Word** (`PRJ-RESSE-Procedure-Exploitation-v1.0.docx`), modifiable, sur le modèle
+  validé pour le conservatoire.
+- **Premier administrateur jamais pré-rempli** : son adresse e-mail et son nom (et l'adresse de l'essai de l'annuaire)
+  ne sont plus gardés dans `/root/seniors-installation.conf` ni proposés à l'écran, même s'ils sont dans un fichier
+  d'une version précédente ; ils se tapent à chaque installation. Avec `--oui`, le fichier de réponses rempli fait foi.
 
 ## [1.0.0-rc3] — 2026-12-14 (numérotée 1.2.0 pendant les essais)
 

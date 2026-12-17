@@ -163,6 +163,22 @@ class ReglagesEtReponses(SimpleTestCase):
         self.assertIn("LDAP_SERVEUR=dc01.ville.local\n", texte)
         self.assertNotIn("SENIORS_LDAP", texte)
 
+    def test_personne_jamais_gardee_ni_pre_remplie(self):
+        # Premier administrateur et adresse de l'essai : jamais proposés à l'écran, jamais écrits dans le fichier
+        # gardé ; avec --oui (OUI=1), le fichier modèle rempli par la DSI fait foi.
+        reponses = self.dossier / "reponses.conf"
+        reponses.write_text("NOM_DU_SITE=seniors.ville.fr\nADMIN_EMAIL=camille.durand@ville.fr\n"
+                            "ADMIN_NOM=Camille Durand\nLDAP_TEST=camille.durand@ville.fr\n", encoding="utf-8")
+        lus = 'lire_reponses "$1"; echo "$R_NOM_DU_SITE|$R_ADMIN_EMAIL|$R_ADMIN_NOM|$R_LDAP_TEST"'
+        self.assertEqual(bash(lus, str(reponses)), "seniors.ville.fr|||\n")
+        self.assertEqual(bash("OUI=1; " + lus, str(reponses)),
+                         "seniors.ville.fr|camille.durand@ville.fr|Camille Durand|camille.durand@ville.fr\n")
+        bash('OUI=1; lire_reponses "$1"; ecrire_reponses "$1"', str(reponses))
+        texte = reponses.read_text(encoding="utf-8")
+        self.assertNotIn("camille", texte.lower())
+        for attendu in ("NOM_DU_SITE=seniors.ville.fr\n", "ADMIN_EMAIL=\n", "ADMIN_NOM=\n", "LDAP_TEST=\n"):
+            self.assertIn(attendu, texte)
+
 
 class SansChiffrementEtHosts(SimpleTestCase):
     """Liaison en clair (SENIORS_LDAP_TLS=non) et serveurs inscrits dans /etc/hosts, comme Rendevo 0.7.0-rc9/rc10."""

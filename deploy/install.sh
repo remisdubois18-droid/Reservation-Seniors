@@ -641,7 +641,6 @@ poser_questions_annuaire() {
     demander_valide R_LDAP_ATTRIBUT "Champ de l'adresse e-mail (mail ou userPrincipalName)" attribut_annuaire_valide \
         "Réponse attendue : mail ou userPrincipalName"
     if [[ "${R_LDAP_ATTRIBUT,,}" == mail ]]; then R_LDAP_ATTRIBUT=mail; else R_LDAP_ATTRIBUT=userPrincipalName; fi
-    R_LDAP_TEST="${R_LDAP_TEST:-${R_ADMIN_EMAIL:-}}"
     explication "Adresse e-mail d'un agent autorisé, cherchée dans l'annuaire lors de l'essai (vide = pas de recherche)."
     demander_valide R_LDAP_TEST "Adresse pour l'essai" email_ou_vide "Adresse e-mail invalide"
 }

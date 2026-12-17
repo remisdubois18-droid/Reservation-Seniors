@@ -19,8 +19,8 @@
 #   - les paquets Debian (PostgreSQL, nginx, Python) et les correctifs automatiques de Debian, s'ils ont été activés
 #     par seniors-mise-a-jour-systeme (ils protègent le serveur, avec ou sans l'application) ;
 #   - les réglages NON secrets (nom du site, relais de messagerie sans son mot de passe, expéditeur, collectivité,
-#     adresse et nom du premier administrateur, adresse du relais de la DSI, annuaire sans le mot de passe du compte
-#     de service) dans /root/seniors-installation.conf, et le certificat de l'autorité de l'annuaire dans
+#     adresse du relais de la DSI, annuaire sans le mot de passe du compte de service ; jamais l'adresse ni le nom
+#     d'une personne, comme le premier administrateur) dans /root/seniors-installation.conf, et le certificat de l'autorité de l'annuaire dans
 #     /root/seniors-annuaire-ca.pem : deploy/install.sh les propose pour réinstaller sans rien retaper, sauf les
 #     mots de passe (messagerie, compte de service de l'annuaire).
 #
@@ -125,19 +125,6 @@ main() {
         # Relais de la DSI : lu dans le site nginx, qui va être supprimé (vide s'il gère lui-même HTTPS).
         # shellcheck disable=SC2034  # R_RELAIS est lue par ecrire_reponses (scripts/lib/reponses.sh)
         if [[ -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
-        if [[ "$base" == "1" ]]; then
-            # Premier administrateur (le plus ancien compte local actif qui gère les comptes) : proposé à la
-            # réinstallation, qui le recrée avec un nouvel e-mail d'invitation.
-            local admin
-            admin="$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tA -F $'\t' -c "SELECT email, nom_complet \
-                FROM core_agent WHERE is_active AND comptes AND mode_connexion = 'local' ORDER BY cree_le, id LIMIT 1" \
-                2>/dev/null || true)"
-            # shellcheck disable=SC2034  # R_ADMIN_* sont lues par ecrire_reponses (scripts/lib/reponses.sh)
-            if [[ "$admin" == *$'\t'* ]]; then
-                R_ADMIN_EMAIL="${admin%%$'\t'*}"
-                R_ADMIN_NOM="${admin#*$'\t'}"
-            fi
-        fi
         ecrire_reponses "$SENIORS_REPONSES"
         ok "Réglages sans secret gardés dans $SENIORS_REPONSES (aucun mot de passe n'y est)."
     else
