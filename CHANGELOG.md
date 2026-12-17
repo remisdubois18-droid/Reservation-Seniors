@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [1.1.0] — 2026-12-17
+## [1.2.0] — 2026-12-17
 
 **« Voir comme un collègue ou un profil »**, demandé pour régler les profils au mieux (comme dans GLPI), avec les
 mêmes règles que dans l'outil du conservatoire. Aucune migration de la base : mise à jour avec `deploy/upgrade.sh`,
@@ -25,6 +25,10 @@ retour arrière avec `deploy/rollback.sh`.
 - **Journal** : début et fin de chaque aperçu, au nom de l'agent réel ; ce qui serait noté pendant l'aperçu lui est
   attribué, avec la mention de l'aperçu, jamais à la cible.
 - Guide de l'administrateur : partie « Voir comme un collègue ou un profil ».
+- **Numérotée 1.2.0, comme le kit du conservatoire** (le kit 1.1.0 préparé le même jour n'est pas à installer).
+  Une ancienne version d'essai portait déjà ce numéro (1.0.0-rc3) : la mise à jour compare maintenant le **code**
+  et pas seulement le numéro. Une version en service au même numéro mais au code différent est remplacée (installée
+  à côté dans `releases/1.2.0-<empreinte>`), jamais prise pour la nouvelle.
 
 ## [1.0.0] — 2026-12-17
 

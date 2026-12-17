@@ -27,6 +27,7 @@ from core.tests.test_relais import BASH, RACINE, bash
 DOSSIER = RACINE / "docs" / "exploitation" / "dossier-exploitation.md"
 BUILD = RACINE / "scripts" / "build_release.sh"
 AUTO = RACINE / "scripts" / "mise-a-jour-automatique.sh"
+COMMUN = RACINE / "scripts" / "lib" / "commun.sh"
 FICHIERS_DU_CODE = [
     *sorted((RACINE / "deploy").glob("*.sh")),
     *sorted((RACINE / "scripts").glob("*.sh")),
@@ -255,7 +256,8 @@ class MiseAJourAutomatique(SimpleTestCase):
 
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
-    def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False):
+    def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False,
+                  meme_code=True):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -275,6 +277,13 @@ class MiseAJourAutomatique(SimpleTestCase):
         debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
         (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
             f'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n{debian}')
+        if meme_code:
+            # Code en service identique à celui du kit (empreinte notée à l'installation, scripts/lib/commun.sh).
+            empreinte_code = subprocess.run(  # noqa: S603
+                [BASH, "-c", '. "$1"; empreinte_code "$2"', "_", str(COMMUN), str(source)],
+                capture_output=True, text=True, timeout=30, check=True,
+            ).stdout.strip()
+            (racine / "releases" / en_service / ".empreinte-code").write_text(empreinte_code + "\n")
         kit = dossier / "kit"
         kit.mkdir()
         archive = kit / "seniors-9.9.9.tar.gz"
@@ -326,6 +335,27 @@ class MiseAJourAutomatique(SimpleTestCase):
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
             self.assertIn("✓ déjà à jour", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_meme_numero_autre_code_remplace(self):
+        # Ancienne version d'essai au même numéro que le kit : elle n'est jamais prise pour la nouvelle.
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), en_service="9.9.9", meme_code=False)
+            resultat = self._lancer(script, env)
+            self.assertNotIn("✓ déjà à jour", resultat.stdout)
+            self.assertIn("son code est différent", resultat.stdout)
+            self.assertIn("Mise à jour vers 9.9.9 terminée", resultat.stdout)
+
+    def test_meme_empreinte_dans_les_deux_scripts(self):
+        # La mise à jour automatique recalcule l'empreinte comme scripts/lib/commun.sh (empreinte_code).
+        commun = COMMUN.read_text(encoding="utf-8")
+        auto = AUTO.read_text(encoding="utf-8")
+        for morceau in ("! -path './wheels/*' ! -path './venv/*' ! -path './static_collected/*'",
+                        "! -path './.git/*' ! -path './dist/*' ! -name '.empreinte-code' ! -name '*.pyc' -print0",
+                        "| LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12"):
+            with self.subTest(morceau=morceau):
+                self.assertIn(morceau, commun)
+                self.assertIn(morceau, auto)
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_echec_avec_ancienne_version_remise(self):

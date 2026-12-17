@@ -399,7 +399,7 @@ class Journal(VoirCommeBase):
 
 
 class CorrectionsRelecture(VoirCommeBase):
-    """Garde-fous ajoutés à la relecture de la version 1.1.0."""
+    """Garde-fous ajoutés à la relecture de la version 1.2.0."""
 
     def test_cible_avec_plus_de_droits_refusee(self):
         # L'agent réel gère les comptes mais n'a ni le journal ni les statistiques : l'aperçu ne les lui montre pas.

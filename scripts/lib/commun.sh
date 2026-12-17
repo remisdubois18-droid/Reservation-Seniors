@@ -86,9 +86,16 @@ installer_version() {
     # (bibliothèques de l'archive, vérifiées par leurs empreintes), rassemble les fichiers statiques.
     # Appelée dans « CIBLE="$(installer_version …)" », où bash désactive « set -e » : il est rétabli ici.
     set -e
-    local source="$1" version cible
+    local source="$1" version cible empreinte
     version="$(version_de "$source")"
+    empreinte="$(empreinte_code "$source")"
     cible="$SENIORS_VERSIONS/$version"
+    if [[ -d "$cible" && "$(cat "$cible/.empreinte-code" 2>/dev/null)" != "$empreinte" ]]; then
+        # Même numéro mais autre code (par exemple une ancienne version d'essai au même numéro) : jamais réutilisé,
+        # la nouvelle version s'installe à côté, dans un dossier qui porte l'empreinte de son code.
+        attention "Un autre code porte déjà le numéro $version dans $cible : il est laissé tel quel."
+        cible="$SENIORS_VERSIONS/$version-$empreinte"
+    fi
     # Le pilote PostgreSQL (psycopg, en pur Python) charge la bibliothèque libpq5 de Debian.
     ldconfig -p 2>/dev/null | grep 'libpq\.so\.5 ' >/dev/null \
         || echec "Bibliothèque PostgreSQL absente : installer le paquet Debian libpq5 (apt-get install libpq5)."
@@ -101,6 +108,7 @@ installer_version() {
         trap 'rm -rf "${cible:?}"' ERR
         cp -a "$source"/. "$cible"/
         rm -rf "${cible:?}/.git" "${cible:?}/dist"
+        echo "$empreinte" > "$cible/.empreinte-code"
         python3 -m venv "$cible/venv"
         if [[ -d "$source/wheels" ]]; then
             "$cible/venv/bin/pip" install --quiet --no-index --find-links "$source/wheels" \
@@ -116,6 +124,14 @@ installer_version() {
     SENIORS_ENV_SUPPLEMENTAIRE="SENIORS_STATIC_ROOT=$cible/static_collected" lancer_avec_config root "$cible" \
         "$cible/venv/bin/python" manage.py collectstatic --noinput --clear -v 0
     echo "$cible"
+}
+
+empreinte_code() {
+    # empreinte_code DOSSIER : empreinte courte du code de l'archive (bibliothèques, environnement Python et fichiers
+    # statiques exclus) ; distingue deux codes différents qui porteraient le même numéro de version.
+    (cd "$1" && find . -type f ! -path './wheels/*' ! -path './venv/*' ! -path './static_collected/*' \
+        ! -path './.git/*' ! -path './dist/*' ! -name '.empreinte-code' ! -name '*.pyc' -print0 \
+        | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
 }
 
 activer_version() {
