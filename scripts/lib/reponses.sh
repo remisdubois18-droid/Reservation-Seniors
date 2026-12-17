@@ -227,7 +227,7 @@ ecrire_reponses() {
 }
 
 # --- Reprise des réglages de l'annuaire de Rendevo (le site du conservatoire) ------------------------------------
-# « On utilise les mêmes informations » : deploy/annuaire.sh --depuis-conservatoire lit les réglages RESCO_LDAP_* de
+# « On utilise les mêmes informations » : deploy/regler-annuaire.sh --depuis-conservatoire lit les réglages RESCO_LDAP_* de
 # Rendevo, soit dans /etc/resco/resco.env (Rendevo installé sur ce serveur), soit dans le fichier écrit par
 # scripts/exporter-annuaire-conservatoire.sh sur le serveur du conservatoire puis copié ici.
 

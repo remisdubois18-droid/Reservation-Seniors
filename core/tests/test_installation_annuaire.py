@@ -243,7 +243,7 @@ class SansChiffrementEtHosts(SimpleTestCase):
 
 
 class RepriseDuConservatoire(SimpleTestCase):
-    """deploy/annuaire.sh --depuis-conservatoire : les réglages RESCO_LDAP_* de Rendevo deviennent les réponses."""
+    """deploy/regler-annuaire.sh --depuis-conservatoire : les réglages RESCO_LDAP_* de Rendevo deviennent les réponses."""
 
     FILTRE_CONSERVATOIRE = (
         "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))"

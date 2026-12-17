@@ -9,7 +9,7 @@
 #
 # À lancer en root (sans sudo : « su - » d'abord), sur le serveur où Activités Seniors est déjà installé, une fois le
 # kit décompressé dans /root :
-#     cd /root/kit-seniors-@VERSION@
+#     cd /root/kit-seniors-@VERSION@/serveur
 #     bash Seniors-mise-a-jour-automatique-@VERSION@.sh
 #
 # L'archive seniors-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.

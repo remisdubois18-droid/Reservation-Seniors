@@ -225,7 +225,7 @@ main() {
     [[ -n "$kits" ]] && echo "    - archives et rapports encore présents : $kits" >&2
     if [[ "$garder_reglages" == "1" ]]; then
         echo >&2
-        echo "  Pour réinstaller (les réglages gardés seront proposés) : ./deploy/install.sh" >&2
+        echo "  Pour réinstaller (les réglages gardés seront proposés) : ./deploy/assistant.sh" >&2
     fi
 }
 

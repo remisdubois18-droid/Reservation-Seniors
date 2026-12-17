@@ -31,13 +31,17 @@
 # lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
 # demande que ce qui manque (messagerie encore à l'exemple, certificat, premier administrateur).
 #
-# Après l'installation, chaque partie se règle à part, avec son propre script (qui appelle celui-ci), lancé depuis le
-# dossier de l'archive ou depuis /opt/seniors/current :
-#   ./deploy/annuaire.sh     connexion des agents par l'annuaire de la collectivité (= --annuaire) ; avec
-#                            --depuis-conservatoire, les réglages de Rendevo (le site du conservatoire) sont repris
-#   ./deploy/ouverture.sh    ouverture sur l'extérieur : nom public du site, relais de la DSI, certificat (= --ouverture)
-#   ./deploy/certificat.sh   installer ou remplacer le certificat HTTPS (= --changer-certificat)
-#   ./deploy/messagerie.sh   relais d'envoi des e-mails, puis e-mail de test (= --messagerie)
+# Installation complète : ./deploy/assistant.sh (c'est ce script ; même nom que pour Rendevo, le site du conservatoire).
+# Avant ou après l'installation, chaque partie se règle à part, avec son propre script, lancé depuis le dossier de
+# l'archive ou depuis /opt/seniors/current (mêmes noms que pour Rendevo) :
+#   ./deploy/regler-systeme.sh     le système seul : paquets Debian, PostgreSQL, heure, correctifs automatiques, contrôles
+#   ./deploy/regler-annuaire.sh    connexion des agents par l'annuaire de la collectivité (= --annuaire) ; avec
+#                                  --depuis-conservatoire, les réglages de Rendevo sont repris
+#   ./deploy/regler-ouverture.sh   ouverture sur l'extérieur : nom public du site, relais de la DSI, certificat
+#                                  (= --ouverture ; certificat seul : --changer-certificat)
+#   ./deploy/regler-messagerie.sh  relais d'envoi des e-mails, puis e-mail de test (= --messagerie)
+# Fiche des valeurs propres à Montluçon (lecture seule) : bash /root/kit-seniors-<version>/serveur/seniors-fiche-infos.sh
+# (comme rendevo-fiche-infos.sh pour le conservatoire). Informations détaillées du serveur : scripts/collecter-infos.sh.
 #
 # Options :
 #   --server-name NOM      nom du site (sinon demandé)
@@ -117,7 +121,7 @@ if [[ "${MODELE:-0}" == "1" ]]; then
 # variables SENIORS_SMTP_PASSWORD (relais d'envoi des e-mails), SENIORS_PFX_PASSWORD (certificat .pfx) et
 # SENIORS_LDAP_BIND_PASSWORD (compte de service de l'annuaire), ou se tapent si l'on lance sans --oui.
 # Utilisation, en root, dans le dossier de l'archive décompressée :
-#     cp /root/kit-seniors-<version>/reponses-modele.conf /root/seniors-installation.conf
+#     cp /root/kit-seniors-<version>/serveur/reponses-modele.conf /root/seniors-installation.conf
 #     nano /root/seniors-installation.conf            (compléter les lignes vides utiles)
 #     ./deploy/install.sh                             (les réponses sont proposées, Entrée les garde)
 # Une valeur vide = question sans réponse : l'installation la demande. Avec --oui (sans question), les parties vides
@@ -133,7 +137,7 @@ SMTP_IDENTIFIANT=
 EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
 EXPEDITEUR_NOM=Service Seniors
 # Annuaire de la collectivité : laisser vide ici, puis, après l'installation, reprendre les réglages du
-# conservatoire avec ./deploy/annuaire.sh --depuis-conservatoire (le groupe du service senior est demandé à part).
+# conservatoire avec ./deploy/regler-annuaire.sh --depuis-conservatoire (le groupe du service senior est demandé à part).
 LDAP_SERVEUR=
 LDAP_SECOURS=
 LDAP_PORT=
@@ -165,7 +169,7 @@ if (( SEULEMENT_CERTIFICAT + SEULEMENT_ANNUAIRE + SEULEMENT_OUVERTURE + SEULEMEN
     echec "--changer-certificat, --annuaire, --ouverture et --messagerie : l'un après l'autre, pas ensemble."
 fi
 if [[ -n "$DEPUIS_CONSERVATOIRE" && "$SEULEMENT_ANNUAIRE" != "1" ]]; then
-    echec "--depuis-conservatoire va avec --annuaire (ou ./deploy/annuaire.sh --depuis-conservatoire)."
+    echec "--depuis-conservatoire va avec --annuaire (ou ./deploy/regler-annuaire.sh --depuis-conservatoire)."
 fi
 if [[ -n "$OPTION_RELAIS" && "$AVEC_NGINX" == "0" ]]; then
     echec "--frontal et --sans-nginx ne vont pas ensemble : derrière le relais de la DSI, c'est nginx qui reçoit" \
@@ -345,7 +349,7 @@ question_certificat() {
     else
         explication "1) J'ai les fichiers du certificat (donnés par la DSI : .pem, .crt, .cer, .key, ou un seul .pfx)" \
             "2) Certificat de test (autosigné) : le navigateur affiche un avertissement et les tablettes ne pourront" \
-            "   pas installer l'application ; à remplacer ensuite (./deploy/certificat.sh)" \
+            "   pas installer l'application ; à remplacer ensuite (./deploy/regler-ouverture.sh)" \
             "3) Plus tard : le site ne répondra pas en HTTPS d'ici là"
         while [[ ! "$choix" =~ ^[123]$ ]]; do
             read -r -p "  Votre choix [1/2/3] : " choix
@@ -408,7 +412,7 @@ installer_certificat() {
             ok "Certificat installé dans $SSL_DIR ($(resume_certificat "$SSL_DIR/fullchain.pem"))." ;;
         garder) ok "Certificat gardé : $(resume_certificat "$SSL_DIR/fullchain.pem")." ;;
         *) attention "Pas de certificat : déposez fullchain.pem et privkey.pem plus tard avec" \
-            "« ./deploy/certificat.sh »." ;;
+            "« ./deploy/regler-ouverture.sh »." ;;
     esac
 }
 
@@ -536,8 +540,8 @@ poser_questions_annuaire() {
     explication "Pour que des agents se connectent avec leur identifiant et leur mot de passe Windows. Aucun compte" \
         "n'est créé tout seul : l'administrateur choisit, compte par compte, qui se connecte ainsi." \
         "À demander à la DSI : nom des serveurs, certificat de leur autorité, compte de service, groupe des agents" \
-        "(ce sont les mêmes que pour Rendevo, le site du conservatoire : ./deploy/annuaire.sh --depuis-conservatoire)." \
-        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/annuaire.sh)."
+        "(ce sont les mêmes que pour Rendevo, le site du conservatoire : ./deploy/regler-annuaire.sh --depuis-conservatoire)." \
+        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/regler-annuaire.sh)."
     explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP." \
         "Liaison SANS chiffrement décidée par la DSI : écrire ldap://nom:389."
     SCHEMA_TAPE=""
@@ -754,7 +758,7 @@ essayer_annuaire() {
         attention "La connexion à l'annuaire ne fonctionne pas encore :"
         sed 's/^/      /' "$TRAVAIL/annuaire.txt" >&2
         if [[ "$OUI" == "1" ]] || ! oui_non "Corriger les réglages de l'annuaire et réessayer ?" o; then
-            attention "À reprendre plus tard, depuis le dossier de l'archive : ./deploy/annuaire.sh"
+            attention "À reprendre plus tard, depuis le dossier de l'archive : ./deploy/regler-annuaire.sh"
             return 1
         fi
         poser_questions_annuaire
@@ -762,7 +766,7 @@ essayer_annuaire() {
         systemctl restart seniors.service
         controle_sante || true
         if [[ -z "$R_LDAP_SERVEUR" ]]; then
-            attention "Connexion par l'annuaire coupée (réglable plus tard : ./deploy/annuaire.sh)."
+            attention "Connexion par l'annuaire coupée (réglable plus tard : ./deploy/regler-annuaire.sh)."
             return 1
         fi
     done
@@ -852,7 +856,7 @@ installer_site_nginx() {
 
 # --- Changer seulement le certificat ------------------------------------------------------------------------
 if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
-    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
     RELAIS_EN_PLACE="$(relais_du_site "$SENIORS_SITE_NGINX")"
     if [[ -n "$RELAIS_EN_PLACE" ]]; then
         info "Ce serveur est derrière le relais de la DSI ($RELAIS_EN_PLACE) : le certificat HTTPS est géré par le" \
@@ -876,10 +880,10 @@ fi
 
 # --- Régler seulement l'annuaire (installation existante) -------------------------------------------------------
 if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
-    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
     if [[ ! -f "$SENIORS_COURANTE/accounts/management/commands/tester_annuaire.py" ]]; then
         echec "La version installée ne sait pas encore essayer la connexion à l'annuaire : mettez-la d'abord à jour" \
-            "(./deploy/upgrade.sh), puis relancez ./deploy/annuaire.sh."
+            "(./deploy/upgrade.sh), puis relancez ./deploy/regler-annuaire.sh."
     fi
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     lire_reponses "$FICHIER_REPONSES"
@@ -930,7 +934,7 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     done
     if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && ! grep -q SENIORS_LDAP_TLS "$SENIORS_COURANTE/seniors/settings.py"; then
         echec "La version installée ne sait pas se connecter à l'annuaire sans chiffrement : mettez-la d'abord à jour" \
-            "(./deploy/upgrade.sh), puis relancez ./deploy/annuaire.sh."
+            "(./deploy/upgrade.sh), puis relancez ./deploy/regler-annuaire.sh."
     fi
     # Réglages d'avant gardés de côté : remis si l'essai échoue et qu'on le demande.
     cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
@@ -966,7 +970,7 @@ fi
 
 # --- Régler seulement la messagerie (installation existante) ------------------------------------------------------
 if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
-    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
     lire_reponses "$FICHIER_REPONSES"
     reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
     SMTP_MDP="${SENIORS_SMTP_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD)}"
@@ -1013,7 +1017,7 @@ fi
 # Nom public du site, relais de la DSI, certificat : SENIORS_SITE_URL (adresse des liens des e-mails) et
 # SENIORS_ALLOWED_HOSTS suivent le nom, le site nginx est récrit (copie gardée), puis tout est contrôlé.
 if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
-    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/install.sh."
+    [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
     [[ "$AVEC_NGINX" == "1" ]] || echec "--ouverture et --sans-nginx ne vont pas ensemble."
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     lire_reponses "$FICHIER_REPONSES"
@@ -1091,7 +1095,7 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
         ok "https://$NOM/ répond (sur ce serveur)."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
         RESULTAT=1
-        attention "HTTPS en attente du certificat : ./deploy/certificat.sh"
+        attention "HTTPS en attente du certificat : ./deploy/regler-ouverture.sh"
     else
         RESULTAT=1
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
@@ -1176,8 +1180,8 @@ poser_questions() {
         titre "Installation existante trouvée : $NOM"
         explication "Sa configuration ($SENIORS_ENV_FICHIER, clés comprises) est gardée telle quelle." \
             "Pour une mise à jour : ./deploy/upgrade.sh ; pour tout effacer : ./deploy/desinstaller.sh" \
-            "Pour régler une partie à part : ./deploy/annuaire.sh (annuaire), ./deploy/ouverture.sh (nom public," \
-            "relais de la DSI), ./deploy/certificat.sh, ./deploy/messagerie.sh"
+            "Pour régler une partie à part : ./deploy/regler-annuaire.sh (annuaire), ./deploy/regler-ouverture.sh (nom public," \
+            "relais de la DSI, certificat), ./deploy/regler-messagerie.sh (e-mails), ./deploy/regler-systeme.sh (système)"
         if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" \
             && "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_HOST)" != *exemple.fr ]]; then
             messagerie_a_regler=0
@@ -1280,7 +1284,7 @@ recapitulatif() {
     if [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
         recapitulatif_annuaire
     else
-        printf '  Annuaire       : %s\n' "réglages actuels gardés (pour les changer : ./deploy/annuaire.sh)" >&2
+        printf '  Annuaire       : %s\n' "réglages actuels gardés (pour les changer : ./deploy/regler-annuaire.sh)" >&2
     fi
     echo >&2
 }
@@ -1408,7 +1412,7 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
         HTTPS_OK=1
         ok "https://$NOM/ répond."
     elif [[ "$CERT_CHOIX" == "plus_tard" ]]; then
-        attention "HTTPS en attente du certificat : ./deploy/certificat.sh"
+        attention "HTTPS en attente du certificat : ./deploy/regler-ouverture.sh"
     else
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi
@@ -1453,7 +1457,7 @@ ANNUAIRE_OK=1
 if [[ -n "$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI)" ]]; then
     essayer_annuaire || ANNUAIRE_OK=0
 elif [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
-    explication "Pas de connexion par l'annuaire (réglable plus tard : ./deploy/annuaire.sh)."
+    explication "Pas de connexion par l'annuaire (réglable plus tard : ./deploy/regler-annuaire.sh)."
 fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
@@ -1490,9 +1494,9 @@ if [[ "$ADMIN_A_CREER" == "1" ]]; then
     echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
-[[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/annuaire.sh" >&2
+[[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/regler-annuaire.sh" >&2
 [[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
-    "./deploy/certificat.sh" >&2
+    "./deploy/regler-ouverture.sh" >&2
 if [[ -n "$RELAIS" ]]; then
     if [[ "$HTTPS_OK" == "0" ]]; then
         echo "    - La page de connexion ne répond pas encore en local (voir ci-dessus)." >&2

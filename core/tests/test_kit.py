@@ -109,6 +109,7 @@ MESSAGES = [
     "Votre mot de passe est enregistré",
     "Réinitialiser la double authentification",
     "Lien pour choisir le mot de passe",
+    "Fiche écrite dans :",
 ]
 
 
@@ -147,7 +148,7 @@ class ProcedureExploitation(SimpleTestCase):
     def test_fichiers_de_l_annexe_mis_dans_le_kit(self):
         annexe = self.texte.split("{#annexe-1", 1)[1].split("## Annexe 2", 1)[0]
         fichiers = re.findall(r"(?m)^\| `([^`]+)`", annexe)
-        self.assertGreaterEqual(len(fichiers), 14)
+        self.assertGreaterEqual(len(fichiers), 13)
         build = BUILD.read_text(encoding="utf-8")
         attendus = {
             "seniors-@VERSION@.tar.gz": 'NOM="seniors-$VERSION"',
@@ -155,18 +156,72 @@ class ProcedureExploitation(SimpleTestCase):
             "Seniors-mise-a-jour-automatique-@VERSION@.sh": 'SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"',
             "DSI_Procedure-Exploitation-Seniors_v@DOCVERSION@.docx": "fabriquer-procedure-word.sh",
         }
-        for fichier in fichiers:
-            with self.subTest(fichier=fichier):
+        for chemin in fichiers:
+            fichier = chemin.rsplit("/", 1)[-1]
+            with self.subTest(fichier=chemin):
                 self.assertIn(attendus.get(fichier, fichier), build)
         word = (RACINE / "scripts" / "fabriquer-procedure-word.sh").read_text(encoding="utf-8")
         self.assertIn('DOCX="$SORTIE/DSI_Procedure-Exploitation-Seniors_v$VERSION_DOC.docx"', word)
         self.assertIn('KIT="kit-seniors-$VERSION.zip"', build)
+
+    def test_kit_range_en_deux_parties_comme_le_conservatoire(self):
+        # Même forme que le kit de Rendevo : serveur/ (ce qui sert sur le serveur) et documentation/ (ce qui se lit).
+        build = BUILD.read_text(encoding="utf-8")
+        self.assertIn('KIT_SERVEUR="$KIT_DOSSIER/serveur"', build)
+        self.assertIn('KIT_DOC="$KIT_DOSSIER/documentation"', build)
+        self.assertIn('"$KIT_SERVEUR/seniors-fiche-infos.sh"', build)
+        self.assertIn('"$KIT_DOC/code-source/"', build)
+        annexe = self.texte.split("{#annexe-1", 1)[1].split("## Annexe 2", 1)[0]
+        for chemin in ("serveur/seniors-fiche-infos.sh", "serveur/SHA256SUMS", "documentation/GUIDE-INSTALLATION-SIMPLE.md"):
+            self.assertIn(f"`{chemin}`", annexe)
+        for script in ("assistant.sh", "regler-systeme.sh", "regler-annuaire.sh", "regler-ouverture.sh"):
+            self.assertTrue((RACINE / "deploy" / script).is_file(), script)
 
     def test_rien_n_est_depose_hors_de_root(self):
         # Les fichiers copiés par la personne vont dans /root/ ; la procédure ne fait rien déposer ailleurs.
         for ligne in self.texte.splitlines():
             if ligne.startswith("**Faire :**") and "copier" in ligne and "/root/" not in ligne:
                 self.assertNotRegex(ligne, r"dans `/(?!root)", ligne)
+
+
+class ScriptsDuKit(SimpleTestCase):
+    def test_aides_et_refus_hors_root(self):
+        for script in (RACINE / "scripts" / "seniors-fiche-infos.sh", RACINE / "deploy" / "regler-systeme.sh",
+                       RACINE / "deploy" / "assistant.sh"):
+            with self.subTest(script=script.name):
+                aide = subprocess.run([BASH, str(script), "--aide"], capture_output=True, text=True,  # noqa: S603
+                                      timeout=30, check=True)
+                self.assertIn("Activités Seniors" if script.name != "seniors-fiche-infos.sh" else "Montluçon",
+                              aide.stdout)
+        if os.geteuid() != 0:
+            refus = subprocess.run([BASH, str(RACINE / "scripts" / "seniors-fiche-infos.sh")],  # noqa: S603
+                                   capture_output=True, text=True, timeout=30, check=False)
+            self.assertEqual(refus.returncode, 1)
+            self.assertIn("À lancer en root", refus.stderr)
+
+    @skipUnless(os.geteuid() == 0, "essai en root seulement")
+    def test_fiche_sans_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp) / "opt"
+            (racine / "current").mkdir(parents=True)
+            (racine / "current" / "VERSION").write_text("1.0.0\n")
+            env = Path(tmp) / "seniors.env"
+            env.write_text(
+                "SENIORS_SITE_URL=https://seniors.montlucon.fr\nSENIORS_SMTP_HOST=mail.montlucon.com\n"
+                "SENIORS_SMTP_PASSWORD=secret-a-ne-pas-montrer\nSENIORS_LDAP_URI=ldap://dc01.montlucon.local:389\n"
+                "SENIORS_LDAP_TLS=non\nSENIORS_LDAP_BIND_PASSWORD=autre-secret\n"
+            )
+            resultat = subprocess.run(  # noqa: S603
+                [BASH, str(RACINE / "scripts" / "seniors-fiche-infos.sh")], capture_output=True, text=True,
+                timeout=60, check=False,
+                env={**os.environ, "SENIORS_FICHE_ENV": str(env), "SENIORS_FICHE_RACINE": str(racine),
+                     "SENIORS_FICHE_SORTIE": tmp},
+            )
+            self.assertEqual(resultat.returncode, 0, resultat.stderr)
+            self.assertIn("seniors.montlucon.fr", resultat.stdout)
+            self.assertIn("Connexion sans chiffrement décidée par la DSI", resultat.stdout)
+            self.assertIn("Fiche écrite dans :", resultat.stdout)
+            self.assertNotIn("secret", resultat.stdout)
 
 
 class ModeleDesReponses(SimpleTestCase):
@@ -198,7 +253,7 @@ class MiseAJourAutomatique(SimpleTestCase):
 
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
-    def _preparer(self, dossier, en_service="1.1.0", upgrade_reussit=True, base_modifiee=False, debian_ko=False):
+    def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -260,7 +315,7 @@ class MiseAJourAutomatique(SimpleTestCase):
             self.assertEqual(resultat.returncode, 1)
             self.assertIn("Kit trouvé, mais pas celui attendu", resultat.stdout)
             self.assertIn("Rien n'a été modifié.", resultat.stdout)
-            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "1.1.0")
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_version_deja_en_service_pas_reinstallee(self):
@@ -276,8 +331,8 @@ class MiseAJourAutomatique(SimpleTestCase):
             script, env, racine, _ = self._preparer(Path(tmp), upgrade_reussit=False)
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 1)
-            self.assertIn("ancienne version 1.1.0 remise en service", resultat.stdout)
-            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "1.1.0")
+            self.assertIn("ancienne version 0.2.3 remise en service", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_serveur_sans_application(self):

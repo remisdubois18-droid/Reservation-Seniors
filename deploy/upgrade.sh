@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 exiger_root
-[[ -L "$SENIORS_COURANTE" ]] || echec "Aucune installation trouvée : utilisez deploy/install.sh."
+[[ -L "$SENIORS_COURANTE" ]] || echec "Aucune installation trouvée : utilisez deploy/assistant.sh."
 
 ANCIENNE="$(readlink -f "$SENIORS_COURANTE")"
 NOUVELLE_VERSION="$(version_de "$SOURCE")"

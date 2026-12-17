@@ -2,7 +2,21 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [1.2.0] — 2026-12-14
+## [1.0.0] — 2026-12-17
+
+**Version stable, base de référence.** Les versions d'essai numérotées 1.0.0, 1.1.0 et 1.2.0 (ci-dessous, rc1 à rc3)
+sont regroupées ici ; la numérotation repart de 1.0.0, comme pour Rendevo (le site du conservatoire).
+
+- **Kit identique à celui du conservatoire** : `kit-seniors-1.0.0.zip`, rangé en deux parties, `serveur/` (archive
+  d'installation, mise à jour sans question, `seniors-fiche-infos.sh`, fichier de réponses, `SHA256SUMS`) et
+  `documentation/` (procédure d'exploitation en Word, guides, code source).
+- **Mêmes scripts que le conservatoire** : `deploy/assistant.sh` (installation complète), `deploy/regler-systeme.sh`
+  (nouveau : système seul), `deploy/regler-annuaire.sh`, `deploy/regler-ouverture.sh` (certificat compris) et
+  `deploy/regler-messagerie.sh` ; `seniors-fiche-infos.sh` relève la fiche des valeurs propres à Montluçon.
+- **Procédure d'exploitation en Word** (`DSI_Procedure-Exploitation-Seniors_v1.0.docx`), modifiable, à la charte de
+  la DSI.
+
+## [1.0.0-rc3] — 2026-12-14 (numérotée 1.2.0 pendant les essais)
 
 **Annuaire LDAP aligné sur le conservatoire et scripts séparés après l'installation.** Aucune migration de la base :
 la mise à jour depuis 1.1.0 se fait avec `deploy/upgrade.sh`, le retour en arrière avec `deploy/rollback.sh`. Pas à
@@ -36,7 +50,7 @@ pas : `docs/exploitation/procedure-mise-a-jour.md`.
 - **`scripts/collecter-infos.sh`** : relevé en lecture seule de l'état d'un serveur (versions, réglages sans les
   secrets, site, ouverture, annuaire, messagerie) à transmettre pour préparer une intervention.
 
-## [1.1.0] — 2026-12-10
+## [1.0.0-rc2] — 2026-12-10 (numérotée 1.1.0 pendant les essais)
 
 **Durée de conservation des données des participants et page « Vos données personnelles »**, demandées par le
 délégué à la protection des données. La base change peu (migration 0026 : nombres gardés d'une séance sans les noms,
@@ -63,7 +77,7 @@ Mise à jour pas à pas : `docs/exploitation/procedure-mise-a-jour.md`.
 - **Commande `purger_donnees --essai`** : dit ce qui serait effacé, sans rien modifier ; `deploy/upgrade.sh` l'affiche
   en fin de mise à jour.
 
-## [1.0.0] — 2026-12-08
+## [1.0.0-rc1] — 2026-12-08 (numérotée 1.0.0 pendant les essais)
 
 **Première version de production.** Correctifs de sécurité, publication derrière le relais de la DSI (Nginx Proxy
 Manager) et annuaire de la collectivité réglé par l'installation. La base change peu (migration 0022 : description d'un rôle ; 0023 : le nom d'un lieu n'est plus unique

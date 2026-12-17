@@ -3,8 +3,8 @@
 # Activités Seniors — connexion des agents par l'annuaire de la collectivité (LDAP / Active Directory).
 #
 # À lancer en root (sans sudo : « su - » d'abord), depuis le dossier de l'archive décompressée ou depuis
-# /opt/seniors/current, sur un serveur où Activités Seniors est déjà installé (./deploy/install.sh) :
-#     ./deploy/annuaire.sh [--depuis-conservatoire [FICHIER]]
+# /opt/seniors/current, sur un serveur où Activités Seniors est déjà installé (./deploy/assistant.sh) :
+#     ./deploy/regler-annuaire.sh [--depuis-conservatoire [FICHIER]]
 #
 # Règle, corrige ou coupe la connexion par l'annuaire : serveur(s), chiffrement, adresse IP inscrite dans /etc/hosts,
 # certificat de l'autorité, compte de service (mot de passe saisi masqué), endroit où chercher, groupe des agents,
@@ -12,9 +12,9 @@
 # l'essai échoue, les réglages d'avant peuvent être remis.
 #
 # Mêmes informations que Rendevo, le site du conservatoire : ajouter --depuis-conservatoire.
-#   - Rendevo installé sur CE serveur : ./deploy/annuaire.sh --depuis-conservatoire (lit /etc/resco/resco.env) ;
+#   - Rendevo installé sur CE serveur : ./deploy/regler-annuaire.sh --depuis-conservatoire (lit /etc/resco/resco.env) ;
 #   - Rendevo sur un AUTRE serveur : là-bas, bash scripts/exporter-annuaire-conservatoire.sh, copier le fichier écrit
-#     ici dans /root/, puis ./deploy/annuaire.sh --depuis-conservatoire /root/annuaire-conservatoire.conf
+#     ici dans /root/, puis ./deploy/regler-annuaire.sh --depuis-conservatoire /root/annuaire-conservatoire.conf
 #     (et l'effacer ensuite : il contient le mot de passe du compte de service).
 # Les réglages repris sont proposés : Entrée les garde, chacun reste modifiable.
 # Liaison sans chiffrement (ldap://, SENIORS_LDAP_TLS=non) : seulement sur décision de la DSI (annuaire-ldap.md).

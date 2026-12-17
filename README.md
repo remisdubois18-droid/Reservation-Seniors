@@ -78,7 +78,8 @@ deploy/               install.sh, annuaire.sh, ouverture.sh, certificat.sh, mess
                       rollback.sh, desinstaller.sh, systemd/, nginx/, env/
 scripts/              backup.sh, restore.sh, build_release.sh (kit-seniors-<version>.zip remis à la DSI),
                       mise-a-jour-automatique.sh, fabriquer-procedure-word.sh (procédure d'exploitation en Word, dossier/),
-                      check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh
+                      check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh,
+                      seniors-fiche-infos.sh (fiche des valeurs propres à Montluçon, dans serveur/ du kit)
 e2e/                  test de bout en bout du pointage hors connexion (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
 docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
@@ -101,9 +102,10 @@ docs/                 exigences, architecture, exploitation, utilisateurs, sécu
 scripts/build_release.sh       # dist/seniors-<version>.tar.gz + SHA256SUMS
 ```
 
-Sur le serveur : `deploy/install.sh` (première fois, toutes les questions au début), `deploy/upgrade.sh` (mise à
-jour) ou `deploy/desinstaller.sh` (tout effacer). Réglages séparés ensuite : `deploy/annuaire.sh` (LDAP),
-`deploy/ouverture.sh` (nom public, relais de la DSI), `deploy/certificat.sh`, `deploy/messagerie.sh`.
+Sur le serveur : `deploy/assistant.sh` (première fois, toutes les questions au début), `deploy/upgrade.sh` (mise à
+jour) ou `deploy/desinstaller.sh` (tout effacer). Réglages séparés, mêmes noms que pour Rendevo : `deploy/regler-systeme.sh`
+(système seul), `deploy/regler-annuaire.sh` (LDAP), `deploy/regler-ouverture.sh` (nom public, relais de la DSI, certificat),
+`deploy/regler-messagerie.sh`.
 
 ## Signaler une faille de sécurité
 
