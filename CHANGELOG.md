@@ -11,13 +11,16 @@ retour arrière avec `deploy/rollback.sh`.
 - **Aperçu en lecture seule** (`core/voir_comme.py`) : la personne qui gère les comptes voit l'application avec les
   droits d'un collègue (bouton « Voir comme » sur sa fiche) ou d'un profil préréglé (page « Qui peut faire quoi ? »,
   agent transitoire jamais enregistré, sans exception par secteur ni activité animée). Refusé pour soi-même, pour un
-  compte désactivé et pour un compte ou un profil qui gère lui-même les comptes.
+  compte désactivé, pour un compte ou un profil qui gère lui-même les comptes, et pour une cible qui a un droit que
+  l'agent réel n'a pas (le message dit lequel).
 - **Bandeau** en haut de chaque page : « Aperçu : vous voyez l’outil comme … (…). Lecture seule : rien ne peut être
   modifié. », avec « Revenir à mon compte ». Fin aussi à la déconnexion, au bout de 30 minutes, et dès que la cible
   ou l'agent réel ne remplit plus les conditions.
 - **Rien ne peut être modifié** : formulaires refusés (page « Aperçu en lecture seule »), exports et téléchargements,
   pointage hors connexion et « Mon compte » indisponibles, et toute écriture en base refusée pendant la requête (sauf
-  le journal). L'ouverture d'un pointage n'est pas notée.
+  le journal ; garde-fou en liste blanche : seules les lectures passent). L'ouverture d'un pointage n'est pas notée,
+  et les choix en cours sur l'écran de pointage ne sont pas gardés dans l'onglet. À la fin de l'aperçu, le jeton
+  anti-falsification des formulaires est renouvelé ; la fin est notée au journal à toute déconnexion.
 - **Coordonnées des participants** : affichées seulement si la cible et l'agent réel ont le droit de les voir.
 - **Journal** : début et fin de chaque aperçu, au nom de l'agent réel ; ce qui serait noté pendant l'aperçu lui est
   attribué, avec la mention de l'aperçu, jamais à la cible.

@@ -396,3 +396,83 @@ class Journal(VoirCommeBase):
         evenement = Evenement.objects.get(action="consultation")
         self.assertEqual(evenement.agent, self.admin)
         self.assertFalse(Evenement.objects.filter(agent=self.julie).exists())
+
+
+class CorrectionsRelecture(VoirCommeBase):
+    """Garde-fous ajoutés à la relecture de la version 1.1.0."""
+
+    def test_cible_avec_plus_de_droits_refusee(self):
+        # L'agent réel gère les comptes mais n'a ni le journal ni les statistiques : l'aperçu ne les lui montre pas.
+        admin = creer_agent("administrateur", nom="Admin Limité", journal=False, statistiques=False)
+        client = Client()
+        connecter(client, admin)
+        reponse = client.post("/administration/voir-comme/", {"compte": str(self.julie.uuid)})
+        self.assertNotIn(SESSION_VOIR_COMME, client.session)
+        page = client.get(reponse["Location"])
+        self.assertContains(page, "a des droits que vous n’avez pas")
+        self.assertContains(page, "les statistiques")
+        reponse = client.post("/administration/voir-comme/", {"profil": "gestionnaire"})
+        self.assertNotIn(SESSION_VOIR_COMME, client.session)
+
+    def test_cible_qui_gagne_des_droits_pendant_l_apercu(self):
+        self.admin.statistiques = False
+        self.admin.save()
+        self.julie.statistiques = False
+        self.julie.save()
+        self.voir_compte(self.julie)
+        self.assertTrue(self.en_apercu())
+        Agent.objects.filter(pk=self.julie.pk).update(statistiques=True)
+        self.client.get("/accueil/")
+        self.assertFalse(self.en_apercu())
+        self.assertEqual(Evenement.objects.get(action="voir_comme_fin").details["raison"], "cible")
+
+    def test_liste_blanche_des_lectures(self):
+        from core.voir_comme import est_lecture
+
+        for sql in ("/* x */ UPDATE core_participant SET nom = 'x'", "-- x\nDELETE FROM core_participant",
+                    "CALL purge()", "DO $$ BEGIN END $$", "NOTIFY canal", "SET ROLE postgres",
+                    'SELECT * INTO copie FROM "core_participant"', 'SELECT 1 FROM "core_seance" FOR SHARE',
+                    "SELECT setval('s', 1)", "SELECT pg_advisory_lock(1)", "WITH x AS (DELETE FROM t) SELECT 1", ""):
+            with self.subTest(sql=sql):
+                self.assertFalse(est_lecture(sql))
+        for sql in ('(SELECT 1) UNION (SELECT 2)', 'SAVEPOINT "s1"', 'RELEASE SAVEPOINT "s1"',
+                    'SELECT "core_seance"."into_x" FROM "core_seance"', 'INSERT INTO "core_evenement" ("a") VALUES (1)'):
+            with self.subTest(sql=sql):
+                self.assertTrue(est_lecture(sql))
+
+    def test_nouveau_jeton_a_la_fin(self):
+        self.voir_compte(self.julie)
+        self.client.get("/accueil/")
+        avant = self.client.session.get("_csrftoken") or self.client.cookies[self.nom_cookie_csrf()].value
+        self.client.post("/administration/voir-comme/fin/")
+        apres = self.client.session.get("_csrftoken") or self.client.cookies[self.nom_cookie_csrf()].value
+        self.assertNotEqual(avant, apres)
+
+    def nom_cookie_csrf(self):
+        from django.conf import settings
+
+        return settings.CSRF_COOKIE_NAME
+
+    def test_marque_d_apercu_pour_le_pointage(self):
+        # pointage.js ne garde ni ne reprend les choix en cours quand la page porte cette marque.
+        self.voir_compte(self.julie)
+        self.assertContains(self.client.get("/accueil/"), 'data-apercu="1"')
+        self.client.post("/administration/voir-comme/fin/")
+        self.assertNotContains(self.client.get("/accueil/"), "data-apercu")
+
+    def test_deconnexion_par_la_verification_de_connexion(self):
+        from core.middleware import SESSION_MFA
+
+        self.voir_compte(self.julie)
+        session = self.client.session
+        session[SESSION_MFA] = False  # double authentification à refaire : session fermée
+        session.save()
+        self.client.get("/accueil/")
+        fin = Evenement.objects.get(action="voir_comme_fin")
+        self.assertEqual(fin.details["raison"], "deconnexion")
+
+    def test_pages_publiques_hors_apercu(self):
+        self.voir_compte(self.julie)
+        reponse = self.client.get("/sante")
+        self.assertNotIn(BANDEAU, reponse.content.decode(errors="ignore"))
+        self.assertTrue(self.en_apercu())  # l'aperçu continue sur les pages de l'outil

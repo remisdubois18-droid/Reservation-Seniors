@@ -101,6 +101,8 @@ Bon à savoir :
   les voir. L'aperçu ne vous montre jamais plus que ce que vous voyez déjà.
 - **Pas pour les administrateurs** : un compte ou un profil qui gère lui-même les comptes voit déjà toute
   l'administration ; « Voir comme » ne lui est pas proposé. Pas non plus pour vous-même.
+- **Pas plus de droits que vous** : si la personne ou le profil a un droit que vous n'avez pas (par exemple les
+  statistiques ou le journal), « Voir comme » est refusé et le message dit lequel.
 - **Journal** : le début et la fin de chaque aperçu sont notés à votre nom (« Voir qui a modifié quoi », catégorie
   « Comptes et droits »).
 

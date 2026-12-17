@@ -18,17 +18,19 @@ Règles (les mêmes que dans l'outil du conservatoire) :
 - Le début et la fin de chaque aperçu sont notés au journal, au nom de l'agent réel.
 """
 
+import re
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, connection
 from django.http import HttpResponse, JsonResponse
-from django.middleware.csrf import get_token
+from django.middleware.csrf import get_token, rotate_token
 from django.shortcuts import redirect, render
 from django.template.loader import get_template
 from django.urls import Resolver404, resolve
 
 from core import journal, timeutils
-from core.models import Agent, ModeleDroits
+from core.models import ORDRE_NIVEAU, Agent, ModeleDroits
 from core.permissions import Droits
 
 SESSION_VOIR_COMME = "voir_comme"
@@ -113,6 +115,52 @@ def peut_lancer(agent):
     return Droits(agent).peut_gerer_comptes()
 
 
+# Droits comparés à ceux de l'agent réel : l'aperçu ne montre jamais plus que ce qu'il voit lui-même. Les
+# coordonnées des participants n'y sont pas : elles sont déjà limitées à ce que voient les deux (DroitsApercu).
+DROITS_COMPARES = (
+    ("participants", "les fiches des participants"),
+    ("peut_pointer", "le pointage"),
+    ("statistiques", "les statistiques"),
+    ("referentiels", "les activités, formules, sites, lieux et intervenants"),
+    ("parametres", "les paramètres"),
+    ("journal", "le journal"),
+    ("donnees_personnelles", "les données personnelles"),
+)
+
+
+def _niveau(valeur):
+    return ORDRE_NIVEAU.get(valeur, 0)
+
+
+def _niveaux_secteurs(agent):
+    """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré."""
+    niveaux = [agent.niveau_general]
+    if agent.pk is not None and not getattr(agent, "transitoire", False):
+        niveaux += list(agent.droits_secteurs.values_list("niveau", flat=True))
+    return [_niveau(n) for n in niveaux]
+
+
+def droits_en_plus(agent_reel, cible):
+    """Ce que la cible pourrait voir ou faire et que l'agent réel ne peut pas : [libellé]. Vide si rien."""
+    en_plus = []
+    if max(_niveaux_secteurs(cible)) > min(_niveaux_secteurs(agent_reel)):
+        en_plus.append("les activités de certains secteurs")
+    for champ, texte in DROITS_COMPARES:
+        valeur, reel = getattr(cible, champ), getattr(agent_reel, champ)
+        plus = _niveau(valeur) > _niveau(reel) if champ == "participants" else bool(valeur) and not reel
+        if plus:
+            en_plus.append(texte)
+    return en_plus
+
+
+def _refus_droits_en_plus(agent_reel, cible, nom):
+    en_plus = droits_en_plus(agent_reel, cible)
+    if en_plus:
+        raise CibleRefusee(f"{nom} a des droits que vous n’avez pas ({', '.join(en_plus)}) : l’aperçu vous "
+                           "montrerait des informations que vous ne pouvez pas voir. Il n’est proposé que pour les "
+                           "comptes et profils qui n’ont pas plus de droits que vous.")
+
+
 def verifier_compte(agent_reel, cible):
     """Lève CibleRefusee si le compte ne peut pas être une cible."""
     if cible is None or not cible.is_active:
@@ -123,15 +171,17 @@ def verifier_compte(agent_reel, cible):
         raise CibleRefusee(f"{cible.nom_complet} gère les comptes et voit déjà toute l’administration : "
                            "l’aperçu ne vous apprendrait rien. Il n’est proposé que pour les comptes qui ne gèrent "
                            "pas les comptes.")
+    _refus_droits_en_plus(agent_reel, cible, cible.nom_complet)
 
 
-def verifier_profil(modele):
+def verifier_profil(agent_reel, modele):
     if modele is None:
         raise CibleRefusee("Ce profil n’existe plus : l’aperçu n’est pas possible.")
     if modele.comptes:
         raise CibleRefusee(f"Le profil « {modele.nom} » gère les comptes et voit déjà toute l’administration : "
                            "l’aperçu ne vous apprendrait rien. Il n’est proposé que pour les profils qui ne gèrent "
                            "pas les comptes.")
+    _refus_droits_en_plus(agent_reel, agent_transitoire(modele), f"Le profil « {modele.nom} »")
 
 
 def _charger_cible(agent_reel, etat):
@@ -145,7 +195,7 @@ def _charger_cible(agent_reel, etat):
         return cible, cible.nom_complet, cible.libelle_profil
     if etat.get("type") == "profil":
         modele = ModeleDroits.objects.filter(code=etat.get("cible")).first()
-        verifier_profil(modele)
+        verifier_profil(agent_reel, modele)
         return agent_transitoire(modele), "un compte type", modele.nom
     raise CibleRefusee("Aperçu illisible.")
 
@@ -168,7 +218,7 @@ def demarrer(request, *, compte=None, profil=None, retour=""):
         etat = {"type": "compte", "cible": str(compte.uuid)}
         nom, nom_profil = compte.nom_complet, compte.libelle_profil
     else:
-        verifier_profil(profil)
+        verifier_profil(agent_reel, profil)
         etat = {"type": "profil", "cible": profil.code}
         nom, nom_profil = "un compte type", profil.nom
     etat["debut"] = int(timeutils.now().timestamp())
@@ -202,24 +252,44 @@ def terminer(request, raison):
     journal.noter(request, journal.C.COMPTE, "voir_comme_fin",
                   f"Fin de l’aperçu « Voir comme » : {libelle_cible} ({RAISONS_FIN.get(raison, raison)})",
                   cible_agent=cible, details={"raison": raison})
+    # Nouveau jeton anti-falsification : un formulaire resté ouvert pendant l'aperçu ne peut plus être envoyé au nom
+    # de l'agent réel une fois l'aperçu terminé.
+    rotate_token(request)
     return etat
 
 
 # --- Lecture seule ---------------------------------------------------------------------------------------------
 
-ECRITURES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "MERGE", "COPY", "CREATE", "ALTER", "DROP", "GRANT",
-             "REVOKE", "LOCK", "VACUUM", "REINDEX", "CLUSTER", "COMMENT", "SECURITY", "REFRESH")
 TABLE_JOURNAL = 'INSERT INTO "core_evenement"'
+# Liste blanche : seules les lectures passent (plus l'écriture du journal). Tout le reste est refusé.
+LECTURES = ("SELECT", "SAVEPOINT", "RELEASE", "ROLLBACK")
+# Lectures qui écriraient ou verrouilleraient quand même : SELECT … INTO, verrous de ligne, fonctions à effet de bord.
+PIEGES = re.compile(
+    r"\bINTO\b|\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b"
+    r"|\b(?:nextval|setval|set_config|pg_notify|pg_advisory\w*|pg_try_advisory\w*|lo_\w+|dblink\w*"
+    r"|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_read_\w+|pg_ls_\w+"
+    r"|pg_file_\w+|pg_sleep\w*)\s*\(",
+    re.IGNORECASE,
+)
+DEBUT_A_IGNORER = re.compile(r"\A(?:\s+|\(|/\*.*?\*/|--[^\n]*(?:\n|\Z))+", re.DOTALL)
+
+
+def est_lecture(sql):
+    """Vrai pour une lecture pure, ou pour l'écriture du journal (TABLE_JOURNAL)."""
+    texte = DEBUT_A_IGNORER.sub("", sql or "")
+    if texte.startswith(TABLE_JOURNAL):
+        return True
+    mot = texte.split(None, 1)[0].upper() if texte else ""
+    if mot not in LECTURES:
+        return False
+    return mot != "SELECT" or not PIEGES.search(texte)
 
 
 def refuser_ecritures(execute, sql, params, many, context):
     """Garde-fou de la base pendant l'aperçu : toute écriture est refusée, sauf l'écriture du journal (toujours au
     nom de l'agent réel, voir core/journal.py)."""
-    debut = sql.lstrip().lstrip("(").lstrip()
-    mot = debut.split(None, 1)[0].upper() if debut else ""
-    if mot == "WITH" or mot in ECRITURES:
-        if not debut.startswith(TABLE_JOURNAL):
-            raise LectureSeule("Écriture refusée pendant l’aperçu.")
+    if not est_lecture(sql):
+        raise LectureSeule("Écriture refusée pendant l’aperçu.")
     return execute(sql, params, many, context)
 
 
@@ -284,6 +354,10 @@ class VoirCommeMiddleware:
         if nom == URL_DECONNEXION and request.method == "POST":
             terminer(request, "deconnexion")
             return self.get_response(request)
+        from core.middleware import est_publique  # import ici : core.middleware importe ce module
+
+        if est_publique(request.path_info):
+            return self.get_response(request)  # page publique (lien reçu par e-mail…) : l'aperçu ne s'y applique pas
 
         etat = session[SESSION_VOIR_COMME]
         raison, cible = None, None
