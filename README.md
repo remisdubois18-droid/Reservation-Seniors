@@ -18,7 +18,7 @@ Version : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CHANGELOG.m
 | Pour l'administration | « Je veux… » : collègues et droits par site, « Voir comme » un collègue ou un profil (aperçu en lecture seule), lien de pointage des intervenants extérieurs (sans compte), sites et lieux, activités, formules, paramètres, e-mails aux participants (lesquels, quand, copie, textes), journal, renouvellement de fin d'année, données personnelles. |
 | Sécurité | Double authentification obligatoire, HTTPS, limitation des essais, sessions limitées, en-têtes stricts, aucune donnée personnelle dans les adresses, journal de toutes les actions sensibles. Connexion facultative par l'annuaire (LDAP) ou le compte Microsoft (OIDC). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL 16/17 · gunicorn · nginx · timers systemd · Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
-| Qualité | 370 tests (chaque règle RG-xx, DROIT-xx et MAIL-xx a les siens), 91 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
+| Qualité | plus de 600 tests (chaque règle RG-xx, DROIT-xx et MAIL-xx a les siens), 91 % de couverture, ruff, shellcheck, test de bout en bout du mode hors connexion. |
 
 ## Licence et propriété du code
 
