@@ -1,18 +1,65 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Activités Seniors — fabrique l'archive de livraison dans dist/ (sur le poste de développement).
+# Activités Seniors — fabrique la livraison dans dist/ (sur le poste de développement, avec Internet).
 #
-#     scripts/build_release.sh
+#     scripts/build_release.sh                   livraison complète (dépôt git propre exigé)
+#     scripts/build_release.sh --sans-dossier-pdf
+#                                                kit SANS la procédure d'exploitation en PDF (poste sans les outils
+#                                                ci-dessous, intégration continue) : à ne jamais remettre à la DSI
+#     scripts/build_release.sh --aide
 #
-# dist/seniors-<version>.tar.gz contient : le code de la version validée (git archive de HEAD, tous les tests compris,
-# dont le test de bout en bout e2e/ ; sans l'intégration continue .github/, le prototype de l'auteur
-# docs/maquette/ ni les outils de développement outils/), les bibliothèques Python (« roues ») téléchargées et vérifiées par leurs
-# empreintes (installation sans Internet sur le serveur), et dist/SHA256SUMS. Plateforme préférée : manylinux2014
-# (celle de l'inventaire de THIRD-PARTY-NOTICES.md) ; manylinux_2_26/2_28 pour les paquets publiés seulement ainsi.
-# Refuse de construire si l'arbre git a des modifications non validées.
+# Produit dans dist/ :
+#   seniors-<version>.tar.gz          archive à INSTALLER : le code de la version validée (git archive de HEAD, tous les
+#                                     tests compris, dont le test de bout en bout e2e/ ; sans l'intégration continue
+#                                     .github/, le prototype de l'auteur docs/maquette/ ni les outils de développement
+#                                     outils/) et les bibliothèques Python (« roues », dossier wheels/) téléchargées et
+#                                     vérifiées par leurs empreintes : installation sans Internet sur le serveur.
+#                                     Plateforme préférée : manylinux2014 (celle de l'inventaire de
+#                                     THIRD-PARTY-NOTICES.md) ; manylinux_2_26/2_28 pour les paquets publiés seulement
+#                                     ainsi.
+#   seniors-<version>-source.tar.gz   code source COMPLET de la version validée, sans les roues : c'est la « remise du
+#                                     code source à chaque version » de la convention.
+#   SHA256SUMS                        empreintes des deux archives.
+#   kit-seniors-<version>.zip         LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
+#                                     tout réinstaller ou installer un serveur neuf. Copié dans /root du serveur, puis
+#                                     « python3 -m zipfile -e kit-seniors-<version>.zip /root » : tout arrive dans
+#                                     /root/kit-seniors-<version>, rien ailleurs. Il contient : les deux archives,
+#                                     SHA256SUMS, le script de mise à jour SANS QUESTION
+#                                     Seniors-mise-a-jour-automatique-<version>.sh (fait depuis
+#                                     scripts/mise-a-jour-automatique.sh : il contient l'empreinte de l'archive
+#                                     d'installation), la procédure d'exploitation à imprimer
+#                                     (DSI_Procedure-Exploitation-Seniors_v<X.Y>.pdf, faite par
+#                                     scripts/fabriquer-dossier-pdf.sh), les guides en texte (PROCEDURE-INSTALLATION.md,
+#                                     GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ANNUAIRE.md,
+#                                     GUIDE-ADMINISTRATEUR.md), les outils sans effet sur le serveur
+#                                     verifier-installation.sh, tester-email.sh et collecter-infos.sh, le fichier de
+#                                     réponses à remplir (reponses-modele.conf, produit par
+#                                     deploy/install.sh --modele) et LISEZMOI.txt.
+#
+# Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
+# version reconstruite donne les mêmes archives et le même kit (dates figées à celle du dernier commit).
+#
+# Procédure d'exploitation : docs/exploitation/dossier-exploitation.md, mise en PDF selon la charte documentaire de la
+# DSI. Outils nécessaires sur le poste qui construit : pandoc, node avec playwright, pdftotext, la police Calibri ou
+# Carlito ; absents, la construction s'arrête au début (sauf avec --sans-dossier-pdf).
+#
+# Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
+# « sha256sum -c SHA256SUMS » répond OK pour chaque archive, et le script de mise à jour vérifie l'archive avec
+# l'empreinte écrite en lui.
 # =============================================================================
 set -Eeuo pipefail
+umask 022
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+DOSSIER_PDF=1
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --sans-dossier-pdf) DOSSIER_PDF=0; shift ;;
+        -h | --aide | --help) sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1; exit 0 ;;
+        *) echo "Option inconnue : $1 (voir --aide)." >&2; exit 1 ;;
+    esac
+done
+
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
     || { echo "Pas de dépôt git ici : voir « Livrer une version » dans docs/developpement.md." >&2; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "Modifications non validées : faites « git commit » d'abord." >&2; exit 1; }
@@ -21,16 +68,164 @@ for obligatoire in LICENSE THIRD-PARTY-NOTICES.md docs/juridique/convention-mise
     git cat-file -e "HEAD:$obligatoire" 2>/dev/null || { echo "$obligatoire manque dans la version validée." >&2; exit 1; }
 done
 VERSION="$(tr -d '[:space:]' < VERSION)"
+[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || { echo "VERSION invalide : « $VERSION »." >&2; exit 1; }
+if [[ "$DOSSIER_PDF" == "1" ]]; then
+    # Vérifié dès le début : inutile de télécharger les roues pour s'arrêter à la fin.
+    scripts/fabriquer-dossier-pdf.sh --verifier || { echo "La procédure d'exploitation en PDF ne peut pas être" \
+        "fabriquée sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf" \
+        "(kit à ne pas remettre à la DSI)." >&2; exit 1; }
+else
+    echo " /!\\ --sans-dossier-pdf : le kit n'aura PAS la procédure d'exploitation en PDF. Ne le remettez pas à la DSI." >&2
+fi
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+export SOURCE_DATE_EPOCH
+
 NOM="seniors-$VERSION"
+SOURCE_NOM="$NOM-source"
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "${TRAVAIL:?}"' EXIT
+mkdir -p dist
+
+# emballer DOSSIER_PARENT NOM FICHIER : archive reproductible (ordre trié, propriétaires neutres, date figée, gzip sans
+# horodatage).
+emballer() {
+    tar -C "$1" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -cf - "$2" \
+        | gzip -n -9 > "$3"
+}
+
+# --- 1. Archive d'installation : code et roues ------------------------------------------------------------------------
+echo "==> Archive d'installation $NOM.tar.gz" >&2
 git archive --format=tar --prefix="$NOM/" HEAD -- . ':!.github' ':!docs/maquette' ':!outils' | tar -x -C "$TRAVAIL"
 python3 -m pip download --quiet --require-hashes --only-binary=:all: --no-deps \
     --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
     --platform manylinux_2_26_x86_64 --platform manylinux_2_28_x86_64 \
     --python-version 3.13 --implementation cp --dest "$TRAVAIL/$NOM/wheels" -r requirements.txt
-mkdir -p dist
-tar -C "$TRAVAIL" -czf "dist/$NOM.tar.gz" "$NOM"
-(cd dist && sha256sum "$NOM.tar.gz" > SHA256SUMS)
-echo "Archive : dist/$NOM.tar.gz"
+emballer "$TRAVAIL" "$NOM" "dist/$NOM.tar.gz"
+
+# --- 2. Archive du code source complet ---------------------------------------------------------------------------------
+echo "==> Code source complet $SOURCE_NOM.tar.gz" >&2
+mkdir -p "$TRAVAIL/source"
+git archive --format=tar --prefix="$SOURCE_NOM/" HEAD | tar -x -C "$TRAVAIL/source"
+emballer "$TRAVAIL/source" "$SOURCE_NOM" "dist/$SOURCE_NOM.tar.gz"
+(cd dist && sha256sum "$NOM.tar.gz" "$SOURCE_NOM.tar.gz" > SHA256SUMS)
+
+# Pièces juridiques présentes dans les deux archives.
+for archive in "$NOM" "$SOURCE_NOM"; do
+    tar tzf "dist/$archive.tar.gz" > "$TRAVAIL/contenu.lst"
+    for obligatoire in LICENSE THIRD-PARTY-NOTICES.md docs/juridique/convention-mise-a-disposition.md; do
+        grep -qxF "$archive/$obligatoire" "$TRAVAIL/contenu.lst" \
+            || { echo "L'archive $archive.tar.gz ne contient pas $obligatoire." >&2; exit 1; }
+    done
+done
+
+# --- 3. Script de mise à jour sans question (fait pour cette version seulement) ---------------------------------------
+SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"
+echo "==> Script de mise à jour sans question : $SCRIPT_AUTO" >&2
+EMPREINTE="$(sha256sum "dist/$NOM.tar.gz" | cut -c1-64)"
+# La version ne contient que des chiffres, lettres et « . _ + - » (contrôlé plus haut) : rien à protéger pour sed.
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" scripts/mise-a-jour-automatique.sh > "$TRAVAIL/$SCRIPT_AUTO"
+if grep -qE '@(VERSION|EMPREINTE)@' "$TRAVAIL/$SCRIPT_AUTO" || ! grep -qxF "EMPREINTE=\"$EMPREINTE\"" "$TRAVAIL/$SCRIPT_AUTO" \
+    || ! grep -qxF "VERSION=\"$VERSION\"" "$TRAVAIL/$SCRIPT_AUTO" || ! bash -n "$TRAVAIL/$SCRIPT_AUTO"; then
+    echo "Script de mise à jour sans question mal formé (scripts/mise-a-jour-automatique.sh)." >&2
+    exit 1
+fi
+
+# --- 4. Le kit (.zip) remis à la DSI : tout au même endroit ------------------------------------------------------------
+KIT="kit-seniors-$VERSION.zip"
+echo "==> Kit : dist/$KIT" >&2
+KIT_DOSSIER="$TRAVAIL/kit"
+mkdir -p "$KIT_DOSSIER"
+cp "dist/$NOM.tar.gz" "dist/$SOURCE_NOM.tar.gz" dist/SHA256SUMS "$KIT_DOSSIER/"
+install -m 0755 "$TRAVAIL/$SCRIPT_AUTO" "$KIT_DOSSIER/$SCRIPT_AUTO"
+for outil in verifier-installation.sh tester-email.sh collecter-infos.sh; do
+    install -m 0755 "scripts/$outil" "$KIT_DOSSIER/$outil"
+done
+cp docs/exploitation/procedure-installation.md "$KIT_DOSSIER/PROCEDURE-INSTALLATION.md"
+cp docs/exploitation/procedure-mise-a-jour.md "$KIT_DOSSIER/GUIDE-MISE-A-JOUR-SIMPLE.md"
+cp docs/exploitation/repartir-de-zero.md "$KIT_DOSSIER/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
+cp docs/exploitation/annuaire-ldap.md "$KIT_DOSSIER/GUIDE-ANNUAIRE.md"
+cp docs/utilisateur/guide-administrateur.md "$KIT_DOSSIER/GUIDE-ADMINISTRATEUR.md"
+bash deploy/install.sh --modele > "$KIT_DOSSIER/reponses-modele.conf"
+grep -q '^NOM_DU_SITE=' "$KIT_DOSSIER/reponses-modele.conf" \
+    || { echo "Modèle du fichier de réponses vide ou incomplet (deploy/install.sh --modele)." >&2; exit 1; }
+PDF_NOM="la procédure d'exploitation en PDF"
+if [[ "$DOSSIER_PDF" == "1" ]]; then
+    PDF="$(scripts/fabriquer-dossier-pdf.sh --sortie "$TRAVAIL/pdf" | tail -n 1)"
+    [[ -f "$PDF" ]] || { echo "Procédure d'exploitation en PDF non fabriquée (scripts/fabriquer-dossier-pdf.sh)." >&2; exit 1; }
+    cp "$PDF" "$KIT_DOSSIER/"
+    PDF_NOM="$(basename "$PDF")"
+fi
+cat > "$KIT_DOSSIER/LISEZMOI.txt" <<EOF
+Activités Seniors $VERSION : le kit complet
+==========================================
+
+Site : seniors.montlucon.fr. Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf. Sur le
+serveur, il se copie dans /root et se décompresse dans /root/kit-seniors-$VERSION ; rien n'est rangé ailleurs.
+
+À suivre étape par étape : $PDF_NOM (à imprimer).
+  Partie A : mettre à jour sans rien effacer (cas normal)
+  Partie B : tout effacer et réinstaller
+  Partie C : installer sur un serveur neuf
+  Partie D : relais Nginx Proxy Manager de la DSI
+  Partie E : annuaire de la collectivité (une seule page de connexion pour les comptes de l'annuaire et les autres)
+
+Sur le serveur, en root (su -), toujours dans cet ordre :
+  1. Décompresser le kit :
+         python3 -m zipfile -e kit-seniors-$VERSION.zip /root && cd /root/kit-seniors-$VERSION
+  2. Vérifier le kit :
+         sha256sum -c SHA256SUMS
+     Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
+  3. Mettre à jour (partie A) :
+         bash $SCRIPT_AUTO
+     Réinstaller ou installer (parties B et C) :
+         tar xzf $NOM.tar.gz && cd $NOM
+     puis la suite de la partie B ou C.
+
+Contenu du kit :
+  - $NOM.tar.gz : l'application, ses scripts et sa documentation complète (dossier docs/) ;
+  - $SOURCE_NOM.tar.gz : le code source complet, remis à chaque version (à conserver) ;
+  - SHA256SUMS : les empreintes des deux archives (sha256sum -c SHA256SUMS doit répondre OK) ;
+  - $SCRIPT_AUTO : la mise à jour sans question (partie A) ;
+  - verifier-installation.sh : la vérification complète d'une installation, avec un rapport sans secret ;
+  - tester-email.sh : le test de l'envoi des e-mails, étape par étape (ne modifie rien) ;
+  - collecter-infos.sh : les informations du serveur avant une intervention (lecture seule, rapport sans secret) ;
+  - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, PROCEDURE-INSTALLATION.md,
+    GUIDE-ANNUAIRE.md : les mêmes opérations, en texte ;
+  - GUIDE-ADMINISTRATEUR.md : l'utilisation de l'administration (collègues et droits, réglages), à remettre à la
+    personne qui administre le site ;
+  - reponses-modele.conf : le fichier de réponses de l'installation, déjà rempli pour seniors.montlucon.fr.
+EOF
+
+# Fichiers rangés dans un dossier de même nom que le .zip (sans .zip), dates figées : « python3 -m zipfile -e kit.zip
+# /root » donne un seul dossier /root/<nom du kit>, rien d'autre. Module zipfile de Python : aucun outil de plus.
+rm -f "dist/$KIT"
+python3 -I - "$KIT_DOSSIER" "dist/$KIT" "$SOURCE_DATE_EPOCH" <<'PYEOF'
+import os
+import sys
+import time
+import zipfile
+
+source, destination, epoch = sys.argv[1], sys.argv[2], int(sys.argv[3])
+stamp = time.gmtime(max(epoch, 315532800))[:6]  # le format zip ne connaît pas les dates d'avant 1980
+dossier = os.path.basename(destination)[: -len(".zip")] + "/"
+provisoire = destination + ".en-cours"
+with zipfile.ZipFile(provisoire, "w") as kit:
+    info = zipfile.ZipInfo(dossier, date_time=stamp)
+    info.external_attr = (0o40755 << 16) | 0x10
+    kit.writestr(info, b"")
+    for nom in sorted(os.listdir(source)):
+        info = zipfile.ZipInfo(dossier + nom, date_time=stamp)
+        # Les archives .tar.gz sont déjà compressées : rangées telles quelles.
+        info.compress_type = zipfile.ZIP_STORED if nom.endswith(".gz") else zipfile.ZIP_DEFLATED
+        info.external_attr = (0o755 if nom.endswith(".sh") else 0o644) << 16
+        with open(os.path.join(source, nom), "rb") as fichier:
+            kit.writestr(info, fichier.read())
+os.replace(provisoire, destination)
+PYEOF
+
+echo "Archive d'installation : dist/$NOM.tar.gz ($(du -h "dist/$NOM.tar.gz" | cut -f1))"
+echo "Code source complet    : dist/$SOURCE_NOM.tar.gz ($(du -h "dist/$SOURCE_NOM.tar.gz" | cut -f1))"
+echo "Kit à remettre         : dist/$KIT ($(du -h "dist/$KIT" | cut -f1)) — il contient tout, rien d'autre à envoyer."
+echo "Contenu du kit         : $(python3 -I -c 'import sys, zipfile; print(", ".join(n.split("/", 1)[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if not n.endswith("/")))' "dist/$KIT")"
 cat dist/SHA256SUMS
+echo "Empreinte du kit, pour mémoire : $(sha256sum "dist/$KIT" | cut -c1-64)"

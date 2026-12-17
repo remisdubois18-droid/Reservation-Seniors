@@ -56,6 +56,9 @@
 #                          relais de la DSI, certificat ; adresse des liens envoyés par e-mail et site nginx mis à jour
 #   --messagerie           seulement régler le relais d'envoi des e-mails, puis envoyer un e-mail de test
 #   --sans-nginx           n'installe pas le site nginx
+#   --modele               affiche le modèle du fichier de réponses, déjà rempli pour seniors.montlucon.fr (rangé dans
+#                          le kit sous le nom reponses-modele.conf), sans rien modifier ; à compléter, puis :
+#                          ./deploy/install.sh --oui --reponses /root/kit-seniors-<version>/reponses-modele.conf
 #   --oui                  aucune question : réponses du fichier et des options ; mot de passe du relais dans la
 #                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD, du
 #                          compte de service de l'annuaire dans SENIORS_LDAP_BIND_PASSWORD
@@ -100,10 +103,60 @@ while [[ $# -gt 0 ]]; do
         --messagerie) SEULEMENT_MESSAGERIE=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
         --oui) OUI=1; shift ;;
+        --modele) MODELE=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echec "Option inconnue : $1 (voir --aide)" ;;
     esac
 done
+if [[ "${MODELE:-0}" == "1" ]]; then
+    # Modèle du fichier de réponses (aucun secret, rien n'est modifié) : les valeurs du site seniors.montlucon.fr,
+    # communes avec le conservatoire (même relais d'envoi des e-mails), le reste à compléter.
+    cat <<'MODELE_FIN'
+# Activités Seniors — fichier de réponses pour une installation sans question (modèle du kit).
+# Format : NOM=valeur, une par ligne, sans guillemets. AUCUN mot de passe ici : ils se donnent au lancement, par les
+# variables SENIORS_SMTP_PASSWORD (relais d'envoi des e-mails), SENIORS_PFX_PASSWORD (certificat .pfx) et
+# SENIORS_LDAP_BIND_PASSWORD (compte de service de l'annuaire), ou se tapent si l'on lance sans --oui.
+# Utilisation, en root, dans le dossier de l'archive décompressée :
+#     cp /root/kit-seniors-<version>/reponses-modele.conf /root/seniors-installation.conf
+#     nano /root/seniors-installation.conf            (compléter les lignes vides utiles)
+#     ./deploy/install.sh                             (les réponses sont proposées, Entrée les garde)
+# Une valeur vide = question sans réponse : l'installation la demande (ou, avec --oui, passe la partie facultative).
+NOM_DU_SITE=seniors.montlucon.fr
+COLLECTIVITE=Ville de Montluçon
+# Relais d'envoi des e-mails : le même que pour le conservatoire.
+SMTP_SERVEUR=mail.montlucon.com
+SMTP_PORT=587
+SMTP_IDENTIFIANT=
+EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
+EXPEDITEUR_NOM=Service Seniors
+# Annuaire de la collectivité : laisser vide ici, puis, après l'installation, reprendre les réglages du
+# conservatoire avec ./deploy/annuaire.sh --depuis-conservatoire (le groupe du service senior est demandé à part).
+LDAP_SERVEUR=
+LDAP_SECOURS=
+LDAP_PORT=
+LDAP_SANS_CHIFFREMENT=
+LDAP_IP=
+LDAP_SECOURS_IP=
+LDAP_CERTIFICAT=
+LDAP_COMPTE=
+LDAP_BASE=
+LDAP_GROUPE=
+LDAP_FILTRE=
+LDAP_ATTRIBUT=
+LDAP_TEST=
+# Premier administrateur : adresse e-mail professionnelle, prénom et nom.
+ADMIN_EMAIL=
+ADMIN_NOM=
+# Adresse IP du relais de la DSI (Nginx Proxy Manager) placé devant ce serveur ; vide = pas de relais.
+RELAIS=
+# Certificat HTTPS (sans relais) : fichiers (CERTIFICAT_FICHIER et CLE_FICHIER, déposés dans /root/), autosigne
+# (certificat de test) ou plus_tard.
+CERTIFICAT=
+CERTIFICAT_FICHIER=
+CLE_FICHIER=
+MODELE_FIN
+    exit 0
+fi
 exiger_root
 if (( SEULEMENT_CERTIFICAT + SEULEMENT_ANNUAIRE + SEULEMENT_OUVERTURE + SEULEMENT_MESSAGERIE > 1 )); then
     echec "--changer-certificat, --annuaire, --ouverture et --messagerie : l'un après l'autre, pas ensemble."

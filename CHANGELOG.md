@@ -21,6 +21,18 @@ pas : `docs/exploitation/procedure-mise-a-jour.md`.
   `RESCO_LDAP_*` de Rendevo, sauf le groupe des agents autorisés (propre au service senior, demandé) (même serveur, ou fichier exporté par `scripts/exporter-annuaire-conservatoire.sh` sur le
   serveur du conservatoire, à supprimer après usage), serveur de secours compris. `deploy/desinstaller.sh` retire les
   lignes « Activités Seniors » de `/etc/hosts`.
+- **Un seul kit, comme pour le conservatoire** : `scripts/build_release.sh` fabrique `kit-seniors-<version>.zip`, à
+  copier dans `/root` du serveur et à décompresser dans `/root/kit-seniors-<version>` (rien ailleurs). Il contient
+  l'archive d'installation, le **code source complet** (`seniors-<version>-source.tar.gz`), `SHA256SUMS` (les deux
+  archives), la **mise à jour sans question** `Seniors-mise-a-jour-automatique-<version>.sh` (empreinte de l'archive
+  écrite dedans ; application puis Debian, redémarrage seulement si un nouveau noyau le demande), la **procédure
+  d'exploitation** en PDF à la charte de la DSI (`DSI_Procedure-Exploitation-Seniors_v<X.Y>.pdf`, source
+  `docs/exploitation/dossier-exploitation.md`, fabriquée par `scripts/fabriquer-dossier-pdf.sh`), les guides en texte,
+  `verifier-installation.sh`, `tester-email.sh`, `collecter-infos.sh`, le fichier de réponses `reponses-modele.conf`
+  (`deploy/install.sh --modele`, rempli pour `seniors.montlucon.fr`) et `LISEZMOI.txt`.
+- **Une seule page de connexion** pour les comptes de l'annuaire et les comptes de l'application (déjà le cas, rappelé
+  dans la procédure) : le mode de connexion de chaque compte, choisi par l'administrateur, dit quel mot de passe est
+  vérifié.
 - **`scripts/collecter-infos.sh`** : relevé en lecture seule de l'état d'un serveur (versions, réglages sans les
   secrets, site, ouverture, annuaire, messagerie) à transmettre pour préparer une intervention.
 

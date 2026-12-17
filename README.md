@@ -76,8 +76,9 @@ statistiques/         statistiques et export .xlsx
 administration/       « Je veux… » : comptes et droits, référentiels, paramètres, journal, RGPD
 deploy/               install.sh, annuaire.sh, ouverture.sh, certificat.sh, messagerie.sh, upgrade.sh,
                       rollback.sh, desinstaller.sh, systemd/, nginx/, env/
-scripts/              backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh (seniors-manage),
-                      collecter-infos.sh, exporter-annuaire-conservatoire.sh
+scripts/              backup.sh, restore.sh, build_release.sh (kit-seniors-<version>.zip remis à la DSI),
+                      mise-a-jour-automatique.sh, fabriquer-dossier-pdf.sh (procédure d'exploitation en PDF, dossier/),
+                      check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh
 e2e/                  test de bout en bout du pointage hors connexion (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
 docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
