@@ -1,4 +1,4 @@
-"""Kit remis à la DSI (kit-seniors-<version>.zip) et procédure d'exploitation qui le décrit.
+"""Kit remis à la DSI (kit-RESSE-<version>.zip) et procédure d'exploitation qui le décrit.
 
 - la procédure (docs/exploitation/dossier-exploitation.md) : versions cohérentes, sommaire qui mène à ses titres,
   messages cités qui existent mot pour mot dans les scripts et les écrans, fichiers de l'annexe 1 mis dans le kit par
@@ -164,7 +164,7 @@ class ProcedureExploitation(SimpleTestCase):
                 self.assertIn(attendus.get(fichier, fichier), build)
         word = (RACINE / "scripts" / "fabriquer-procedure-word.sh").read_text(encoding="utf-8")
         self.assertIn('DOCX="$SORTIE/DSI_Procedure-Exploitation-Seniors_v$VERSION_DOC.docx"', word)
-        self.assertIn('KIT="kit-seniors-$VERSION.zip"', build)
+        self.assertIn('KIT="kit-RESSE-$VERSION.zip"', build)
 
     def test_kit_range_en_deux_parties_comme_le_conservatoire(self):
         # Même forme que le kit de Rendevo : serveur/ (ce qui sert sur le serveur) et documentation/ (ce qui se lit).
@@ -390,7 +390,7 @@ class ProcedureDuKit(SimpleTestCase):
                 re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8")) for n in z.namelist() if "header" in n
             )
         version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
-        self.assertIn(f"kit-seniors-{version}.zip", texte)
+        self.assertIn(f"kit-RESSE-{version}.zip", texte)
         self.assertIn("seniors.montlucon.fr", texte)
         self.assertIn("PRJ-RESSE", texte)
         self.assertIn("Mairie de Montluçon", entete)

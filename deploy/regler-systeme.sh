@@ -4,7 +4,7 @@
 # fonctionne, sans toucher aux réglages du site ni aux données.
 #
 # À lancer en root (sans sudo : « su - » d'abord), depuis le dossier de l'archive décompressée :
-#     cd /root/kit-seniors-<version>/serveur/seniors-<version>
+#     cd /root/kit-RESSE-<version>/serveur/seniors-<version>
 #     ./deploy/regler-systeme.sh
 #
 # Ce qu'il fait (peut être lancé avant l'installation, ou après, autant de fois que nécessaire) :

@@ -20,11 +20,11 @@
 #   seniors-<version>-source.tar.gz   code source COMPLET de la version validée, sans les roues : c'est la « remise du
 #                                     code source à chaque version » de la convention.
 #   SHA256SUMS                        empreintes des deux archives.
-#   kit-seniors-<version>.zip         LE KIT remis à la DSI, TOUT AU MÊME ENDROIT, rangé exactement comme celui de
+#   kit-RESSE-<version>.zip         LE KIT remis à la DSI, TOUT AU MÊME ENDROIT, rangé exactement comme celui de
 #                                     Rendevo (le site du conservatoire) : un seul fichier pour mettre à jour, tout
 #                                     réinstaller ou installer un serveur neuf. Copié dans /root du serveur, puis
-#                                     « python3 -m zipfile -e kit-seniors-<version>.zip /root » : tout arrive dans
-#                                     /root/kit-seniors-<version>, rien ailleurs, en deux parties :
+#                                     « python3 -m zipfile -e kit-RESSE-<version>.zip /root » : tout arrive dans
+#                                     /root/kit-RESSE-<version>, rien ailleurs, en deux parties :
 #                                       LISEZMOI.txt     par où commencer ;
 #                                       serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
 #                                                        de mise à jour SANS QUESTION
@@ -79,12 +79,12 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 if [[ "$PROCEDURE" == "1" ]]; then
     # Vérifiée dès le début : la procédure au format validé par la DSI, au numéro de ce kit.
     [[ -f "$PROCEDURE_WORD" ]] || { echo "Procédure d'exploitation absente : $PROCEDURE_WORD." >&2; exit 1; }
-    python3 -I - "$PROCEDURE_WORD" "kit-seniors-$VERSION.zip" <<'PYEOF' ||
+    python3 -I - "$PROCEDURE_WORD" "kit-RESSE-$VERSION.zip" <<'PYEOF' ||
 import sys, zipfile
 texte = zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode("utf-8")
 sys.exit(0 if sys.argv[2] in texte else 1)
 PYEOF
-        { echo "La procédure $PROCEDURE_WORD ne cite pas kit-seniors-$VERSION.zip : mettez-la au numéro de ce kit." >&2
+        { echo "La procédure $PROCEDURE_WORD ne cite pas kit-RESSE-$VERSION.zip : mettez-la au numéro de ce kit." >&2
           exit 1; }
 else
     echo " /!\\ --sans-procedure : le kit n'aura PAS la procédure d'exploitation. Ne le remettez pas à la DSI." >&2
@@ -143,7 +143,7 @@ if grep -qE '@(VERSION|EMPREINTE)@' "$TRAVAIL/$SCRIPT_AUTO" || ! grep -qxF "EMPR
 fi
 
 # --- 4. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties (comme celui du conservatoire) -------------
-KIT="kit-seniors-$VERSION.zip"
+KIT="kit-RESSE-$VERSION.zip"
 echo "==> Kit : dist/$KIT" >&2
 KIT_DOSSIER="$TRAVAIL/kit"
 KIT_SERVEUR="$KIT_DOSSIER/serveur"
@@ -175,7 +175,7 @@ Activités Seniors $VERSION : le kit complet
 ==========================================
 
 Site : seniors.montlucon.fr. Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf, réglage d'une
-partie. Sur le serveur, il se copie dans /root et se décompresse dans /root/kit-seniors-$VERSION ; rien n'est rangé
+partie. Sur le serveur, il se copie dans /root et se décompresse dans /root/kit-RESSE-$VERSION ; rien n'est rangé
 ailleurs.
 
 Le kit est rangé en deux parties :
@@ -210,7 +210,7 @@ Le kit est rangé en deux parties :
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
   1. Décompresser le kit, puis entrer dans sa partie « serveur » :
-         python3 -m zipfile -e kit-seniors-$VERSION.zip /root && cd /root/kit-seniors-$VERSION/serveur
+         python3 -m zipfile -e kit-RESSE-$VERSION.zip /root && cd /root/kit-RESSE-$VERSION/serveur
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.

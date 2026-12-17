@@ -40,7 +40,7 @@
 #   ./deploy/regler-ouverture.sh   ouverture sur l'extérieur : nom public du site, relais de la DSI, certificat
 #                                  (= --ouverture ; certificat seul : --changer-certificat)
 #   ./deploy/regler-messagerie.sh  relais d'envoi des e-mails, puis e-mail de test (= --messagerie)
-# Fiche des valeurs propres à Montluçon (lecture seule) : bash /root/kit-seniors-<version>/serveur/seniors-fiche-infos.sh
+# Fiche des valeurs propres à Montluçon (lecture seule) : bash /root/kit-RESSE-<version>/serveur/seniors-fiche-infos.sh
 # (comme rendevo-fiche-infos.sh pour le conservatoire). Informations détaillées du serveur : scripts/collecter-infos.sh.
 #
 # Options :
@@ -121,7 +121,7 @@ if [[ "${MODELE:-0}" == "1" ]]; then
 # variables SENIORS_SMTP_PASSWORD (relais d'envoi des e-mails), SENIORS_PFX_PASSWORD (certificat .pfx) et
 # SENIORS_LDAP_BIND_PASSWORD (compte de service de l'annuaire), ou se tapent si l'on lance sans --oui.
 # Utilisation, en root, dans le dossier de l'archive décompressée :
-#     cp /root/kit-seniors-<version>/serveur/reponses-modele.conf /root/seniors-installation.conf
+#     cp /root/kit-RESSE-<version>/serveur/reponses-modele.conf /root/seniors-installation.conf
 #     nano /root/seniors-installation.conf            (compléter les lignes vides utiles)
 #     ./deploy/install.sh                             (les réponses sont proposées, Entrée les garde)
 # Une valeur vide = question sans réponse : l'installation la demande. Avec --oui (sans question), les parties vides

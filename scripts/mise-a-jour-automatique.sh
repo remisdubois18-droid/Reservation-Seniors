@@ -4,12 +4,12 @@
 # Debian.
 #
 # Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de l'archive
-# seniors-@VERSION@.tar.gz, rangée avec lui dans le kit kit-seniors-@VERSION@.zip. Rien à taper ni à comparer : cette
+# seniors-@VERSION@.tar.gz, rangée avec lui dans le kit kit-RESSE-@VERSION@.zip. Rien à taper ni à comparer : cette
 # empreinte est vérifiée toute seule.
 #
 # À lancer en root (sans sudo : « su - » d'abord), sur le serveur où Activités Seniors est déjà installé, une fois le
 # kit décompressé dans /root :
-#     cd /root/kit-seniors-@VERSION@/serveur
+#     cd /root/kit-RESSE-@VERSION@/serveur
 #     bash Seniors-mise-a-jour-automatique-@VERSION@.sh
 #
 # L'archive seniors-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
@@ -111,7 +111,7 @@ for dossier in $SENIORS_KIT_DOSSIERS; do
     done < <(find "$dossier" -maxdepth 3 -type f -name "$ARCHIVE_NOM" -print0 2>/dev/null)
 done
 if [[ "${#CANDIDATS[@]}" -eq 0 ]]; then
-    arret "Archive $ARCHIVE_NOM introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-seniors-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-seniors-$VERSION/serveur."
+    arret "Archive $ARCHIVE_NOM introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-RESSE-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-RESSE-$VERSION/serveur."
 fi
 ARCHIVE=""
 for fichier in "${CANDIDATS[@]}"; do

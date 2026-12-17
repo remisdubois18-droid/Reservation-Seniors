@@ -15,6 +15,8 @@ sont regroupées ici ; la numérotation repart de 1.0.0, comme pour Rendevo (le 
   `deploy/regler-messagerie.sh` ; `seniors-fiche-infos.sh` relève la fiche des valeurs propres à Montluçon.
 - **Procédure d'exploitation en Word** (`PRJ-RESSE-Procedure-Exploitation-v1.0.docx`), modifiable, sur le modèle
   validé pour le conservatoire.
+- **Kit renommé `kit-RESSE-<version>.zip`** (dossier `kit-RESSE-<version>/`), comme demandé par la DSI ; procédure
+  Word (groupe CN=GG_RESSE complété par la DSI), guides et scripts mis au nouveau nom.
 - **Premier administrateur jamais pré-rempli** : son adresse e-mail et son nom (et l'adresse de l'essai de l'annuaire)
   ne sont plus gardés dans `/root/seniors-installation.conf` ni proposés à l'écran, même s'ils sont dans un fichier
   d'une version précédente ; ils se tapent à chaque installation. Avec `--oui`, le fichier de réponses rempli fait foi.

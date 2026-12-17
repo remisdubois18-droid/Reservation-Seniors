@@ -3,7 +3,7 @@
 # Activités Seniors — installation complète, du début à la fin (même nom que pour Rendevo, le site du conservatoire).
 #
 # À lancer en root (sans sudo : « su - » d'abord), depuis le dossier de l'archive décompressée :
-#     cd /root/kit-seniors-<version>/serveur
+#     cd /root/kit-RESSE-<version>/serveur
 #     tar xzf seniors-<version>.tar.gz && cd seniors-<version>
 #     ./deploy/assistant.sh
 #

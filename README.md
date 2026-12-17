@@ -76,7 +76,7 @@ statistiques/         statistiques et export .xlsx
 administration/       « Je veux… » : comptes et droits, référentiels, paramètres, journal, RGPD
 deploy/               assistant.sh, install.sh, regler-systeme.sh, regler-annuaire.sh, regler-ouverture.sh, regler-messagerie.sh, upgrade.sh,
                       rollback.sh, desinstaller.sh, systemd/, nginx/, env/
-scripts/              backup.sh, restore.sh, build_release.sh (kit-seniors-<version>.zip remis à la DSI),
+scripts/              backup.sh, restore.sh, build_release.sh (kit-RESSE-<version>.zip remis à la DSI),
                       mise-a-jour-automatique.sh, fabriquer-procedure-word.sh (procédure d'exploitation en Word, dossier/),
                       check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh,
                       seniors-fiche-infos.sh (fiche des valeurs propres à Montluçon, dans serveur/ du kit)

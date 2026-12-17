@@ -4,7 +4,7 @@
 # propres à Montluçon » (procédure d'exploitation, fin de la section 2). Même rôle que rendevo-fiche-infos.sh pour
 # Rendevo, le site du conservatoire.
 #
-#   Usage, en root :   bash /root/kit-seniors-<version>/serveur/seniors-fiche-infos.sh
+#   Usage, en root :   bash /root/kit-RESSE-<version>/serveur/seniors-fiche-infos.sh
 #
 # Ne modifie RIEN sur le serveur. N'écrit AUCUN mot de passe ni aucune clé. Le résultat s'affiche à l'écran et est
 # écrit dans /root/fiche-seniors-<date>.txt (et une copie dans le dossier personnel du compte SSH, pour la récupérer
