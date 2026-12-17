@@ -32,12 +32,14 @@
 #                                     scripts/fabriquer-dossier-pdf.sh), les guides en texte (PROCEDURE-INSTALLATION.md,
 #                                     GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ANNUAIRE.md,
 #                                     GUIDE-ADMINISTRATEUR.md), les outils sans effet sur le serveur
-#                                     verifier-installation.sh, tester-email.sh et collecter-infos.sh, le fichier de
+#                                     verifier-installation.sh, tester-email.sh, collecter-infos.sh et
+#                                     exporter-annuaire-conservatoire.sh, le fichier de
 #                                     réponses à remplir (reponses-modele.conf, produit par
 #                                     deploy/install.sh --modele) et LISEZMOI.txt.
 #
 # Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
-# version reconstruite donne les mêmes archives et le même kit (dates figées à celle du dernier commit).
+# version reconstruite donne les mêmes archives (dates figées à celle du dernier commit) ; le PDF, lui, porte sa date
+# de fabrication : l'empreinte du kit change donc à chaque construction, pas celles des archives.
 #
 # Procédure d'exploitation : docs/exploitation/dossier-exploitation.md, mise en PDF selon la charte documentaire de la
 # DSI. Outils nécessaires sur le poste qui construit : pandoc, node avec playwright, pdftotext, la police Calibri ou
@@ -137,7 +139,7 @@ KIT_DOSSIER="$TRAVAIL/kit"
 mkdir -p "$KIT_DOSSIER"
 cp "dist/$NOM.tar.gz" "dist/$SOURCE_NOM.tar.gz" dist/SHA256SUMS "$KIT_DOSSIER/"
 install -m 0755 "$TRAVAIL/$SCRIPT_AUTO" "$KIT_DOSSIER/$SCRIPT_AUTO"
-for outil in verifier-installation.sh tester-email.sh collecter-infos.sh; do
+for outil in verifier-installation.sh tester-email.sh collecter-infos.sh exporter-annuaire-conservatoire.sh; do
     install -m 0755 "scripts/$outil" "$KIT_DOSSIER/$outil"
 done
 cp docs/exploitation/procedure-installation.md "$KIT_DOSSIER/PROCEDURE-INSTALLATION.md"
@@ -189,6 +191,7 @@ Contenu du kit :
   - verifier-installation.sh : la vérification complète d'une installation, avec un rapport sans secret ;
   - tester-email.sh : le test de l'envoi des e-mails, étape par étape (ne modifie rien) ;
   - collecter-infos.sh : les informations du serveur avant une intervention (lecture seule, rapport sans secret) ;
+  - exporter-annuaire-conservatoire.sh : à lancer sur le serveur du conservatoire s'il est ailleurs (partie E) ;
   - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, PROCEDURE-INSTALLATION.md,
     GUIDE-ANNUAIRE.md : les mêmes opérations, en texte ;
   - GUIDE-ADMINISTRATEUR.md : l'utilisation de l'administration (collègues et droits, réglages), à remettre à la

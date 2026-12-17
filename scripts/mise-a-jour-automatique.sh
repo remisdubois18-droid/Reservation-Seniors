@@ -34,7 +34,8 @@
 #
 # Codes de sortie : 0 tout est fait (ou déjà à jour) ; 1 une partie n'a pas pu se faire, sans dommage (kit absent ou
 # refusé, application pas installée ici, dépôts de Debian injoignables, ancienne version remise en service) ;
-# 2 INTERVENTION nécessaire (voir le bilan).
+# 2 INTERVENTION nécessaire (voir le bilan : base déjà modifiée par la nouvelle version, application qui ne répond
+# plus…). Un kit plus ancien que la version en service est refusé (retour en arrière : deploy/rollback.sh).
 #
 # Sécurité : l'empreinte écrite dans ce script, comme « sha256sum -c SHA256SUMS » lancé avant lui dans le dossier du
 # kit, repère une archive incomplète ou abîmée pendant une copie ; rien n'est à recevoir à part. Elle ne prouve pas que
@@ -83,8 +84,21 @@ for outil in sha256sum tar find; do
     command -v "$outil" >/dev/null 2>&1 || arret "Commande $outil introuvable sur ce serveur."
 done
 
+# --- Verrou et journal -----------------------------------------------------------------------------------------------
+# Un seul lancement à la fois : un second effacerait le dossier de travail du premier.
+install -d -m 0700 "$SENIORS_MAJ_TRAVAIL" "$SENIORS_MAJ_JOURNAUX"
+exec 9>"$SENIORS_MAJ_TRAVAIL/.verrou"
+command -v flock >/dev/null 2>&1 && { flock -n 9 || arret "Une mise à jour est déjà en cours sur ce serveur : attendez sa fin."; }
+# Les 20 journaux les plus récents sont gardés.
+find "$SENIORS_MAJ_JOURNAUX" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -rn \
+    | tail -n +20 | cut -d' ' -f2- | while IFS= read -r ancien; do rm -f -- "$ancien"; done
+JOURNAL="$SENIORS_MAJ_JOURNAUX/$(date +%Y%m%d-%H%M%S)-$VERSION.log"
+# tee -i : un Ctrl-C n'arrête pas le journal avant le bilan.
+exec > >(tee -ai "$JOURNAL") 2>&1
+
 ARCHIVE_NOM="seniors-$VERSION.tar.gz"
 info "Activités Seniors : mise à jour automatique vers la version $VERSION (sans question)."
+info "Journal de cette mise à jour : $JOURNAL"
 
 # --- 1. L'archive, vérifiée ------------------------------------------------------------------------------------------
 ICI="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -117,19 +131,16 @@ if [[ ! -L "$SENIORS_RACINE/current" ]]; then
     arret "Activités Seniors n'est pas installé sur ce serveur : ce script met à jour une installation existante. Pour une première installation, suivez la partie C de la procédure d'exploitation (installer sur un serveur neuf)."
 fi
 AVANT="$(readlink -f "$SENIORS_RACINE/current")"
-EN_SERVICE="$(tr -d '[:space:]' <"$SENIORS_RACINE/current/VERSION" 2>/dev/null || true)"
+EN_SERVICE="$({ tr -d '[:space:]' <"$SENIORS_RACINE/current/VERSION"; } 2>/dev/null || true)"
 info "Version en service : ${EN_SERVICE:-inconnue}."
-
-# --- Journal ---------------------------------------------------------------------------------------------------------
-install -d -m 0700 "$SENIORS_MAJ_JOURNAUX"
-JOURNAL="$SENIORS_MAJ_JOURNAUX/$(date +%Y%m%d-%H%M%S)-$VERSION.log"
-exec > >(tee -a "$JOURNAL") 2>&1
-info "Journal de cette mise à jour : $JOURNAL"
+if [[ -n "$EN_SERVICE" && "$EN_SERVICE" != "$VERSION" \
+    && "$(printf '%s\n%s\n' "$VERSION" "$EN_SERVICE" | sort -V | head -n 1)" == "$VERSION" ]]; then
+    arret "Ce kit ($VERSION) est plus ancien que la version en service ($EN_SERVICE) : il ne sert pas à revenir en arrière. Utilisez le kit de la version la plus récente (pour revenir en arrière : /opt/seniors/current/deploy/rollback.sh)."
+fi
 
 # --- 2. L'archive ouverte dans un dossier de root ----------------------------------------------------------------------
 # Copie dans un dossier fermé aux autres comptes, vérifiée de nouveau : l'archive ne peut plus changer entre la
 # vérification et l'ouverture. Les dossiers laissés par un lancement précédent (serveur redémarré) sont retirés.
-install -d -m 0700 "$SENIORS_MAJ_TRAVAIL"
 find "$SENIORS_MAJ_TRAVAIL" -mindepth 1 -maxdepth 1 -type d -name 'automatique.*' -exec rm -rf -- '{}' + 2>/dev/null || true
 TRAVAIL="$(mktemp -d "$SENIORS_MAJ_TRAVAIL/automatique.XXXXXX")"
 trap 'rm -rf -- "$TRAVAIL"' EXIT
@@ -154,11 +165,16 @@ else
     info ""
     info "== Application : $EN_SERVICE → $VERSION"
     # Entrée vide (</dev/null) : aucune question ne peut attendre une réponse ; --oui y répond.
+    rm -f "$SENIORS_RACINE/.base-modifiee-par-maj"
     if (cd "$SOURCE" && bash ./deploy/upgrade.sh --oui </dev/null); then
         APPLI="mise à jour vers $VERSION"
     else
         APRES="$(readlink -f "$SENIORS_RACINE/current" 2>/dev/null || true)"
-        if [[ "$APRES" == "$AVANT" ]]; then
+        if [[ -e "$SENIORS_RACINE/.base-modifiee-par-maj" ]]; then
+            # La nouvelle version a déjà changé la base : l'ancienne tourne sur une base qui n'est plus la sienne.
+            APPLI="ÉCHEC : INTERVENTION nécessaire (base de données déjà modifiée par la $VERSION ; remettre la copie d'avant : /opt/seniors/current/deploy/rollback.sh --restaurer-base)"
+            CODE=2
+        elif [[ "$APRES" == "$AVANT" ]]; then
             APPLI="ÉCHEC : ancienne version $EN_SERVICE remise en service"
             CODE=1
         else
@@ -175,8 +191,11 @@ if [[ "$DEBIAN" == "1" && "$CODE" -ne 2 ]]; then
     info ""
     info "== Debian seulement (logiciels du serveur)"
     SORTIE_DEBIAN="$TRAVAIL/debian.txt"
-    if bash "$SOURCE/scripts/mettre-a-jour-systeme.sh" --oui </dev/null 2>&1 | tee "$SORTIE_DEBIAN"; then
+    if (umask 022 && bash "$SOURCE/scripts/mettre-a-jour-systeme.sh" --oui </dev/null 2>&1) | tee "$SORTIE_DEBIAN"; then
         DEBIAN_BILAN="à jour"
+    elif grep -q 'NE RÉPOND PAS' "$SORTIE_DEBIAN"; then
+        DEBIAN_BILAN="fait, mais l'application NE RÉPOND PAS (systemctl restart seniors, puis journalctl -u seniors -n 100)"
+        CODE=2
     else
         DEBIAN_BILAN="pas fait ou incomplet (voir ci-dessus : dépôts de Debian injoignables ?)"
         [[ "$CODE" -ne 0 ]] || CODE=1

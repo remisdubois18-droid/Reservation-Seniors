@@ -49,6 +49,10 @@ MESSAGES = [
     "INTERVENTION nécessaire",
     "Journal de cette mise à jour :",
     "remise en service",
+    "base de données déjà modifiée par la",
+    "est plus ancien que la version en service",
+    "Une mise à jour est déjà en cours sur ce serveur",
+    "NE RÉPOND PAS",
     "Mise à jour vers",
     "Conservation des données des participants, cette nuit à 0 h 20 (définitif) :",
     "Ce script doit être lancé en root",
@@ -194,7 +198,7 @@ class MiseAJourAutomatique(SimpleTestCase):
 
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
-    def _preparer(self, dossier, en_service="1.1.0", upgrade_reussit=True):
+    def _preparer(self, dossier, en_service="1.1.0", upgrade_reussit=True, base_modifiee=False, debian_ko=False):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -208,10 +212,12 @@ class MiseAJourAutomatique(SimpleTestCase):
                      f'ln -sfn "{racine}/releases/9.9.9" "{racine}/current"\n'
                      'echo " ok Mise à jour vers 9.9.9 terminée." >&2\n')
         else:
-            corps = 'echo "ÉCHEC Mise à jour annulée." >&2; exit 1\n'
+            repere = f'echo 9.9.9 > "{racine}/.base-modifiee-par-maj"\n' if base_modifiee else ""
+            corps = f'{repere}echo "ÉCHEC Mise à jour annulée." >&2; exit 1\n'
         (source / "deploy" / "upgrade.sh").write_text(f'[[ "$1" == --oui ]] || exit 9\n{corps}')
+        debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
         (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
-            'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n')
+            f'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n{debian}')
         kit = dossier / "kit"
         kit.mkdir()
         archive = kit / "seniors-9.9.9.tar.gz"
@@ -236,12 +242,13 @@ class MiseAJourAutomatique(SimpleTestCase):
             script, env, racine, _ = self._preparer(Path(tmp))
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
-            self.assertIn("(empreinte conforme).", resultat.stderr)
+            self.assertIn("(empreinte conforme).", resultat.stdout)
             self.assertIn("Application            : mise à jour vers 9.9.9", resultat.stdout)
             self.assertIn("Mise à jour automatique terminée.", resultat.stdout)
             self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "9.9.9")
             self.assertEqual(len(list((Path(tmp) / "journaux").iterdir())), 1)
-            self.assertEqual(list((Path(tmp) / "travail").iterdir()), [], "dossier de travail laissé")
+            laisses = [f.name for f in (Path(tmp) / "travail").iterdir() if f.name != ".verrou"]
+            self.assertEqual(laisses, [], "dossier de travail laissé")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_archive_abimee_refusee_sans_rien_changer(self):
@@ -251,8 +258,8 @@ class MiseAJourAutomatique(SimpleTestCase):
                 fichier.write(b"abime")
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 1)
-            self.assertIn("Kit trouvé, mais pas celui attendu", resultat.stderr)
-            self.assertIn("Rien n'a été modifié.", resultat.stderr)
+            self.assertIn("Kit trouvé, mais pas celui attendu", resultat.stdout)
+            self.assertIn("Rien n'a été modifié.", resultat.stdout)
             self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "1.1.0")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
@@ -279,4 +286,30 @@ class MiseAJourAutomatique(SimpleTestCase):
             (racine / "current").unlink()
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 1)
-            self.assertIn("Activités Seniors n'est pas installé sur ce serveur", resultat.stderr)
+            self.assertIn("Activités Seniors n'est pas installé sur ce serveur", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_kit_plus_ancien_refuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), en_service="10.0.0")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("est plus ancien que la version en service", resultat.stdout)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "10.0.0")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_echec_apres_changement_de_la_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), upgrade_reussit=False, base_modifiee=True)
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 2)
+            self.assertIn("base de données déjà modifiée par la 9.9.9", resultat.stdout)
+            self.assertIn("INTERVENTION nécessaire", resultat.stdout)
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_application_qui_ne_repond_plus_apres_debian(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, _, _ = self._preparer(Path(tmp), debian_ko=True)
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 2)
+            self.assertIn("NE RÉPOND PAS", resultat.stdout)

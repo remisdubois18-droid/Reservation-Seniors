@@ -57,8 +57,8 @@
 #   --messagerie           seulement régler le relais d'envoi des e-mails, puis envoyer un e-mail de test
 #   --sans-nginx           n'installe pas le site nginx
 #   --modele               affiche le modèle du fichier de réponses, déjà rempli pour seniors.montlucon.fr (rangé dans
-#                          le kit sous le nom reponses-modele.conf), sans rien modifier ; à compléter, puis :
-#                          ./deploy/install.sh --oui --reponses /root/kit-seniors-<version>/reponses-modele.conf
+#                          le kit sous le nom reponses-modele.conf), sans rien modifier ; copié dans
+#                          /root/seniors-installation.conf, ses réponses sont proposées par ./deploy/install.sh
 #   --oui                  aucune question : réponses du fichier et des options ; mot de passe du relais dans la
 #                          variable d'environnement SENIORS_SMTP_PASSWORD, d'un .pfx dans SENIORS_PFX_PASSWORD, du
 #                          compte de service de l'annuaire dans SENIORS_LDAP_BIND_PASSWORD
@@ -120,12 +120,15 @@ if [[ "${MODELE:-0}" == "1" ]]; then
 #     cp /root/kit-seniors-<version>/reponses-modele.conf /root/seniors-installation.conf
 #     nano /root/seniors-installation.conf            (compléter les lignes vides utiles)
 #     ./deploy/install.sh                             (les réponses sont proposées, Entrée les garde)
-# Une valeur vide = question sans réponse : l'installation la demande (ou, avec --oui, passe la partie facultative).
+# Une valeur vide = question sans réponse : l'installation la demande. Avec --oui (sans question), les parties vides
+# sont sautées (pas d'administrateur, pas de certificat…) : préférer l'installation avec questions ci-dessus.
 NOM_DU_SITE=seniors.montlucon.fr
 COLLECTIVITE=Ville de Montluçon
 # Relais d'envoi des e-mails : le même que pour le conservatoire.
 SMTP_SERVEUR=mail.montlucon.com
 SMTP_PORT=587
+# Identifiant du compte rendevo1 sur le relais, le même que pour le conservatoire (à compléter ; vide = relais qui
+# accepte ce serveur sans mot de passe, et le mot de passe n'est alors pas demandé).
 SMTP_IDENTIFIANT=
 EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
 EXPEDITEUR_NOM=Service Seniors
