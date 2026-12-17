@@ -4,9 +4,14 @@ Le résumé ne contient JAMAIS le nom d'un participant : la personne est reliée
 affiché à la lecture, ce qui permet l'anonymisation (droit à l'effacement) sans réécrire le journal.
 """
 
+import contextvars
+
 from core.models import Evenement
 
 C = Evenement.Categorie
+
+# Aperçu « Voir comme » en cours dans la requête (posé par core/voir_comme.py) : {"agent_reel", "libelle"} ou None.
+VOIR_COMME = contextvars.ContextVar("voir_comme_en_cours", default=None)
 
 
 def _agent_et_ip(acteur):
@@ -25,6 +30,12 @@ def noter(acteur, categorie, action, resume, *, participant=None, seance=None, c
     """`libelle` remplace « Tâche automatique » quand l'action ne vient pas d'un agent (par exemple la personne
     qui annule avec le lien de son e-mail)."""
     agent, ip = _agent_et_ip(acteur)
+    apercu = VOIR_COMME.get()
+    if apercu is not None:
+        # Pendant un aperçu « Voir comme », tout ce qui est noté l'est au nom de l'agent réel, jamais de la cible.
+        agent = apercu["agent_reel"]
+        resume = f"{resume} (pendant l’aperçu « Voir comme » {apercu['libelle']})"
+        details = {**(details or {}), "voir_comme": apercu["libelle"]}
     return Evenement.objects.create(
         agent=agent,
         agent_libelle=(agent.nom_complet if agent else (libelle or "Tâche automatique")),

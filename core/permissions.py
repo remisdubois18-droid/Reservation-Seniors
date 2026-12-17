@@ -48,7 +48,7 @@ class Droits:
     @functools.cached_property
     def _exceptions(self):
         par_activite, par_ensemble = {}, {}
-        if self.actif:
+        if self.actif and self.user.pk is not None:  # agent transitoire (core/voir_comme.py) : aucune exception
             for droit in DroitSecteur.objects.filter(agent=self.user):
                 if droit.activite_id:
                     par_activite[droit.activite_id] = droit.niveau
@@ -59,7 +59,7 @@ class Droits:
     @functools.cached_property
     def _animees(self):
         """Activités dont la personne est animatrice (tout compte peut l'être)."""
-        if not self.actif:
+        if not self.actif or self.user.pk is None:  # agent transitoire : n'anime aucune activité
             return set()
         return set(self.user.activites_animees.values_list("id", flat=True))
 

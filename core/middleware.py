@@ -9,7 +9,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.functional import SimpleLazyObject
 
-from core import timeutils
+from core import timeutils, voir_comme
 from core.models import Parametres
 from core.permissions import Droits, double_authentification_exigee
 from core.security import client_ip
@@ -79,6 +79,8 @@ class IdleTimeoutMiddleware:
             derniere = session.get(SESSION_ACTIVITE, maintenant)
             limite = Parametres.charger().inactivite_minutes * 60
             if maintenant - derniere > limite or maintenant - connexion > settings.SESSION_COOKIE_AGE:
+                # Aperçu « Voir comme » en cours : sa fin est notée au journal.
+                voir_comme.terminer(request, "deconnexion")
                 logout(request)
                 request.session[SESSION_EXPIREE] = True
                 if est_publique(request.path_info):

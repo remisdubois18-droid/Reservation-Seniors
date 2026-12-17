@@ -18,4 +18,10 @@
 <div class="rows">{% for m in modeles %}
   <a class="lrow" href="{% url 'administration:modele' m.code %}"><div class="grow"><div class="t1">{{ m.nom }}</div><div class="t2">{{ m.description }}</div></div>{% ic 'edit' 'chev' %}</a>
 {% endfor %}</div>
+<h2 class="h2 mt24">Voir l’outil comme un profil</h2>
+<p class="muted mb16">Aperçu de l’outil avec les droits d’un profil, comme le verrait un nouveau compte qui le reçoit (sans réglage par site ni activité animée), en lecture seule, pendant 30 minutes au plus. Les profils qui gèrent les comptes voient déjà toute l’administration : l’aperçu ne leur est pas proposé.</p>
+<div class="rows">{% for m in modeles %}{% if not m.comptes %}
+  <div class="lrow"><div class="grow"><div class="t1">{{ m.nom }}</div></div>
+    <form method="post" action="{% url 'administration:voir_comme' %}" class="inline">{% csrf_token %}<input type="hidden" name="profil" value="{{ m.code }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="Voir comme le profil {{ m.nom }}">{% ic 'eye' %}Voir comme</button></form></div>
+{% endif %}{% endfor %}</div>
 {% endblock %}

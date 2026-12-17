@@ -24,7 +24,7 @@ pilote `psycopg`, en pur Python, qui charge la bibliothèque cliente `libpq5` de
 | Dossier | Rôle |
 |---|---|
 | `seniors/` | Configuration (`settings.py` lit les variables d'environnement), adresses, WSGI. |
-| `core/` | **Socle** : modèle de données (`models/`), droits (`permissions.py`), journal (`journal.py`), services métier (`services/`), intergiciels, charte (`charte.py`, `static/core/seniors.css`), gabarit de base, commandes (`seed_demo`, `envoyer_emails`, `taches_quotidiennes`…). |
+| `core/` | **Socle** : modèle de données (`models/`), droits (`permissions.py`), aperçu « Voir comme » en lecture seule (`voir_comme.py`), journal (`journal.py`), services métier (`services/`), intergiciels, charte (`charte.py`, `static/core/seniors.css`), gabarit de base, commandes (`seed_demo`, `envoyer_emails`, `taches_quotidiennes`…). |
 | `accounts/` | Connexion des agents, double authentification (`totp.py`, `codes_secours.py`), annuaire (`directory.py`, seul fichier qui parle LDAP), compte Microsoft (`oidc.py`, seul fichier qui parle OIDC). |
 | `accueil/` | Activités du jour, pointage, hors connexion (API JSON, page, écarts). |
 | `activites/` | Calendrier de la semaine, séance en onglets, création de séances, parcours d'inscription, retraits. |

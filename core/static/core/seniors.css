@@ -63,6 +63,12 @@ form.inline{display:inline}
 .role-strip .ic{width:20px;height:20px}
 .offline-strip{background:#3a2a36;color:#fff;font-size:16px;font-weight:600;padding:10px 24px;display:flex;gap:10px;align-items:center}
 .offline-strip.envoi{background:var(--green)}
+/* Aperçu « Voir comme » (core/voir_comme.py) : bandeau très visible, texte blanc sur prune foncée (contraste 13:1). */
+.voir-comme-strip{background:var(--plum-dark);color:#fff;font-size:16px;font-weight:600;padding:10px 24px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border-bottom:4px solid var(--amber-line)}
+.voir-comme-strip>.ic{width:22px;height:22px;flex:none}
+.voir-comme-strip>span{flex:1 1 320px}
+.voir-comme-strip .btn{color:var(--plum-dark);border-color:#fff}
+.voir-comme-strip .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (max-width:1366px){.who-txt{display:none}.brand-txt{display:none}.app-nav{margin-left:4px}}
 @media (max-width:1100px){.app-nav a{padding:0 12px;font-size:16px}.app-header{gap:10px;padding:0 16px}}
 @media (max-width:900px){.app-nav a span,.hide-sm{display:none}.app-nav a{width:54px;justify-content:center;padding:0}.app-header{padding:0 14px;gap:8px}}

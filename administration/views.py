@@ -5,6 +5,7 @@ interdite renvoie un refus propre (403).
 """
 
 import datetime as dt
+import uuid as uuid_module
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -28,6 +29,7 @@ from administration.forms import (
     ProfilForm,
 )
 from core import journal, timeutils
+from core import voir_comme as apercu
 from core.decorators import exige
 from core.journal import C
 from core.models import (
@@ -195,7 +197,17 @@ def compte(request, uuid):
         "ajuste": reglages_differents(agent),
         "est_moi": agent.pk == request.user.pk,
         "double_exigee": double_authentification_exigee(agent),
+        "voir_comme_refus": _refus_voir_comme(request.user, agent),
     })
+
+
+def _refus_voir_comme(agent_reel, agent):
+    """Pourquoi « Voir comme » n'est pas proposé pour ce compte (texte), ou "" s'il l'est."""
+    try:
+        apercu.verifier_compte(agent_reel, agent)
+    except apercu.CibleRefusee as refus:
+        return refus.message
+    return ""
 
 
 @exige(lambda d: d.peut_gerer_comptes())
@@ -376,6 +388,48 @@ def modele_supprimer(request, code):
         texte += f" {nb} compte(s) gardent exactement leurs droits (affichés « Droits personnalisés »)."
     messages.success(request, texte)
     return redirect("administration:modeles")
+
+
+# --- Voir comme un collègue ou un profil (aperçu en lecture seule, core/voir_comme.py) ---------------------
+
+
+@require_POST
+@exige(lambda d: d.peut_gerer_comptes())
+def voir_comme(request):
+    """Lance l'aperçu : « compte » (uuid d'un collègue) ou « profil » (code d'un profil préréglé)."""
+    compte = profil = None
+    if request.POST.get("profil"):
+        profil = ModeleDroits.objects.filter(code=request.POST["profil"]).first()
+        retour = reverse("administration:modeles")
+    else:
+        compte = Agent.objects.select_related("profil").filter(uuid=_uuid_ou_none(request.POST.get("compte"))).first()
+        retour = reverse("administration:compte", args=[compte.uuid]) if compte else reverse("administration:comptes")
+    try:
+        apercu.demarrer(request, compte=compte, profil=profil, retour=retour)
+    except apercu.CibleRefusee as refus:
+        messages.error(request, refus.message)
+        return redirect(retour)
+    return redirect("accueil:jour")
+
+
+@require_POST
+def voir_comme_fin(request):
+    """« Revenir à mon compte » : l'intergiciel laisse passer cette adresse en tant qu'agent réel."""
+    etat = apercu.terminer(request, "manuelle")
+    if etat is None:
+        return redirect("accueil:jour")
+    messages.success(request, "Aperçu terminé : vous êtes revenu(e) à votre compte.")
+    retour = etat.get("retour") if isinstance(etat, dict) else None
+    if retour and request.droits.peut_gerer_comptes() and retour.startswith("/administration/"):
+        return redirect(retour)
+    return redirect("accueil:jour")
+
+
+def _uuid_ou_none(valeur):
+    try:
+        return uuid_module.UUID(str(valeur))
+    except ValueError:
+        return None
 
 
 # --- Paramètres, e-mails, journal --------------------------------------------------------------------

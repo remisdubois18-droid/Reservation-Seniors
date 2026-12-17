@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.1.0] — 2026-12-17
+
+**« Voir comme un collègue ou un profil »**, demandé pour régler les profils au mieux (comme dans GLPI), avec les
+mêmes règles que dans l'outil du conservatoire. Aucune migration de la base : mise à jour avec `deploy/upgrade.sh`,
+retour arrière avec `deploy/rollback.sh`.
+
+- **Aperçu en lecture seule** (`core/voir_comme.py`) : la personne qui gère les comptes voit l'application avec les
+  droits d'un collègue (bouton « Voir comme » sur sa fiche) ou d'un profil préréglé (page « Qui peut faire quoi ? »,
+  agent transitoire jamais enregistré, sans exception par secteur ni activité animée). Refusé pour soi-même, pour un
+  compte désactivé et pour un compte ou un profil qui gère lui-même les comptes.
+- **Bandeau** en haut de chaque page : « Aperçu : vous voyez l’outil comme … (…). Lecture seule : rien ne peut être
+  modifié. », avec « Revenir à mon compte ». Fin aussi à la déconnexion, au bout de 30 minutes, et dès que la cible
+  ou l'agent réel ne remplit plus les conditions.
+- **Rien ne peut être modifié** : formulaires refusés (page « Aperçu en lecture seule »), exports et téléchargements,
+  pointage hors connexion et « Mon compte » indisponibles, et toute écriture en base refusée pendant la requête (sauf
+  le journal). L'ouverture d'un pointage n'est pas notée.
+- **Coordonnées des participants** : affichées seulement si la cible et l'agent réel ont le droit de les voir.
+- **Journal** : début et fin de chaque aperçu, au nom de l'agent réel ; ce qui serait noté pendant l'aperçu lui est
+  attribué, avec la mention de l'aperçu, jamais à la cible.
+- Guide de l'administrateur : partie « Voir comme un collègue ou un profil ».
+
 ## [1.0.0] — 2026-12-17
 
 **Version stable, base de référence.** Les versions d'essai numérotées 1.0.0, 1.1.0 et 1.2.0 (ci-dessous, rc1 à rc3)

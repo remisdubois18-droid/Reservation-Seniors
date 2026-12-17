@@ -87,6 +87,8 @@ MIDDLEWARE = [
     "core.middleware.SecurityHeadersMiddleware",
     "core.middleware.IdleTimeoutMiddleware",
     "core.middleware.LoginRequiredMiddleware",
+    # Aperçu « Voir comme » (lecture seule) : après la vérification de connexion, sans effet hors aperçu.
+    "core.voir_comme.VoirCommeMiddleware",
 ]
 
 ROOT_URLCONF = "seniors.urls"

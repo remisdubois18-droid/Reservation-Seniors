@@ -273,6 +273,11 @@ def noter_ouverture(seance, agent, appareil):
     OuverturePointage.objects.update_or_create(
         seance=seance, appareil=appareil, defaults={"agent": agent, "le": timeutils.now()}
     )
+    return ouvertures_ailleurs(seance, appareil)
+
+
+def ouvertures_ailleurs(seance, appareil):
+    """Ouvertures récentes du pointage de la séance sur d'autres appareils (sans rien enregistrer)."""
     depuis = timeutils.now() - DUREE_OUVERTURE
     return list(
         OuverturePointage.objects.filter(seance=seance, le__gte=depuis)

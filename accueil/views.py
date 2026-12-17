@@ -202,7 +202,10 @@ def pointage(request, uuid):
         except services.ErreurPointage as erreur:
             messages.error(request, erreur.message)
         return redirect("accueil:pointage", uuid=seance.uuid)
-    autres = services.noter_ouverture(seance, request.user, appareil(request))
+    if getattr(request, "voir_comme", None):
+        autres = services.ouvertures_ailleurs(seance, appareil(request))  # aperçu en lecture seule : rien noté
+    else:
+        autres = services.noter_ouverture(seance, request.user, appareil(request))
     return render(request, "accueil/pointage.html", {
         **contexte,
         "lignes": lignes,

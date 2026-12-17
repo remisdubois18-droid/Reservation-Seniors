@@ -78,6 +78,32 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
+## Voir comme un collègue ou un profil
+
+Pour vérifier qu'un collègue voit bien ce qu'il lui faut (ni plus, ni moins), vous pouvez regarder l'application
+**avec ses yeux**. Réservé aux personnes qui gèrent les comptes et les droits.
+
+1. **Un collègue** : « Collègues et droits », touchez la personne, puis **« Voir comme »**.
+   **Un profil** : « Qui peut faire quoi ? », en bas de la page, **« Voir comme »** à côté du profil. Vous voyez
+   alors ce que verrait un nouveau compte qui reçoit ce profil (sans réglage par site, sans activité animée).
+2. L'application s'affiche comme pour cette personne : même menu, mêmes écrans, mêmes refus. Un bandeau foncé, en haut
+   de chaque page, le rappelle : « Aperçu : vous voyez l'outil comme … ».
+3. Pour finir : bouton **« Revenir à mon compte »** dans le bandeau. L'aperçu s'arrête aussi tout seul au bout de
+   **30 minutes**, quand vous vous déconnectez, si le compte est désactivé ou reçoit le droit de gérer les comptes, ou
+   si le profil est supprimé. Si vous changez les droits de la personne entre-temps, l'aperçu suit ses nouveaux droits.
+
+Bon à savoir :
+
+- **Lecture seule** : pendant l'aperçu, rien ne peut être modifié (inscrire, pointer, enregistrer… sont refusés avec
+  le message « Aperçu en lecture seule »). Les téléchargements et exports (statistiques Excel, export d'une fiche),
+  le pointage hors connexion et « Mon compte » ne sont pas disponibles.
+- **Téléphone et e-mail des participants** : affichés seulement si la personne regardée **et vous** avez le droit de
+  les voir. L'aperçu ne vous montre jamais plus que ce que vous voyez déjà.
+- **Pas pour les administrateurs** : un compte ou un profil qui gère lui-même les comptes voit déjà toute
+  l'administration ; « Voir comme » ne lui est pas proposé. Pas non plus pour vous-même.
+- **Journal** : le début et la fin de chaque aperçu sont notés à votre nom (« Voir qui a modifié quoi », catégorie
+  « Comptes et droits »).
+
 ## Intervenants extérieurs : le lien de pointage
 
 Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Envoyer un lien de pointage à
