@@ -26,11 +26,12 @@
 #                                     « python3 -m zipfile -e kit-RESSE-<version>.zip /root » : tout arrive dans
 #                                     /root/kit-RESSE-<version>, rien ailleurs, en deux parties :
 #                                       LISEZMOI.txt     par où commencer ;
-#                                       serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
-#                                                        de mise à jour SANS QUESTION
-#                                                        Seniors-mise-a-jour-automatique-<version>.sh (fait depuis
-#                                                        scripts/mise-a-jour-automatique.sh : il contient l'empreinte de
-#                                                        l'archive d'installation), la fiche des valeurs propres à
+#                                       serveur/         ce qui sert sur le serveur : l'archive d'installation, les deux
+#                                                        scripts de mise à jour SANS QUESTION, l'un pour l'application
+#                                                        seule (Seniors-mise-a-jour-application-<version>.sh), l'autre
+#                                                        pour le système seul (Seniors-mise-a-jour-systeme-<version>.sh),
+#                                                        faits depuis scripts/mise-a-jour-automatique.sh (ils contiennent
+#                                                        l'empreinte de l'archive d'installation), la fiche des valeurs propres à
 #                                                        Montluçon (seniors-fiche-infos.sh), le fichier de réponses à
 #                                                        remplir (reponses-modele.conf, produit par deploy/assistant.sh
 #                                                        --modele) et SHA256SUMS (empreintes de tous ces fichiers) ;
@@ -51,8 +52,8 @@
 PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
-# « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier, et le script de mise à jour vérifie
-# l'archive avec l'empreinte écrite en lui.
+# « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier, et chacun des deux scripts de mise à
+# jour vérifie l'archive avec l'empreinte écrite en lui.
 # =============================================================================
 set -Eeuo pipefail
 umask 022
@@ -130,17 +131,24 @@ for archive in "$NOM" "$SOURCE_NOM"; do
     done
 done
 
-# --- 3. Script de mise à jour sans question (fait pour cette version seulement) ---------------------------------------
-SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"
-echo "==> Script de mise à jour sans question : $SCRIPT_AUTO" >&2
+# --- 3. Scripts de mise à jour sans question : l'application seule, le système seul (faits pour cette version) ----------
+# Deux scripts séparés, pour ne jamais devoir mettre à jour Debian en même temps que l'application (ni l'inverse).
+SCRIPT_APPLI="Seniors-mise-a-jour-application-$VERSION.sh"
+SCRIPT_SYSTEME="Seniors-mise-a-jour-systeme-$VERSION.sh"
 EMPREINTE="$(sha256sum "dist/$NOM.tar.gz" | cut -c1-64)"
-# La version ne contient que des chiffres, lettres et « . _ + - » (contrôlé plus haut) : rien à protéger pour sed.
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" scripts/mise-a-jour-automatique.sh > "$TRAVAIL/$SCRIPT_AUTO"
-if grep -qE '@(VERSION|EMPREINTE)@' "$TRAVAIL/$SCRIPT_AUTO" || ! grep -qxF "EMPREINTE=\"$EMPREINTE\"" "$TRAVAIL/$SCRIPT_AUTO" \
-    || ! grep -qxF "VERSION=\"$VERSION\"" "$TRAVAIL/$SCRIPT_AUTO" || ! bash -n "$TRAVAIL/$SCRIPT_AUTO"; then
-    echo "Script de mise à jour sans question mal formé (scripts/mise-a-jour-automatique.sh)." >&2
-    exit 1
-fi
+for partie in application systeme; do
+    if [[ "$partie" == "application" ]]; then script="$SCRIPT_APPLI"; else script="$SCRIPT_SYSTEME"; fi
+    echo "==> Script de mise à jour sans question ($partie) : $script" >&2
+    # La version ne contient que des chiffres, lettres et « . _ + - » (contrôlé plus haut) : rien à protéger pour sed.
+    sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" -e "s/@PARTIE@/$partie/g" \
+        scripts/mise-a-jour-automatique.sh > "$TRAVAIL/$script"
+    if grep -qE '@(VERSION|EMPREINTE|PARTIE)@' "$TRAVAIL/$script" || ! grep -qxF "EMPREINTE=\"$EMPREINTE\"" "$TRAVAIL/$script" \
+        || ! grep -qxF "VERSION=\"$VERSION\"" "$TRAVAIL/$script" || ! grep -qxF "PARTIE=\"$partie\"" "$TRAVAIL/$script" \
+        || ! bash -n "$TRAVAIL/$script"; then
+        echo "Script de mise à jour sans question mal formé (scripts/mise-a-jour-automatique.sh, partie $partie)." >&2
+        exit 1
+    fi
+done
 
 # --- 4. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties (comme celui du conservatoire) -------------
 KIT="kit-RESSE-$VERSION.zip"
@@ -151,12 +159,13 @@ KIT_DOC="$KIT_DOSSIER/documentation"
 mkdir -p "$KIT_SERVEUR" "$KIT_DOC/code-source"
 # Partie « serveur » : tout ce qui sert sur le serveur, vérifié par un SHA256SUMS qui lui est propre.
 cp "dist/$NOM.tar.gz" "$KIT_SERVEUR/"
-install -m 0755 "$TRAVAIL/$SCRIPT_AUTO" "$KIT_SERVEUR/$SCRIPT_AUTO"
+install -m 0755 "$TRAVAIL/$SCRIPT_APPLI" "$KIT_SERVEUR/$SCRIPT_APPLI"
+install -m 0755 "$TRAVAIL/$SCRIPT_SYSTEME" "$KIT_SERVEUR/$SCRIPT_SYSTEME"
 install -m 0755 scripts/seniors-fiche-infos.sh "$KIT_SERVEUR/seniors-fiche-infos.sh"
 bash deploy/assistant.sh --modele > "$KIT_SERVEUR/reponses-modele.conf"
 grep -q '^NOM_DU_SITE=' "$KIT_SERVEUR/reponses-modele.conf" \
     || { echo "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)." >&2; exit 1; }
-(cd "$KIT_SERVEUR" && sha256sum "$NOM.tar.gz" "$SCRIPT_AUTO" seniors-fiche-infos.sh reponses-modele.conf > SHA256SUMS)
+(cd "$KIT_SERVEUR" && sha256sum "$NOM.tar.gz" "$SCRIPT_APPLI" "$SCRIPT_SYSTEME" seniors-fiche-infos.sh reponses-modele.conf > SHA256SUMS)
 # Partie « documentation » : ce qui se lit, et le code source complet à conserver.
 cp "dist/$SOURCE_NOM.tar.gz" "$KIT_DOC/code-source/"
 cp docs/exploitation/procedure-installation.md "$KIT_DOC/PROCEDURE-INSTALLATION.md"
@@ -184,8 +193,10 @@ Le kit est rangé en deux parties :
     $NOM.tar.gz
                     l'application et tous ses scripts : installation (deploy/assistant.sh), mise à jour, réglages
                     séparés (système, annuaire, ouverture vers l'extérieur, messagerie), désinstallation
-    $SCRIPT_AUTO
-                    la mise à jour sans question (partie A)
+    $SCRIPT_APPLI
+                    la mise à jour sans question de l'APPLICATION seule (partie A)
+    $SCRIPT_SYSTEME
+                    la mise à jour sans question du SYSTÈME seul, Debian (partie A)
     seniors-fiche-infos.sh
                     la fiche des valeurs propres à Montluçon, relevée sur le serveur (ne modifie rien)
     reponses-modele.conf
@@ -214,8 +225,9 @@ Sur le serveur, en root (su -), toujours dans cet ordre :
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
-  3. Mettre à jour (partie A) :
-         bash $SCRIPT_AUTO
+  3. Mettre à jour (partie A), une partie à la fois, chacune quand on le décide :
+         bash $SCRIPT_APPLI      l'application seule (Debian n'est pas touché)
+         bash $SCRIPT_SYSTEME      le système seul (l'application reste à sa version)
      Pour tout le reste (réinstaller, installer, régler une partie), décompresser l'application :
          tar xzf $NOM.tar.gz && cd $NOM
      puis la suite de la procédure d'exploitation (par exemple ./deploy/assistant.sh ou ./deploy/regler-annuaire.sh).

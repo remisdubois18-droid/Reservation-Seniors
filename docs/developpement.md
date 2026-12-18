@@ -92,7 +92,8 @@ rm -rf wheels && git init && git add -A && git commit -m "Version <version> remi
    `seniors-<version>-source.tar.gz`, `SHA256SUMS` et **le kit à remettre**, `kit-RESSE-<version>.zip`, rangé en
    `serveur/` et `documentation/` comme celui de Rendevo (avec la
    procédure en Word : pandoc et python-docx sur le poste ; sinon `--sans-procedure`, kit à ne pas remettre).
-4. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-automatique-<version>.sh`), ou
+4. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-application-<version>.sh`, puis, quand on le décide,
+   `bash Seniors-mise-a-jour-systeme-<version>.sh`), ou
    `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).
 
 ## Pièges connus

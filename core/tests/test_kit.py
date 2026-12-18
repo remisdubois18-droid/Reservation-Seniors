@@ -5,9 +5,10 @@
   scripts/build_release.sh ;
 - le modèle du fichier de réponses (deploy/install.sh --modele) : les mêmes clés que l'installation, rempli pour
   seniors.montlucon.fr ;
-- le script de mise à jour sans question (scripts/mise-a-jour-automatique.sh) : le modèle refuse de servir ; une fois
-  rempli, il refuse une archive abîmée, ne réinstalle pas la version en service, et met à jour sinon (essais en root
-  seulement : le script l'exige).
+- les deux scripts de mise à jour sans question (modèle scripts/mise-a-jour-automatique.sh) : le modèle refuse de
+  servir ; une fois rempli, le script de l'application refuse une archive abîmée, ne réinstalle pas la version en
+  service, met à jour sinon, et ne touche jamais à Debian ; celui du système met à jour Debian sans jamais toucher à
+  l'application (essais en root seulement : le script l'exige).
 """
 
 import hashlib
@@ -40,14 +41,17 @@ FICHIERS_DU_CODE = [
 
 # Messages affichés par les scripts ou les écrans, cités tels quels dans la procédure.
 MESSAGES = [
-    "Activités Seniors : mise à jour automatique vers la version",
+    "Activités Seniors : mise à jour de l'APPLICATION seulement, vers la version",
+    "Activités Seniors : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question.",
     "(empreinte conforme).",
     "Version en service :",
     "Kit trouvé, mais pas celui attendu",
     "Activités Seniors n'est pas installé sur ce serveur",
     "✓ déjà à jour",
-    "Bilan de la mise à jour automatique :",
-    "Mise à jour automatique terminée.",
+    "Bilan de la mise à jour de l'application :",
+    "Bilan de la mise à jour du système :",
+    "Mise à jour de l'application terminée.",
+    "Mise à jour du système terminée.",
     "INTERVENTION nécessaire",
     "Journal de cette mise à jour :",
     "remise en service",
@@ -156,7 +160,8 @@ class ProcedureExploitation(SimpleTestCase):
         attendus = {
             "seniors-@VERSION@.tar.gz": 'NOM="seniors-$VERSION"',
             "seniors-@VERSION@-source.tar.gz": 'SOURCE_NOM="$NOM-source"',
-            "Seniors-mise-a-jour-automatique-@VERSION@.sh": 'SCRIPT_AUTO="Seniors-mise-a-jour-automatique-$VERSION.sh"',
+            "Seniors-mise-a-jour-application-@VERSION@.sh": 'SCRIPT_APPLI="Seniors-mise-a-jour-application-$VERSION.sh"',
+            "Seniors-mise-a-jour-systeme-@VERSION@.sh": 'SCRIPT_SYSTEME="Seniors-mise-a-jour-systeme-$VERSION.sh"',
             "PRJ-RESSE-Procedure-Exploitation-v1.0.docx": 'PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"',
         }
         for chemin in fichiers:
@@ -257,7 +262,7 @@ class MiseAJourAutomatique(SimpleTestCase):
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
     def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False,
-                  meme_code=True):
+                  meme_code=True, partie="application"):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -276,6 +281,7 @@ class MiseAJourAutomatique(SimpleTestCase):
         (source / "deploy" / "upgrade.sh").write_text(f'[[ "$1" == --oui ]] || exit 9\n{corps}')
         debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
         (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
+            f'[[ "$1" == --oui ]] || exit 9\ntouch "{dossier}/debian-mis-a-jour"\n'
             f'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n{debian}')
         if meme_code:
             # Code en service identique à celui du kit (empreinte notée à l'installation, scripts/lib/commun.sh).
@@ -290,8 +296,9 @@ class MiseAJourAutomatique(SimpleTestCase):
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(source, arcname="seniors-9.9.9")
         empreinte = hashlib.sha256(archive.read_bytes()).hexdigest()
-        script = kit / "Seniors-mise-a-jour-automatique-9.9.9.sh"
-        script.write_text(AUTO.read_text(encoding="utf-8").replace("@VERSION@", "9.9.9").replace("@EMPREINTE@", empreinte))
+        script = kit / f"Seniors-mise-a-jour-{partie}-9.9.9.sh"
+        script.write_text(AUTO.read_text(encoding="utf-8").replace("@VERSION@", "9.9.9")
+                          .replace("@EMPREINTE@", empreinte).replace("@PARTIE@", partie))
         env = {**os.environ, "SENIORS_RACINE": str(racine), "SENIORS_KIT_DOSSIERS": str(dossier / "vide"),
                "SENIORS_MAJ_TRAVAIL": str(dossier / "travail"), "SENIORS_MAJ_JOURNAUX": str(dossier / "journaux")}
         return script, env, racine, archive
@@ -302,19 +309,50 @@ class MiseAJourAutomatique(SimpleTestCase):
             stdin=subprocess.DEVNULL, check=False,
         )
 
+    def test_partie_inconnue_refusee(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "partie-inconnue.sh"
+            script.write_text(AUTO.read_text(encoding="utf-8").replace("@VERSION@", "9.9.9")
+                              .replace("@EMPREINTE@", "0" * 64).replace("@PARTIE@", "tout"))
+            resultat = subprocess.run([BASH, str(script)], capture_output=True, text=True, timeout=30, check=False)  # noqa: S603
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn("modèle des scripts de mise à jour", resultat.stderr)
+
+    def test_deux_scripts_dans_le_kit(self):
+        build = BUILD.read_text(encoding="utf-8")
+        self.assertIn('-e "s/@PARTIE@/$partie/g"', build)
+        self.assertIn("for partie in application systeme; do", build)
+        self.assertIn('sha256sum "$NOM.tar.gz" "$SCRIPT_APPLI" "$SCRIPT_SYSTEME"', build)
+        self.assertNotIn("automatique-$VERSION", build)
+
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
-    def test_mise_a_jour_complete(self):
+    def test_application_seule(self):
         with tempfile.TemporaryDirectory() as tmp:
             script, env, racine, _ = self._preparer(Path(tmp))
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
             self.assertIn("(empreinte conforme).", resultat.stdout)
             self.assertIn("Application            : mise à jour vers 9.9.9", resultat.stdout)
-            self.assertIn("Mise à jour automatique terminée.", resultat.stdout)
+            self.assertIn("Debian                 : non demandé", resultat.stdout)
+            self.assertIn("Mise à jour de l'application terminée.", resultat.stdout)
             self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "9.9.9")
+            self.assertFalse((Path(tmp) / "debian-mis-a-jour").exists(), "Debian touché par le script de l'application")
             self.assertEqual(len(list((Path(tmp) / "journaux").iterdir())), 1)
             laisses = [f.name for f in (Path(tmp) / "travail").iterdir() if f.name != ".verrou"]
             self.assertEqual(laisses, [], "dossier de travail laissé")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_systeme_seul(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), partie="systeme")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertIn("Application            : non demandé", resultat.stdout)
+            self.assertIn("Debian                 : à jour", resultat.stdout)
+            self.assertIn("Mise à jour du système terminée.", resultat.stdout)
+            self.assertTrue((Path(tmp) / "debian-mis-a-jour").exists())
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3",
+                             "application mise à jour par le script du système")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_archive_abimee_refusee_sans_rien_changer(self):
@@ -396,7 +434,7 @@ class MiseAJourAutomatique(SimpleTestCase):
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_application_qui_ne_repond_plus_apres_debian(self):
         with tempfile.TemporaryDirectory() as tmp:
-            script, env, _, _ = self._preparer(Path(tmp), debian_ko=True)
+            script, env, _, _ = self._preparer(Path(tmp), debian_ko=True, partie="systeme")
             resultat = self._lancer(script, env)
             self.assertEqual(resultat.returncode, 2)
             self.assertIn("NE RÉPOND PAS", resultat.stdout)
