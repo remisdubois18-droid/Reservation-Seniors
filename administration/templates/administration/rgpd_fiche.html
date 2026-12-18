@@ -11,10 +11,10 @@
     <div class="lrow"><div class="grow"><div class="t1">{{ d.get_type_display }}</div>
       <div class="t2">Reçue le {{ d.recue_le|date:"d/m/Y" }} par son lien personnel.{% if d.traitee_le %} Traitée le {{ d.traitee_le|date:"d/m/Y" }}{% if d.traitee_par_nom %} par {{ d.traitee_par_nom }}{% endif %}.{% else %} Réponse au plus tard le {{ d.repondre_avant|date:"d/m/Y" }}.{% endif %}</div>
       {% if d.precisions %}<p class="mt8">« {{ d.precisions|linebreaksbr }} »</p>{% endif %}</div>
-      {% if d.traitee_le %}<span class="pill pill-green">Traitée</span>{% elif d.en_retard %}<span class="pill pill-red">En retard</span>{% else %}<span class="pill pill-amber">À traiter</span>{% endif %}</div>
+      {% if d.traitee_le %}<span class="pill pill-green">Traitée</span>{% else %}{% if d.en_retard %}<span class="pill pill-red">En retard</span>{% else %}<span class="pill pill-amber">À traiter</span>{% endif %}
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="demandes_traitees"><input type="hidden" name="demande" value="{{ d.uuid }}"><button class="btn btn-secondary btn-sm" type="submit">{% ic 'check' %}Marquer comme traitée</button></form>{% endif %}</div>
   {% endfor %}</div>
-  {% if en_attente %}<p class="muted mt16 mb16">Une demande de copie est traitée d’elle-même quand vous exportez les données ; une demande d’effacement, quand vous anonymisez la fiche. Une correction se fait sur la fiche (ou par le service). Répondez à la personne, puis :</p>
-  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="demandes_traitees"><button class="btn btn-secondary" type="submit">{% ic 'check' %}Marquer comme traitée</button></form>{% endif %}
+  {% if en_attente %}<p class="muted mt16">Une demande de copie est traitée d’elle-même quand vous exportez les données ; une demande d’effacement disparaît quand vous anonymisez la fiche. Une correction est faite sur la fiche par une personne qui a les fiches en modification (le service). Une fois la personne répondue, marquez la demande comme traitée : ses précisions sont alors effacées.</p>{% endif %}
 </div>
 {% endif %}
 <div class="grid g2">

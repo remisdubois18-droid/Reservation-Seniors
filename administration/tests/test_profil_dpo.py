@@ -162,6 +162,24 @@ class QuiRegleQui(TestAvecHeure):
         self.assertContains(page, "seul l’administrateur donne")
         self.assertFalse(ModeleDroits.objects.filter(nom="DPO bis").exists())
 
+    def test_il_reste_toujours_un_administrateur(self):
+        from core.services import comptes
+        Agent.objects.filter(profil__code="agent").delete()
+        with self.assertRaisesMessage(comptes.ErreurCompte, "au moins un administrateur"):
+            comptes.regler_droits(self.admin, self.admin, {"statistiques": False}, {})
+        self.admin.refresh_from_db()
+        self.assertTrue(est_administrateur(self.admin))
+        autre = creer_agent("administrateur")
+        comptes.regler_droits(self.admin, self.admin, {"statistiques": False}, {})  # un autre reste : accepté
+        with self.assertRaisesMessage(comptes.ErreurCompte, "au moins un administrateur"):
+            comptes.activer(self.admin, autre, False)
+
+    def test_un_dpo_n_est_jamais_propose_comme_animateur(self):
+        from administration.forms_referentiels import ActiviteForm
+        form = ActiviteForm()
+        self.assertNotIn(self.dpo, form.fields["animateurs"].queryset)
+        self.assertIn(self.animateur, form.fields["animateurs"].queryset)
+
     def test_l_administrateur_peut_tout_regler(self):
         client = Client()
         connecter(client, self.admin)
@@ -226,12 +244,17 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         self.assertContains(self.client.get(reponse["Location"]), "Réessayez dans une heure")
         self.assertFalse(DemandeDonnees.objects.filter(type=T.EFFACEMENT).exists())
 
-    def test_lien_faux_ou_desactive(self):
+    def test_lien_faux_anonymise_desactive(self):
         self.assertEqual(self.client.get("/annuler/" + "x" * 43 + "/mes-donnees/").status_code, 404)
+        # Annulation par lien désactivée, fiche désactivée : le droit sur ses données reste.
         Parametres.objects.update(annulation_par_lien=False)
-        self.assertContains(self.client.get(self.adresse), "indisponible")
-        self.client.post(self.adresse, {"type": T.COPIE})
-        self.assertFalse(DemandeDonnees.objects.exists())
+        self.rose.actif = False
+        self.rose.save()
+        self.assertContains(self.client.get(self.adresse), "Faire une demande")
+        self.envoyer(T.EFFACEMENT)
+        self.assertTrue(DemandeDonnees.objects.exists())
+        rgpd.anonymiser(self.dpo, self.rose)
+        self.assertEqual(self.client.get(self.adresse).status_code, 404)
 
     def test_traitement_dans_l_administration(self):
         self.envoyer(T.CORRECTION, "Nouveau téléphone : 06 00 00 00 00")
@@ -243,7 +266,7 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         self.assertContains(liste, "Correction d’une information")
         fiche_url = f"/administration/donnees-personnelles/{self.rose.uuid}/"
         self.assertContains(client.get(fiche_url), "Nouveau téléphone")
-        client.post(fiche_url, {"action": "demandes_traitees"})
+        client.post(fiche_url, {"action": "demandes_traitees", "demande": str(DemandeDonnees.objects.get().uuid)})
         demande = DemandeDonnees.objects.get()
         self.assertIsNotNone(demande.traitee_le)
         self.assertEqual((demande.traitee_par, demande.precisions), (self.dpo, ""))
@@ -273,12 +296,24 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         connecter(client, self.dpo)
         self.assertContains(client.get("/administration/donnees-personnelles/"), "En retard")
 
-    def test_conservation(self):
-        DemandeDonnees.objects.create(participant=self.rose, type=T.COPIE,
-                                      recue_le=timeutils.aware(dt.datetime(2024, 1, 5, 10, 0)))
+    def test_conservation_garde_les_demandes_en_attente(self):
+        ancienne = timeutils.aware(dt.datetime(2024, 1, 5, 10, 0))
+        DemandeDonnees.objects.create(participant=self.rose, type=T.COPIE, recue_le=ancienne, traitee_le=ancienne)
+        attente = DemandeDonnees.objects.create(participant=self.rose, type=T.EFFACEMENT, recue_le=ancienne)
         rapport = conservation.appliquer()
         self.assertEqual(rapport["demandes"], 1)
-        self.assertFalse(DemandeDonnees.objects.exists())
+        self.assertEqual(list(DemandeDonnees.objects.all()), [attente])
+
+    def test_une_demande_a_la_fois(self):
+        self.envoyer(T.COPIE)
+        self.envoyer(T.EFFACEMENT)
+        client = Client()
+        connecter(client, self.dpo)
+        copie = DemandeDonnees.objects.get(type=T.COPIE)
+        client.post(f"/administration/donnees-personnelles/{self.rose.uuid}/",
+                    {"action": "demandes_traitees", "demande": str(copie.uuid)})
+        self.assertIsNotNone(DemandeDonnees.objects.get(type=T.COPIE).traitee_le)
+        self.assertIsNone(DemandeDonnees.objects.get(type=T.EFFACEMENT).traitee_le)
 
 
 class PageVosDonnees(TestCase):

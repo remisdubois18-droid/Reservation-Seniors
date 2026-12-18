@@ -85,7 +85,8 @@ sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'o
 jamais son propre compte, ni un compte administrateur, ni un compte DPO (qui a « Données personnelles »). Elle ne
 donne jamais un droit qu'elle n'a pas, ni « Données personnelles » : **seul l'administrateur crée les comptes DPO**.
 Les profils « Administrateur » et « DPO » ne se modifient que par l'administrateur. Un compte réservé à
-l'administrateur porte la mention « Administrateur seulement » dans la liste des collègues.
+l'administrateur porte la mention « Administrateur seulement » dans la liste des collègues. Il reste toujours au
+moins un administrateur actif. Un compte DPO n'est jamais proposé comme animateur d'une activité.
 
 ## Voir comme un collègue ou un profil
 
@@ -274,7 +275,8 @@ demande, date, date limite de réponse : un mois). Une même demande encore en a
 cinq demandes par heure et par personne au plus. Les demandes à traiter sont en haut de « Répondre à une demande sur
 les données personnelles », avec la date limite (« En retard » une fois passée) ; sur la fiche, elles s'affichent avec
 les précisions de la personne. Une copie est traitée d'elle-même quand vous exportez les données, un effacement quand
-vous anonymisez la fiche ; sinon (correction faite, réponse donnée) : **« Marquer comme traitée »**. Les précisions
+vous anonymisez la fiche ; sinon (correction faite par le service, réponse donnée) : **« Marquer comme traitée »**
+sur la demande. Une demande en attente (et sa fiche) n'est jamais effacée par la durée de conservation. Les précisions
 sont effacées dès que la demande est traitée. La personne voit l'état de ses demandes sur la même page de son lien.
 
 « Je veux… » → **Répondre à une demande sur les données personnelles** : cherchez la personne (fiche active ou

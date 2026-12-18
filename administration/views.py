@@ -662,13 +662,14 @@ def rgpd_fiche(request, uuid):
             "champs": [("action", "anonymiser")],
         })
     if action == "demandes_traitees" and request.method == "POST":
-        nb = demandes_donnees.marquer_traitees(participant.demandes_donnees.all(), request.user)
-        if nb:
-            journal.noter(request, C.RGPD, "demandes_donnees_traitees",
-                          f"Demande{'s' if nb > 1 else ''} sur les données marquée{'s' if nb > 1 else ''} "
-                          "comme traitée" + ("s" if nb > 1 else ""), participant=participant)
-            messages.success(request, "Demande marquée comme traitée." if nb == 1 else
-                             f"{nb} demandes marquées comme traitées.")
+        choisie = _uuid_ou_none(request.POST.get("demande"))
+        demande = participant.demandes_donnees.filter(uuid=choisie).first() if choisie else None
+        if demande is not None and demandes_donnees.marquer_traitees(
+                participant.demandes_donnees.filter(pk=demande.pk), request.user):
+            journal.noter(request, C.RGPD, "demande_donnees_traitee",
+                          f"Demande sur les données marquée comme traitée : {demande.get_type_display().lower()}",
+                          participant=participant)
+            messages.success(request, "Demande marquée comme traitée.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans

@@ -2,7 +2,7 @@
 {% block titre %}{% if form.errors %}Erreur : {% endif %}Mes données personnelles{% endblock %}
 {% block contenu %}
 {% include "accounts/_marque.html" %}
-<a class="back" href="{% url 'annulation:page' jeton %}">{% ic 'arrowL' %}Mes prochaines activités</a>
+{% if participant.actif %}<a class="back" href="{% url 'annulation:page' jeton %}">{% ic 'arrowL' %}Mes prochaines activités</a>{% endif %}
 <h1 class="mb8">Mes données personnelles</h1>
 <p class="lead mb20">Demandez au {{ service }} une copie de vos données, leur correction ou leur effacement.</p>
 {% if annonce %}<div class="notice {{ annonce.0 }} mb20" role="status">{% if annonce.0 == 'g' %}{% ic 'check' %}{% else %}{% ic 'alert' %}{% endif %}<div class="grow">{{ annonce.1 }}</div></div>{% endif %}
@@ -24,7 +24,7 @@
     </fieldset>
     {% include "core/_champ.html" with champ=form.precisions %}
     <p class="muted">Le {{ service }} vous répond dans un délai d’un mois au plus.</p>
-    <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'annulation:page' jeton %}">Retour</a><button class="btn btn-green btn-lg" type="submit">{% ic 'mail' %}Envoyer ma demande</button></div>
+    <div class="form-foot">{% if participant.actif %}<a class="btn btn-quiet btn-lg" href="{% url 'annulation:page' jeton %}">Retour</a>{% endif %}<button class="btn btn-green btn-lg" type="submit">{% ic 'mail' %}Envoyer ma demande</button></div>
   </form>
 </div>
 <p class="muted mt20">Pour toute question, contactez le {{ service }}. <a href="{% url 'confidentialite' %}">Lire la page « Vos données personnelles »</a>. Ce lien est personnel : ne le transférez pas.</p>

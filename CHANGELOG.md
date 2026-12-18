@@ -18,14 +18,17 @@ l'ancienne version fonctionne avec (retour du code par `deploy/rollback.sh`).
   ceux qui n'ont aucun droit de plus que les siens, jamais le sien, ni un compte administrateur ou DPO ; elle ne
   donne jamais un droit qu'elle n'a pas, ni « Données personnelles » ; elle ne modifie ni ne supprime les profils
   « Administrateur » et « DPO ». Seul l'administrateur crée les comptes DPO. Mention « Administrateur seulement »
-  dans la liste des collègues.
+  dans la liste des collègues. Il reste toujours au moins un administrateur actif. Un compte DPO n'est jamais proposé
+  comme animateur d'une activité (il verrait des séances et des fiches).
 - **Demandes des personnes** depuis le lien personnel de leurs e-mails (`/annuler/<lien>/mes-donnees/`) : copie,
-  correction (précision obligatoire) ou effacement. Une demande du même type en attente n'est enregistrée qu'une
+  correction (précision obligatoire) ou effacement ; aussi pour une fiche désactivée et quand l'annulation par lien
+  est désactivée. Une demande du même type en attente n'est enregistrée qu'une
   fois ; cinq demandes par heure et par fiche. E-mail sans nom ni coordonnée aux comptes qui ont « Données
   personnelles ». Dans l'administration : « Demandes reçues à traiter » (date limite d'un mois, « En retard »),
-  encadré sur la page « Données personnelles » de la fiche et « Marquer comme traitée » ; l'export traite une demande
+  encadré sur la page « Données personnelles » de la fiche, « Marquer comme traitée » demande par demande ; l'export traite une demande
   de copie ; l'anonymisation supprime les demandes ; précisions effacées au traitement ; demandes comprises dans
-  l'export et dans la durée de conservation. Journal : demande reçue, demandes traitées.
+  l'export et dans la durée de conservation (une demande en attente, et sa fiche, sont gardées jusqu'au
+  traitement). Journal : demande reçue, demandes traitées.
 - Page « Vos données personnelles » : partie « Pour exercer vos droits » (le lien personnel) toujours ajoutée.
 - Guides, registre RGPD, procédures et procédure d'exploitation (Word) : version 1.4.2.
 

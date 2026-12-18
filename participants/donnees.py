@@ -5,9 +5,10 @@ et peut demander une copie de ses données, la correction d'une information ou l
 (core/services/demandes_donnees.py). Rien n'est modifié dans sa fiche : le DPO (ou l'administrateur) traite la
 demande depuis l'administration.
 
-Mêmes protections que la page d'annulation (participants/annulation.py) : jeton relu à chaque requête, essais de
-jetons faux limités par adresse IP, formulaire protégé contre la falsification de requête, ni cache ni référent ;
-en plus, cinq demandes par heure et par fiche au plus.
+Elle reste ouverte pour une fiche désactivée (non anonymisée) et même si l'annulation par lien est désactivée : le
+droit sur ses données n'en dépend pas. Mêmes protections que la page d'annulation (participants/annulation.py) :
+jeton relu à chaque requête, essais de jetons faux limités par adresse IP, formulaire protégé contre la
+falsification de requête, ni cache ni référent ; en plus, cinq demandes par heure et par fiche au plus.
 """
 
 from django.shortcuts import redirect
@@ -15,7 +16,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from core import security, timeutils
-from core.models import Parametres
+from core.models import Parametres, Participant
 from core.services import annulation, demandes_donnees
 from participants.annulation import ANNULATION, _rendu, _uuid
 from participants.forms import DemandeDonneesForm
@@ -34,17 +35,23 @@ AIDES = {
 }
 
 
+def _participant(jeton):
+    """Fiche non anonymisée du jeton, même désactivée : ses données sont gardées, la personne garde ses droits sur
+    elles. (L'annulation, elle, demande une fiche active et l'annulation par lien activée.)"""
+    if not jeton or not annulation.FORMAT_JETON.fullmatch(jeton):
+        return None
+    return Participant.objects.filter(jeton_annulation=jeton, anonymise_le__isnull=True).first()
+
+
 @require_http_methods(["GET", "POST"])
 def page(request, jeton):
     if security.ip_bloquee(request.client_ip, ANNULATION):
         return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
-    participant = annulation.participant_du_jeton(jeton)
+    participant = _participant(jeton)
     if participant is None:
         security.noter_echec_ip(request.client_ip, ANNULATION)
         return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
     parametres = Parametres.charger()
-    if not parametres.annulation_par_lien:
-        return _rendu(request, "participants/annulation/invalide.html", {"indisponible": True})
     adresse = reverse("annulation:donnees", args=[jeton])
     form = DemandeDonneesForm(request.POST or None)
     if request.method == "POST":

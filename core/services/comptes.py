@@ -10,7 +10,13 @@ from accounts.mails import envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
 from core import journal
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
-from core.permissions import peut_donner_droits, peut_gerer_compte, peut_modifier_profil, refus_gestion
+from core.permissions import (
+    est_administrateur,
+    peut_donner_droits,
+    peut_gerer_compte,
+    peut_modifier_profil,
+    refus_gestion,
+)
 
 
 class ErreurCompte(Exception):
@@ -29,6 +35,16 @@ REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits
 
 def _acteur(par):
     return par if isinstance(par, Agent) else None
+
+
+DERNIER_ADMINISTRATEUR = ("Il doit rester au moins un administrateur (tous les droits) : lui seul crée les comptes DPO "
+                          "et règle les comptes administrateurs.")
+
+
+def _administrateurs_restants(sauf):
+    """Vrai s'il reste un autre compte actif administrateur (verrouillé jusqu'à la fin de la transaction)."""
+    autres = Agent.objects.select_for_update().filter(is_active=True, comptes=True).exclude(pk=sauf.pk).order_by("pk")
+    return any(est_administrateur(a) for a in autres)
 
 
 def _verifier_compte(par, agent):
@@ -107,6 +123,9 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
     perd_gestion = avant["comptes"] and not agent.comptes
     if perd_gestion and not _gestionnaires_restants(agent):
         raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
+    if agent.is_active and est_administrateur(avant) and not est_administrateur(agent) \
+            and not _administrateurs_restants(agent):
+        raise ErreurCompte(DERNIER_ADMINISTRATEUR)
     if modele is not None:
         agent.profil = modele
         agent.profil_ajuste = agent.droits_dict() != modele.droits_dict()
@@ -147,6 +166,8 @@ def activer(par, agent, actif):
             raise ErreurCompte("Vous ne pouvez pas désactiver votre propre compte.")
         if agent.comptes and not _gestionnaires_restants(agent):
             raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
+        if est_administrateur(agent) and not _administrateurs_restants(agent):
+            raise ErreurCompte(DERNIER_ADMINISTRATEUR)
     agent.is_active = actif
     agent.save(update_fields=["is_active"])
     journal.noter(par, C.COMPTE, "compte_active" if actif else "compte_desactive",

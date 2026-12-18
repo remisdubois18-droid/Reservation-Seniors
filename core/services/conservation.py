@@ -76,6 +76,8 @@ def _fiches_a_supprimer(premier_jour_garde):
                                                      feuille__seance__date__gte=premier_jour_garde)))
         .exclude(Exists(SerieInscriptions.objects.filter(participant=personne, date_fin__gte=premier_jour_garde)))
         .exclude(Exists(Adhesion.objects.filter(participant=personne, annee__gte=premier_jour_garde.year)))
+        # Demande sur ses données encore en attente : la fiche attend son traitement (export, anonymisation…).
+        .exclude(Exists(DemandeDonnees.objects.filter(participant=personne, traitee_le__isnull=True)))
     )
 
 
@@ -137,7 +139,9 @@ def appliquer(jour=None):
         rapport["adhesions"] = _supprimer(Adhesion.objects.filter(annee__lt=premier_jour_garde.year))
         rapport["emails"] = _supprimer(EmailEnFile.objects.filter(cree_le__lt=instant))
         rapport["a_contacter"] = _supprimer(AContacter.objects.filter(cree_le__lt=instant))
-        rapport["demandes"] = _supprimer(DemandeDonnees.objects.filter(recue_le__lt=instant))
+        # Une demande encore en attente est gardée jusqu'à son traitement, quelle que soit la durée réglée.
+        rapport["demandes"] = _supprimer(DemandeDonnees.objects.filter(recue_le__lt=instant,
+                                                                       traitee_le__isnull=False))
         rapport["journal_sans_personne"] = Evenement.objects.filter(
             participant__isnull=False, le__lt=instant
         ).update(participant=None, details={})
