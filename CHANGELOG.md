@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.3.0] — 2026-12-18
+
+**Mise à jour du serveur en deux scripts séparés**, comme pour le conservatoire (kit-RESCO 1.3.0) : l'application
+seule, ou le système seul. Application inchangée par ailleurs ; aucune migration de la base.
+
+- **Kit** : `Seniors-mise-a-jour-automatique-<version>.sh`, qui mettait à jour l'application puis Debian à la suite,
+  est remplacé par deux scripts indépendants, rangés dans `serveur/` du kit : `Seniors-mise-a-jour-application-<version>.sh`
+  (l'application seule, `deploy/upgrade.sh --oui` ; Debian n'est pas touché, le serveur n'est jamais redémarré) et
+  `Seniors-mise-a-jour-systeme-<version>.sh` (logiciels de Debian seuls, `scripts/mettre-a-jour-systeme.sh --oui` ;
+  redémarrage si Debian le demande, sauf `--sans-redemarrage`). On ne pousse plus une mise à jour du système pas encore
+  éprouvée en même temps que celle de l'application. Les deux viennent du même modèle,
+  `scripts/mise-a-jour-automatique.sh` (`@PARTIE@`) ; l'option `--sans-debian` n'existe plus. `SHA256SUMS` du kit :
+  cinq lignes.
+- Procédure d'exploitation (Word, partie 1 / A), procédures et guides : étapes A5 (application) et A6 (système)
+  séparées.
+
 ## [1.2.0] — 2026-12-17
 
 **« Voir comme un collègue ou un profil »**, demandé pour régler les profils au mieux (comme dans GLPI), avec les
