@@ -40,8 +40,11 @@
 #                                                        texte
 #                                                        (PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md,
 #                                                        GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
-#                                                        GUIDE-ADMINISTRATEUR.md) et code-source/ (le code source complet,
-#                                                        à conserver).
+#                                                        GUIDE-ADMINISTRATEUR.md), le dossier de projet en Word
+#                                                        (docs/projet/PRJ-RESSE_*_v1.0.docx : conception fonctionnelle,
+#                                                        DAT, guide développeur, guide utilisateur, RGPD, sauvegarde et
+#                                                        restauration) et code-source/ (le code source complet, à
+#                                                        conserver).
 #
 # Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
 # version reconstruite donne les mêmes archives et le même kit (dates figées à celle du dernier commit).
@@ -50,6 +53,17 @@
 # validée par la DSI pour Rendevo (PRJ-RESCO), mise telle quelle dans le kit (--sans-procedure : kit sans elle). Le
 # dossier détaillé (docs/exploitation/dossier-exploitation.md, scripts/fabriquer-procedure-word.sh) reste dans le dépôt.
 PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
+#
+# Dossier de projet (Word, charte DSI) : docs/projet/, remis tel quel dans documentation/ du kit, dans cet ordre. Il
+# reste hors de l'archive d'installation (inutile sur le serveur) et figure dans le code source complet.
+DOSSIER_PROJET=(
+    docs/projet/PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.0.docx
+    docs/projet/PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.0.docx
+    docs/projet/PRJ-RESSE_Guide_Developpeur_v1.0.docx
+    docs/projet/PRJ-RESSE_Guide_Utilisateur_v1.0.docx
+    docs/projet/PRJ-RESSE_Dossier_RGPD_DPD_v1.0.docx
+    docs/projet/PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx
+)
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
 # « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier, et chacun des deux scripts de mise à
@@ -108,7 +122,7 @@ emballer() {
 
 # --- 1. Archive d'installation : code et roues ------------------------------------------------------------------------
 echo "==> Archive d'installation $NOM.tar.gz" >&2
-git archive --format=tar --prefix="$NOM/" HEAD -- . ':!.github' ':!docs/maquette' ':!outils' | tar -x -C "$TRAVAIL"
+git archive --format=tar --prefix="$NOM/" HEAD -- . ':!.github' ':!docs/maquette' ':!docs/projet' ':!outils' | tar -x -C "$TRAVAIL"
 python3 -m pip download --quiet --require-hashes --only-binary=:all: --no-deps \
     --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
     --platform manylinux_2_26_x86_64 --platform manylinux_2_28_x86_64 \
@@ -179,6 +193,10 @@ if [[ "$PROCEDURE" == "1" ]]; then
     cp "$DOCX" "$KIT_DOC/"
     PROCEDURE_NOM="$(basename "$DOCX")"
 fi
+for doc in "${DOSSIER_PROJET[@]}"; do
+    [[ -f "$doc" ]] || { echo "Document du dossier de projet absent : $doc." >&2; exit 1; }
+    cp "$doc" "$KIT_DOC/"
+done
 cat > "$KIT_DOSSIER/LISEZMOI.txt" <<EOF
 Activités Seniors $VERSION : le kit complet
 ==========================================
@@ -217,6 +235,18 @@ Le kit est rangé en deux parties :
     GUIDE-ADMINISTRATEUR.md
                     l'utilisation de l'administration (collègues et droits, réglages), à remettre à la personne qui
                     administre le site
+    PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.0.docx
+                    le dossier de conception fonctionnelle : règles, parcours, schémas
+    PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.0.docx
+                    le dossier d'architecture technique (DAT) : serveur, flux, sécurité, schémas
+    PRJ-RESSE_Guide_Developpeur_v1.0.docx
+                    le guide développeur : où trouver et modifier une information dans le code
+    PRJ-RESSE_Guide_Utilisateur_v1.0.docx
+                    le guide utilisateur : l'utilisation au quotidien, et les demandes RGPD pour le DPO
+    PRJ-RESSE_Dossier_RGPD_DPD_v1.0.docx
+                    la fiche du registre RGPD et les éléments pour le DPO
+    PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx
+                    la sauvegarde, la restauration et la reprise après incident
     code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :

@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [Non publié]
+
+### Ajouté
+
+- Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
+  technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
+  (`PRJ-RESSE_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
+  `LISEZMOI.txt` ; ils restent hors de l'archive d'installation. Aucun changement de l'application.
+
 ## [1.4.3] — 2026-12-18
 
 **Le profil « Agent » n'a plus « Données personnelles »** (choix du propriétaire), pour garder les règles du
