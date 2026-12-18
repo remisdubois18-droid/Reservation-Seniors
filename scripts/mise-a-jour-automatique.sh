@@ -142,7 +142,8 @@ fi
 AVANT="$(readlink -f "$SENIORS_RACINE/current")"
 EN_SERVICE="$({ tr -d '[:space:]' <"$SENIORS_RACINE/current/VERSION"; } 2>/dev/null || true)"
 info "Version en service : ${EN_SERVICE:-inconnue}."
-if [[ -n "$EN_SERVICE" && "$EN_SERVICE" != "$VERSION" \
+# Application seulement : le script du système ne change pas l'application, quel que soit le numéro du kit.
+if [[ "$PARTIE" == "application" && -n "$EN_SERVICE" && "$EN_SERVICE" != "$VERSION" \
     && "$(printf '%s\n%s\n' "$VERSION" "$EN_SERVICE" | sort -V | head -n 1)" == "$VERSION" ]]; then
     arret "Ce kit ($VERSION) est plus ancien que la version en service ($EN_SERVICE) : il ne sert pas à revenir en arrière. Utilisez le kit de la version la plus récente (pour revenir en arrière : /opt/seniors/current/deploy/rollback.sh)."
 fi

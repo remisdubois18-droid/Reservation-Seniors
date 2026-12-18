@@ -262,7 +262,7 @@ class MiseAJourAutomatique(SimpleTestCase):
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
     def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False,
-                  meme_code=True, partie="application"):
+                  meme_code=True, partie="application", noyau_nouveau=False):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -282,7 +282,7 @@ class MiseAJourAutomatique(SimpleTestCase):
         debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
         (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
             f'[[ "$1" == --oui ]] || exit 9\ntouch "{dossier}/debian-mis-a-jour"\n'
-            f'echo "    Redémarrage du serveur     : pas nécessaire" >&2\n{debian}')
+            f'echo "    Redémarrage du serveur     : {"À FAIRE" if noyau_nouveau else "pas nécessaire"}" >&2\n{debian}')
         if meme_code:
             # Code en service identique à celui du kit (empreinte notée à l'installation, scripts/lib/commun.sh).
             empreinte_code = subprocess.run(  # noqa: S603
@@ -303,11 +303,19 @@ class MiseAJourAutomatique(SimpleTestCase):
                "SENIORS_MAJ_TRAVAIL": str(dossier / "travail"), "SENIORS_MAJ_JOURNAUX": str(dossier / "journaux")}
         return script, env, racine, archive
 
-    def _lancer(self, script, env):
+    def _lancer(self, script, env, *options):
         return subprocess.run(  # noqa: S603
-            [BASH, str(script), "--sans-redemarrage"], capture_output=True, text=True, timeout=60, env=env,
-            stdin=subprocess.DEVNULL, check=False,
+            [BASH, str(script), *(options or ("--sans-redemarrage",))], capture_output=True, text=True, timeout=60,
+            env=env, stdin=subprocess.DEVNULL, check=False,
         )
+
+    def _faux_systemctl(self, dossier, env):
+        """systemctl remplacé : chaque appel est noté dans dossier/systemctl.txt."""
+        bin_ = dossier / "bin"
+        bin_.mkdir()
+        (bin_ / "systemctl").write_text(f'#!/bin/bash\necho "$*" >> "{dossier}/systemctl.txt"\n')
+        (bin_ / "systemctl").chmod(0o755)
+        return {**env, "PATH": f"{bin_}:{env['PATH']}"}
 
     def test_partie_inconnue_refusee(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -353,6 +361,40 @@ class MiseAJourAutomatique(SimpleTestCase):
             self.assertTrue((Path(tmp) / "debian-mis-a-jour").exists())
             self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "0.2.3",
                              "application mise à jour par le script du système")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_systeme_redemarre_si_debian_le_demande(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, _, _ = self._preparer(Path(tmp), partie="systeme", noyau_nouveau=True)
+            env = self._faux_systemctl(Path(tmp), env)
+            resultat = subprocess.run([BASH, str(script)], capture_output=True, text=True, timeout=60, env=env,  # noqa: S603
+                                      stdin=subprocess.DEVNULL, check=False)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertIn("reboot", (Path(tmp) / "systemctl.txt").read_text())
+            (Path(tmp) / "systemctl.txt").unlink()
+            resultat = self._lancer(script, env)
+            self.assertIn("À FAIRE à un moment calme", resultat.stdout)
+            self.assertFalse((Path(tmp) / "systemctl.txt").exists(), "redémarrage malgré --sans-redemarrage")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_application_ne_redemarre_jamais(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, _, _ = self._preparer(Path(tmp), noyau_nouveau=True)
+            env = self._faux_systemctl(Path(tmp), env)
+            resultat = subprocess.run([BASH, str(script)], capture_output=True, text=True, timeout=60, env=env,  # noqa: S603
+                                      stdin=subprocess.DEVNULL, check=False)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertIn("aucun (le serveur n'est pas touché)", resultat.stdout)
+            self.assertFalse((Path(tmp) / "systemctl.txt").exists(), "le script de l'application a redémarré")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_systeme_avec_un_kit_plus_ancien(self):
+        # Le script du système ne change pas l'application : un kit plus ancien ne le bloque pas.
+        with tempfile.TemporaryDirectory() as tmp:
+            script, env, racine, _ = self._preparer(Path(tmp), en_service="10.0.0", partie="systeme")
+            resultat = self._lancer(script, env)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            self.assertEqual((racine / "current" / "VERSION").read_text().strip(), "10.0.0")
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_archive_abimee_refusee_sans_rien_changer(self):
