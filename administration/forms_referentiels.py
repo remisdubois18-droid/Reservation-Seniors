@@ -1,9 +1,10 @@
 """Formulaires des référentiels administrables (activités, formules, sites, lieux, intervenants)."""
 
 from django import forms
+from django.db.models import Q
 
 from core import timeutils
-from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu
+from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu, Niveau
 from core.services.seances import seances_a_venir
 
 
@@ -64,7 +65,12 @@ class ActiviteForm(forms.ModelForm):
         self.fields["formules"].queryset = Formule.objects.filter(actif=True)
         self.fields["formules"].required = False  # message plus clair dans clean_formules
         self.fields["formules"].help_text = "Seules les personnes ayant l’une de ces formules pourront s’inscrire."
-        self.fields["animateurs"].queryset = Agent.objects.filter(is_active=True).order_by("nom_complet")
+        # Un compte DPO (données personnelles, sans séance ni fiche) ne devient jamais animateur : il verrait alors
+        # des séances et des fiches (version 1.4.2). Les animateurs déjà choisis restent proposés.
+        dpo = Q(donnees_personnelles=True, niveau_general=Niveau.AUCUN, participants=Niveau.AUCUN)
+        deja = Q(pk__in=self.instance.animateurs.values("pk")) if self.instance.pk else Q(pk__in=[])
+        self.fields["animateurs"].queryset = (Agent.objects.filter(is_active=True).filter(~dpo | deja)
+                                              .order_by("nom_complet"))
         self.fields["animateurs"].label = "Animateurs (collègues qui ont un compte)"
         self.fields["animateurs"].help_text = (
             "Tout compte actif peut être choisi, quel que soit son rôle. Les animateurs s’affichent sur chaque séance, "

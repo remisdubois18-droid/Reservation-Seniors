@@ -1,6 +1,6 @@
 from django import forms
 
-from core.models import Formule, Participant
+from core.models import DemandeDonnees, Formule, Participant
 
 
 class FormulesField(forms.ModelMultipleChoiceField):
@@ -62,3 +62,38 @@ class FicheForm(forms.ModelForm):
 
 class FormulesForm(forms.Form):
     formules = FormulesField(label="Formule(s)")
+
+
+class DemandeDonneesForm(forms.Form):
+    """Demande d'une personne sur ses données (lien personnel) : copie, correction ou effacement."""
+
+    type = forms.ChoiceField(
+        label="Que souhaitez-vous ?",
+        choices=[
+            (DemandeDonnees.Type.COPIE, "Recevoir une copie de mes données"),
+            (DemandeDonnees.Type.CORRECTION, "Faire corriger une information"),
+            (DemandeDonnees.Type.EFFACEMENT, "Faire effacer mes données"),
+        ],
+        widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez votre demande.", "invalid_choice": "Choisissez votre demande."},
+    )
+    precisions = forms.CharField(
+        label="Précisions",
+        required=False,
+        max_length=DemandeDonnees.PRECISIONS_MAX,
+        widget=forms.Textarea(attrs={"rows": 4, "maxlength": DemandeDonnees.PRECISIONS_MAX}),
+        help_text="Obligatoire pour une correction : indiquez ce qu’il faut corriger. Inutile de redonner vos "
+                  "coordonnées, le service les a déjà.",
+        error_messages={"max_length": "Les précisions sont trop longues : %(limit_value)d caractères au plus."},
+    )
+
+    def clean_precisions(self):
+        # Caractères de contrôle (sauf retour à la ligne et tabulation) remplacés : le texte est affiché aux agents.
+        texte = self.cleaned_data["precisions"].replace("\r\n", "\n")
+        return "".join(c if c in "\n\t" or c.isprintable() else " " for c in texte).strip()
+
+    def clean(self):
+        donnees = super().clean()
+        if donnees.get("type") == DemandeDonnees.Type.CORRECTION and not donnees.get("precisions"):
+            self.add_error("precisions", "Indiquez ce qu’il faut corriger.")
+        return donnees

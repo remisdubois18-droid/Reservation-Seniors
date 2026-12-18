@@ -4,6 +4,16 @@
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
 <div class="page-head"><div><h1>Données personnelles</h1><div class="sub">Une personne demande ses données ou leur effacement : choisissez sa fiche, puis exportez ou anonymisez.</div></div></div>
+{% if demandes %}
+<div class="card pad-lg mb20"><h2 class="h2">{% ic 'mail' %}Demandes reçues à traiter</h2>
+  <p class="muted mt8 mb16">Envoyées par les personnes avec le lien personnel de leurs e-mails. Réponse à donner dans le mois.</p>
+  <div class="rows">{% for d in demandes %}
+    <a class="lrow" href="{% url 'administration:rgpd_fiche' d.participant.uuid %}"><span class="avatar">{{ d.participant.initiales }}</span>
+      <div class="grow"><div class="t1">{{ d.participant.nom_affiche }}</div><div class="t2">{{ d.get_type_display }} · reçue le {{ d.recue_le|date:"d/m/Y" }} · réponse au plus tard le {{ d.repondre_avant|date:"d/m/Y" }}</div></div>
+      {% if d.en_retard %}<span class="pill pill-red">En retard</span>{% else %}<span class="pill pill-amber">À traiter</span>{% endif %}{% ic 'chevR' 'chev' %}</a>
+  {% endfor %}</div>
+</div>
+{% endif %}
 <div class="search mb16"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-rgpd" data-filtre-vide="#aucun-resultat"></div>
 <div class="rows" id="liste-rgpd">
   {% for p in personnes %}

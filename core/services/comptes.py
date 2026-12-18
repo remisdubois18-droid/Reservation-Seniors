@@ -10,12 +10,59 @@ from accounts.mails import envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
 from core import journal
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
+from core.permissions import (
+    est_administrateur,
+    peut_donner_droits,
+    peut_gerer_compte,
+    peut_modifier_profil,
+    refus_gestion,
+)
 
 
 class ErreurCompte(Exception):
     def __init__(self, message):
         super().__init__(message)
         self.message = message
+
+
+# Garde-fous « qui règle qui » (core/permissions.py, version 1.4.2), revérifiés ici quelle que soit la page. `par`
+# vaut None pour une commande lancée sur le serveur (createadmin…) : pas de contrôle.
+REFUS_DROITS = ("Vous ne pouvez pas donner ces droits : seul l’administrateur donne des droits que vous n’avez pas, "
+                "ou les données personnelles (DPO).")
+REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits que vous n’avez pas, ou les données "
+                "personnelles (DPO).")
+
+
+def _acteur(par):
+    return par if isinstance(par, Agent) else None
+
+
+DERNIER_ADMINISTRATEUR = ("Il doit rester au moins un administrateur (tous les droits) : lui seul crée les comptes DPO "
+                          "et règle les comptes administrateurs.")
+
+
+def _administrateurs_restants(sauf):
+    """Vrai s'il reste un autre compte actif administrateur (verrouillé jusqu'à la fin de la transaction)."""
+    autres = Agent.objects.select_for_update().filter(is_active=True, comptes=True).exclude(pk=sauf.pk).order_by("pk")
+    return any(est_administrateur(a) for a in autres)
+
+
+def _verifier_compte(par, agent):
+    acteur = _acteur(par)
+    if acteur is not None and not peut_gerer_compte(acteur, agent):
+        raise ErreurCompte(refus_gestion(acteur, agent))
+
+
+def _verifier_droits(par, droits, secteurs=None):
+    acteur = _acteur(par)
+    if acteur is not None and not peut_donner_droits(acteur, droits, secteurs):
+        raise ErreurCompte(REFUS_DROITS)
+
+
+def _verifier_profil(par, modele):
+    acteur = _acteur(par)
+    if acteur is not None and not peut_modifier_profil(acteur, modele):
+        raise ErreurCompte(REFUS_PROFIL)
 
 
 def _gestionnaires_restants(sauf):
@@ -33,6 +80,7 @@ def _gestionnaires_restants(sauf):
 
 @transaction.atomic
 def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant_externe=""):
+    _verifier_droits(par, modele)
     email = email.strip().lower()
     if Agent.objects.filter(email__iexact=email).exists():
         raise ErreurCompte("Un compte existe déjà avec cette adresse e-mail.")
@@ -60,6 +108,14 @@ def envoyer_acces(agent):
 def regler_droits(par, agent, droits, secteurs, modele=None):
     """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None}."""
     agent = Agent.objects.select_for_update().get(pk=agent.pk)
+    _verifier_compte(par, agent)
+    if _acteur(par) is not None:
+        # Droits et exceptions par secteur tels qu'ils seront après l'enregistrement.
+        voulus = {**agent.droits_dict(), **{c: droits[c] for c in CHAMPS_DROITS if c in droits}}
+        exceptions = {(("ensemble", d.ensemble_id) if d.ensemble_id else ("activite", d.activite_id)): d.niveau
+                      for d in agent.droits_secteurs.all()}
+        exceptions.update(secteurs)
+        _verifier_droits(par, voulus, exceptions)
     avant = agent.droits_dict()
     for champ in CHAMPS_DROITS:
         if champ in droits:
@@ -67,6 +123,9 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
     perd_gestion = avant["comptes"] and not agent.comptes
     if perd_gestion and not _gestionnaires_restants(agent):
         raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
+    if agent.is_active and est_administrateur(avant) and not est_administrateur(agent) \
+            and not _administrateurs_restants(agent):
+        raise ErreurCompte(DERNIER_ADMINISTRATEUR)
     if modele is not None:
         agent.profil = modele
         agent.profil_ajuste = agent.droits_dict() != modele.droits_dict()
@@ -92,6 +151,8 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
 @transaction.atomic
 def appliquer_modele(par, agent, modele):
     """Applique un profil préréglé : remplace tous les réglages ET efface les exceptions par secteur."""
+    _verifier_compte(par, agent)
+    _verifier_droits(par, modele)
     droits = modele.droits_dict()
     agent.droits_secteurs.all().delete()
     return regler_droits(par, agent, droits, {}, modele=modele)
@@ -99,11 +160,14 @@ def appliquer_modele(par, agent, modele):
 
 @transaction.atomic
 def activer(par, agent, actif):
+    _verifier_compte(par, agent)
     if not actif:
         if agent.pk == getattr(par, "pk", None):
             raise ErreurCompte("Vous ne pouvez pas désactiver votre propre compte.")
         if agent.comptes and not _gestionnaires_restants(agent):
             raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
+        if est_administrateur(agent) and not _administrateurs_restants(agent):
+            raise ErreurCompte(DERNIER_ADMINISTRATEUR)
     agent.is_active = actif
     agent.save(update_fields=["is_active"])
     journal.noter(par, C.COMPTE, "compte_active" if actif else "compte_desactive",
@@ -112,6 +176,7 @@ def activer(par, agent, actif):
 
 @transaction.atomic
 def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe):
+    _verifier_compte(par, agent)
     email = email.strip().lower()
     if Agent.objects.filter(email__iexact=email).exclude(pk=agent.pk).exists():
         raise ErreurCompte("Un autre compte utilise déjà cette adresse e-mail.")
@@ -141,6 +206,8 @@ def modifier_modele(par, modele, droits, nom=None, description=None, double_auth
         return {**modele.droits_dict(), "nom": modele.nom, "description": modele.description,
                 "double_authentification": modele.double_authentification}
 
+    _verifier_profil(par, modele)
+    _verifier_droits(par, droits)
     avant = etat()
     for champ in CHAMPS_DROITS:
         setattr(modele, champ, droits[champ])
@@ -174,6 +241,7 @@ def _code_libre(nom):
 @transaction.atomic
 def creer_modele(par, nom, description, droits, double_authentification=True):
     """Nouveau profil préréglé (rôle), proposé ensuite à « Ajouter un collègue »."""
+    _verifier_droits(par, droits)
     dernier = ModeleDroits.objects.order_by("-ordre").first()
     modele = ModeleDroits(code=_code_libre(nom), nom=nom.strip(), description=description.strip(),
                           ordre=(dernier.ordre + 1) if dernier else 1, double_authentification=double_authentification)
@@ -194,6 +262,7 @@ def supprimer_modele(par, modele):
     """Supprime un profil. Les comptes qui l'avaient gardent exactement leurs droits (« droits personnalisés »)."""
     if not peut_supprimer_modele(modele):
         raise ValueError("Ce profil ne peut pas être supprimé.")
+    _verifier_profil(par, modele)
     comptes = list(Agent.objects.filter(profil=modele).values_list("nom_complet", flat=True))
     nom = modele.nom
     modele.delete()  # Agent.profil : SET_NULL, les droits du compte ne changent pas

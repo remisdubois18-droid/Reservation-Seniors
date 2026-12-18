@@ -58,6 +58,9 @@ def etat(seance, maintenant):
 
 def jour(request):
     """Activités du jour, avec un bandeau des jours de la semaine pour regarder avant et après."""
+    if request.droits.seulement_administration():
+        # Profil sans séance ni fiche (DPO) : il travaille dans l'administration, il y arrive directement.
+        return redirect("administration:accueil")
     request.section = "accueil"
     choisi = _jour(request)
     lundi = timeutils.lundi_de(choisi)

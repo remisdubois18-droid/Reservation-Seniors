@@ -2,6 +2,50 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.4.3] — 2026-12-18
+
+**Le profil « Agent » n'a plus « Données personnelles »** (choix du propriétaire), pour garder les règles du
+conservatoire : un agent gère les comptes de ses collègues en autonomie, mais ne crée ni ne règle un compte
+administrateur ou DPO. **Une migration de données, réversible** (`core 0028`).
+
+- Profil « Agent » : tout sauf « Données personnelles » ; nouvelle description (si elle n'avait pas été changée).
+  Un agent n'est donc plus administrateur au sens de la 1.4.2 : il ne voit plus « Répondre à une demande sur les
+  données personnelles » et ne reçoit plus les e-mails des demandes.
+- Comptes « Agent » non ajustés qui avaient tous les droits : « Données personnelles » retiré, seulement s'il reste
+  un autre compte actif avec tous les droits (l'administrateur). Sinon, ils gardent leurs droits (affichés
+  « ajustés ») pour que quelqu'un puisse encore créer un compte DPO.
+- Procédures, guides et procédure d'exploitation (Word) : version 1.4.3.
+
+## [1.4.2] — 2026-12-18
+
+**Profil DPO et demandes des personnes sur leurs données**, comme dans l'outil du conservatoire (kit-RESCO 1.4.2).
+Numérotée 1.4.2 pour garder les deux kits au même numéro. **Une migration de la base, réversible** (`core 0027`) ;
+l'ancienne version fonctionne avec (retour du code par `deploy/rollback.sh`).
+
+- **Profil « DPO »** (délégué à la protection des données), ajouté aux profils de départ s'il n'existe pas déjà :
+  seulement « Données personnelles » ; ni séances, ni fiches, ni coordonnées, ni pointage, ni statistiques, ni
+  journal, ni comptes. Un profil sans séance ni fiche mais avec une partie de l'administration arrive directement
+  sur l'administration ; le menu ne propose qu'elle (`Droits.seulement_administration`). Les absences répétées ne
+  sont plus montrées à un tel profil.
+- **Qui règle qui** (`core/permissions.py`, revérifié dans `core/services/comptes.py`) : l'administrateur (tous les
+  droits au plus haut) règle tout. Une autre personne qui gère les comptes voit tous les comptes, mais ne règle que
+  ceux qui n'ont aucun droit de plus que les siens, jamais le sien, ni un compte administrateur ou DPO ; elle ne
+  donne jamais un droit qu'elle n'a pas, ni « Données personnelles » ; elle ne modifie ni ne supprime les profils
+  « Administrateur » et « DPO ». Seul l'administrateur crée les comptes DPO. Mention « Administrateur seulement »
+  dans la liste des collègues. Il reste toujours au moins un administrateur actif. Un compte DPO n'est jamais proposé
+  comme animateur d'une activité (il verrait des séances et des fiches).
+- **Demandes des personnes** depuis le lien personnel de leurs e-mails (`/annuler/<lien>/mes-donnees/`) : copie,
+  correction (précision obligatoire) ou effacement ; aussi pour une fiche désactivée et quand l'annulation par lien
+  est désactivée. Une demande du même type en attente n'est enregistrée qu'une
+  fois ; cinq demandes par heure et par fiche. E-mail sans nom ni coordonnée aux comptes qui ont « Données
+  personnelles ». Dans l'administration : « Demandes reçues à traiter » (date limite d'un mois, « En retard »),
+  encadré sur la page « Données personnelles » de la fiche, « Marquer comme traitée » demande par demande ; l'export traite une demande
+  de copie ; l'anonymisation supprime les demandes ; précisions effacées au traitement ; demandes comprises dans
+  l'export et dans la durée de conservation (une demande en attente, et sa fiche, sont gardées jusqu'au
+  traitement). Journal : demande reçue, demandes traitées.
+- Page « Vos données personnelles » : partie « Pour exercer vos droits » (le lien personnel) toujours ajoutée.
+- Guides, registre RGPD, procédures et procédure d'exploitation (Word) : version 1.4.2.
+
 ## [1.3.0] — 2026-12-18
 
 **Mise à jour du serveur en deux scripts séparés**, comme pour le conservatoire (kit-RESCO 1.3.0) : l'application

@@ -1,0 +1,31 @@
+{% extends "participants/annulation/_base.html" %}
+{% block titre %}{% if form.errors %}Erreur : {% endif %}Mes données personnelles{% endblock %}
+{% block contenu %}
+{% include "accounts/_marque.html" %}
+{% if participant.actif %}<a class="back" href="{% url 'annulation:page' jeton %}">{% ic 'arrowL' %}Mes prochaines activités</a>{% endif %}
+<h1 class="mb8">Mes données personnelles</h1>
+<p class="lead mb20">Demandez au {{ service }} une copie de vos données, leur correction ou leur effacement.</p>
+{% if annonce %}<div class="notice {{ annonce.0 }} mb20" role="status">{% if annonce.0 == 'g' %}{% ic 'check' %}{% else %}{% ic 'alert' %}{% endif %}<div class="grow">{{ annonce.1 }}</div></div>{% endif %}
+{% if form.errors %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{% for champ in form %}{% for e in champ.errors %}{{ e }} {% endfor %}{% endfor %}</div></div>{% endif %}
+{% if envoyees %}
+<div class="card pad-lg mb20"><h2 class="h2">Vos demandes</h2>
+  <ul class="mt8">{% for d in envoyees %}
+    <li class="mt8"><b>{{ d.libelle }}</b>, envoyée le {{ d.recue_le|date:"d/m/Y" }}. {% if d.traitee_le %}<span class="pill pill-green">Traitée le {{ d.traitee_le|date:"d/m/Y" }}</span>{% else %}<span class="pill pill-amber">En cours</span> Réponse au plus tard le {{ d.repondre_avant|date:"d/m/Y" }}.{% endif %}</li>
+  {% endfor %}</ul>
+</div>
+{% endif %}
+<div class="card pad-lg">
+  <h2 class="h2">Faire une demande</h2>
+  <p class="mt8">Le {{ service }} garde votre nom et votre prénom, votre adresse e-mail et votre téléphone si vous les avez donnés, vos adhésions, vos inscriptions et vos présences aux activités, et les e-mails qui vous ont été envoyés. Sans demande de votre part, ces informations sont effacées automatiquement {{ conservation_mois }} mois après chaque activité.</p>
+  <form method="post" action="{% url 'annulation:donnees' jeton %}" class="mt20">{% csrf_token %}
+    <fieldset class="field">
+      <legend>Que souhaitez-vous ?</legend>
+      <div class="choix col">{% for c in choix %}<label for="{{ c.id }}"><input type="radio" id="{{ c.id }}" name="type" value="{{ c.valeur }}" required{% if c.coche %} checked{% endif %}><span><b>{{ c.libelle }}</b><br><span class="muted">{{ c.aide }}</span></span></label>{% endfor %}</div>
+    </fieldset>
+    {% include "core/_champ.html" with champ=form.precisions %}
+    <p class="muted">Le {{ service }} vous répond dans un délai d’un mois au plus.</p>
+    <div class="form-foot">{% if participant.actif %}<a class="btn btn-quiet btn-lg" href="{% url 'annulation:page' jeton %}">Retour</a>{% endif %}<button class="btn btn-green btn-lg" type="submit">{% ic 'mail' %}Envoyer ma demande</button></div>
+  </form>
+</div>
+<p class="muted mt20">Pour toute question, contactez le {{ service }}. <a href="{% url 'confidentialite' %}">Lire la page « Vos données personnelles »</a>. Ce lien est personnel : ne le transférez pas.</p>
+{% endblock %}

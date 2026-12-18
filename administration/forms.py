@@ -79,6 +79,11 @@ class NouveauCompteForm(IdentiteForm):
         empty_label=None,
     )
 
+    def __init__(self, *args, profils=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if profils is not None:  # profils que la personne connectée peut donner (core/permissions.py)
+            self.fields["profil"].queryset = profils
+
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
         if Agent.objects.filter(email__iexact=email).exists():

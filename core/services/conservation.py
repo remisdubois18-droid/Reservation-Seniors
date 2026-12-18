@@ -9,8 +9,8 @@ paramètres. La limite est la date du jour moins cette durée. Chaque nuit (comm
    corrections du pointage, pointages envoyés hors connexion, e-mails, « À contacter », e-mails automatiques déjà
    traités. Les lignes du journal sur la séance ne désignent plus personne et perdent leurs détails.
 2. Séries « chaque semaine » terminées avant la limite ; adhésions des années terminées avant la limite.
-3. E-mails et « À contacter » créés avant la limite ; lignes du journal sur une personne, plus anciennes que la
-   limite : la personne et les détails sont retirés, la ligne reste.
+3. E-mails, « À contacter » et demandes sur les données créés avant la limite ; lignes du journal sur une
+   personne, plus anciennes que la limite : la personne et les détails sont retirés, la ligne reste.
 4. Fiches créées et modifiées avant la limite, sans inscription, pointage, série ni adhésion depuis : supprimées.
 
 Journal des actions (agents et système) : supprimé au-delà de sa propre durée, si elle est réglée.
@@ -30,6 +30,7 @@ from core.models import (
     AContacter,
     Adhesion,
     CorrectionPointage,
+    DemandeDonnees,
     EmailEnFile,
     EnvoiAutomatique,
     EnvoiHorsConnexion,
@@ -75,6 +76,8 @@ def _fiches_a_supprimer(premier_jour_garde):
                                                      feuille__seance__date__gte=premier_jour_garde)))
         .exclude(Exists(SerieInscriptions.objects.filter(participant=personne, date_fin__gte=premier_jour_garde)))
         .exclude(Exists(Adhesion.objects.filter(participant=personne, annee__gte=premier_jour_garde.year)))
+        # Demande sur ses données encore en attente : la fiche attend son traitement (export, anonymisation…).
+        .exclude(Exists(DemandeDonnees.objects.filter(participant=personne, traitee_le__isnull=True)))
     )
 
 
@@ -123,7 +126,7 @@ def appliquer(jour=None):
     rapport = {
         "duree_mois": parametres.conservation_participants_mois, "limite": premier_jour_garde.isoformat(),
         "seances": 0, "inscriptions": 0, "pointages": 0, "adhesions": 0, "emails": 0, "a_contacter": 0,
-        "fiches": 0, "journal_sans_personne": 0, "journal_supprime": 0,
+        "fiches": 0, "demandes": 0, "journal_sans_personne": 0, "journal_supprime": 0,
     }
     for seance in _seances_a_traiter(premier_jour_garde).order_by("date", "id").iterator():
         compte = anonymiser_seance(seance, maintenant)
@@ -136,6 +139,9 @@ def appliquer(jour=None):
         rapport["adhesions"] = _supprimer(Adhesion.objects.filter(annee__lt=premier_jour_garde.year))
         rapport["emails"] = _supprimer(EmailEnFile.objects.filter(cree_le__lt=instant))
         rapport["a_contacter"] = _supprimer(AContacter.objects.filter(cree_le__lt=instant))
+        # Une demande encore en attente est gardée jusqu'à son traitement, quelle que soit la durée réglée.
+        rapport["demandes"] = _supprimer(DemandeDonnees.objects.filter(recue_le__lt=instant,
+                                                                       traitee_le__isnull=False))
         rapport["journal_sans_personne"] = Evenement.objects.filter(
             participant__isnull=False, le__lt=instant
         ).update(participant=None, details={})
@@ -150,7 +156,7 @@ def appliquer(jour=None):
     if parametres.conservation_journal_mois:
         limite_journal = _debut_du_jour(mois_avant(jour, parametres.conservation_journal_mois))
         rapport["journal_supprime"] = _supprimer(Evenement.objects.filter(le__lt=limite_journal))
-    if any(rapport[cle] for cle in ("seances", "adhesions", "emails", "a_contacter", "fiches",
+    if any(rapport[cle] for cle in ("seances", "adhesions", "emails", "a_contacter", "fiches", "demandes",
                                     "journal_sans_personne", "journal_supprime")):
         journal.noter(None, C.RGPD, "conservation", resume(rapport), details=rapport)
     return rapport
