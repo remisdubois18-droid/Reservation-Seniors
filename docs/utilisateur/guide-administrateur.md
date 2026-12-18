@@ -11,8 +11,8 @@ que les tâches permises par vos droits.
 3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
    authentification.
 
-Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (réglage de départ de
-tout le service : tout comme l'administrateur) ; **Gestionnaire** (organise les activités au quotidien) ;
+Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (tout, sauf les données
+personnelles : il gère les comptes de ses collègues, sauf les comptes administrateurs et DPO) ; **Gestionnaire** (organise les activités au quotidien) ;
 **Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ; **DPO** (délégué à la protection
 des données : seulement les données personnelles, voir plus bas). Le récapitulatif montre ce que le rôle choisi
 permet.
@@ -79,9 +79,10 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
-**Qui règle qui** (version 1.4.2, comme pour le conservatoire). L'**administrateur** (tous les droits : profils
-« Administrateur » et « Agent » de départ) règle tous les comptes et tous les profils. Une personne qui gère les comptes
-sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens :
+**Qui règle qui** (versions 1.4.2 et 1.4.3, comme pour le conservatoire). L'**administrateur** (tous les droits :
+profil « Administrateur ») règle tous les comptes et tous les profils. Une personne qui gère les comptes sans être
+administrateur (par exemple un **Agent**, qui a tout sauf « Données personnelles ») est autonome pour les comptes de
+ses collègues : elle voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens :
 jamais son propre compte, ni un compte administrateur, ni un compte DPO (qui a « Données personnelles »). Elle ne
 donne jamais un droit qu'elle n'a pas, ni « Données personnelles » : **seul l'administrateur crée les comptes DPO**.
 Les profils « Administrateur » et « DPO » ne se modifient que par l'administrateur. Un compte réservé à

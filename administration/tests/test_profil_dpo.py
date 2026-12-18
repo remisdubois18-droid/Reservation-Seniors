@@ -84,7 +84,15 @@ class QuiRegleQui(TestAvecHeure):
     def test_regles(self):
         dpo = ModeleDroits.objects.get(code="dpo")
         self.assertTrue(est_administrateur(self.admin))
-        self.assertTrue(est_administrateur(creer_agent("agent")))  # « Agent » de départ : tout, comme l'admin
+        agent = creer_agent("agent")  # 1.4.3 : tout sauf « Données personnelles », gère les comptes en autonomie
+        self.assertFalse(est_administrateur(agent))
+        self.assertTrue(peut_gerer_compte(agent, self.gestion))
+        self.assertTrue(peut_gerer_compte(agent, creer_agent("agent")))
+        self.assertTrue(peut_donner_droits(agent, ModeleDroits.objects.get(code="agent")))
+        for compte in (self.admin, self.dpo, agent):
+            self.assertFalse(peut_gerer_compte(agent, compte), compte)
+        self.assertFalse(peut_donner_droits(agent, dpo))
+        self.assertFalse(peut_donner_droits(agent, ModeleDroits.objects.get(code="administrateur")))
         self.assertFalse(est_administrateur(self.gestion))
         self.assertTrue(peut_donner_droits(self.admin, dpo))
         self.assertFalse(peut_donner_droits(self.gestion, dpo))
@@ -345,3 +353,41 @@ class VoirCommeLeDpo(TestAvecHeure):
         connecter(client, gestion)
         client.post("/administration/voir-comme/", {"profil": "dpo"})
         self.assertNotContains(client.get("/administration/collegues/"), "Aperçu : vous voyez")
+
+
+class MigrationAgentSansDonneesPersonnelles(TestCase):
+    """Migration core 0028 (1.4.3), rejouée sur des comptes « Agent » qui avaient encore tous les droits."""
+
+    def setUp(self):
+        import importlib
+
+        from django.apps import apps
+
+        self.module = importlib.import_module("core.migrations.0028_agent_sans_donnees_personnelles")
+        self.apps = apps
+        self.module.rendre(apps, None)  # état d'avant la 1.4.3
+        self.agent = creer_agent("agent")
+        self.assertTrue(self.agent.donnees_personnelles)
+
+    def test_avec_un_administrateur_les_agents_perdent_les_donnees_personnelles(self):
+        admin = creer_agent("administrateur")
+        self.module.retirer(self.apps, None)
+        self.agent.refresh_from_db()
+        admin.refresh_from_db()
+        self.assertFalse(self.agent.donnees_personnelles)
+        self.assertFalse(self.agent.profil_ajuste)
+        self.assertTrue(admin.donnees_personnelles)
+        self.assertFalse(ModeleDroits.objects.get(code="agent").donnees_personnelles)
+        self.module.rendre(self.apps, None)
+        self.agent.refresh_from_db()
+        self.assertTrue(self.agent.donnees_personnelles)
+
+    def test_sans_administrateur_les_comptes_gardent_leurs_droits(self):
+        self.module.retirer(self.apps, None)
+        self.agent.refresh_from_db()
+        self.assertTrue(self.agent.donnees_personnelles)
+        self.assertTrue(self.agent.profil_ajuste)
+        self.assertTrue(est_administrateur(self.agent))
+        self.module.rendre(self.apps, None)
+        self.agent.refresh_from_db()
+        self.assertFalse(self.agent.profil_ajuste)

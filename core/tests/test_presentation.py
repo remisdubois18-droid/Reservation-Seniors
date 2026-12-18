@@ -54,7 +54,8 @@ class SansNotesDeTravail(TestCase):
     def test_description_du_role_agent(self):
         self.assertEqual(
             ModeleDroits.objects.get(code="agent").description,
-            "Pour les agents du Service Seniors. Au départ, mêmes droits que l’administrateur.",
+            "Pour les agents du Service Seniors. Tout, sauf les données personnelles (DPO). Crée et règle les comptes "
+            "des collègues, sauf les comptes administrateurs et DPO.",
         )
 
 

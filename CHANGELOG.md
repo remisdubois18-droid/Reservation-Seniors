@@ -2,6 +2,20 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.4.3] — 2026-12-18
+
+**Le profil « Agent » n'a plus « Données personnelles »** (choix du propriétaire), pour garder les règles du
+conservatoire : un agent gère les comptes de ses collègues en autonomie, mais ne crée ni ne règle un compte
+administrateur ou DPO. **Une migration de données, réversible** (`core 0028`).
+
+- Profil « Agent » : tout sauf « Données personnelles » ; nouvelle description (si elle n'avait pas été changée).
+  Un agent n'est donc plus administrateur au sens de la 1.4.2 : il ne voit plus « Répondre à une demande sur les
+  données personnelles » et ne reçoit plus les e-mails des demandes.
+- Comptes « Agent » non ajustés qui avaient tous les droits : « Données personnelles » retiré, seulement s'il reste
+  un autre compte actif avec tous les droits (l'administrateur). Sinon, ils gardent leurs droits (affichés
+  « ajustés ») pour que quelqu'un puisse encore créer un compte DPO.
+- Procédures, guides et procédure d'exploitation (Word) : version 1.4.3.
+
 ## [1.4.2] — 2026-12-18
 
 **Profil DPO et demandes des personnes sur leurs données**, comme dans l'outil du conservatoire (kit-RESCO 1.4.2).
