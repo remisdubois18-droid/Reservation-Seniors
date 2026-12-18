@@ -47,8 +47,17 @@ from core.models import (
     Participant,
 )
 from core.models.participants import nouveau_jeton
-from core.permissions import acces_pointage_seul, double_authentification_exigee, reglages_differents, resume_reglages
-from core.services import comptes, conservation, emails_automatiques, rgpd
+from core.permissions import (
+    acces_pointage_seul,
+    double_authentification_exigee,
+    peut_donner_droits,
+    peut_gerer_compte,
+    peut_modifier_profil,
+    refus_gestion,
+    reglages_differents,
+    resume_reglages,
+)
+from core.services import comptes, conservation, demandes_donnees, emails_automatiques, rgpd
 from core.services import emails as services_emails
 
 
@@ -102,8 +111,11 @@ def accueil(request):
         participants.append(("refresh", "Préparer le renouvellement de fin d’année",
                              reverse("participants:renouvellement"), "Adhésions de l’année suivante"))
     if d.peut_gerer_donnees_personnelles():
+        nb = demandes_donnees.a_traiter().count()
         participants.append(("shield", "Répondre à une demande sur les données personnelles",
-                             reverse("administration:rgpd_recherche"), "Exporter ou anonymiser une fiche"))
+                             reverse("administration:rgpd_recherche"),
+                             f"{nb} demande{'s' if nb > 1 else ''} reçue{'s' if nb > 1 else ''} à traiter" if nb
+                             else "Demandes reçues, exporter ou anonymiser une fiche"))
     if d.peut_voir_a_contacter():
         etat = services_emails.etat_envoi()
         echecs = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC).count()
@@ -155,14 +167,17 @@ def comptes_liste(request):
         # Ce que la personne peut faire, en clair (« oui » et « en partie » seulement), et si c'est son profil.
         agent.resume = [ligne for ligne in resume_reglages(agent, agent.nb_secteurs) if ligne["etat"] != "non"]
         agent.ajuste = reglages_differents(agent)
+        agent.gerable = peut_gerer_compte(request.user, agent)
     return render(request, "administration/comptes.html", {"agents": agents})
 
 
 @exige(lambda d: d.peut_gerer_comptes())
 def ajouter_collegue(request):
     _section(request)
-    defaut = ModeleDroits.objects.filter(code="agent").first()
-    form = NouveauCompteForm(request.POST or None, initial={"profil": defaut})
+    permis = _profils_permis(request.user)
+    defaut = next((m for m in permis if m.code == "agent"), None)
+    form = NouveauCompteForm(request.POST or None, initial={"profil": defaut},
+                             profils=ModeleDroits.objects.filter(pk__in=[m.pk for m in permis]))
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         if request.POST.get("confirme") != "1":
@@ -185,6 +200,19 @@ def _agent(uuid):
     return get_object_or_404(Agent.objects.select_related("profil"), uuid=uuid)
 
 
+def _profils_permis(acteur):
+    """Profils que cette personne peut donner (tous pour l'administrateur ; jamais DPO ni Administrateur sinon)."""
+    return [m for m in ModeleDroits.objects.exclude(code="intervenant") if peut_donner_droits(acteur, m)]
+
+
+def _agent_gerable(request, uuid):
+    """Le compte, si la personne connectée peut le régler ; sinon refus propre (403)."""
+    agent = _agent(uuid)
+    if not peut_gerer_compte(request.user, agent):
+        raise PermissionDenied
+    return agent
+
+
 @exige(lambda d: d.peut_gerer_comptes())
 def compte(request, uuid):
     _section(request)
@@ -198,6 +226,7 @@ def compte(request, uuid):
         "est_moi": agent.pk == request.user.pk,
         "double_exigee": double_authentification_exigee(agent),
         "voir_comme_refus": _refus_voir_comme(request.user, agent),
+        "refus_gestion": refus_gestion(request.user, agent),
     })
 
 
@@ -213,7 +242,7 @@ def _refus_voir_comme(agent_reel, agent):
 @exige(lambda d: d.peut_gerer_comptes())
 def compte_droits(request, uuid):
     _section(request)
-    agent = _agent(uuid)
+    agent = _agent_gerable(request, uuid)
     if request.method == "POST" and request.POST.get("modele"):
         modele = get_object_or_404(ModeleDroits, code=request.POST["modele"])
         try:
@@ -234,14 +263,15 @@ def compte_droits(request, uuid):
             messages.success(request, "Droits enregistrés." if changements else "Rien n’a changé.")
             return redirect("administration:compte", uuid=agent.uuid)
     return render(request, "administration/compte_droits.html", {
-        "agent": agent, "form": form, "modeles": ModeleDroits.objects.all(),
+        "agent": agent, "form": form,
+        "modeles": [m for m in ModeleDroits.objects.all() if peut_donner_droits(request.user, m)],
     })
 
 
 @exige(lambda d: d.peut_gerer_comptes())
 def compte_identite(request, uuid):
     _section(request)
-    agent = _agent(uuid)
+    agent = _agent_gerable(request, uuid)
     initial = {"nom_complet": agent.nom_complet, "email": agent.email, "mode_connexion": agent.mode_connexion}
     form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion)
     if request.method == "POST" and form.is_valid():
@@ -276,7 +306,7 @@ ACTIONS_COMPTE = {
 @exige(lambda d: d.peut_gerer_comptes())
 def compte_action(request, uuid, action):
     _section(request)
-    agent = _agent(uuid)
+    agent = _agent_gerable(request, uuid)
     if action not in ACTIONS_COMPTE:
         raise PermissionDenied
     question, texte, bouton, icone = ACTIONS_COMPTE[action]
@@ -327,12 +357,16 @@ def modeles(request):
 def modele(request, code):
     _section(request)
     instance = get_object_or_404(ModeleDroits, code=code)
+    if not peut_modifier_profil(request.user, instance):
+        messages.error(request, comptes.REFUS_PROFIL)
+        return redirect("administration:modeles")
     identite = ProfilForm(request.POST or None, instance=instance,
                           initial={"nom": instance.nom, "description": instance.description,
                                    "double_authentification": instance.double_authentification})
     form = DroitsForm(request.POST or None, initial=instance.droits_dict())
     if (request.method == "POST" and identite.is_valid() and form.is_valid()
-            and identite.verifier_double_authentification(form.champs_droits())):
+            and identite.verifier_double_authentification(form.champs_droits())
+            and _droits_permis(request.user, form)):
         changements = comptes.modifier_modele(request.user, instance, form.champs_droits(),
                                               identite.cleaned_data["nom"], identite.cleaned_data["description"],
                                               identite.cleaned_data["double_authentification"])
@@ -350,6 +384,14 @@ def modele(request, code):
     })
 
 
+def _droits_permis(acteur, form):
+    """Vrai si la personne peut donner ces droits ; sinon une erreur s'affiche dans le formulaire."""
+    if peut_donner_droits(acteur, form.champs_droits()):
+        return True
+    form.add_error(None, comptes.REFUS_DROITS)
+    return False
+
+
 @exige(lambda d: d.peut_gerer_comptes())
 def modele_creer(request):
     """Nouveau profil préréglé, à partir des droits d'un profil existant (« ?depuis=code ») ou de rien."""
@@ -362,7 +404,8 @@ def modele_creer(request):
                           initial={"double_authentification": depuis.double_authentification if depuis else True})
     form = DroitsForm(request.POST or None, initial=initial)
     if (request.method == "POST" and identite.is_valid() and form.is_valid()
-            and identite.verifier_double_authentification(form.champs_droits())):
+            and identite.verifier_double_authentification(form.champs_droits())
+            and _droits_permis(request.user, form)):
         nouveau = comptes.creer_modele(request.user, identite.cleaned_data["nom"],
                                        identite.cleaned_data["description"], form.champs_droits(),
                                        identite.cleaned_data["double_authentification"])
@@ -378,6 +421,9 @@ def modele_creer(request):
 @exige(lambda d: d.peut_gerer_comptes())
 def modele_supprimer(request, code):
     modele = get_object_or_404(ModeleDroits, code=code)
+    if not peut_modifier_profil(request.user, modele):
+        messages.error(request, comptes.REFUS_PROFIL)
+        return redirect("administration:modeles")
     if not comptes.peut_supprimer_modele(modele):
         messages.error(request, "Ce profil ne peut pas être supprimé : le premier compte de l’application l’utilise.")
         return redirect("administration:modele", code=modele.code)
@@ -577,7 +623,12 @@ def rgpd_recherche(request):
     """Choisir la personne qui fait une demande (export ou anonymisation), fiches actives ou désactivées."""
     _section(request)
     personnes = Participant.objects.filter(anonymise_le__isnull=True).order_by("nom", "prenom")
-    return render(request, "administration/rgpd_recherche.html", {"personnes": personnes})
+    aujourd_hui = timeutils.today()
+    demandes = list(demandes_donnees.a_traiter())
+    for demande in demandes:
+        demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
+        demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
+    return render(request, "administration/rgpd_recherche.html", {"personnes": personnes, "demandes": demandes})
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())
@@ -588,7 +639,10 @@ def rgpd_fiche(request, uuid):
     if action == "exporter":
         journal.noter(request, C.RGPD, "fiche_exportee", "Export des données de la fiche (droit d’accès)",
                       participant=participant)
-        reponse = HttpResponse(rgpd.exporter_json(participant), content_type="application/json; charset=utf-8")
+        # Le fichier contient les demandes encore en attente (et leurs précisions) : marquées traitées après.
+        contenu = rgpd.exporter_json(participant)
+        demandes_donnees.traiter_copie(participant, request.user)
+        reponse = HttpResponse(contenu, content_type="application/json; charset=utf-8")
         reponse["Content-Disposition"] = f'attachment; filename="donnees-{participant.uuid}.json"'
         return reponse
     if action == "anonymiser":
@@ -607,6 +661,15 @@ def rgpd_fiche(request, uuid):
             "retour": reverse("administration:rgpd_fiche", args=[participant.uuid]),
             "champs": [("action", "anonymiser")],
         })
+    if action == "demandes_traitees" and request.method == "POST":
+        nb = demandes_donnees.marquer_traitees(participant.demandes_donnees.all(), request.user)
+        if nb:
+            journal.noter(request, C.RGPD, "demandes_donnees_traitees",
+                          f"Demande{'s' if nb > 1 else ''} sur les données marquée{'s' if nb > 1 else ''} "
+                          "comme traitée" + ("s" if nb > 1 else ""), participant=participant)
+            messages.success(request, "Demande marquée comme traitée." if nb == 1 else
+                             f"{nb} demandes marquées comme traitées.")
+        return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans
         # les e-mails encore en file, mis à jour).
@@ -625,8 +688,15 @@ def rgpd_fiche(request, uuid):
     avec_lien = EmailEnFile.objects.filter(
         participant=participant, est_copie=False, corps__contains=participant.jeton_annulation or "-"
     )
+    aujourd_hui = timeutils.today()
+    demandes = list(demandes_donnees.de_la_personne(participant))
+    for demande in demandes:
+        demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
+        demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
     return render(request, "administration/rgpd_fiche.html", {
         "participant": participant,
+        "demandes": demandes,
+        "en_attente": any(d.traitee_le is None for d in demandes),
         "lien_envoye": avec_lien.filter(statut=EmailEnFile.Statut.ENVOYE).exists(),
         "lien_en_file": avec_lien.filter(statut=EmailEnFile.Statut.A_ENVOYER).exists(),
     })

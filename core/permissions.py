@@ -26,6 +26,7 @@ from core.models import (
     ORDRE_NIVEAU,
     AccesCoordonnees,
     Activite,
+    Agent,
     DroitSecteur,
     Inscription,
     Niveau,
@@ -177,9 +178,21 @@ class Droits:
         return self.actif and self.user.acces_coordonnees == AccesCoordonnees.TOUTES
 
     def peut_voir_absences(self):
-        """RG-23 : liste des absences répétées visible de tous les agents (l'intervenant extérieur n'a pas de
-        compte)."""
-        return self.actif
+        """RG-23 : liste des absences répétées visible de tous les agents qui voient des séances ou des fiches
+        (l'intervenant extérieur n'a pas de compte). Pas d'un profil qui ne travaille que dans l'administration
+        (DPO)."""
+        return self.actif and self._voit_des_seances_ou_des_fiches()
+
+    def _voit_des_seances_ou_des_fiches(self):
+        """Niveau général au moins en lecture, ou des séances lisibles (exception par secteur, activité animée), ou
+        les fiches des participants."""
+        return (self.user.niveau_general != Niveau.AUCUN or bool(self.activites_lisibles)
+                or self.peut_voir_participants())
+
+    def seulement_administration(self):
+        """Profil sans séance ni fiche, mais avec une partie de l'administration (DPO, version 1.4.2) : il arrive
+        directement sur l'administration, et le menu ne propose qu'elle."""
+        return self.actif and not self._voit_des_seances_ou_des_fiches() and self.peut_administrer()
 
     def peut_confirmer_inscription(self, inscription):
         return self.peut_gerer_seance(inscription.seance)
@@ -233,6 +246,8 @@ class Droits:
         """Entrées du menu principal, selon les droits : (code, libellé, pictogramme, nom d'adresse)."""
         if not self.actif:
             return []
+        if self.seulement_administration():
+            return [("administration", "Administration", "shield", "administration:accueil")]
         entrees = [("accueil", "Accueil", "home", "accueil:jour")]
         if self.peut_voir_activites():
             entrees.append(("activites", "Activités", "calendar", "activites:semaine"))
@@ -295,7 +310,8 @@ def resume_reglages(r, exceptions=0):
           Niveau.AUCUN: ("Non", NON)}[fiches]),
         ("renouvellement", "Préparer le renouvellement de fin d’année", "Renouvellement",
          oui_non(fiches == Niveau.MODIFICATION)),
-        ("absences", "Absences répétées", "Absences répétées", oui_non(True)),
+        ("absences", "Absences répétées", "Absences répétées",
+         oui_non(r.niveau_general != Niveau.AUCUN or lit_des_seances or fiches != Niveau.AUCUN)),
         ("statistiques", "Statistiques et export Excel", "Statistiques",
          oui_non(r.statistiques and lit_des_seances)),
         ("referentiels", "Activités, formules, sites, lieux et intervenants", "Activités et listes",
@@ -350,3 +366,110 @@ def double_authentification_exigee(agent):
     if not acces_pointage_seul(agent):
         return True
     return DroitSecteur.objects.filter(agent=agent, niveau=Niveau.MODIFICATION).exists()
+
+
+# --- Qui règle qui : administrateur, gestion des comptes, profil DPO (version 1.4.2) ------------------------------
+# Choix du propriétaire (18/12/2026), comme dans l'outil du conservatoire : seul l'administrateur crée les comptes
+# DPO et touche aux comptes administrateurs. Une personne qui gère les comptes sans être administrateur voit tous
+# les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens, jamais le sien, ni un compte
+# administrateur, ni un compte qui a les données personnelles (DPO) ; elle ne donne jamais plus de droits qu'elle
+# n'en a, ni les données personnelles.
+
+# Administrateur : tous les droits au plus haut (profils « Administrateur » et « Agent » de départ).
+DROITS_ADMINISTRATEUR = {
+    "niveau_general": Niveau.MODIFICATION,
+    "acces_coordonnees": AccesCoordonnees.TOUTES,
+    "participants": Niveau.MODIFICATION,
+    **dict.fromkeys(("peut_pointer", *DROITS_D_ADMINISTRATION), True),
+}
+ORDRE_COORDONNEES = {AccesCoordonnees.AUCUNE: 0, AccesCoordonnees.SECTEURS: 1, AccesCoordonnees.TOUTES: 2}
+# Droit que seul l'administrateur donne : celui du profil DPO.
+DROITS_RESERVES_A_L_ADMINISTRATEUR = ("donnees_personnelles",)
+
+
+def _valeur(r, champ):
+    return r[champ] if isinstance(r, dict) else getattr(r, champ)
+
+
+def est_administrateur(r):
+    """Vrai si les réglages `r` (compte, profil ou dict de droits) donnent tous les droits au plus haut."""
+    return all(_valeur(r, champ) == valeur for champ, valeur in DROITS_ADMINISTRATEUR.items())
+
+
+def _rang(champ, valeur):
+    if champ in ("niveau_general", "participants"):
+        return ORDRE_NIVEAU.get(valeur, 0)
+    if champ == "acces_coordonnees":
+        return ORDRE_COORDONNEES.get(valeur, 0)
+    return 1 if valeur else 0
+
+
+def _niveaux_secteurs(r, secteurs=None):
+    """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré (ou `secteurs`, les
+    exceptions demandées dans un formulaire : {(genre, id): niveau ou None})."""
+    niveaux = [_valeur(r, "niveau_general")]
+    if secteurs is not None:
+        niveaux += [niveau for niveau in secteurs.values() if niveau]
+    elif isinstance(r, Agent) and r.pk is not None and not getattr(r, "transitoire", False):
+        niveaux += list(DroitSecteur.objects.filter(agent=r).values_list("niveau", flat=True))
+    return [ORDRE_NIVEAU.get(niveau, 0) for niveau in niveaux]
+
+
+def droits_en_plus(r, reference, secteurs=None):
+    """Champs de droits où les réglages `r` (compte, profil ou dict) vont plus loin que `reference` (compte). Les
+    exceptions par secteur comptent : un niveau quelque part au-dessus du plus bas niveau de `reference` suffit."""
+    en_plus = [champ for champ in CHAMPS_DROITS if champ != "niveau_general"
+               and _rang(champ, _valeur(r, champ)) > _rang(champ, _valeur(reference, champ))]
+    if max(_niveaux_secteurs(r, secteurs)) > min(_niveaux_secteurs(reference)):
+        en_plus.insert(0, "niveau_general")
+    return en_plus
+
+
+def _gere_les_comptes(acteur):
+    return est_actif(acteur) and bool(acteur.comptes)
+
+
+def peut_donner_droits(acteur, r, secteurs=None):
+    """Donner ces réglages (profil, ou droits ajustés d'un compte) : l'administrateur, tous ; une autre personne qui
+    gère les comptes, seulement des droits qu'elle a elle-même, jamais les données personnelles (DPO)."""
+    if not _gere_les_comptes(acteur):
+        return False
+    if est_administrateur(acteur):
+        return True
+    if any(_valeur(r, champ) for champ in DROITS_RESERVES_A_L_ADMINISTRATEUR):
+        return False
+    return not droits_en_plus(r, acteur, secteurs)
+
+
+def peut_gerer_compte(acteur, compte):
+    """Régler ce compte (droits, identité, accès, double authentification, désactivation). L'administrateur : tous
+    (avec les garde-fous des services : soi-même, dernier gestionnaire). Une autre personne qui gère les comptes :
+    jamais le sien, ni un compte administrateur ou DPO, ni un compte qui a des droits qu'elle n'a pas."""
+    if not _gere_les_comptes(acteur):
+        return False
+    if est_administrateur(acteur):
+        return True
+    if compte.pk == acteur.pk or est_administrateur(compte):
+        return False
+    return peut_donner_droits(acteur, compte)
+
+
+def peut_modifier_profil(acteur, modele):
+    """Modifier ou supprimer un profil préréglé : mêmes règles que pour le donner (un profil administrateur ou DPO
+    reste à l'administrateur)."""
+    if est_administrateur(acteur) and _gere_les_comptes(acteur):
+        return True
+    return not est_administrateur(modele) and peut_donner_droits(acteur, modele)
+
+
+def refus_gestion(acteur, cible):
+    """Phrase qui dit pourquoi ce compte ne peut pas être réglé par `acteur` (affichée sur sa fiche), ou ""."""
+    if peut_gerer_compte(acteur, cible):
+        return ""
+    if cible.pk == acteur.pk:
+        return "Votre propre compte est réglé par l’administrateur."
+    if est_administrateur(cible):
+        return "Seul l’administrateur règle un compte administrateur."
+    if cible.donnees_personnelles:
+        return "Seul l’administrateur règle un compte qui a les données personnelles (DPO)."
+    return "Ce compte a des droits que vous n’avez pas : seul l’administrateur peut le régler."

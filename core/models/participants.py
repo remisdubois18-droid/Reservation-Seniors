@@ -85,3 +85,42 @@ class Adhesion(models.Model):
     @property
     def valide(self):
         return self.statut != self.Statut.DESACTIVEE
+
+
+class DemandeDonnees(models.Model):
+    """Demande d'une personne sur ses données personnelles, envoyée depuis son lien personnel (version 1.4.2).
+
+    Comme dans l'outil du conservatoire : la personne ouvre le lien de ses e-mails et demande une copie de ses
+    données, la correction d'une information ou leur effacement, avec des précisions (obligatoires pour une
+    correction). Les comptes qui ont « Données personnelles » (profil DPO, administrateur) la voient dans
+    « Répondre à une demande sur les données personnelles » et en sont prévenus par un e-mail sans nom ni
+    coordonnée (core/services/demandes_donnees.py).
+
+    Les précisions sont un texte libre de la personne : effacées dès que la demande est traitée. La demande disparaît
+    avec la fiche (anonymisation, suppression) et au bout de la durée de conservation des données des participants.
+    """
+
+    class Type(models.TextChoices):
+        COPIE = "copie", "Copie de ses données"
+        CORRECTION = "correction", "Correction d’une information"
+        EFFACEMENT = "effacement", "Effacement de ses données"
+
+    PRECISIONS_MAX = 1000
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    participant = models.ForeignKey(Participant, on_delete=models.CASCADE, related_name="demandes_donnees")
+    type = models.CharField("demande", max_length=12, choices=Type.choices)
+    precisions = models.TextField("précisions de la personne", blank=True, max_length=PRECISIONS_MAX)
+    recue_le = models.DateTimeField("reçue le", db_index=True)
+    traitee_le = models.DateTimeField("traitée le", null=True, blank=True)
+    traitee_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent au traitement : la ligne dit toujours qui l'a traitée, même après la suppression du compte.
+    traitee_par_nom = models.CharField("traitée par", max_length=150, blank=True)
+
+    class Meta:
+        ordering = ["-recue_le", "-id"]
+        verbose_name = "demande sur les données personnelles"
+        indexes = [models.Index(fields=["traitee_le", "recue_le"], name="demande_donnees_a_traiter")]
+
+    def __str__(self):
+        return self.get_type_display()

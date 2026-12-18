@@ -12,7 +12,15 @@ from django.db import transaction
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import AContacter, EmailEnFile, Evenement, Inscription, LignePointage, Parametres
+from core.models import (
+    AContacter,
+    DemandeDonnees,
+    EmailEnFile,
+    Evenement,
+    Inscription,
+    LignePointage,
+    Parametres,
+)
 from core.services import inscriptions as regles
 
 
@@ -76,6 +84,11 @@ def exporter(participant):
              "prevenu_par": a.prevenu_par.nom_complet if a.prevenu_par else None}
             for a in participant.a_contacter.select_related("seance__activite", "prevenu_par").order_by("cree_le")
         ],
+        "demandes_sur_les_donnees": [
+            {"demande": d.get_type_display(), "recue_le": date(d.recue_le), "precisions": d.precisions,
+             "traitee_le": date(d.traitee_le)}
+            for d in participant.demandes_donnees.order_by("recue_le")
+        ],
         "journal": [
             {"le": date(e.le), "par": e.agent_libelle, "action": e.resume}
             for e in Evenement.objects.filter(participant=participant).order_by("le")
@@ -111,6 +124,9 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.inscriptions.exclude(motif_retrait="").update(motif_retrait="")
     AContacter.objects.filter(participant=participant).delete()
     EmailEnFile.objects.filter(participant=participant).delete()
+    # Demandes sur les données (précisions en texte libre) : l'effacement les traite, elles disparaissent avec
+    # l'identité ; le journal garde la trace de l'anonymisation.
+    DemandeDonnees.objects.filter(participant=participant).delete()
     Evenement.objects.filter(participant=participant).update(details={})
     journal.noter(agent, C.RGPD, "fiche_anonymisee", f"Fiche anonymisée ({motif})", participant=participant)
     return participant

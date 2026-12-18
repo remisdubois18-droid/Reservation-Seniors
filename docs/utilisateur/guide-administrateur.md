@@ -13,8 +13,9 @@ que les tâches permises par vos droits.
 
 Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (réglage de départ de
 tout le service : tout comme l'administrateur) ; **Gestionnaire** (organise les activités au quotidien) ;
-**Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques). Le récapitulatif montre ce que le
-rôle choisi permet.
+**Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ; **DPO** (délégué à la protection
+des données : seulement les données personnelles, voir plus bas). Le récapitulatif montre ce que le rôle choisi
+permet.
 
 ## Voir qui peut faire quoi, créer ou supprimer un profil
 
@@ -77,6 +78,14 @@ Touchez la personne, puis « Changer les droits » :
 
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
+
+**Qui règle qui** (version 1.4.2, comme pour le conservatoire). L'**administrateur** (tous les droits : profils
+« Administrateur » et « Agent » de départ) règle tous les comptes et tous les profils. Une personne qui gère les comptes
+sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens :
+jamais son propre compte, ni un compte administrateur, ni un compte DPO (qui a « Données personnelles »). Elle ne
+donne jamais un droit qu'elle n'a pas, ni « Données personnelles » : **seul l'administrateur crée les comptes DPO**.
+Les profils « Administrateur » et « DPO » ne se modifient que par l'administrateur. Un compte réservé à
+l'administrateur porte la mention « Administrateur seulement » dans la liste des collègues.
 
 ## Voir comme un collègue ou un profil
 
@@ -251,6 +260,22 @@ chaque e-mail envoyé aux participants et aux intervenants extérieurs, du plus 
 Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
 
 ## Données personnelles
+
+**Profil DPO** (délégué à la protection des données, version 1.4.2) : seulement « Données personnelles ». Ni séances,
+ni fiches, ni absences, ni statistiques, ni journal, ni comptes. À la connexion, il arrive directement sur
+l'administration, où il ne voit que « Répondre à une demande sur les données personnelles ». Seul l'administrateur
+crée un compte DPO.
+
+**Demandes des personnes** (version 1.4.2, même principe que pour le conservatoire) : la personne ouvre le **lien
+personnel** de ses e-mails (confirmation ou rappel d'une activité), puis « Demander mes données ou leur effacement ».
+Elle choisit une copie de ses données, la correction d'une information (précision obligatoire) ou leur effacement. Les
+comptes qui ont « Données personnelles » (DPO, administrateur) reçoivent un e-mail **sans nom ni coordonnée** (type de
+demande, date, date limite de réponse : un mois). Une même demande encore en attente n'est enregistrée qu'une fois ;
+cinq demandes par heure et par personne au plus. Les demandes à traiter sont en haut de « Répondre à une demande sur
+les données personnelles », avec la date limite (« En retard » une fois passée) ; sur la fiche, elles s'affichent avec
+les précisions de la personne. Une copie est traitée d'elle-même quand vous exportez les données, un effacement quand
+vous anonymisez la fiche ; sinon (correction faite, réponse donnée) : **« Marquer comme traitée »**. Les précisions
+sont effacées dès que la demande est traitée. La personne voit l'état de ses demandes sur la même page de son lien.
 
 « Je veux… » → **Répondre à une demande sur les données personnelles** : cherchez la personne (fiche active ou
 désactivée), puis **exportez ses données** (demande d'accès : fiche, adhésions, inscriptions, présences, e-mails reçus,

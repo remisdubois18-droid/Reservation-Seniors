@@ -26,7 +26,7 @@ from core.models.parametres import (
     ModeleEmail,
     Parametres,
 )
-from core.models.participants import Adhesion, Participant
+from core.models.participants import Adhesion, DemandeDonnees, Participant
 from core.models.pointage import (
     CorrectionPointage,
     EnvoiHorsConnexion,
@@ -47,6 +47,7 @@ __all__ = [
     "Agent",
     "CodeSecours",
     "CorrectionPointage",
+    "DemandeDonnees",
     "DroitSecteur",
     "EmailAutomatique",
     "EmailEnFile",

@@ -182,6 +182,8 @@ form.inline{display:inline}
 .choix label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
 .choix.rouge label:has(input[value="non"]:checked){border-color:var(--red);background:var(--red-wash);color:var(--red)}
 .choix.rouge label:has(input[value="oui"]:checked){border-color:var(--green);background:var(--green-wash);color:var(--green)}
+.choix.col{flex-direction:column}
+.choix.col label{padding:12px 20px;font-weight:500;line-height:1.35}
 
 /* Champs */
 .field{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
