@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0029_rappel_renouvellement"),
+        ("core", "0032_coordonnees_et_accessibilite"),
     ]
 
     operations = [

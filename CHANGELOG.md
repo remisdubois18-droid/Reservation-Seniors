@@ -2,6 +2,26 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.7.0] — 2026-12-21
+
+**Maintenance possible sans l'auteur** (audit du 21 décembre 2026, constat EXP-03). La DSI ou un prestataire peut
+corriger et livrer le logiciel seul, sans clé ni compte personnel de l'auteur (le kit n'est pas signé). **Une migration
+de la base** (`core 0033`, deux réglages ajoutés avec leur valeur en base) ; l'ancienne version fonctionne avec.
+
+- **Contact technique et suppléant**, renseignés par le Service Seniors dans « Régler les paramètres » → « Le
+  service » (aucun nom écrit dans les documents). Ils s'affichent en haut de « Je veux… » ; tant que le contact n'est
+  pas renseigné, un rappel s'y affiche pour les administrateurs seulement.
+- **Fiche « correctif urgent de Django sans l'auteur »** (`docs/exploitation/correctif-urgent-django.md`, annexe 3 de la
+  procédure d'exploitation) : borne dans `requirements.in`, `pip-compile` avec `--upgrade-package`, tests, `ruff`,
+  `pip-audit`, `build_release.sh`, partie A. Déroulée sur une copie jetable (recalcul des empreintes, 687 tests, style et
+  construction du kit réussis ; rien envoyé, version de Django du dépôt inchangée).
+- **Procédure d'exploitation, section 9** : une colonne « Décision par défaut (la DSI, seule) » pour chaque cas, par
+  exemple `rollback.sh --restaurer-base` ; le contact technique remplace « l'auteur » dans les consignes.
+- **Convention de mise à disposition** : article 7 bis, délai de réaction pour les failles de sécurité, durée « fixée
+  par les signataires ».
+- Messages de `mise-a-jour-automatique.sh` et `verifier-installation.sh` : « contact technique » à la place de
+  « l'auteur » (texte seul).
+
 ## [1.6.0] — 2026-12-21
 
 **Déclaration d'accessibilité, coordonnées du service, menu nommé sur tablette** (audit du 21 décembre 2026,
