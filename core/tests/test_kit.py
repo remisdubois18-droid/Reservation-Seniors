@@ -116,6 +116,13 @@ MESSAGES = [
     "Réinitialiser la double authentification",
     "Lien pour choisir le mot de passe",
     "Fiche écrite dans :",
+    "MISE À JOUR ARRÊTÉE pendant",
+    "a modifié la base de données",
+    "Revenir quand même au code seul, sans restaurer la base ?",
+    "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) :",
+    "La même phrase, une seconde fois :",
+    "Dernière copie chiffrée :",
+    "Place insuffisante dans",
 ]
 
 
