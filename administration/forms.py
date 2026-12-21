@@ -16,6 +16,7 @@ from core.models import (
     Niveau,
     Parametres,
 )
+from core.models.parametres import liste_adresses
 from core.permissions import acces_pointage_seul
 from core.services import emails, emails_automatiques
 
@@ -198,7 +199,8 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
+            "nom_service", "adresse_service", "adresses_alertes", "delai_retrait_heures", "seuil_absences",
+            "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
             "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
@@ -209,6 +211,13 @@ class ParametresForm(forms.ModelForm):
                    "mention_information": forms.Textarea(attrs={"rows": 16})}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
+            "adresses_alertes": (
+                "Reçoivent un e-mail quand le site, la sauvegarde de la nuit, l’envoi des e-mails ou les tâches de la "
+                "nuit tombent en panne, ou quand un contrôle de la nuit trouve un problème (sauvegarde trop "
+                "ancienne, copie hors du serveur de plus de 8 jours, e-mails bloqués, disque presque plein, "
+                "certificat bientôt expiré). Par exemple la boîte de la personne qui gère le serveur et celle de la "
+                "DSI. Plusieurs adresses : séparées par des virgules."
+            ),
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
@@ -245,6 +254,9 @@ class ParametresForm(forms.ModelForm):
             "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
             "créer une nouvelle fiche).",
         }
+
+    def clean_adresses_alertes(self):
+        return ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
 
     def clean(self):
         donnees = super().clean()

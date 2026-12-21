@@ -130,7 +130,10 @@ def accueil(request):
             ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
              "Confirmation, rappel, lien d’annulation, e-mails à créer"),
             ("sliders", "Régler les paramètres", reverse("administration:parametres"),
-             "Délais, seuil d’absences, renouvellement, conservation"),
+             # Rappel à qui peut le régler : sans adresse, une panne n'est écrite que dans le journal du serveur.
+             "Délais, seuil d’absences, renouvellement, conservation"
+             if Parametres.charger().adresses_alertes else
+             "À renseigner : l’adresse qui reçoit les alertes de panne"),
         ]
     if d.peut_voir_journal():
         suivi.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"),

@@ -8,6 +8,12 @@ Documentation=file:///opt/seniors/current/docs/exploitation/installation.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/seniors/seniors.env
+# Panne : alerte dans le journal du système et par e-mail (seniors-alerte@.service, EXP-01).
+OnFailure=seniors-alerte@%N.service
+# Le service redémarre seul après un arrêt (Restart=) ; s'il échoue 10 fois en 10 minutes, il est déclaré en panne :
+# l'alerte part (sans cette limite, il redémarrerait sans fin et personne ne serait prévenu).
+StartLimitIntervalSec=10min
+StartLimitBurst=10
 
 [Service]
 Type=notify

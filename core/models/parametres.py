@@ -1,8 +1,10 @@
 """Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
 
+import re
 import uuid
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator, validate_email
 from django.db import models
 
 # Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
@@ -29,6 +31,30 @@ données de la collectivité : dpo@mairie-montlucon.fr
 Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
 ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
 respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
+
+_SEPARATEURS = re.compile(r"[\s,;]+")
+
+
+def liste_adresses(texte):
+    """Adresses e-mail d'un champ qui en accepte plusieurs (séparées par des virgules, des points-virgules, des
+    espaces ou des retours à la ligne), sans doublon, dans l'ordre."""
+    vues = []
+    for adresse in _SEPARATEURS.split(texte or ""):
+        if adresse and adresse.lower() not in (a.lower() for a in vues):
+            vues.append(adresse)
+    return vues
+
+
+def valider_adresses(texte):
+    adresses = liste_adresses(texte)
+    for adresse in adresses:
+        try:
+            validate_email(adresse)
+        except ValidationError:
+            raise ValidationError(f"« {adresse} » n’est pas une adresse e-mail valide.") from None
+    if len(adresses) > 10:
+        raise ValidationError("10 adresses au plus.")
 
 
 class Parametres(models.Model):
@@ -60,6 +86,13 @@ class Parametres(models.Model):
         "période de calcul des absences", max_length=12, choices=Periode.choices, default=Periode.ANNEE_CIVILE
     )
     adresse_service = models.EmailField("adresse générique du service (copie des e-mails)", blank=True)
+    # EXP-01 : alerte par e-mail quand le site, la copie de la nuit, les e-mails ou les tâches de la nuit tombent en
+    # panne (unité systemd seniors-alerte@, commande alerter_panne). Vide : l'alerte n'est écrite que dans le journal
+    # du système. db_default : une version antérieure remise en service écrit sans ce champ.
+    adresses_alertes = models.CharField(
+        "adresses qui reçoivent les alertes de panne", max_length=500, blank=True, default="", db_default="",
+        validators=[valider_adresses],
+    )
     creation_rapide_pointage = models.BooleanField(
         "création rapide d'une fiche depuis le pointage", default=False
     )
