@@ -271,11 +271,16 @@ def absences_repetees(request):
     a_qualifier = list(absences.retraits_a_qualifier(request.droits))
     for inscription in a_qualifier:
         inscription.peut_justifier = request.droits.peut_gerer_seance(inscription.seance)
+    # DRO-05 : seulement les personnes et les séances des activités que l'agent peut lire ; le détail d'une personne
+    # demande l'accès à sa fiche.
+    personnes = absences.personnes_au_seuil(droits=request.droits)
+    for personne in personnes:
+        personne.voir_detail = request.droits.peut_voir_fiche(personne.participant)
     return render(
         request,
         "participants/absences.html",
         {
-            "personnes": absences.personnes_au_seuil(),
+            "personnes": personnes,
             "seuil": parametres.seuil_absences,
             "periode": (debut, fin),
             "voir_fiches": request.droits.peut_voir_participants(),
@@ -289,19 +294,27 @@ def absences_repetees(request):
 def absence_detail(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    # DRO-05 : le détail d'une personne précise demande l'accès à sa fiche, et ne montre que les séances des
+    # activités que l'agent peut lire.
+    if not request.droits.peut_voir_fiche(participant):
+        raise PermissionDenied
     a_confirmer = (
-        participant.inscriptions.filter(statut=Statut.A_CONFIRMER)
+        participant.inscriptions.filter(
+            statut=Statut.A_CONFIRMER, seance__activite_id__in=request.droits.activites_lisibles
+        )
         .select_related("seance__activite")
         .order_by("seance__date")
     )
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
+    visibles = absences.detail(participant, droits=request.droits)
     return render(
         request,
         "participants/absence_detail.html",
         {
             "participant": participant,
-            "absences": absences.detail(participant),
+            "absences": visibles,
+            "autres": max(absences.nombre_absences(participant) - len(visibles), 0),
             "a_confirmer": a_confirmer,
             "periode": absences.periode(),
             "voir_fiche": request.droits.peut_voir_fiche(participant),

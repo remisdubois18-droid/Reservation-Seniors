@@ -108,8 +108,13 @@ class PersonneAuSeuil:
     a_confirmer: list = field(default_factory=list)
 
 
-def personnes_au_seuil(reference=None):
-    """Liste simple (7.5) : personnes ayant atteint le seuil, avec leur nombre d'absences, décroissant."""
+def personnes_au_seuil(reference=None, droits=None):
+    """Liste simple (7.5) : personnes ayant atteint le seuil, avec leur nombre d'absences, décroissant.
+
+    Le nombre compte toutes les activités (RG-21 : c'est lui qui rend les inscriptions « à confirmer »). Avec
+    `droits` (l'agent qui regarde), la liste ne montre que les personnes qui ont une absence comptée ou une
+    inscription « à confirmer » sur une activité qu'il peut lire, et seulement ces inscriptions-là : un agent limité
+    à un site ne découvre pas les personnes ni les séances des autres sites (audit, constat DRO-05)."""
     parametres = Parametres.charger()
     debut, fin = periode(reference, parametres)
     seuil = parametres.seuil_absences
@@ -120,16 +125,29 @@ def personnes_au_seuil(reference=None):
         compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]
     anonymes = set(Participant.objects.filter(anonymise_le__isnull=False).values_list("pk", flat=True))
     ids = [pk for pk, n in compte.items() if n >= seuil and pk not in anonymes]
+    a_confirmer_qs = Inscription.objects.filter(
+        statut=Inscription.Statut.A_CONFIRMER, participant__anonymise_le__isnull=True
+    )
+    if droits is not None:
+        lisibles = _activites_lisibles(droits)
+        a_confirmer_qs = a_confirmer_qs.filter(seance__activite_id__in=lisibles)
+        dans_ses_secteurs = set(
+            _pointages_absents(debut, fin).filter(feuille__seance__activite_id__in=lisibles, participant_id__in=ids)
+            .values_list("participant_id", flat=True)
+        ) | set(
+            _retraits_non_justifies(debut, fin).filter(seance__activite_id__in=lisibles, participant_id__in=ids)
+            .values_list("participant_id", flat=True)
+        )
+        ids = [pk for pk in ids if pk in dans_ses_secteurs]
     participants = {p.pk: p for p in Participant.objects.filter(pk__in=ids)}
     a_confirmer = {}
-    for inscription in (
-        Inscription.objects.filter(statut=Inscription.Statut.A_CONFIRMER, participant__anonymise_le__isnull=True)
-        .select_related("seance__activite", "participant")
-        .order_by("seance__date", "seance__heure_debut")
+    for inscription in a_confirmer_qs.select_related("seance__activite", "participant").order_by(
+        "seance__date", "seance__heure_debut"
     ):
         a_confirmer.setdefault(inscription.participant_id, []).append(inscription)
     resultat = [PersonneAuSeuil(participants[pk], compte[pk], a_confirmer.get(pk, [])) for pk in ids]
-    # Personnes avec des inscriptions « à confirmer » mais repassées sous le seuil (paramètre modifié…).
+    # Personnes avec des inscriptions « à confirmer » mais repassées sous le seuil (paramètre modifié…), ou dont les
+    # absences sont toutes sur des activités que l'agent ne voit pas.
     for pk, liste in a_confirmer.items():
         if pk not in participants:
             resultat.append(PersonneAuSeuil(liste[0].participant, compte.get(pk, 0), liste))
@@ -137,20 +155,43 @@ def personnes_au_seuil(reference=None):
     return resultat
 
 
-def detail(participant, reference=None):
-    """Dates et activités des absences comptées (bouton « Voir le détail »)."""
+def _activites_lisibles(droits):
+    return droits.activites_lisibles if droits.actif else set()
+
+
+def dans_ses_secteurs(participant, droits, reference=None):
+    """La personne a, sur la période, une absence comptée ou une inscription « à confirmer » sur une activité que
+    l'agent peut lire (c'est-à-dire qu'elle figure dans sa liste des absences répétées)."""
     debut, fin = periode(reference)
+    lisibles = _activites_lisibles(droits)
+    return (
+        _pointages_absents(debut, fin).filter(participant=participant, feuille__seance__activite_id__in=lisibles)
+        .exists()
+        or _retraits_non_justifies(debut, fin).filter(participant=participant, seance__activite_id__in=lisibles)
+        .exists()
+        or Inscription.objects.filter(
+            participant=participant, statut=Inscription.Statut.A_CONFIRMER, seance__activite_id__in=lisibles
+        ).exists()
+    )
+
+
+def detail(participant, reference=None, droits=None):
+    """Dates et activités des absences comptées (bouton « Voir le détail »). Avec `droits`, seulement celles des
+    activités que l'agent peut lire (DRO-05)."""
+    debut, fin = periode(reference)
+    pointages = _pointages_absents(debut, fin).filter(participant=participant)
+    retraits = _retraits_non_justifies(debut, fin).filter(participant=participant)
+    if droits is not None:
+        lisibles = _activites_lisibles(droits)
+        pointages = pointages.filter(feuille__seance__activite_id__in=lisibles)
+        retraits = retraits.filter(seance__activite_id__in=lisibles)
     absences = [
         Absence(ligne.feuille.seance, "Absent(e) au pointage")
-        for ligne in _pointages_absents(debut, fin)
-        .filter(participant=participant)
-        .select_related("feuille__seance__activite")
+        for ligne in pointages.select_related("feuille__seance__activite")
     ]
     absences += [
         Absence(inscription.seance, "Retrait tardif non justifié")
-        for inscription in _retraits_non_justifies(debut, fin)
-        .filter(participant=participant)
-        .select_related("seance__activite")
+        for inscription in retraits.select_related("seance__activite")
     ]
     absences.sort(key=lambda a: (a.seance.date, a.seance.heure_debut), reverse=True)
     return absences

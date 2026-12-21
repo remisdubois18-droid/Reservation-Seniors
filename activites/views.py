@@ -397,13 +397,14 @@ def inscrire_recherche(request, uuid):
     )
 
 
-def _resume_participant(participant, seance):
+def _resume_participant(participant, seance, droits):
     adhesion = (
         Adhesion.objects.filter(participant=participant, annee=seance.date.year).prefetch_related("formules").first()
     )
+    # DRO-05 : seulement les inscriptions des activités que l'agent peut lire (pas celles des autres sites).
     a_venir = (
         participant.inscriptions.exclude(statut=Statut.RETIRE)
-        .filter(seance__date__gte=timeutils.today())
+        .filter(seance__date__gte=timeutils.today(), seance__activite_id__in=droits.activites_lisibles)
         .select_related("seance__activite")
         .order_by("seance__date", "seance__heure_debut")[:6]
     )
@@ -414,7 +415,9 @@ def inscrire_personne(request, uuid, participant_uuid):
     _section(request)
     seance = _seance_geree(request, uuid)
     participant = get_object_or_404(Participant, uuid=participant_uuid)
-    contexte = {"seance": seance, "participant": participant, **_resume_participant(participant, seance)}
+    contexte = {
+        "seance": seance, "participant": participant, **_resume_participant(participant, seance, request.droits)
+    }
     try:
         regles.verifier_inscription_possible(participant, seance)
     except regles.Refus as refus:
