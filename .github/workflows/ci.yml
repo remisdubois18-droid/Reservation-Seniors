@@ -1,16 +1,24 @@
-# Intégration continue : tests, analyse statique, scripts, failles connues. Lancée à la demande
-# (onglet Actions → « Intégration continue » → « Run workflow »).
+# Intégration continue : tests, analyse statique, scripts, failles connues. Lancée à chaque envoi sur GitHub, sur
+# chaque demande de fusion, et à la demande (onglet Actions → « Intégration continue » → « Run workflow »).
 name: Intégration continue
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Un nouvel envoi sur la même branche annule l'exécution précédente encore en cours.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17

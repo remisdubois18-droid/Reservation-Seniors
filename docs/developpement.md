@@ -37,6 +37,14 @@ Test de bout en bout du mode hors connexion (Chromium et Playwright installés) 
 `e2e/hors_connexion.js`. Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
 `e2e/menu_tablette.js`.
 
+Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
+sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout
+n'y est pas : il demande des sessions et des séances préparées à la main.
+
+Le socle de sécurité (connexion Microsoft, annuaire, double authentification, chiffrement, scripts) est le même que
+celui de Rendevo : toute correction se note dans `docs/securite/socle-commun-rendevo.md` et dans le journal des
+modifications, avec la mention « Socle commun : à reporter dans Rendevo ».
+
 ## Conventions
 
 - **Français** partout (code métier, interface, documentation). Lignes de 120 caractères au plus.

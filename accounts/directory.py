@@ -14,7 +14,7 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
   vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
   identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
 - le mot de passe est transmis tel que saisi, sans normalisation ;
-- contrôles repris de Rendevo (version 1.5.1, constat COD-02 de l'audit du 21 décembre 2026) : rien n'est envoyé si le
+- contrôles repris de Rendevo (constat COD-02 de l'audit du 21 décembre 2026) : rien n'est envoyé si le
   journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune référence vers un autre serveur ni aucun
   alias suivis ; nom du serveur annoncé dans la poignée de main TLS (SNI) ; nom affiché sans caractère de contrôle
   ni de mise en forme invisible ; DN et filtre des réglages vérifiés.
