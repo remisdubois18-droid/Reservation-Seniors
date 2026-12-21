@@ -35,7 +35,8 @@ scripts/check_deploy.sh
 
 Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
 `e2e/hors_connexion.js`. Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
-`e2e/menu_tablette.js`.
+`e2e/menu_tablette.js`. Écran « Session terminée » d'une page laissée ouverte (limite d'inactivité donnée par le
+serveur, script commun `core/static/core/fin-de-session.js`) : en-tête de `e2e/fin_de_session.js`.
 
 Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
 sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout
