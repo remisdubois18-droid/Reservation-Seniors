@@ -173,6 +173,42 @@ class DureeDeValidite(TestAvecHeure):
         lien_personnel.changer_duree(30)
         self.assertEqual(Client().get(lien).status_code, 404)
 
+    def test_raccourcie_les_liens_expires_sont_remplaces(self):
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lien = self.lien_de_l_email()
+        self.regler_heure(2026, 11, 20, 9, 0)
+        lien_personnel.changer_duree(5)
+        self.assertNotIn(jeton_de(lien), Participant.objects.values_list("jeton_annulation", flat=True))
+
+    def test_les_autres_reglages_n_ecrasent_pas_la_duree(self):
+        perimes = Parametres.charger()  # chargés par un autre écran avant le changement
+        lien_personnel.changer_duree(5)
+        perimes.nom_service = "Service Seniors de la ville"
+        perimes.save()
+        parametres = Parametres.charger()
+        self.assertEqual((parametres.nom_service, parametres.lien_personnel_jours), ("Service Seniors de la ville", 5))
+
+    def test_fiche_anonymisee_jamais_de_nouveau_jeton(self):
+        from core.services import rgpd
+
+        rgpd.anonymiser(None, Participant.objects.get(pk=self.marie.pk))
+        self.assertIsNone(lien_personnel.pour_un_email(self.marie, dt.date(2026, 11, 12)))
+        self.assertIsNone(lien_personnel.jeton_actuel(Participant.objects.get(pk=self.marie.pk)))
+        fiche = Participant.objects.get(pk=self.marie.pk)
+        self.assertEqual((fiche.jeton_annulation, fiche.lien_derniere_seance), (None, None))
+
+    def test_lien_remplace_pendant_la_preparation_de_l_e_mail(self):
+        from unittest import mock
+
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lue = Participant.objects.get(pk=self.marie.pk)  # lecture faite juste avant que le lien soit remplacé
+        lien_personnel.rendre_inutilisable(self.marie)
+        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        vraie = Participant.objects.get(pk=self.marie.pk)
+        with mock.patch("core.services.lien_personnel.Participant.objects.only") as only:
+            only.return_value.get.side_effect = [lue, vraie]
+            self.assertEqual(lien_personnel.pour_un_email(self.marie, dt.date(2026, 11, 19)), nouveau)
+
     def test_une_duree_plus_longue_prolonge_un_lien_encore_valable(self):
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
         lien = self.lien_de_l_email()

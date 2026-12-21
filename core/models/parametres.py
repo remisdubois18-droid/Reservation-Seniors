@@ -136,6 +136,15 @@ class Parametres(models.Model):
     class Meta:
         verbose_name = "paramètres"
 
+    def save(self, *args, **kwargs):
+        # La validité du lien personnel ne change que par core/services/lien_personnel.changer_duree, qui remplace
+        # d'abord les liens expirés : un enregistrement des autres réglages ne la remet jamais à une valeur ancienne.
+        if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
+            kwargs["update_fields"] = [
+                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name != "lien_personnel_jours"
+            ]
+        super().save(*args, **kwargs)
+
     @classmethod
     def charger(cls):
         obj, _ = cls.objects.get_or_create(pk=1)

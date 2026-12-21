@@ -21,7 +21,8 @@ import hmac
 import re
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Coalesce, Greatest
 
 from core import timeutils
 from core.models import EmailEnFile, Parametres, Participant
@@ -65,10 +66,11 @@ def participant_du_jeton(jeton):
 
 @transaction.atomic
 def changer_duree(jours):
-    """Nouvelle durée de validité. Les liens déjà expirés avec l'ancienne durée sont d'abord remplacés : une durée
-    plus longue ne les remet jamais en service. Elle vaut aussitôt pour les liens encore valables."""
+    """Nouvelle durée de validité. Les liens expirés avec l'ancienne ou la nouvelle durée sont remplacés : une durée
+    plus longue ne remet jamais un lien expiré en service. Elle vaut aussitôt pour les liens encore valables. Seul
+    moyen de changer la durée (Parametres.save ne l'écrit pas)."""
     parametres = Parametres.objects.select_for_update().get(pk=Parametres.charger().pk)
-    limite = timeutils.today() - dt.timedelta(days=parametres.lien_personnel_jours)
+    limite = timeutils.today() - dt.timedelta(days=min(parametres.lien_personnel_jours, jours))
     for pk in Participant.objects.filter(lien_derniere_seance__lt=limite).values_list("pk", flat=True).iterator():
         Participant.objects.filter(pk=pk).update(jeton_annulation=nouveau_jeton(), lien_derniere_seance=None)
     Parametres.objects.filter(pk=parametres.pk).update(lien_personnel_jours=jours)
@@ -80,7 +82,7 @@ def changer_duree(jours):
 def jeton_actuel(participant):
     """Jeton actuel de la fiche (créé s'il manque), sans rien changer à sa validité."""
     if not participant.jeton_annulation:
-        Participant.objects.filter(pk=participant.pk, jeton_annulation__isnull=True).update(
+        Participant.objects.filter(pk=participant.pk, jeton_annulation__isnull=True, anonymise_le__isnull=True).update(
             jeton_annulation=nouveau_jeton()
         )
         participant.jeton_annulation = Participant.objects.values_list("jeton_annulation", flat=True).get(
@@ -109,30 +111,39 @@ def pour_un_email(participant, derniere_seance):
 
     Relit la fiche en base et met à jour `participant` (jeton, adresse e-mail, fiche active) : l'e-mail part avec
     l'adresse et le jeton du même instant, jamais une adresse ancienne avec un jeton récent. Ne verrouille la fiche que
-    le temps d'une mise à jour, si quelque chose change. Renvoie le jeton."""
-    jusqu_a = max(derniere_seance, timeutils.today())
-    parametres = Parametres.charger()
+    le temps d'une mise à jour. Renvoie le jeton, ou None pour une fiche anonymisée (son adresse est alors vide)."""
+    aujourdhui = timeutils.today()
+    jusqu_a = max(derniere_seance, aujourdhui)
     for _ in range(3):
-        fiche = Participant.objects.only("jeton_annulation", "lien_derniere_seance", "email", "actif").get(
-            pk=participant.pk
-        )
+        parametres = Parametres.charger()
+        fiche = Participant.objects.only(
+            "jeton_annulation", "lien_derniere_seance", "email", "actif", "anonymise_le"
+        ).get(pk=participant.pk)
+        participant.email, participant.actif = fiche.email, fiche.actif
+        if fiche.anonymise_le is not None:
+            participant.email = ""
+            return None
         if fiche.jeton_annulation and est_valable(fiche, parametres):
-            Participant.objects.filter(pk=fiche.pk, jeton_annulation=fiche.jeton_annulation).filter(
-                Q(lien_derniere_seance__isnull=True) | Q(lien_derniere_seance__lt=jusqu_a)
-            ).update(lien_derniere_seance=jusqu_a)
+            # Une seule écriture qui revérifie tout : même jeton, toujours valable. Sinon (lien remplacé, durée
+            # raccourcie entre-temps), on relit.
+            prolonge = Participant.objects.filter(
+                pk=fiche.pk, jeton_annulation=fiche.jeton_annulation, anonymise_le__isnull=True,
+                lien_derniere_seance__gte=aujourdhui - dt.timedelta(days=parametres.lien_personnel_jours),
+            ).update(lien_derniere_seance=Greatest(Coalesce("lien_derniere_seance", Value(jusqu_a)), Value(jusqu_a)))
+            if not prolonge:
+                continue
             jeton = fiche.jeton_annulation
         else:
             jeton = nouveau_jeton()
             filtre = Q(jeton_annulation=fiche.jeton_annulation) if fiche.jeton_annulation else Q(
                 jeton_annulation__isnull=True
             )
-            if not Participant.objects.filter(filtre, pk=fiche.pk).update(
+            if not Participant.objects.filter(filtre, pk=fiche.pk, anonymise_le__isnull=True).update(
                 jeton_annulation=jeton, lien_derniere_seance=jusqu_a
             ):
                 continue  # jeton changé entre-temps (adresse corrigée…) : on relit
         participant.jeton_annulation = jeton
         participant.lien_derniere_seance = max(fiche.lien_derniere_seance or jusqu_a, jusqu_a)
-        participant.email, participant.actif = fiche.email, fiche.actif
         return jeton
     raise RuntimeError("Lien personnel modifié pendant la préparation de l'e-mail.")
 

@@ -95,7 +95,8 @@ def modifier(agent, participant, donnees, formules=None):
     if "email" in avant_apres:
         # Adresse corrigée ou retirée : le lien envoyé à l'ancienne adresse (peut-être celle de quelqu'un d'autre)
         # ne fonctionne plus ; un nouveau part avec le prochain e-mail. La fiche est verrouillée d'abord : un e-mail
-        # préparé en même temps part soit avant (et il est redirigé ci-dessous), soit après, avec la nouvelle adresse.
+        # préparé en même temps est mis en file soit avant (et il est redirigé ci-dessous), soit après, avec la
+        # nouvelle adresse (lien_personnel.pour_un_email revérifie le jeton en l'écrivant).
         # Les e-mails en échec, adressés à l'ancienne adresse, gardent l'ancien lien, inutilisable.
         lien_personnel.rendre_inutilisable(participant, renvoyables=False)
         avant_apres["lien_annulation"] = "renouvelé"
