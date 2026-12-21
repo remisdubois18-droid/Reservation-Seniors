@@ -2,6 +2,38 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.24.0] — 2026-12-21
+
+**Fiabilité du pointage hors connexion, de la messagerie et des pages lourdes** (audit du 21 décembre 2026, constats
+MET-02, MET-03, MET-04 et DES-01). **Une migration de la base** (`core 0047` : un état ajouté aux pointages envoyés
+par les tablettes) ; l'ancienne version fonctionne avec.
+
+- **Pointage hors connexion refusé gardé** (MET-02) : la tablette ne retire de sa file que les pointages enregistrés,
+  identiques, en écart, ou déjà réglés sur le serveur. Un pointage refusé reste, dans un bandeau rouge qui donne la
+  cause (séance annulée, pas encore commencée, droits, séance qui n'existe plus, durée de conservation, date limite
+  dépassée), avec « Réessayer » (le serveur traite de nouveau le même envoi) et « Abandonner » (le pointage d'une
+  collègue n'est abandonnable que si le serveur en garde une copie). Le serveur garde les refus qu'il a reçus :
+  « Écarts hors connexion » les liste avec les présences reçues (seules les personnes de la séance sont nommées),
+  « Appliquer au pointage » (pointage enregistré, ou corrigé avec chaque changement tracé) et « Laisser de côté »,
+  pour un agent qui peut pointer la séance ; notés au journal. « Je veux… » les compte avec les écarts.
+- **Accueil à jour après un envoi** (DES-01) : après un pointage hors connexion enregistré, l'Accueil est rechargé
+  (« Pointage fait », « Voir le pointage ») et le message de réussite s'y affiche ; jamais pendant « Quitter ».
+- **E-mails quand la messagerie ne répond plus** (MET-03) : une seule connexion au serveur de messagerie par passe ;
+  dès qu'il ne répond pas (ou refuse les réglages), la passe s'arrête et les e-mails dus comptent cet échec sans
+  nouvel essai (même calendrier d'essais, même abandon et même alerte de panne qu'avant, au lieu d'attendre le
+  serveur e-mail par e-mail) ; une adresse refusée n'arrête pas la passe ; une reconnexion si le relais coupe la
+  connexion après plusieurs e-mails. Les e-mails d'information (séance annulée ou modifiée, place obtenue depuis la
+  liste d'attente, lien de pointage, alerte des absents, e-mails aux collègues) partent avant les confirmations, puis
+  les rappels. Une passe s'arrête d'elle-même après 10 minutes.
+- **Participants : seules les fiches montrées sont envoyées** (MET-04) : liste par pages de 50 ; recherche faite par
+  le serveur à partir de 2 lettres, sans tenir compte des accents, 50 résultats au plus, dans le même périmètre que la
+  liste (l'animateur : ses inscrits) ; le texte cherché ne passe jamais dans l'adresse (en-tête de la requête, ou
+  formulaire sans JavaScript) ; le journal des consultations note le nombre de fiches montrées. Une fiche s'ouvre
+  sans la liste (le champ de recherche reste). « Préparer le renouvellement » s'affiche par pages de 50, avec une
+  recherche ; l'enregistrement ne concerne que les fiches affichées.
+- Guides de l'agent et de l'administrateur ; scénario `e2e/hors_connexion.js` complété (Accueil après envoi,
+  pointage refusé puis abandonné).
+
 ## [1.23.0] — 2026-12-21
 
 **Accessibilité des formulaires, du clavier et des messages** (audit du 21 décembre 2026, constats ACC-03 à ACC-08).
