@@ -1299,6 +1299,132 @@ plage_sauvegarde_horaire() {
     printf 'OnCalendar=%s*-*-* %02d..%02d:05:00\n' "$calendrier" "$de" "$a"
 }
 
+# =============================================================================
+# Restauration (scripts/restore.sh) : base temporaire, échange des noms, anciennes bases gardées quelques jours.
+# =============================================================================
+
+# Commentaire posé sur les bases créées ou mises de côté par une restauration (lu par « restore.sh --nettoyer »).
+SENIORS_PREFIXE_MISE_DE_COTE="Activités Seniors : "
+
+pg_admin() {
+    # pg_admin ARGUMENTS… : psql en « postgres » sur la base d'administration, arrêt à la première erreur, résultat
+    # brut (colonnes séparées par « | »).
+    runuser -u postgres -- psql -X -q -tA -F '|' -v ON_ERROR_STOP=1 -d postgres "$@"
+}
+
+nom_de_base_valide() {
+    # nom_de_base_valide NOM : vrai si NOM peut être écrit entre guillemets dans une commande SQL sans risque.
+    [[ "$1" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]
+}
+
+nom_de_base_mise_de_cote() {
+    # nom_de_base_mise_de_cote NOM : vrai pour une base créée par une restauration (temporaire, ou ancienne base
+    # gardée) : seniors_restauration_AAAAMMJJHHMMSS ou seniors_avant_restauration_AAAAMMJJHHMMSS. Jamais la base en
+    # service.
+    [[ "$1" != "$SENIORS_BASE" && "$1" =~ ^${SENIORS_BASE}_(avant_)?restauration_[0-9]{14}$ ]]
+}
+
+bases_mises_de_cote() {
+    # bases_mises_de_cote : une ligne « nom|commentaire|taille » par base créée par une restauration.
+    pg_admin -c "SELECT d.datname, coalesce(shobj_description(d.oid, 'pg_database'), ''),
+        pg_size_pretty(pg_database_size(d.datname)) FROM pg_database d
+        WHERE d.datname ~ '^${SENIORS_BASE}_(avant_)?restauration_[0-9]{14}\$' ORDER BY d.datname"
+}
+
+empreinte_copie_conforme() {
+    # empreinte_copie_conforme COPIE : vrai si l'empreinte SHA-256 de COPIE est celle notée dans COPIE.sha256 (écrite
+    # par scripts/backup.sh au moment de la copie ; format de sha256sum).
+    local attendue reelle
+    attendue="$(head -c 64 -- "$1.sha256" 2>/dev/null)" || return 1
+    [[ "$attendue" =~ ^[0-9a-f]{64}$ ]] || return 1
+    reelle="$(sha256sum < "$1" | cut -c1-64)" || return 1
+    [[ "$attendue" == "$reelle" ]]
+}
+
+creer_base_fermee() {
+    # creer_base_fermee NOM NOTE : crée une base vide au compte de l'application, fermée à tout autre rôle
+    # (REVOKE CONNECT … FROM PUBLIC), avec le commentaire « Activités Seniors : NOTE ».
+    nom_de_base_valide "$1" || return 1
+    local note="${SENIORS_PREFIXE_MISE_DE_COTE}$2"
+    pg_admin -c "CREATE DATABASE \"$1\" OWNER \"$SENIORS_UTILISATEUR\" ENCODING 'UTF8' TEMPLATE template0" >/dev/null \
+        && pg_admin -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC" >/dev/null \
+        && pg_admin -c "COMMENT ON DATABASE \"$1\" IS '${note//\'/\'\'}'" >/dev/null
+}
+
+fermer_base_aux_autres_roles() {
+    # fermer_base_aux_autres_roles NOM : seul le propriétaire (et les administrateurs de PostgreSQL) peut s'y connecter.
+    nom_de_base_valide "$1" || return 1
+    pg_admin -c "REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC" >/dev/null
+}
+
+_base_existe() {
+    # _base_existe NOM : écrit 1 si la base existe, rien sinon ; code ≠ 0 si PostgreSQL ne répond pas.
+    pg_admin -c "SELECT 1 FROM pg_database WHERE datname = '$1'"
+}
+
+_renommer_en_une_fois() {
+    # _renommer_en_une_fois BASE_A_LIBERER COMMANDES_SQL… : coupe les connexions à BASE_A_LIBERER puis passe les
+    # commandes en une seule transaction (tout ou rien). Jusqu'à 5 essais : une connexion peut se rouvrir entre-temps
+    # (contrôle de la nuit).
+    local base="$1" essai
+    shift
+    local -a requetes=()
+    local requete
+    for requete in "$@"; do requetes+=(-c "$requete"); done
+    for essai in 1 2 3 4 5; do
+        pg_admin -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$base' \
+AND pid <> pg_backend_pid()" >/dev/null || return 1
+        if pg_admin -1 "${requetes[@]}" >/dev/null; then
+            return 0
+        fi
+        sleep "$essai"
+    done
+    return 1
+}
+
+echanger_bases() {
+    # echanger_bases TEMPORAIRE ANCIENNE : la base TEMPORAIRE (restaurée) prend le nom de la base en service, qui
+    # est gardée sous le nom ANCIENNE. En une seule transaction : si quelque chose échoue, rien n'est changé.
+    local temporaire="$1" ancienne="$2" existe date_texte
+    if ! nom_de_base_valide "$temporaire" || ! nom_de_base_valide "$ancienne"; then return 1; fi
+    existe="$(_base_existe "$SENIORS_BASE")" || return 1
+    date_texte="$(date +%d/%m/%Y)"
+    if [[ "$existe" == "1" ]]; then
+        _renommer_en_une_fois "$SENIORS_BASE" \
+            "ALTER DATABASE \"$SENIORS_BASE\" RENAME TO \"$ancienne\"" \
+            "ALTER DATABASE \"$temporaire\" RENAME TO \"$SENIORS_BASE\"" \
+            "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL" \
+            "COMMENT ON DATABASE \"$ancienne\" IS '${SENIORS_PREFIXE_MISE_DE_COTE}ancienne base mise de côté par la \
+restauration du $date_texte'"
+    else
+        _renommer_en_une_fois "$temporaire" \
+            "ALTER DATABASE \"$temporaire\" RENAME TO \"$SENIORS_BASE\"" \
+            "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL"
+    fi
+}
+
+remettre_ancienne_base() {
+    # remettre_ancienne_base ANCIENNE TEMPORAIRE : retour arrière d'echanger_bases après un échec de la suite
+    # (migrations, effacements). L'ancienne base reprend son nom ; la base restaurée reprend le nom TEMPORAIRE et est
+    # supprimée (elle peut contenir des personnes qui ont demandé l'effacement ; la copie reste dans les sauvegardes).
+    local ancienne="$1" temporaire="$2" existe
+    if ! nom_de_base_valide "$ancienne" || ! nom_de_base_valide "$temporaire"; then return 1; fi
+    [[ "$(_base_existe "$ancienne")" == "1" ]] || return 1
+    existe="$(_base_existe "$SENIORS_BASE")" || return 1
+    if [[ "$existe" == "1" ]]; then
+        _renommer_en_une_fois "$SENIORS_BASE" \
+            "ALTER DATABASE \"$SENIORS_BASE\" RENAME TO \"$temporaire\"" \
+            "ALTER DATABASE \"$ancienne\" RENAME TO \"$SENIORS_BASE\"" \
+            "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL" || return 1
+        pg_admin -c "DROP DATABASE IF EXISTS \"$temporaire\"" >/dev/null \
+            || attention "Base restaurée « $temporaire » non supprimée : $SENIORS_COURANTE/scripts/restore.sh --nettoyer"
+    else
+        _renommer_en_une_fois "$ancienne" \
+            "ALTER DATABASE \"$ancienne\" RENAME TO \"$SENIORS_BASE\"" \
+            "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL"
+    fi
+}
+
 # Chiffrement d'une copie : openssl (AES-256, clé dérivée de la phrase de passe par PBKDF2), comme la copie hors du
 # serveur de Rendevo. Pour ouvrir une copie :
 #     openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in COPIE.chiffre -out COPIE.dump

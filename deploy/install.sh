@@ -1568,7 +1568,10 @@ fi
 if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='$SENIORS_BASE'" | grep -q 1; then
     runuser -u postgres -- createdb -O "$SENIORS_UTILISATEUR" -E UTF8 "$SENIORS_BASE"
 fi
-ok "Base « $SENIORS_BASE » prête (connexion locale sans mot de passe)."
+# Connexion fermée à tout autre rôle que le propriétaire (les administrateurs de PostgreSQL gardent l'accès), aussi
+# pour une base créée par une version plus ancienne.
+fermer_base_aux_autres_roles "$SENIORS_BASE" || echec "Impossible de fermer la base « $SENIORS_BASE » aux autres rôles."
+ok "Base « $SENIORS_BASE » prête (connexion locale sans mot de passe, fermée aux autres rôles)."
 
 etape 4 "Configuration"
 if [[ "$EXISTANTE" == "0" ]]; then

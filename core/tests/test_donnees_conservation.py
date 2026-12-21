@@ -532,8 +532,8 @@ class Rgp12Scripts(SimpleTestCase):
 
     def test_rgp12_restauration_reapplique_avant_le_redemarrage(self):
         texte = self.lire("scripts/restore.sh")
-        self.assertLess(texte.index("gerer migrate"), texte.index("reappliquer_effacements"))
-        self.assertLess(texte.index("reappliquer_effacements"), texte.index("systemctl start"))
+        self.assertLess(texte.index("\ngerer migrate"), texte.index("\ngerer reappliquer_effacements"))
+        self.assertLess(texte.index("\ngerer reappliquer_effacements"), texte.index("\nsystemctl start"))
         retour = self.lire("deploy/rollback.sh")
         appel = retour.index("\n    reappliquer_effacements")
         self.assertLess(retour.index('activer_version "$VERSION_CIBLE"'), appel)

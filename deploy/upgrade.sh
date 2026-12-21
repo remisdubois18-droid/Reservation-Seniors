@@ -105,6 +105,8 @@ ETAPE="migrations de la base"
 [[ -e "$REPERE_BASE" ]] && BASE_TOUCHEE=1
 info "Migrations"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --noinput -v 0
+# Base créée par une version plus ancienne : connexion fermée aux autres rôles, comme à l'installation.
+fermer_base_aux_autres_roles "$SENIORS_BASE" || attention "Base « $SENIORS_BASE » non fermée aux autres rôles."
 ETAPE="contrôle de la configuration (check --deploy)"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/null
 
