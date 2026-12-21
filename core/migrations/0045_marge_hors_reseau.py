@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0043_consultations_set_null_en_base"),
+        ("core", "0044_budget_annuaire_et_microsoft"),
     ]
 
     operations = [

@@ -97,8 +97,10 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     const bandeauFaible = await page.locator('#bandeau-hors-connexion-texte').textContent();
     verifier(bandeauFaible.startsWith('1 pointage en attente'), 'bandeau inattendu : ' + bandeauFaible);
     // Réseau présent : « Faire le pointage » mène à l'écran de pointage habituel.
-    verifier(await page.locator('#hors-connexion a[href^="/accueil/pointage/"]', { hasText: 'Faire le pointage' })
-      .count() >= 1, 'en ligne, « Faire le pointage » devait ouvrir l’écran habituel');
+    // (le lien apparaît dès que la page a joint le serveur, en arrière-plan)
+    await page.locator('#hors-connexion a[href^="/accueil/pointage/"]', { hasText: 'Faire le pointage' }).first()
+      .waitFor({ timeout: 10000 })
+      .catch(() => { throw new Error('en ligne, « Faire le pointage » devait ouvrir l’écran habituel'); });
 
     // Le réseau répond de nouveau : l'envoi part de la file.
     await page.unrouteAll({ behavior: 'ignoreErrors' });

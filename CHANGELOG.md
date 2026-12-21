@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.21.0] — 2026-12-21
+
+**Tablettes partagées et pointage hors connexion** (audit du 21 décembre 2026, constats DRO-07, DRO-08, DRO-09 et
+MET-01). « Quitter » touché sans réseau vidait la tablette mais laissait la session ouverte ; sans réseau, la tablette
+restait au nom du dernier agent sans limite de temps ; la déconnexion d'un agent effaçait sans prévenir les pointages
+d'une collègue en attente d'envoi. **Une migration de la base** (`core 0045` : un réglage ajouté, avec sa valeur en
+base) ; l'ancienne version fonctionne avec.
+
+- **« Quitter » d'abord envoyé au serveur** (DRO-07) : la tablette n'efface les séances du jour et les noms des
+  inscrits qu'après la réponse du serveur. Sans réseau, les noms sont effacés tout de suite, la tablette affiche « Pas
+  de réseau : la déconnexion n'est pas encore faite. Verrouillez la tablette » et renvoie d'elle-même la déconnexion
+  au retour du réseau (les pointages en attente partent d'abord).
+- **Date limite signée du pointage sans réseau** (DRO-08) : avec les données du jour, le serveur donne une date limite
+  signée, liée à l'agent, au jour, à la session et à la tablette : la fin de la dernière séance du jour plus une
+  marge (2 heures, réglable de 0 à 10 heures dans « Régler les paramètres »), jamais plus de 10 heures après la
+  connexion ; chaque séance a aussi la sienne (sa fin plus la marge). Passé cette date, la page hors connexion efface
+  les noms et refuse de pointer. Un pointage fait sur la tablette après la limite, reçu dans une autre session, n'est
+  pas enregistré : il est gardé tel quel et noté au journal (« fait après la fin de la session »).
+- **Journal** : chaque pointage arrivé d'une tablette est noté avec l'adresse IP et un identifiant de la tablette
+  (tiré au hasard par la tablette, sans donnée de personne).
+- **Pointages d'une collègue jamais effacés** (DRO-09, MET-01) : la file d'envoi reste sur la tablette à la
+  déconnexion ; avant « Quitter », toute la file est comptée et les agents concernés sont nommés. À la connexion
+  suivante, un bandeau prévient (« 2 pointages de Claire Fabre attendent sur cette tablette… ») ; l'agent connecté peut
+  les envoyer à son nom (« Les envoyer à mon nom »), seulement pour les séances qu'il a le droit de pointer et avec le
+  jeton de la collègue donné à cette même tablette ; le journal garde le nom de la collègue. Un identifiant d'envoi
+  repris par un autre agent est refusé (la tablette en choisit un autre).
+- Guides de l'agent et de l'administrateur (aide en ligne) ; scénario de bout en bout `e2e/tablette_partagee.js`.
+
 ## [1.20.0] — 2026-12-21
 
 **Connexion par l'annuaire protégée comme celle du conservatoire** (contrôles de Rendevo laissés par le chantier 2,
