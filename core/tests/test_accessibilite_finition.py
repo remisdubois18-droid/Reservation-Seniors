@@ -34,10 +34,12 @@ class StructureDesPages(TestAvecHeure):
 
     def test_liste_des_participants_en_liste_et_un_seul_h1_sur_la_fiche(self):
         participant = creer_participant("Martin", "Jeanne")
+        liste = self.client.get(reverse("participants:liste")).content.decode()
+        self.assertRegex(liste, r'<div id="liste-fiches">\s*<ul class="md-list">')
+        self.assertRegex(liste, r'<li><a class="md-item[^"]*" href="/participants/fiche/')
         page = self.client.get(reverse("participants:fiche", args=[participant.uuid])).content.decode()
-        self.assertIn('<ul class="md-list" id="liste-fiches">', page)
-        self.assertRegex(page, r'<li data-nom="Martin Jeanne[^"]*"><a class="md-item')
         self.assertEqual(len(re.findall(r"<h1[ >]", page)), 1)
+        self.assertNotIn('<ul class="md-list">', page)  # la fiche s'ouvre sans la liste (MET-04)
 
     def test_fenetre_de_confirmation_reliee_a_son_texte(self):
         page = self.client.get(reverse("accueil:jour"), follow=True).content.decode()
