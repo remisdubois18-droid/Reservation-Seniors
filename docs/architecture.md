@@ -98,6 +98,11 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 | `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut). |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 
+Après les tâches de la nuit et après la sauvegarde, `scripts/etat-supervision.sh` (root) écrit l'état du serveur lu par
+l'outil de supervision (`/var/lib/seniors/etat-supervision.txt`). Les quatre unités de l'application ont
+`OnFailure=seniors-alerte@%N.service` : en cas de panne, la commande `alerter_panne` écrit l'alerte dans le journal du
+système et l'envoie par e-mail aux adresses réglées dans les paramètres (`docs/exploitation/supervision.md`).
+
 ## 7. Sécurité
 
 Voir [`securite/mesures.md`](securite/mesures.md).
