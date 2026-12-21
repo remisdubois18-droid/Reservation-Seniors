@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.10.0] — 2026-12-21
+
+**Droits resserrés** (audit du 21 décembre 2026, constats DRO-01, DRO-02 et DRO-03). **Une migration de la base**
+(`core 0036` : un réglage ajouté avec sa valeur en base, profil « Responsable » ajouté, droits des comptes « Agent »
+resserrés) ; l'ancienne version fonctionne avec.
+
+- **Cloisonnement par site (DRO-01).** Être animateur d'une activité compte comme un droit (voir ses séances, les
+  pointer, lire la fiche de ses inscrits) dans « qui règle qui » et « Voir comme » : une personne limitée à un site
+  ne règle plus le compte d'un animateur d'un autre site et ne le voit plus comme lui. Les animateurs se choisissent
+  parmi les comptes que l'on peut régler, sur les activités dont on peut modifier les séances ; une activité ne
+  change de site que si on peut la modifier des deux côtés. Un lien de pointage ne s'ouvre que sur des activités que
+  la personne connectée peut modifier ; celui d'un intervenant qui pointe une autre activité ne se règle ni ne
+  s'envoie (il peut toujours être rendu inutilisable).
+- **Profil « Agent » restreint (DRO-02).** Il ne gère plus les comptes, ni les paramètres et textes des e-mails, ni
+  le journal. Nouveau profil **« Responsable »** (comme un agent, plus les comptes des collègues et le journal),
+  donné par l'administrateur seulement. Seul l'administrateur donne les droits « Comptes et droits »,
+  « Paramètres et textes des e-mails » et « Données personnelles », et change l'adresse e-mail, le mode de
+  connexion ou le compte de l'annuaire ou de Microsoft d'un compte. Un **avis de sécurité** sans lien part, par la
+  file d'envoi, à l'adresse du compte (l'ancienne si elle change) lors d'un changement d'adresse, de mode de
+  connexion ou d'une réinitialisation de la double authentification. À la mise à jour, les comptes au profil
+  « Agent » qui ne sont pas administrateurs perdent ces trois droits, s'il reste un administrateur ; chaque retrait
+  est noté au journal. L'administrateur peut rendre un droit s'il le décide.
+- **Liens autorisés (DRO-03).** Textes des e-mails, e-mails créés, texte « Vos données personnelles », coordonnées
+  du service, déclaration d'accessibilité, noms et adresses repris dans les e-mails, motif d'annulation : toute
+  adresse de site hors de cnil.fr, de l'adresse de l'application et des **domaines autorisés dans les liens**
+  (« Régler les paramètres », administrateur seulement) est refusée à l'enregistrement. Sur la page publique, une
+  adresse hors de la liste s'affiche sans lien. Les textes enregistrés avant la mise à jour sont vérifiés à leur
+  prochain enregistrement.
+- Guides de l'administrateur, mesures de sécurité, exigences, procédures et procédure d'exploitation : version
+  1.10.0.
+
 ## [1.9.0] — 2026-12-21
 
 **Dépendances maintenues, mot de passe de démonstration, comptes partagés, signalement des failles, chaîne de
