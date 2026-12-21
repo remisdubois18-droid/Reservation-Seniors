@@ -116,6 +116,7 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.telephone = ""
     participant.note = ""
     participant.jeton_annulation = None  # le lien personnel des e-mails ne fonctionne plus
+    participant.lien_derniere_seance = None
     participant.actif = False
     participant.desactive_le = participant.desactive_le or timeutils.now()
     participant.anonymise_le = timeutils.now()

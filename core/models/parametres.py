@@ -101,6 +101,13 @@ class Parametres(models.Model):
         "annulation avec le lien après le délai de retrait", max_length=14, choices=AnnulationTardive.choices,
         default=AnnulationTardive.A_QUALIFIER,
     )
+    # Validité du lien personnel des e-mails (annuler sa venue, « Mes données ») : ce nombre de jours après la
+    # dernière séance citée dans un e-mail qui contient le lien (core/services/lien_personnel.py). Réglé par le
+    # délégué à la protection des données ou l'administrateur (écran « Données personnelles »).
+    lien_personnel_jours = models.PositiveSmallIntegerField(
+        "validité du lien personnel des e-mails (jours après la dernière séance citée)", default=30, db_default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+    )
     inactivite_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",
         default=60,
@@ -144,6 +151,7 @@ class ModeleEmail(models.Model):
         INSCRIT_DEPUIS_ATTENTE = "inscrit_depuis_attente", "Inscription depuis la liste d’attente"
         SEANCE_MODIFIEE = "seance_modifiee", "Modification de séance"
         SEANCE_ANNULEE = "seance_annulee", "Annulation de séance"
+        ANNULATION_PAR_LIEN = "annulation_par_lien", "Confirmation d’une annulation faite avec le lien"
 
     code = models.CharField(max_length=30, choices=Code.choices, unique=True)
     sujet = models.CharField("objet", max_length=200)
@@ -165,7 +173,7 @@ class ModeleEmail(models.Model):
 
 class EmailAutomatique(models.Model):
     """E-mail créé par l'administration : envoyé à l'inscription, avant ou après les séances des activités choisies
-    (core/services/emails_automatiques.py). Les cinq e-mails de ModeleEmail, eux, sont prévus par l'application."""
+    (core/services/emails_automatiques.py). Les e-mails de ModeleEmail, eux, sont prévus par l'application."""
 
     class Moment(models.TextChoices):
         INSCRIPTION = "inscription", "À l’inscription"

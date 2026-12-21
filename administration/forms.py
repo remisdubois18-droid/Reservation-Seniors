@@ -260,6 +260,23 @@ class ParametresForm(forms.ModelForm):
         return donnees
 
 
+class LienPersonnelForm(forms.ModelForm):
+    """Durée de validité du lien personnel des e-mails : réglée par le DPO ou l'administrateur."""
+
+    class Meta:
+        model = Parametres
+        fields = ["lien_personnel_jours"]
+        labels = {"lien_personnel_jours": "Le lien fonctionne combien de jours après la dernière séance citée ?"}
+        help_texts = {
+            "lien_personnel_jours": (
+                "Entre 1 et 365 jours. Par défaut : 30 jours. Chaque e-mail qui contient le lien le prolonge "
+                "jusqu’à cette durée après la dernière séance qu’il cite. Un lien expiré ne fonctionne plus "
+                "jamais : l’e-mail suivant en contient un nouveau. Une nouvelle durée vaut aussi pour les liens "
+                "déjà envoyés."
+            ),
+        }
+
+
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
 

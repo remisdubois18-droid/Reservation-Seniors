@@ -99,6 +99,23 @@ def inscrire_direct(participant, seance, statut=Inscription.Statut.INSCRIT, **ex
     return Inscription.objects.create(participant=participant, seance=seance, statut=statut, **extra)
 
 
+def lien_envoye(participant, derniere_seance=None):
+    """Adresse du lien personnel telle qu'un e-mail la porte, citant des séances jusqu'au `derniere_seance` (par
+    défaut aujourd'hui)."""
+    from core.services import lien_personnel
+
+    return f"/annuler/{lien_personnel.pour_un_email(participant, derniere_seance or timeutils.today())}/"
+
+
+def ouvrir_lien(client, participant, derniere_seance=None, **extra):
+    """Ouvre le lien personnel comme depuis l'e-mail : la session est ouverte, les pages sont à /annuler/."""
+    adresse = lien_envoye(participant, derniere_seance)
+    reponse = client.get(adresse, **extra)
+    if reponse.status_code != 302:
+        raise AssertionError(f"Le lien ne s'ouvre pas : {reponse.status_code}")
+    return adresse
+
+
 def connecter(client, agent):
     client.force_login(agent)
     session = client.session

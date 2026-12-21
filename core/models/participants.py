@@ -25,12 +25,15 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
-    # Lien personnel d'annulation (e-mails de confirmation et de rappel) : créé avec la fiche (jamais vide, pour
-    # qu'un enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué, effacé à l'anonymisation. Il ne
-    # sert qu'à annuler sa venue aux séances à venir, sans compte.
+    # Lien personnel des e-mails (annuler sa venue, « Mes données ») : créé avec la fiche (jamais vide, pour qu'un
+    # enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué ou expiré, effacé à l'anonymisation.
+    # Lu et écrit seulement par core/services/lien_personnel.py.
     jeton_annulation = models.CharField(
         max_length=64, unique=True, null=True, blank=True, editable=False, default=nouveau_jeton
     )
+    # Dernière séance citée dans un e-mail contenant le lien : il fonctionne jusqu'à ce jour plus la durée réglée
+    # (Parametres.lien_personnel_jours). Vide : aucun e-mail n'a encore porté ce jeton, il ne fonctionne pas.
+    lien_derniere_seance = models.DateField(null=True, blank=True, editable=False)
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)

@@ -1,22 +1,26 @@
 """Page publique (sans compte) où une personne annule sa venue avec le lien personnel de ses e-mails.
 
-Sécurité : jeton aléatoire de 256 bits, essais de jetons faux limités par adresse IP (compteur séparé de celui de
-la connexion), aucune annulation sur un simple affichage (les logiciels de messagerie ouvrent parfois les liens
+Sécurité : jeton aléatoire de 256 bits, à durée limitée, échangé contre une session à l'ouverture puis retiré de
+l'adresse (core/services/lien_personnel.py) ; essais de jetons faux limités par adresse IP (compteur séparé de celui
+de la connexion) ; aucune annulation sur un simple affichage (les logiciels de messagerie ouvrent parfois les liens
 d'eux-mêmes) : il faut confirmer par un formulaire protégé contre la falsification de requête. Ni cache, ni
 indexation ; seule l'origine du site sert de référent ; jeton masqué dans les journaux (core/logs.py).
 """
 
 import uuid as uuid_module
+from functools import wraps
 
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security
 from core.models import Inscription, Parametres, TentativeConnexion
-from core.services import annulation
+from core.services import annulation, lien_personnel
 
 ANNULATION = TentativeConnexion.Objet.ANNULATION
+AUTRE_PERSONNE = ("Cette page concernait une autre personne : un autre lien personnel a été ouvert depuis dans ce "
+                  "navigateur. Rien n’a été changé. Rouvrez le lien de votre e-mail pour continuer.")
 
 
 def _rendu(request, gabarit, contexte, status=200):
@@ -24,7 +28,7 @@ def _rendu(request, gabarit, contexte, status=200):
     reponse = render(request, gabarit, {"service": parametres.nom_service, "page_publique": True, **contexte},
                      status=status)
     reponse["Cache-Control"] = "no-store"
-    # « strict-origin » : le navigateur n'envoie que l'origine du site (jamais l'adresse avec le jeton) comme
+    # « strict-origin » : le navigateur n'envoie que l'origine du site (jamais une adresse avec le jeton) comme
     # référent, y compris pour les fichiers statiques ; et il envoie l'en-tête Origin réel à la confirmation, que la
     # protection contre la falsification de requête exige (« no-referrer » ferait envoyer « Origin: null », refusé).
     reponse["Referrer-Policy"] = "strict-origin"
@@ -38,18 +42,61 @@ def _uuid(valeur):
         return None
 
 
-@require_http_methods(["GET", "POST"])
-def page(request, jeton):
+def _ouvrir(request, jeton, suite):
     if security.ip_bloquee(request.client_ip, ANNULATION):
         return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
-    participant = annulation.participant_du_jeton(jeton)
+    participant = lien_personnel.participant_du_jeton(jeton)
     if participant is None:
+        # Même réponse pour un lien inconnu, remplacé ou expiré : rien n'est révélé.
         security.noter_echec_ip(request.client_ip, ANNULATION)
         return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
-    if not Parametres.charger().annulation_par_lien:
+    lien_personnel.ouvrir_session(request, participant)
+    return redirect(suite)
+
+
+@require_safe
+def ouvrir(request, jeton):
+    """GET /annuler/<jeton>/ (adresse des e-mails) : ouvre la session puis redirige vers /annuler/, sans le jeton."""
+    return _ouvrir(request, jeton, "annulation:page")
+
+
+@require_safe
+def ouvrir_donnees(request, jeton):
+    """GET /annuler/<jeton>/mes-donnees/ : même chose, vers « Mes données »."""
+    return _ouvrir(request, jeton, "annulation:donnees")
+
+
+def session_requise(vue):
+    """La vue reçoit la fiche du lien ouvert dans ce navigateur, relue à chaque requête ; sinon page d'explication."""
+
+    @wraps(vue)
+    def enveloppe(request, *args, **kwargs):
+        participant, raison = lien_personnel.participant_de_la_session(request)
+        if participant is None:
+            cas = {"sans_lien": True} if raison == "absente" else {"expiree": True}
+            return _rendu(request, "participants/annulation/invalide.html", cas, status=403)
+        if request.method == "POST" and _uuid(request.POST.get("personne")) != participant.uuid:
+            # Formulaire d'un onglet resté ouvert sur la page d'une autre personne (deux liens ouverts dans le même
+            # navigateur) : rien n'est fait au nom de la mauvaise personne.
+            return _rendu(request, "participants/annulation/invalide.html", {"autre_personne": AUTRE_PERSONNE},
+                          status=409)
+        return vue(request, participant, *args, **kwargs)
+
+    return enveloppe
+
+
+@require_http_methods(["GET", "POST"])
+@session_requise
+def page(request, participant):
+    """/annuler/ : séances à venir de la personne, annulation de sa venue."""
+    parametres = Parametres.charger()
+    if not participant.actif:
+        return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
+    if not parametres.annulation_par_lien:
         return _rendu(request, "participants/annulation/invalide.html", {"indisponible": True})
     annulables = annulation.inscriptions_annulables(participant)
-    contexte = {"participant": participant, "annulables": annulables, "jeton": jeton}
+    contexte = {"participant": participant, "annulables": annulables,
+                "valable_jusquau": lien_personnel.valable_jusquau(participant, parametres)}
     # Étape de confirmation affichée par une simple adresse (?confirmer=…) : le retour arrière du navigateur après
     # l'annulation ne redemande pas un envoi de formulaire. Seul l'envoi « Oui, j'annule » change quelque chose.
     a_confirmer = request.POST.get("inscription") if request.method == "POST" else request.GET.get("confirmer")
@@ -61,14 +108,14 @@ def page(request, jeton):
             return _rendu(request, "participants/annulation/page.html", contexte)
         if request.method != "POST" or request.POST.get("confirme") != "1":
             contexte.update({"inscription": inscription, "consequence": annulation.consequence(inscription),
-                             "delai": Parametres.charger().delai_retrait_heures})
+                             "delai": parametres.delai_retrait_heures})
             return _rendu(request, "participants/annulation/confirmer.html", contexte)
         try:
             annulation.annuler(participant, inscription)
         except annulation.AnnulationImpossible as erreur:
             contexte["erreur"] = erreur.message
             return _rendu(request, "participants/annulation/page.html", contexte)
-        return redirect(f"{reverse('annulation:page', args=[jeton])}?annulee={inscription.uuid}")
+        return redirect(f"{reverse('annulation:page')}?annulee={inscription.uuid}")
     choisie = _uuid(request.GET.get("annulee"))
     if choisie is not None:
         contexte["annulee"] = (

@@ -10,7 +10,6 @@ import uuid as uuid_module
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import transaction
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,6 +22,7 @@ from administration.forms import (
     DroitsForm,
     IdentiteForm,
     JournalFiltreForm,
+    LienPersonnelForm,
     ModeleEmailForm,
     NouveauCompteForm,
     ParametresForm,
@@ -46,7 +46,6 @@ from core.models import (
     Parametres,
     Participant,
 )
-from core.models.participants import nouveau_jeton
 from core.permissions import (
     acces_pointage_seul,
     double_authentification_exigee,
@@ -57,7 +56,7 @@ from core.permissions import (
     reglages_differents,
     resume_reglages,
 )
-from core.services import annee, comptes, conservation, demandes_donnees, emails_automatiques, rgpd
+from core.services import annee, comptes, conservation, demandes_donnees, emails_automatiques, lien_personnel, rgpd
 from core.services import emails as services_emails
 
 
@@ -622,13 +621,24 @@ def _debut_du_jour(jour, decalage=0):
 def rgpd_recherche(request):
     """Choisir la personne qui fait une demande (export ou anonymisation), fiches actives ou désactivées."""
     _section(request)
+    form_lien = LienPersonnelForm(request.POST or None, instance=Parametres.charger())
+    if request.method == "POST":
+        if form_lien.is_valid():
+            if form_lien.has_changed():
+                form_lien.save()
+                journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés",
+                              details={"lien_personnel_jours": str(form_lien.cleaned_data["lien_personnel_jours"])})
+            messages.success(request, "Durée de validité du lien enregistrée.")
+            return redirect("administration:rgpd_recherche")
     personnes = Participant.objects.filter(anonymise_le__isnull=True).order_by("nom", "prenom")
     aujourd_hui = timeutils.today()
     demandes = list(demandes_donnees.a_traiter())
     for demande in demandes:
         demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
         demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
-    return render(request, "administration/rgpd_recherche.html", {"personnes": personnes, "demandes": demandes})
+    return render(request, "administration/rgpd_recherche.html",
+                  {"personnes": personnes, "demandes": demandes, "form_lien": form_lien},
+                  status=400 if form_lien.errors else 200)
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())
@@ -674,14 +684,7 @@ def rgpd_fiche(request, uuid):
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans
         # les e-mails encore en file, mis à jour).
-        ancien, nouveau = participant.jeton_annulation, nouveau_jeton()
-        with transaction.atomic():
-            Participant.objects.filter(pk=participant.pk).update(jeton_annulation=nouveau)
-            for message in EmailEnFile.objects.select_for_update().filter(
-                participant=participant, statut=EmailEnFile.Statut.A_ENVOYER, corps__contains=ancien
-            ):
-                message.corps = message.corps.replace(ancien, nouveau)
-                message.save(update_fields=["corps"])
+        lien_personnel.rendre_inutilisable(participant)
         journal.noter(request, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
                       participant=participant)
         messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
@@ -700,4 +703,6 @@ def rgpd_fiche(request, uuid):
         "en_attente": any(d.traitee_le is None for d in demandes),
         "lien_envoye": avec_lien.filter(statut=EmailEnFile.Statut.ENVOYE).exists(),
         "lien_en_file": avec_lien.filter(statut=EmailEnFile.Statut.A_ENVOYER).exists(),
+        "lien_valable_jusquau": lien_personnel.valable_jusquau(participant),
+        "lien_valable": lien_personnel.est_valable(participant),
     })

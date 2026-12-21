@@ -7,18 +7,19 @@ demande depuis l'administration.
 
 Elle reste ouverte pour une fiche désactivée (non anonymisée) et même si l'annulation par lien est désactivée : le
 droit sur ses données n'en dépend pas. Mêmes protections que la page d'annulation (participants/annulation.py) :
-jeton relu à chaque requête, essais de jetons faux limités par adresse IP, formulaire protégé contre la
-falsification de requête, ni cache ni référent ; en plus, cinq demandes par heure et par fiche au plus.
+lien à durée limitée échangé contre une session puis retiré de l'adresse, fiche relue à chaque requête, essais de
+jetons faux limités par adresse IP, formulaire protégé contre la falsification de requête, ni cache ni référent ; en
+plus, cinq demandes par heure et par fiche au plus.
 """
 
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from core import security, timeutils
-from core.models import Parametres, Participant
-from core.services import annulation, demandes_donnees
-from participants.annulation import ANNULATION, _rendu, _uuid
+from core import timeutils
+from core.models import Parametres
+from core.services import demandes_donnees, lien_personnel
+from participants.annulation import _rendu, _uuid, session_requise
 from participants.forms import DemandeDonneesForm
 
 ENVOYEE = ("Votre demande est envoyée au {service}. Il vous répondra au plus tard le {date:%d/%m/%Y}, par e-mail "
@@ -35,24 +36,14 @@ AIDES = {
 }
 
 
-def _participant(jeton):
-    """Fiche non anonymisée du jeton, même désactivée : ses données sont gardées, la personne garde ses droits sur
-    elles. (L'annulation, elle, demande une fiche active et l'annulation par lien activée.)"""
-    if not jeton or not annulation.FORMAT_JETON.fullmatch(jeton):
-        return None
-    return Participant.objects.filter(jeton_annulation=jeton, anonymise_le__isnull=True).first()
-
-
 @require_http_methods(["GET", "POST"])
-def page(request, jeton):
-    if security.ip_bloquee(request.client_ip, ANNULATION):
-        return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
-    participant = _participant(jeton)
-    if participant is None:
-        security.noter_echec_ip(request.client_ip, ANNULATION)
-        return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
+@session_requise
+def page(request, participant):
+    """/annuler/mes-donnees/ : la fiche du lien ouvert, même désactivée (non anonymisée) : ses données sont gardées,
+    la personne garde ses droits sur elles. (L'annulation, elle, demande une fiche active et l'annulation par lien
+    activée.)"""
     parametres = Parametres.charger()
-    adresse = reverse("annulation:donnees", args=[jeton])
+    adresse = reverse("annulation:donnees")
     form = DemandeDonneesForm(request.POST or None)
     if request.method == "POST":
         if demandes_donnees.trop_de_demandes(participant):
@@ -83,7 +74,7 @@ def page(request, jeton):
               "coche": choisi == valeur}
              for rang, (valeur, libelle) in enumerate(form.fields["type"].choices)]
     return _rendu(request, "participants/annulation/donnees.html", {
-        "participant": participant, "jeton": jeton, "form": form, "choix": choix, "envoyees": envoyees,
-        "annonce": annonce,
+        "participant": participant, "form": form, "choix": choix, "envoyees": envoyees,
+        "annonce": annonce, "valable_jusquau": lien_personnel.valable_jusquau(participant, parametres),
         "conservation_mois": parametres.conservation_participants_mois,
     }, status=400 if form.errors else 200)

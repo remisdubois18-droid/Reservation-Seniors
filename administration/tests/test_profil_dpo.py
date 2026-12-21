@@ -10,7 +10,7 @@ from core import timeutils
 from core.models import Agent, DemandeDonnees, Evenement, ModeleDroits, Niveau, Parametres
 from core.permissions import Droits, est_administrateur, peut_donner_droits, peut_gerer_compte
 from core.services import conservation, demandes_donnees, rgpd
-from core.tests.fabriques import TestAvecHeure, connecter, creer_agent, creer_participant
+from core.tests.fabriques import TestAvecHeure, connecter, creer_agent, creer_participant, ouvrir_lien
 
 T = DemandeDonnees.Type
 
@@ -202,14 +202,16 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         self.dpo = creer_agent("dpo", nom="Delphine Dpo", email="dpo@exemple.fr")
         creer_agent("gestionnaire", email="gestion@exemple.fr")
         self.rose = creer_participant(nom="Martin", prenom="Rose", email="rose@exemple.fr")
-        self.adresse = f"/annuler/{self.rose.jeton_annulation}/mes-donnees/"
+        self.lien = ouvrir_lien(self.client, self.rose)
+        self.adresse = "/annuler/mes-donnees/"
 
     def envoyer(self, type_demande, precisions=""):
         with self.captureOnCommitCallbacks(execute=True):
-            return self.client.post(self.adresse, {"type": type_demande, "precisions": precisions})
+            return self.client.post(self.adresse, {"type": type_demande, "precisions": precisions,
+                                                   "personne": str(self.rose.uuid)})
 
     def test_lien_vers_la_page_depuis_l_annulation(self):
-        page = self.client.get(f"/annuler/{self.rose.jeton_annulation}/")
+        page = self.client.get("/annuler/")
         self.assertContains(page, self.adresse)
         page = self.client.get(self.adresse)
         self.assertContains(page, "Mes données personnelles")
@@ -262,7 +264,8 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         self.envoyer(T.EFFACEMENT)
         self.assertTrue(DemandeDonnees.objects.exists())
         rgpd.anonymiser(self.dpo, self.rose)
-        self.assertEqual(self.client.get(self.adresse).status_code, 404)
+        self.assertEqual(self.client.get(self.adresse).status_code, 403)  # session fermée
+        self.assertEqual(self.client.get(f"{self.lien}mes-donnees/").status_code, 404)
 
     def test_traitement_dans_l_administration(self):
         self.envoyer(T.CORRECTION, "Nouveau téléphone : 06 00 00 00 00")

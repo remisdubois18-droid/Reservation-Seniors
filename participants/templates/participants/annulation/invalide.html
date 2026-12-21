@@ -10,6 +10,12 @@
     {% elif probleme %}
     <h1 class="mb8">Un problème est survenu</h1>
     <p class="lead">Réessayez dans un instant en rouvrant le lien de votre e-mail, ou contactez le {{ service }}.</p>
+    {% elif sans_lien %}
+    <h1 class="mb8">Ouvrez le lien de votre e-mail</h1>
+    <p class="lead">Pour voir vos prochaines activités, ouvrez le lien personnel reçu dans les e-mails du {{ service }}. Vous pouvez aussi le contacter.</p>
+    {% elif autre_personne %}
+    <h1 class="mb8">Un autre lien a été ouvert</h1>
+    <p class="lead">{{ autre_personne }}</p>
     {% elif trop_d_essais %}
     <h1 class="mb8">Trop d’essais</h1>
     <p class="lead">Réessayez dans un quart d’heure, ou contactez le {{ service }}.</p>
@@ -18,7 +24,7 @@
     <p class="lead">Pour annuler votre venue, merci de contacter le {{ service }}.</p>
     {% else %}
     <h1 class="mb8">Ce lien n’est plus valable</h1>
-    <p class="lead">Vérifiez que l’adresse est complète. Pour annuler votre venue, vous pouvez aussi contacter le {{ service }}.</p>
+    <p class="lead">Vérifiez que l’adresse est complète. Un lien ne fonctionne plus quelque temps après la dernière séance citée dans l’e-mail : les e-mails suivants du service en contiennent un nouveau. Pour annuler votre venue, vous pouvez aussi contacter le {{ service }}.</p>
     {% endif %}
   </div>
 </div>
