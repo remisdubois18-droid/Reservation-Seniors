@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0038_lien_personnel_limite"),
+        ("core", "0040_limitation_et_opposition"),
     ]
 
     operations = [

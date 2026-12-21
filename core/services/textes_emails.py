@@ -156,8 +156,9 @@ def prevenir(acteur, quoi, *, sujet_avant=None, texte_avant=None, sujet_apres=No
         "données, sans lien.)"
     )
     sujet = f"Activités Seniors : {quoi}"
+    code = emails_agents.AVIS_TEXTES
     return [
-        emails_agents.mettre_en_file(compte, emails_agents.AVIS_TEXTES, sujet, corps, destinataire=adresse)
-        if compte is not None else emails_agents.mettre_en_file_adresse(adresse, emails_agents.AVIS_TEXTES, sujet, corps)
+        emails_agents.mettre_en_file(compte, code, sujet, corps, destinataire=adresse) if compte is not None
+        else emails_agents.mettre_en_file_adresse(adresse, code, sujet, corps)  # adresse du DPO sans compte
         for compte, adresse in destinataires(en_plus)
     ]

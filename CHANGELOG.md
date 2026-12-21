@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.18.0] — 2026-12-21
+
+**Droits et traçabilité des textes d'e-mails** (audit du 21 décembre 2026, constats DRO-05, DRO-06, DRO-11 et
+DRO-12). **Une migration de la base** (`core 0041` : un réglage ajouté, vide, avec sa valeur en base) ; l'ancienne
+version fonctionne avec.
+
+- **Absences et inscription par secteur (DRO-05).** La liste des absences répétées ne montre que les personnes qui ont
+  une absence comptée ou une inscription « à confirmer » sur une activité que l'agent peut lire, et seulement ces
+  séances ; le nombre reste celui de la règle (toutes activités, RG-21). Le détail des absences d'une personne demande
+  l'accès à sa fiche. L'écran « inscrire une personne » ne montre que ses inscriptions à venir sur les activités
+  lisibles, et un conflit d'horaire avec une activité que l'agent ne voit pas ne la nomme plus. La règle RG-23 doit
+  être revue par le Service Seniors.
+- **Textes des e-mails surveillés (DRO-06).** L'ancien et le nouveau objet et texte sont notés au journal à chaque
+  changement du texte d'un e-mail, à la création et à la suppression d'un e-mail, et à chaque changement de la page
+  « Vos données personnelles » ; l'écran du journal les montre (« Voir l'ancien et le nouveau texte »). Chaque
+  administrateur actif et le délégué à la protection des données reçoivent un avis par la file d'envoi, avec les deux
+  textes. L'adresse du DPO se règle dans « Modifier le texte Vos données personnelles », par le DPO ou
+  l'administrateur ; vide, seuls les administrateurs sont prévenus ; quand elle change, l'ancienne est prévenue.
+  Bouton **« Rétablir le texte d'origine »** pour les e-mails du service.
+- **Recherche du suivi des e-mails (DRO-11).** La recherche sur l'adresse exacte du destinataire n'est faite que pour
+  un compte qui voit toutes les coordonnées.
+- **Écran laissé ouvert (DRO-12).** Le serveur donne à chaque page la durée d'inactivité réglée ; sans geste sur
+  l'écran pendant ce temps, la page se masque derrière « Session terminée » (rien n'est effacé de la tablette). Script
+  commun `core/static/core/fin-de-session.js`, prévu pour un avertissement avant la fin ; test de bout en bout
+  `e2e/fin_de_session.js`.
+- Guides de l'agent, de l'animateur, de l'administrateur et du DPO, mesures de sécurité, exigences, procédures et
+  procédure d'exploitation : version 1.18.0.
+
 ## [1.17.0] — 2026-12-21
 
 **Connexion sans indice sur les comptes, liens de mot de passe plus courts, annuaire chiffré** (audit du 21 décembre
