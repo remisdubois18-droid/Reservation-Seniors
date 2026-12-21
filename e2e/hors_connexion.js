@@ -91,6 +91,9 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     verifier(enFile.length === 1 && enFile[0].seance === seanceX,
       'pointage absent de la file : ' + JSON.stringify(enFile));
     verifier(Object.values(enFile[0].presences).filter((p) => !p).length === 1, 'absent non gardé dans la file');
+    // Les messages sont remis dans leur zone peu après le chargement, pour être annoncés (ACC-05).
+    await page.locator('#toasts .toast', { hasText: 'Le réseau ne répond pas' }).waitFor({ timeout: 5000 })
+      .catch(() => {});
     const toast = await page.locator('#toasts').textContent();
     verifier(toast.includes('Le réseau ne répond pas'), 'message du réseau faible absent : ' + toast);
     verifier(await page.evaluate((s) => sessionStorage.getItem('seniors.pointage.encours.' + s) !== null, seanceX),

@@ -160,6 +160,9 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     await page.locator('#confirmation-oui').click();
     await attendre(async () => (await file(page)).length === 0, 'envoi du pointage de Claire par Bruno');
     await page.waitForSelector('#hc-collegues', { state: 'hidden' });
+    // Les messages sont remis dans leur zone peu après le chargement, pour être annoncés (ACC-05).
+    await page.locator('#toasts .toast', { hasText: 'Pointage de Claire Fabre' }).waitFor({ timeout: 5000 })
+      .catch(() => {});
     const messages = await page.locator('#toasts').textContent();
     verifier(messages.includes('Pointage de Claire Fabre — Pointage enregistré.'),
       'message d’envoi inattendu : ' + messages);
