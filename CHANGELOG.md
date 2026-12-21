@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.20.0] — 2026-12-21
+
+**Connexion par l'annuaire protégée comme celle du conservatoire** (contrôles de Rendevo laissés par le chantier 2,
+`docs/securite/socle-commun-rendevo.md`). **Migration `core 0044`** : deux colonnes aux comptes, deux réglages ;
+l'ancienne version fonctionne avec.
+
+- **Mot de passe de l'annuaire : compteur propre au compte** (les codes faux n'y comptent plus). L'échec est compté
+  avant l'envoi, sous un bail de 60 secondes : un seul essai à la fois par compte. Un sort inconnu après l'envoi
+  (coupure, délai) compte comme un échec ; une erreur certainement antérieure à l'envoi est rendue. Au N-ième, la
+  suspension est posée d'avance, sur tous les appareils ; le compteur repart de zéro à chaque suspension.
+- **Règle de verrouillage de l'annuaire réglée par l'administrateur** dans « Régler les paramètres » → « Sécurité des
+  connexions » (seuil et durée donnés par la DSI) : N = 2 de moins que le seuil, 3 au plus, et une suspension d'au
+  moins 30 minutes, 5 de plus que celle de l'annuaire. Seuil de 1 ou 2 refusé. Tant qu'elle manque : 3 essais,
+  30 minutes, et un rappel sur l'accueil de l'administration.
+- **Pas de second envoi au serveur de secours** après une coupure pendant la vérification du mot de passe.
+- **« Débloquer »** lève la suspension de l'annuaire en ne rendant qu'un essai, sans toucher un échange en cours ; la
+  fiche du collègue montre aussi cette suspension.
+- **Mot de passe fait seulement d'espaces, ou contenant le caractère nul**, refusé avant tout échange avec l'annuaire.
+- **Compte Microsoft : 80 départs et retours en un quart d'heure par adresse IP** (réseau /64 en IPv6), le réseau de
+  la collectivité excepté ; au-delà, « Trop d’essais depuis cet appareil ».
+- Tout refus de la page de connexion garde le même message et le même travail (AUT-05) ; sur une tablette reconnue,
+  les échecs de l'annuaire comptent pour la tablette. Essais réels sur un annuaire local de test (slapd) en LDAPS,
+  StartTLS et sans chiffrement.
+
 ## [1.19.0] — 2026-12-21
 
 **Données personnelles : effacement complet, conservation réglée par le DPO, journal des consultations, restauration

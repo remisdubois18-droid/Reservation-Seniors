@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0040_limitation_et_opposition"),
+        ("core", "0043_consultations_set_null_en_base"),
     ]
 
     operations = [
