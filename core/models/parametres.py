@@ -122,6 +122,13 @@ class Parametres(models.Model):
         "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
         db_default=MENTION_INFORMATION,
     )
+    # Sécurité des connexions, réglée par l'administrateur seul (administration, « Sécurité des connexions ») :
+    # adresse qui reçoit les alertes d'essais en série (vide : tous les administrateurs) ; plages d'adresses du réseau
+    # de la collectivité (CIDR, une par ligne), d'où un profil limité au pointage peut se connecter sans code.
+    alerte_securite_email = models.EmailField(
+        "adresse qui reçoit les alertes de sécurité", blank=True, default="", db_default="")
+    reseau_collectivite = models.TextField(
+        "plages d’adresses du réseau de la collectivité", blank=True, default="", db_default="", max_length=2000)
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)

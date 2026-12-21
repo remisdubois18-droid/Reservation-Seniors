@@ -15,7 +15,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from accounts import codes_secours, directory, oidc, services, totp
+from accounts import activation as activation_par_lien
+from accounts import appareils, codes_secours, directory, oidc, services, totp
 from accounts.forms import (
     ActivationForm,
     ChangerMotDePasseForm,
@@ -24,14 +25,15 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
-from accounts.mails import enregistrer_demande
+from accounts.mails import enregistrer_demande, envoyer_avertissement
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
 from core.journal import C
 from core.middleware import SESSION_CODE_DEMANDE, SESSION_EXPIREE, est_connecte
 from core.models import Agent, ModeConnexion, TentativeConnexion
 from core.permissions import double_authentification_exigee
-from core.security import DEMANDES_MOT_DE_PASSE_PAR_IP, ip_bloquee, noter_echec_ip, reseau_de
+from core.security import DEMANDES_MOT_DE_PASSE_PAR_IP, essai_permis, ip_bloquee, noter_echec_ip, reseau_de
+from core.services import sessions
 
 EMETTEUR = "Activités Seniors"
 SESSION_OIDC = "oidc_tentative"
@@ -45,6 +47,24 @@ MESSAGES = {
     services.UTILISER_MICROSOFT: "Ce compte se connecte avec le compte Microsoft de la collectivité : "
     "utilisez le bouton ci-dessous.",
 }
+TROP_D_ESSAIS_IP = "Trop d’essais depuis cet appareil. Réessayez dans un quart d’heure."
+FREIN = ("Beaucoup d’essais de connexion en ce moment sur l’application : patientez quelques secondes, puis "
+         "réessayez.")
+CODE_DEMANDE_ICI = ("Depuis cet appareil, le code de double authentification vous est demandé : la connexion sans code "
+                    "n’est permise que depuis le réseau de la collectivité ou une tablette reconnue.")
+
+
+def _apres_mot_de_passe(request, agent, suite=None, mfa_externe=False):
+    """Étape suivante une fois le mot de passe (ou le compte Microsoft) vérifié : connexion sans code si elle est
+    permise ici (AUT-04), sinon code, sinon activation de la double authentification."""
+    services.demarrer_etape_code(request, agent, suite, mfa_externe=mfa_externe)
+    if services.connexion_sans_code_permise(request, agent):
+        return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
+    if not double_authentification_exigee(agent):
+        messages.info(request, CODE_DEMANDE_ICI)
+    if mfa_externe and settings.SENIORS_OIDC_TRUST_MFA:
+        return redirect(services.terminer_connexion(request, agent) or "accueil:jour")
+    return redirect("accounts:code" if agent.a_double_authentification else "accounts:activation")
 
 
 def _contexte_connexion(**extra):
@@ -62,19 +82,18 @@ def connexion(request):
     form = ConnexionForm(request.POST or None)
     erreur = None
     if request.method == "POST" and form.is_valid():
-        if ip_bloquee(request.client_ip):
-            erreur = "Trop d’essais depuis cet appareil. Réessayez dans un quart d’heure."
+        # Appareil reconnu pour ce compte (AUT-02) : ni la limite par adresse IP, ni le frein global (INT-01).
+        reconnu = appareils.agent_reconnu(request, form.cleaned_data["email"]) is not None
+        if not reconnu and ip_bloquee(request.client_ip):
+            erreur = TROP_D_ESSAIS_IP
+        elif not reconnu and not essai_permis():
+            erreur = FREIN
         else:
             issue, agent = services.verifier_mot_de_passe(
                 request, form.cleaned_data["email"], form.cleaned_data["mot_de_passe"]
             )
             if issue == services.OK:
-                services.demarrer_etape_code(request, agent, suite)
-                if not double_authentification_exigee(agent):
-                    return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
-                if agent.a_double_authentification:
-                    return redirect("accounts:code")
-                return redirect("accounts:activation")
+                return _apres_mot_de_passe(request, agent, suite)
             erreur = MESSAGES[issue]
     return render(
         request,
@@ -94,7 +113,8 @@ def code(request):
     form = CodeForm(request.POST or None)
     erreur = None
     if request.method == "POST" and form.is_valid():
-        if ip_bloquee(request.client_ip) or services.est_suspendu(agent):
+        if services.suspendu_pour(request, agent, "code") or (
+                not appareils.reconnu(request, agent) and ip_bloquee(request.client_ip)):
             erreur = MESSAGES[services.SUSPENDU]
         elif services.verifier_code(request, agent, form.cleaned_data["code"]):
             suite = services.terminer_connexion(request, agent)
@@ -108,13 +128,36 @@ def code(request):
 
 
 @never_cache
+def activer(request, uid, jeton):
+    """Lien d'activation reçu par e-mail (AUT-01) : prouve l'accès à la boîte de l'agent dans ce navigateur, puis
+    l'agent se connecte et installe son téléphone. Le lien ne sert qu'une fois (il meurt à l'activation)."""
+    agent = activation_par_lien.agent_du_lien(uid, jeton)
+    if agent is None:
+        return render(request, "accounts/lien_activation_invalide.html", status=400)
+    activation_par_lien.noter_preuve(request, agent)
+    journal.noter(None, C.CONNEXION, "lien_activation_ouvert", "Lien d’activation ouvert", cible_agent=agent,
+                  details={"ip": request.client_ip})
+    messages.success(request, "Lien vérifié. Connectez-vous maintenant pour installer l’application "
+                              "d’authentification sur votre téléphone.")
+    return redirect("accounts:login")
+
+
+@never_cache
 def activation(request):
-    """Première connexion : activer la double authentification (code QR), puis montrer les codes de secours."""
+    """Première connexion : activer la double authentification (code QR), puis montrer les codes de secours.
+    Seulement au bout d'un lien reçu par e-mail, ouvert dans ce navigateur, pendant les 72 heures où l'activation est
+    ouverte (accounts/activation.py) : le mot de passe seul ne suffit pas."""
     agent = services.agent_en_attente(request)
     if agent is None:
         return redirect("accounts:login")
     if agent.a_double_authentification:
         return redirect("accounts:code")
+    if not activation_par_lien.preuve_valable(request, agent):
+        request.session.pop(services.SESSION_SECRET, None)
+        return render(request, "accounts/activation_lien_requis.html", {
+            "agent": agent, "ouverte": activation_par_lien.ouverte(agent),
+            "limite": activation_par_lien.limite(agent),
+        })
     secret = None
     chiffre = request.session.get(services.SESSION_SECRET)
     if chiffre:
@@ -130,7 +173,9 @@ def activation(request):
     if request.method == "POST" and form.is_valid():
         if totp.verify(secret, form.cleaned_data["code"]) is not None:
             codes = services.activer_double_authentification(agent, secret)
-            journal.noter(None, C.COMPTE, "mfa_activee", "Double authentification activée", cible_agent=agent)
+            journal.noter(None, C.COMPTE, "mfa_activee", "Double authentification activée", cible_agent=agent,
+                          details={"ip": request.client_ip})
+            envoyer_avertissement(agent, "activee", request.client_ip)
             suite = services.terminer_connexion(request, agent)
             return render(request, "accounts/codes_secours.html", {"codes": codes, "suite": suite or "/"})
         erreur = "Ce code n’est pas bon. Vérifiez que l’heure de la tablette ou du téléphone est juste."
@@ -147,6 +192,7 @@ def activation(request):
 def deconnexion(request):
     if request.user.is_authenticated:
         journal.noter(request, C.CONNEXION, "deconnexion", "Déconnexion", cible_agent=request.user)
+    sessions.retirer(request)
     logout(request)
     response = redirect("accounts:login")
     # Efface le cache du navigateur. Les données du mode hors connexion (séances du jour, noms des inscrits,
@@ -205,6 +251,11 @@ def choisir_mot_de_passe(request, uid, jeton):
         agent.verrouille_jusqua = None
         agent.save()
         journal.noter(None, C.COMPTE, "mot_de_passe_choisi", "Mot de passe choisi par lien", cible_agent=agent)
+        # Nouveau mot de passe : les sessions ouvertes avec l'ancien sont fermées partout (DRO-04).
+        sessions.fermer_toutes_les_sessions(agent, None, "mot de passe choisi par lien")
+        # Le lien reçu par e-mail prouve l'accès à la boîte : la double authentification pourra être activée dans ce
+        # navigateur, si l'activation est ouverte (accounts/activation.py).
+        activation_par_lien.noter_preuve(request, agent)
         messages.success(request, "Votre mot de passe est enregistré. Connectez-vous.")
         return redirect("accounts:login")
     return render(request, "accounts/choisir_mot_de_passe.html", {"form": form, "agent": agent})
@@ -239,13 +290,7 @@ def oidc_retour(request):
             mode_connexion=ModeConnexion.OIDC, identifiant_externe=resultat.identifiant, is_active=True
         ).first()
         if agent is not None and not services.est_suspendu(agent):
-            services.demarrer_etape_code(request, agent, mfa_externe=resultat.mfa)
-            if not double_authentification_exigee(agent):
-                return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
-            if settings.SENIORS_OIDC_TRUST_MFA and resultat.mfa:
-                suite = services.terminer_connexion(request, agent)
-                return redirect(suite or "accueil:jour")
-            return redirect("accounts:code" if agent.a_double_authentification else "accounts:activation")
+            return _apres_mot_de_passe(request, agent, mfa_externe=resultat.mfa)
         erreur = "Ce compte Microsoft n’a pas accès à l’application. Demandez à l’administrateur."
     journal.noter(None, C.CONNEXION, "connexion_microsoft_refusee", f"Connexion Microsoft refusée ({resultat.statut})",
                   details={"detail": resultat.detail})
@@ -280,6 +325,9 @@ def changer_mot_de_passe(request):
         agent.mot_de_passe_change_le = timeutils.now()
         agent.save()
         update_session_auth_hash(request, agent)
+        # Les autres sessions du compte sont fermées ; celle-ci reste ouverte.
+        sessions.fermer_toutes_les_sessions(agent, request, "mot de passe changé", garder=request)
+        appareils.reconnaitre(request, agent)
         journal.noter(request, C.COMPTE, "mot_de_passe_change", "Mot de passe changé", cible_agent=agent)
         messages.success(request, "Mot de passe changé.")
         return redirect("accounts:mon_compte")

@@ -2,6 +2,7 @@
 
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts import activation
 from accounts.mails import lien_mot_de_passe
 from core import journal
 from core.journal import C
@@ -24,5 +25,9 @@ class Command(BaseCommand):
         if agent is None:
             raise CommandError("Aucun compte actif avec cette adresse.")
         journal.noter(None, C.COMPTE, "lien_mot_de_passe", "Lien de mot de passe affiché (serveur)", cible_agent=agent)
+        if not agent.a_double_authentification:
+            # Double authentification pas encore activée : elle pourra l'être dans les 3 jours, dans le navigateur
+            # qui ouvre ce lien (accounts/activation.py).
+            activation.ouvrir(agent)
         self.stdout.write("Lien pour choisir le mot de passe (valable 3 jours, utilisable une fois) :")
         self.stdout.write(lien_mot_de_passe(agent))

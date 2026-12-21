@@ -52,7 +52,9 @@ class NouveauMotDePasseForm(forms.Form):
         self.agent = agent
         super().__init__(*args, **kwargs)
         self.fields["mot_de_passe"].help_text = (
-            "Au moins 12 caractères, avec au moins trois sortes : minuscules, majuscules, chiffres, signes."
+            "Au moins 12 caractères, avec au moins trois sortes : minuscules, majuscules, chiffres, signes. Pas de "
+            "mot de passe courant, ni de mots faciles à deviner ici (Seniors, Montluçon, mairie, l’année…) : une "
+            "phrase de plusieurs mots à vous est le plus sûr."
         )
 
     def clean(self):

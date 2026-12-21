@@ -351,7 +351,9 @@ class FileReutilisable(TestCase):
         with self.assertRaises(ValueError):
             emails_agents.mettre_en_file(agent, emails_agents.MOT_DE_PASSE, "Sujet", "Sans repère")
         with self.assertRaises(ValueError):
-            emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, "Sujet", emails_agents.LIEN)
+            emails_agents.mettre_en_file(agent, emails_agents.DEMANDE_DONNEES, "Sujet", emails_agents.LIEN)
+        with self.assertRaises(ValueError):
+            emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, "Sujet", "Sans repère")
 
     def test_retour_a_une_version_d_avant(self):
         from core.services import emails_agents

@@ -12,9 +12,12 @@ from core.models.comptes import (
     CodeSecours,
     DemandeMotDePasse,
     DroitSecteur,
+    EssaiAppareil,
+    FreinConnexion,
     ModeConnexion,
     ModeleDroits,
     Niveau,
+    SessionAgent,
     TentativeConnexion,
 )
 from core.models.inscriptions import Inscription, SerieInscriptions
@@ -73,4 +76,7 @@ __all__ = [
     "SerieInscriptions",
     "TentativeConnexion",
     "DemandeMotDePasse",
+    "EssaiAppareil",
+    "FreinConnexion",
+    "SessionAgent",
 ]

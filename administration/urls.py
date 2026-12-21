@@ -6,6 +6,7 @@ from administration import (
     views_emails_automatiques,
     views_intervenants,
     views_referentiels,
+    views_securite,
 )
 
 app_name = "administration"
@@ -25,6 +26,7 @@ urlpatterns = [
     path("profils/<slug:code>/", views.modele, name="modele"),
     path("profils/<slug:code>/supprimer/", views.modele_supprimer, name="modele_supprimer"),
     path("parametres/", views.parametres, name="parametres"),
+    path("parametres/securite/", views_securite.securite, name="securite"),
     path("e-mails-envoyes/", views_emails.suivi, name="suivi_emails"),
     path("e-mails-envoyes/renvoyer-les-echecs/", views_emails.renvoyer_echecs, name="suivi_emails_renvoyer"),
     path("e-mails-envoyes/<uuid:uuid>/", views_emails.detail, name="suivi_email"),

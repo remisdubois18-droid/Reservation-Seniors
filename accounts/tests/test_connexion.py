@@ -132,10 +132,21 @@ class Connexion(TestCase):
         self.assertEqual(self.client.get("/accueil/").status_code, 200)
 
 
+def ouvrir_le_lien_d_activation(client, agent):
+    """Comme l'agent : l'administration envoie l'accès, il ouvre le lien reçu dans ce navigateur (AUT-01)."""
+    from accounts import activation
+    from core.services import comptes
+
+    comptes.envoyer_acces(agent)
+    agent.refresh_from_db()
+    client.get(activation.lien(agent).replace("http://localhost:8000", ""))
+
+
 class PremiereConnexion(TestCase):
     def test_activation_obligatoire_puis_codes_de_secours(self):
         agent = creer_agent(email="nouveau@exemple.fr")
         client = Client()
+        ouvrir_le_lien_d_activation(client, agent)
         reponse = client.post("/connexion/", {"email": "nouveau@exemple.fr", "mot_de_passe": MDP})
         self.assertRedirects(reponse, "/connexion/activation/", fetch_redirect_response=False)
         page = client.get("/connexion/activation/")
@@ -149,8 +160,9 @@ class PremiereConnexion(TestCase):
         self.assertEqual(client.get("/accueil/").status_code, 200)
 
     def test_mauvais_code_d_activation(self):
-        creer_agent(email="nouveau@exemple.fr")
+        agent = creer_agent(email="nouveau@exemple.fr")
         client = Client()
+        ouvrir_le_lien_d_activation(client, agent)
         client.post("/connexion/", {"email": "nouveau@exemple.fr", "mot_de_passe": MDP})
         reponse = client.post("/connexion/activation/", {"code": "000000"})
         self.assertContains(reponse, "Ce code n’est pas bon")

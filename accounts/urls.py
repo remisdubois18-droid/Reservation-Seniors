@@ -8,6 +8,7 @@ urlpatterns = [
     path("connexion/", views.connexion, name="login"),
     path("connexion/code/", views.code, name="code"),
     path("connexion/activation/", views.activation, name="activation"),
+    path("connexion/activer/<str:uid>/<str:jeton>/", views.activer, name="activer"),
     path("connexion/deconnexion/", views.deconnexion, name="logout"),
     path("connexion/mot-de-passe-oublie/", views.mot_de_passe_oublie, name="mot_de_passe_oublie"),
     path("connexion/mot-de-passe/<str:uid>/<str:jeton>/", views.choisir_mot_de_passe, name="choisir_mot_de_passe"),

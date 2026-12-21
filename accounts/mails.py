@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from core import journal
+from core import journal, timeutils
 from core.journal import C
 from core.models import Agent, DemandeMotDePasse, EmailEnFile, ModeConnexion
 from core.services import emails_agents
@@ -44,8 +44,9 @@ def envoyer_lien_mot_de_passe(agent, invitation):
             f"Bonjour {agent.nom_complet},\n\n"
             "Un compte vient d'être créé pour vous dans l'application Activités Seniors.\n"
             f"Pour choisir votre mot de passe, ouvrez ce lien (valable 3 jours) :\n{lien}\n\n"
-            "À la première connexion, l'application vous demandera d'installer une application "
-            "d'authentification sur votre téléphone (double authentification).\n"
+            "Juste après, connectez-vous dans le même navigateur : l'application vous demandera d'installer une "
+            "application d'authentification sur votre téléphone (double authentification). Faites-le dans les 3 "
+            "jours ; ensuite, il faudra demander un nouveau lien à l'administration.\n"
         )
         code = emails_agents.INVITATION
     else:
@@ -68,9 +69,45 @@ def envoyer_bienvenue_externe(agent):
     corps = (
         f"Bonjour {agent.nom_complet},\n\n"
         f"Un compte vient d'être créé pour vous dans l'application Activités Seniors : {settings.SENIORS_SITE_URL}\n"
-        f"Vous vous connecterez avec {mode}.\n"
+        f"Vous vous connecterez avec {mode}.\n\n"
+        "Pour votre première connexion, ouvrez ce lien (valable 3 jours, une seule fois), puis connectez-vous dans "
+        "le même navigateur : l'application vous demandera d'installer une application d'authentification sur votre "
+        f"téléphone (double authentification).\n{emails_agents.LIEN}\n"
     )
     return emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, sujet, corps)
+
+
+def envoyer_lien_activation(agent, reinitialisation=False):
+    """Met en file le lien d'activation de la double authentification (accounts/activation.py)."""
+    sujet = "Activez la double authentification — Activités Seniors"
+    debut = ("La double authentification de votre compte a été réinitialisée par l'administration.\n"
+             if reinitialisation else "")
+    corps = (
+        f"Bonjour {agent.nom_complet},\n\n{debut}"
+        "Pour installer l'application d'authentification sur votre téléphone, ouvrez ce lien (valable 3 jours, une "
+        f"seule fois), puis connectez-vous dans le même navigateur :\n{emails_agents.LIEN}\n\n"
+        "Passé ce délai, demandez un nouveau lien à l'administration.\n"
+    )
+    return emails_agents.mettre_en_file(agent, emails_agents.ACTIVATION, sujet, corps)
+
+
+def envoyer_avertissement(agent, evenement, ip=None):
+    """Avertit l'agent d'un changement de sécurité de son compte : « activee » ou « reinitialisee »."""
+    quand = timezone.localtime(timeutils.now()).strftime("%d/%m/%Y à %H:%M")
+    if evenement == "activee":
+        sujet = "Double authentification activée sur votre compte — Activités Seniors"
+        fait = f"La double authentification a été activée sur votre compte le {quand}"
+        fait += f", depuis l'adresse IP {ip}.\n" if ip else ".\n"
+        conseil = ("Si c'est vous, il n'y a rien à faire. Si ce n'est pas vous, prévenez tout de suite "
+                   "l'administration de l'application : quelqu'un d'autre a peut-être installé son téléphone sur "
+                   "votre compte.\n")
+    else:
+        sujet = "Double authentification réinitialisée — Activités Seniors"
+        fait = f"La double authentification de votre compte a été réinitialisée le {quand}.\n"
+        conseil = ("Vous allez recevoir un lien pour l'activer de nouveau. Si vous n'avez rien demandé, prévenez "
+                   "l'administration de l'application.\n")
+    corps = f"Bonjour {agent.nom_complet},\n\n{fait}\n{conseil}"
+    return emails_agents.mettre_en_file(agent, emails_agents.AVERTISSEMENT, sujet, corps)
 
 
 def demander_lien_oublie(agent):

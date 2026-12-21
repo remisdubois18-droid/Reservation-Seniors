@@ -29,6 +29,9 @@ MOT_DE_PASSE = "agent_mot_de_passe"
 INVITATION = "agent_invitation"
 BIENVENUE = "agent_bienvenue"
 DEMANDE_DONNEES = "agent_demande_donnees"
+ACTIVATION = "agent_activation"
+AVERTISSEMENT = "agent_avertissement"
+ALERTE_SECURITE = "alerte_securite"
 
 
 def _local_actif(agent):
@@ -45,6 +48,18 @@ def _lien_mot_de_passe(agent):
     return lien_mot_de_passe(agent)
 
 
+def _lien_activation(agent):
+    from accounts import activation
+
+    return activation.lien(agent)
+
+
+def _activation_utile(agent):
+    from accounts import activation
+
+    return agent.is_active and not agent.a_double_authentification and activation.ouverte(agent)
+
+
 @dataclass(frozen=True)
 class Genre:
     libelle: str
@@ -52,14 +67,21 @@ class Genre:
     encore_utile: object
     # Fabrique du lien personnel (None : e-mail sans lien).
     lien: object = None
+    # E-mail qui peut partir vers une adresse sans compte (adresse des alertes de sécurité).
+    vers_adresse: bool = False
 
 
 GENRES = {
     MOT_DE_PASSE: Genre("Nouveau mot de passe (collègue)", _local_actif, _lien_mot_de_passe),
     INVITATION: Genre("Invitation (collègue)", _local_actif, _lien_mot_de_passe),
-    BIENVENUE: Genre("Accès par l’annuaire ou Microsoft (collègue)", _externe_actif),
+    BIENVENUE: Genre("Accès par l’annuaire ou Microsoft (collègue)", _externe_actif, _lien_activation),
     DEMANDE_DONNEES: Genre("Demande sur les données personnelles (collègue habilité)",
                            lambda agent: agent.is_active and agent.donnees_personnelles),
+    ACTIVATION: Genre("Lien d’activation de la double authentification (collègue)", _activation_utile,
+                      _lien_activation),
+    AVERTISSEMENT: Genre("Avertissement de sécurité du compte (collègue)", lambda agent: True),
+    ALERTE_SECURITE: Genre("Alerte de sécurité : essais de connexion en série", lambda agent: agent.is_active,
+                           vers_adresse=True),
 }
 LIBELLES = {code: genre.libelle for code, genre in GENRES.items()}
 
@@ -73,7 +95,7 @@ def codes_visibles(droits):
     règle les comptes ; avis des demandes sur les données pour qui a « Données personnelles »."""
     codes = set()
     if droits.peut_gerer_comptes():
-        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE}
+        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, ACTIVATION, AVERTISSEMENT, ALERTE_SECURITE}
     if droits.peut_gerer_donnees_personnelles():
         codes.add(DEMANDE_DONNEES)
     return codes
@@ -95,9 +117,23 @@ def mettre_en_file(agent, code, sujet, corps):
     )
 
 
+def mettre_en_file_adresse(adresse, code, sujet, corps):
+    """Met en file un e-mail sans lien vers une adresse qui n'est pas celle d'un compte (alerte de sécurité vers
+    l'adresse réglée par l'administrateur)."""
+    genre = GENRES[code]
+    if not genre.vers_adresse or LIEN in corps:
+        raise ValueError("Cet e-mail ne peut partir que vers un compte.")
+    return EmailEnFile.objects.create(
+        code=code, destinataire=adresse, sujet=" ".join(sujet.split())[:250], corps=corps,
+        prochaine_tentative=timeutils.now(),
+    )
+
+
 def encore_utile(message):
     """Le compte existe, a toujours la même adresse et doit toujours recevoir cet e-mail."""
     agent = message.agent
+    if agent is None and GENRES[message.code].vers_adresse:
+        return True
     if agent is None or agent.email.lower() != message.destinataire.lower():
         return False
     return bool(GENRES[message.code].encore_utile(agent))

@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from accounts import activation
 from core import journal, timeutils
 from core.feries import ferie
 from core.journal import C
@@ -100,6 +101,13 @@ class Command(BaseCommand):
         self.stdout.write(f"Comptes de démonstration (mot de passe : {MOT_DE_PASSE_DEMO}) :")
         for email, nom, profil in COMPTES:
             self.stdout.write(f"  {email:28} {nom} ({profil})")
+        self.stdout.write("Avant la première connexion d'un compte, ouvrez son lien d'activation de la double "
+                          "authentification (3 jours, dans le navigateur où vous vous connecterez) :")
+        for email, _nom, _profil in COMPTES:
+            agent = Agent.objects.get(email=email)
+            if not agent.a_double_authentification:
+                activation.ouvrir(agent)
+                self.stdout.write(f"  {email:28} {activation.lien(agent)}")
 
     def vider(self):
         Seance.objects.all().delete()

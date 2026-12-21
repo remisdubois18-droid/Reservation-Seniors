@@ -153,6 +153,13 @@ class Agent(AbstractBaseUser, Droits):
     echecs_connexion = models.PositiveIntegerField(default=0, editable=False)
     verrouille_jusqua = models.DateTimeField(null=True, blank=True, editable=False)
     mot_de_passe_change_le = models.DateTimeField(null=True, blank=True, editable=False)
+    # Numéro de version des sessions (DRO-04) : augmenté par core.services.sessions.fermer_toutes_les_sessions
+    # (désactivation, réinitialisation, changement d'e-mail, de mode ou perte de droits, « Fermer toutes les
+    # sessions »). Une session ouverte avec un autre numéro est fermée à la requête suivante (core.middleware).
+    version_session = models.PositiveIntegerField(default=0, db_default=0, editable=False)
+    # Activation de la double authentification (AUT-01) : ouverte à la création du compte, à la réinitialisation ou
+    # au renvoi du lien, pour 72 heures (accounts/activation.py). Il faut aussi avoir ouvert un lien reçu par e-mail.
+    activation_ouverte_le = models.DateTimeField(null=True, blank=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
 
     objects = AgentManager()
@@ -249,6 +256,42 @@ class TentativeConnexion(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["ip", "le"])]
+
+
+class SessionAgent(models.Model):
+    """Session ouverte par un agent (DRO-10) : ce que montre « Collègues » (date, dernière activité, adresse IP,
+    appareil) et ce que ferme « Fermer toutes les sessions ». La session elle-même est fermée par le numéro de
+    version du compte (Agent.version_session) ; cette ligne n'en est que le reflet, effacée à la déconnexion et à
+    l'expiration. L'adresse IP et l'appareil ne sont gardés que le temps de la session."""
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="sessions_ouvertes")
+    cle = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    version = models.PositiveIntegerField(default=0)
+    ouverte_le = models.DateTimeField()
+    derniere_activite = models.DateTimeField()
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    appareil = models.CharField(max_length=80, blank=True)
+    sans_code = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-derniere_activite"]
+
+
+class EssaiAppareil(models.Model):
+    """Essai de connexion d'un appareil reconnu (accounts/appareils.py), compté avant toute vérification : un appareil
+    reconnu échappe au verrouillage du compte, mais pas à son propre plafond d'essais."""
+
+    appareil = models.CharField(max_length=32, db_index=True)
+    le = models.DateTimeField(db_index=True)
+
+
+class FreinConnexion(models.Model):
+    """Frein global aux échecs de connexion, tous comptes et toutes adresses confondus (INT-01) : une seule ligne
+    (pk = 1). `dernier_essai` : dernier essai de mot de passe accepté d'un appareil non reconnu pendant que le frein
+    agit ; `derniere_alerte` : dernière alerte envoyée aux administrateurs (core/security.py)."""
+
+    dernier_essai = models.DateTimeField(null=True, blank=True)
+    derniere_alerte = models.DateTimeField(null=True, blank=True)
 
 
 class DemandeMotDePasse(models.Model):
