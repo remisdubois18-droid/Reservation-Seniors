@@ -14,13 +14,14 @@ import sys
 import zipfile
 from pathlib import Path
 
-DOCUMENT = Path(__file__).resolve().parent.parent / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
+RACINE = Path(__file__).resolve().parent.parent
+DOCUMENT = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
 NUMERO = re.compile(r"^\d+(\.\d+){1,2}$")
 
 
 def main(argv):
     if len(argv) != 3 or not all(NUMERO.match(a) for a in argv[1:]):
-        print("Usage : python3 scripts/changer-version-procedure-word.py <ancien numéro> <nouveau numéro>", file=sys.stderr)
+        sys.stderr.write("Usage : python3 scripts/changer-version-procedure-word.py <ancien numéro> <nouveau numéro>\n")
         return 1
     ancien, nouveau = argv[1], argv[2]
     remplacements = 0
@@ -35,10 +36,10 @@ def main(argv):
             cible.writestr(entree, contenu, compress_type=entree.compress_type)
     if not remplacements:
         temporaire.unlink()
-        print(f"Le numéro {ancien} n'apparaît pas dans {DOCUMENT.name} : rien n'a été changé.", file=sys.stderr)
+        sys.stderr.write(f"Le numéro {ancien} n'apparaît pas dans {DOCUMENT.name} : rien n'a été changé.\n")
         return 1
     os.replace(temporaire, DOCUMENT)
-    print(f"{remplacements} remplacements ({ancien} -> {nouveau}) dans {DOCUMENT.name}.")
+    sys.stdout.write(f"{remplacements} remplacements ({ancien} -> {nouveau}) dans {DOCUMENT.name}.\n")
     return 0
 
 
