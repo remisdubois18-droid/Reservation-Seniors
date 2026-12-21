@@ -67,7 +67,14 @@ Dans certains lieux, la tablette capte mal. Ce n'est pas grave :
    d'habitude et validez. Les noms sont rangés et écrits comme vous l'avez choisi sur l'écran de pointage (ordre
    alphabétique ou d'inscription, « Prénom Nom » ou « Nom Prénom »).
 3. Un bandeau sombre indique **« Hors connexion — 1 pointage en attente d'envoi »**.
-4. Quand le réseau revient, le pointage **part tout seul**. Un message le confirme.
+4. Quand le réseau revient, le pointage **part tout seul**. Un message le confirme ; sur l'Accueil, la séance
+   passe à « Pointage fait ».
+
+**Pointage refusé** : si le serveur refuse le pointage (séance annulée entre-temps, séance pas encore commencée,
+séance que vous ne pouvez pas pointer, délai sans réseau dépassé…), il **reste sur la tablette**, dans un bandeau
+rouge qui en donne la raison, avec deux boutons : **« Réessayer »** (par exemple une fois la séance commencée) et
+**« Abandonner »** (le pointage est retiré de la tablette). Le serveur garde aussi le pointage refusé dans « Écarts
+hors connexion », où un collègue qui peut pointer la séance peut l'**appliquer au pointage**.
 
 **Réseau faible** : parfois la tablette semble connectée, mais rien ne passe. Si l'envoi du pointage ne reçoit pas de
 réponse au bout de 15 secondes, le pointage est gardé sur la tablette (message « Le réseau ne répond pas… ») et part
@@ -145,7 +152,9 @@ exemple « Intervenant indisponible »). Il est effacé avec les noms des person
 
 ## 7. Les participants
 
-Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fiche à droite.
+Menu **Participants** : la liste à gauche, par pages de 50 (« Précédente », « Suivante »), la fiche à droite. Pour
+trouver quelqu'un, tapez au moins 2 lettres de son nom ou de son prénom (les accents ne comptent pas) : seules les
+fiches trouvées s'affichent. Sur une fiche ouverte, le même champ permet d'en chercher une autre.
 
 - **Créer une fiche** : nom, prénom, formule ; téléphone et e-mail si la personne le souhaite.
 - **Modifier** : depuis la fiche.
