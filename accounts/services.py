@@ -386,14 +386,20 @@ def reinitialiser_double_authentification(agent, par=None):
 def debloquer(agent, par=None):
     """Lève la suspension du compte (essais faux tapés, peut-être, par quelqu'un d'autre). Mot de passe de l'annuaire
     (comme Rendevo) : la suspension est levée mais UN seul essai est rendu, pour que l'annuaire ne voie jamais plus de
-    N mots de passe faux dans sa fenêtre ; un échange en cours (bail) n'est pas touché."""
+    N mots de passe faux dans sa fenêtre ; un échange en cours (bail) n'est pas touché. Il en va de même quand la
+    période compte déjà N essais sans suspension encore posée (N abaissé par l'administrateur) : un essai est rendu."""
     nombre, _minutes = politique_annuaire()
     annuaire = False
     with transaction.atomic():
         frais = Agent.objects.select_for_update().get(pk=agent.pk)
         frais.echecs_connexion, frais.verrouille_jusqua = 0, None
-        if frais.annuaire_bloque_jusqua is not None and frais.annuaire_bloque_jusqua > timeutils.now() + BAIL_ANNUAIRE:
+        maintenant = timeutils.now()
+        fin = frais.annuaire_bloque_jusqua
+        if fin is not None and fin > maintenant + BAIL_ANNUAIRE:
             frais.annuaire_bloque_jusqua = None
+            frais.echecs_annuaire = nombre - 1
+            annuaire = True
+        elif (fin is None or fin <= maintenant) and frais.echecs_annuaire >= nombre:
             frais.echecs_annuaire = nombre - 1
             annuaire = True
         frais.save(update_fields=["echecs_connexion", "verrouille_jusqua", "echecs_annuaire", "annuaire_bloque_jusqua"])

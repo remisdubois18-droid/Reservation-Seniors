@@ -86,7 +86,29 @@ class EcartsDuBudgetDeLAnnuaire(TestCase):
                 self.assertEqual(agent.echecs_annuaire, 0)  # nouvelle période après la suspension
                 self.assertGreater(agent.annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
 
+    def test_debloquer_apres_un_seuil_abaisse_rend_un_essai(self):
+        Agent.objects.filter(pk=self.agent.pk).update(echecs_annuaire=2)  # 2 partis sous N = 3
+        regler_politique(4, 10)  # N = 2 : la période a déjà son compte, sans suspension encore posée
+        services.debloquer(self.agent)
+        self.assertEqual(self.relu().echecs_annuaire, 1)  # N − 1 : un essai
+        with mock.patch.object(directory, "authentifier",
+                               return_value=directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, compte=True)) as envoi:
+            for _ in range(3):
+                self.essai()
+        self.assertEqual(envoi.call_count, 1)
+
     # c) « Débloquer » pendant un échange arrêté avant l'envoi : un seul essai rendu.
+
+    def test_compteur_change_pendant_l_echange_essai_non_rendu(self):
+        Agent.objects.filter(pk=self.agent.pk).update(echecs_annuaire=0)
+
+        def annuaire(*_args):
+            Agent.objects.filter(pk=self.agent.pk).update(echecs_annuaire=2)  # bail inchangé, compteur changé
+            return directory.Resultat(directory.INDISPONIBLE)
+
+        with mock.patch.object(directory, "authentifier", side_effect=annuaire):
+            self.essai()
+        self.assertEqual(self.relu().echecs_annuaire, 2)
 
     def _debloquer_pendant_un_echange_arrete_avant_l_envoi(self):
         def annuaire(*_args):
