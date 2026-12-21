@@ -188,11 +188,14 @@
     if (!groupes.length || departEnAttente()) { zone.hidden = true; return; }
     var n = groupes.reduce(function (t, g) { return t + g.envois.length; }, 0);
     var envoyables = groupes.reduce(function (t, g) { return t + g.envoyables.length; }, 0);
+    var le = pluriel(n, 'l’', 'les ');
     var texte = texteCollegues(groupes) + ' ' + pluriel(n, 'attend', 'attendent') + ' sur cette tablette. ' +
       (groupes.length === 1 ? groupes[0].nom + ' doit' : 'Chaque personne doit') +
-      ' se reconnecter ici pour les envoyer' + (envoyables ? ', ou vous pouvez les envoyer à votre nom.' : '.');
+      ' se reconnecter ici pour ' + le + 'envoyer' +
+      (envoyables ? ', ou vous pouvez ' + pluriel(envoyables, 'l’', 'les ') + 'envoyer à votre nom.' : '.');
     document.getElementById('hc-collegues-texte').textContent = texte;
     var bouton = document.getElementById('hc-collegues-envoyer');
+    bouton.textContent = pluriel(envoyables, 'L’envoyer à mon nom', 'Les envoyer à mon nom');
     bouton.hidden = !envoyables || !navigator.onLine;
     zone.hidden = false;
   }
@@ -202,10 +205,10 @@
     if (!groupes.length) return;
     var liste = [];
     groupes.forEach(function (g) { liste = liste.concat(g.envoyables); });
-    window.SeniorsConfirmer('Envoyer ces pointages à votre nom ?',
-      texteCollegues(groupes.map(function (g) { return { nom: g.nom, envois: g.envoyables }; })) + '. Ils seront ' +
-      'enregistrés à votre nom ; le journal garde le nom de la personne qui a pointé. Vous ne pouvez envoyer que les ' +
-      'séances que vous avez le droit de pointer.', 'Oui, les envoyer', 'btn-green', function () { envoyer(liste); });
+    window.SeniorsConfirmer(pluriel(liste.length, 'Envoyer ce pointage à votre nom ?', 'Envoyer ces pointages à votre nom ?'),
+      texteCollegues(groupes.map(function (g) { return { nom: g.nom, envois: g.envoyables }; })) + '. ' +
+      pluriel(liste.length, 'Il sera enregistré', 'Ils seront enregistrés') + ' à votre nom ; le journal garde le ' +
+      'nom de la personne qui a pointé. Seules les séances que vous avez le droit de pointer peuvent partir ainsi.', 'Oui, les envoyer', 'btn-green', function () { envoyer(liste); });
   }
 
   function retirerDeLaFile(id) {
