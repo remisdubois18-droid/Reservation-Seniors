@@ -1,6 +1,6 @@
 """Compte Microsoft de la collectivité (OpenID Connect, Entra ID) : le SEUL fichier qui parle au fournisseur.
 
-Conception reprise de Rendevo (accounts/oidc.py), dont les contrôles sont repris ici (version 1.5.1, constat COD-02
+Conception reprise de Rendevo (accounts/oidc.py), dont les contrôles sont repris ici (constat COD-02
 de l'audit du 21 décembre 2026) :
 - bibliothèque standard uniquement (aucune dépendance de plus) ;
 - aucune lecture ni écriture en base, aucun journal : on renvoie un `Resultat`. Retrouver le compte, journaliser
