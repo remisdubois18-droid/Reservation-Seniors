@@ -231,9 +231,16 @@ def oidc_depart(request):
 def oidc_retour(request):
     if not oidc.est_active():
         raise Http404
+    # La tentative ne sert qu'une fois : retirée de la session avant toute vérification.
     tentative = request.session.pop(SESSION_OIDC, None)
-    resultat = oidc.echanger(request.GET.get("code"), request.GET.get("state"), tentative)
     erreur = "La connexion avec le compte Microsoft n’a pas abouti. Réessayez."
+    if "iss" in request.GET and request.GET["iss"] != oidc.emetteur_configure():
+        # RFC 9207 : si le fournisseur indique son identité dans le retour, ce doit être la sienne.
+        resultat = oidc.Resultat(oidc.JETON_INVALIDE, detail="iss_retour")
+    elif "error" in request.GET:
+        resultat = oidc.Resultat(oidc.REFUSE, detail=oidc.erreur_fournisseur(request.GET["error"]))
+    else:
+        resultat = oidc.echanger(request.GET.get("code"), request.GET.get("state"), tentative)
     if resultat.statut == oidc.OK:
         agent = Agent.objects.filter(
             mode_connexion=ModeConnexion.OIDC, identifiant_externe=resultat.identifiant, is_active=True
@@ -242,9 +249,10 @@ def oidc_retour(request):
             services.demarrer_etape_code(request, agent, mfa_externe=resultat.mfa)
             if not double_authentification_exigee(agent):
                 return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
+            # Dispense du code : SENIORS_OIDC_TRUST_MFA réglé ET double authentification Microsoft faite pendant
+            # cette tentative (accounts/oidc.py, _preuve_mfa).
             if settings.SENIORS_OIDC_TRUST_MFA and resultat.mfa:
-                suite = services.terminer_connexion(request, agent)
-                return redirect(suite or "accueil:jour")
+                return redirect(services.terminer_connexion(request, agent) or "accueil:jour")
             return redirect("accounts:code" if agent.a_double_authentification else "accounts:activation")
         erreur = "Ce compte Microsoft n’a pas accès à l’application. Demandez à l’administrateur."
     journal.noter(None, C.CONNEXION, "connexion_microsoft_refusee", f"Connexion Microsoft refusée ({resultat.statut})",

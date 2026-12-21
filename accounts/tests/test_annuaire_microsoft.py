@@ -134,7 +134,7 @@ def jeton(nonce, nonce_force=None, **remplacements):
     nonce = nonce_force or nonce
     maintenant = int(time.time())
     charge = {"iss": ISSUER, "aud": "client-seniors", "exp": maintenant + 600, "iat": maintenant, "nbf": maintenant,
-              "nonce": nonce, "tid": TENANT, "oid": OID, "name": "Inès Morin", "amr": ["pwd"]}
+              "nonce": nonce, "tid": TENANT, "oid": OID, "name": "Inès Morin", "amr": ["pwd"], "ver": "2.0", "acct": 0}
     charge.update(remplacements)
     return signer({"alg": "RS256", "kid": "k1", "typ": "JWT"}, charge)
 
@@ -183,7 +183,7 @@ class CompteMicrosoft(TestCase):
         client = Client()
         tentative = self._depart(client)
         with override_settings(SENIORS_OIDC_TRUST_MFA=True), mock.patch.object(
-            oidc, "http_post_form", return_value={"id_token": jeton(tentative["nonce"], amr=["pwd", "mfa"])}
+            oidc, "http_post_form", return_value={"id_token": jeton(tentative["nonce"], amr=["pwd", "mfa"], auth_time=int(time.time()))}
         ):
             reponse = client.get("/connexion/microsoft/retour/", {"code": "abc", "state": tentative["state"]})
         self.assertRedirects(reponse, "/accueil/", fetch_redirect_response=False)
