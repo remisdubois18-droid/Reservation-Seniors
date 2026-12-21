@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.7.1] — 2026-12-21
+
+**Contrôles de Rendevo repris et intégration continue à chaque envoi** (audit du 21 décembre 2026, constats COD-02
+et COD-03). **Aucune migration.**
+
+**Avant la mise à jour, si la connexion Microsoft est en service** : la DSI ajoute la revendication facultative `acct`
+(type ID) dans l'inscription de l'application chez Microsoft, et `auth_time` si `SENIORS_OIDC_TRUST_MFA=1`
+(`docs/exploitation/connexion-oidc.md`, étape 5). Sans `acct`, la connexion Microsoft est refusée (journal :
+« Connexion Microsoft refusée », détail `acct`) ; la connexion par mot de passe reste possible.
+
+- **Dispense du code de l'application** (`SENIORS_OIDC_TRUST_MFA=1`) : Microsoft redemande le mot de passe à chaque
+  connexion (`prompt=login`, `max_age`), et le code n'est épargné que si le jeton prouve une double authentification
+  faite pendant cette connexion (`amr`, `auth_time`). Avant, une session Microsoft déjà ouverte suffisait. Sans le
+  réglage, Microsoft demande quel compte utiliser (poste partagé).
+- **Jeton Microsoft** : en-têtes qui désigneraient une autre clé refusés, `azp`, version 2.0, comptes invités et
+  personnels refusés (`acct`, `idp`), `oid` de la forme d'un GUID, dates et nonce du bon type, base64 strict.
+- **Fournisseur** : points d'accès sur l'hôte de l'émetteur, PKCE S256, clés de signature filtrées et rechargées au
+  plus une fois par minute, TLS 1.2 au moins ; réglages vérifiés (émetteur propre au locataire, jamais les comptes
+  personnels) ; paramètre `iss` du retour (RFC 9207) et erreur du fournisseur vérifiés.
+- **Annuaire** : rien n'est envoyé si le journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune
+  référence ni aucun alias suivis ; nom du serveur annoncé (SNI) ; nom affiché nettoyé ; DN et filtre vérifiés.
+- **Intégration continue** (`.github/workflows/ci.yml`) lancée à chaque envoi et sur chaque demande de fusion, plus
+  à la demande ; premier passage réussi sur GitHub.
+- **Socle commun avec Rendevo** : `docs/securite/socle-commun-rendevo.md` (ce qui a été repris, ce qui reste à reprendre
+  et par quel chantier, ce qui est à reporter dans Rendevo, plan d'un paquet partagé et versionné). Socle commun : à
+  reporter dans Rendevo (dispense du code : `auth_time` de la tentative).
+- Procédures et guides d'exploitation : version 1.7.1 ; section 1 de la procédure : « Nouveau en 1.7.0 » corrigé.
+
 ## [1.7.0] — 2026-12-21
 
 **Maintenance possible sans l'auteur** (audit du 21 décembre 2026, constat EXP-03). La DSI ou un prestataire peut
