@@ -60,6 +60,8 @@ class Consultation(models.Model):
         MODIFICATION = "modification", "Modification d’une fiche"
         LISTE = "liste", "Liste des participants"
         A_CONTACTER = "a_contacter", "Personnes à contacter"
+        ABSENCES = "absences", "Absences d’une personne"
+        RENOUVELLEMENT = "renouvellement", "Préparation du renouvellement"
         RGPD_RECHERCHE = "rgpd_recherche", "Recherche d’une personne (données personnelles)"
         RGPD_FICHE = "rgpd_fiche", "Fiche « données personnelles »"
         EXPORT = "export", "Export des données d’une personne"

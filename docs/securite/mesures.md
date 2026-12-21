@@ -58,8 +58,8 @@ consultable dans l'administration (droit séparé ; le droit « Données personn
 extérieurs ; un compte supprimé y garde son nom.
 
 Journal des consultations (`core/consultations.py`, repris de Rendevo) : chaque affichage d'une fiche, de son
-formulaire de modification, de la liste des participants, des personnes à contacter, des écrans et de l'export
-« Données personnelles » ajoute une ligne (agent, heure, écran, fiche ou nombre de fiches), sans la donnée elle-même.
+formulaire de modification, de la liste des participants, des absences d'une personne, de la préparation du
+renouvellement, des personnes à contacter, des écrans et de l'export « Données personnelles » ajoute une ligne (agent, heure, écran, fiche ou nombre de fiches), sans la donnée elle-même.
 Lisible par le droit « Données personnelles » (DPO, administrateur) ; pendant un aperçu « Voir comme », noté au nom
 de l'agent réel.
 

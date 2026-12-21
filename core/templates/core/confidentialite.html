@@ -7,7 +7,7 @@
   <h1 class="mb8 mt20">Vos données personnelles</h1>
   <p class="lead">Inscriptions aux activités du {{ service }}.</p>
   {% for bloc in blocs %}{% if bloc.titre %}<h2 class="h2 mt20">{{ bloc.texte }}</h2>{% else %}<p class="mt8">{{ bloc.html }}</p>{% endif %}{% endfor %}
-  {% if duree %}<h2 class="h2 mt20">Combien de temps ?</h2><p class="mt8">Les données d’inscription aux activités sont conservées {{ duree }} mois après la date.</p>{% endif %}
+  {% if phrase_duree %}<h2 class="h2 mt20">Combien de temps ?</h2><p class="mt8">{{ phrase_duree }}</p>{% endif %}
   <h2 class="h2 mt20">Pour exercer vos droits</h2>
   <p class="mt8">Ouvrez le lien personnel reçu dans les e-mails du {{ service }} (confirmation ou rappel d’une activité), puis « Demander mes données ou leur effacement ». Vous pouvez aussi vous adresser directement au {{ service }}.</p>
   <div class="btns no-print mt20"><button class="btn btn-secondary btn-lg" type="button" data-imprimer>{% ic 'note' %}Imprimer</button></div>

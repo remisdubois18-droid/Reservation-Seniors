@@ -52,4 +52,8 @@ if [[ "$REDEMARRER" == "1" ]]; then
         echec "L'application ne répond pas : journalctl -u seniors -n 50"
     fi
 fi
-# Sans redémarrage (retour arrière) : deploy/rollback.sh réapplique les effacements avec la version remise en service.
+if [[ "$REDEMARRER" == "0" ]]; then
+    # Retour arrière : deploy/rollback.sh réapplique les effacements avec la version remise en service.
+    attention "Effacements pas encore réappliqués : avant de redémarrer l'application, lancez « seniors-manage \
+reappliquer_effacements » (deploy/rollback.sh le fait lui-même)."
+fi

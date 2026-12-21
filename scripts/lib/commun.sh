@@ -64,14 +64,24 @@ gerer() {
     lancer_avec_config "$SENIORS_UTILISATEUR" "$dossier" "$dossier/venv/bin/python" manage.py "$@"
 }
 
+effacements_notes() {
+    # Vrai si la liste des fiches anonymisées gardée hors de la base contient au moins un identifiant.
+    [[ -s "$SENIORS_EFFACEMENTS" ]]
+}
+
+sait_reappliquer_effacements() {
+    # sait_reappliquer_effacements DOSSIER : vrai si la version de ce dossier sait refaire les effacements.
+    [[ -f "$1/core/management/commands/reappliquer_effacements.py" ]]
+}
+
 reappliquer_effacements() {
     # Après une restauration : refait les anonymisations notées dans $SENIORS_EFFACEMENTS (une copie restaurée ne
     # doit pas faire revenir une personne qui a demandé l'effacement). Échec : l'application reste arrêtée.
     local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
-    if [[ ! -f "$dossier/core/management/commands/reappliquer_effacements.py" ]]; then
-        attention "Cette version ne relit pas la liste des effacements ($SENIORS_EFFACEMENTS) : après le passage à une \
-version qui la relit, lancez « seniors-manage reappliquer_effacements »."
-        return 0
+    if ! sait_reappliquer_effacements "$dossier"; then
+        effacements_notes || return 0
+        echec "Cette version ne sait pas refaire les effacements notés dans $SENIORS_EFFACEMENTS : l'application \
+reste arrêtée. Remettez une version récente, puis lancez « seniors-manage reappliquer_effacements »."
     fi
     info "Effacements demandés par les personnes : réapplication"
     gerer reappliquer_effacements \

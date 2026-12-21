@@ -61,9 +61,10 @@ SENIORS_LICENSEE_NAME = env("SENIORS_LICENSEE_NAME", "").strip()
 # réappliquée après la restauration d'une copie de sécurité (core/services/effacements.py, scripts/restore.sh).
 # En production : dossier d'état du service (StateDirectory=seniors des unités systemd), seul endroit où
 # l'application écrit sur le disque.
-SENIORS_FICHIER_EFFACEMENTS = env(
-    "SENIORS_FICHIER_EFFACEMENTS",
-    "/var/lib/seniors/effacements.txt" if IS_PRODUCTION_LIKE else str(BASE_DIR / "var" / "effacements.txt"),
+# Chemin fixe sur le serveur (le même dans scripts/lib/commun.sh, pour la sauvegarde et la restauration).
+SENIORS_FICHIER_EFFACEMENTS = (
+    "/var/lib/seniors/effacements.txt" if IS_PRODUCTION_LIKE
+    else env("SENIORS_FICHIER_EFFACEMENTS", str(BASE_DIR / "var" / "effacements.txt"))
 )
 
 # Adresses des frontaux (nginx) dont on accepte l'en-tête X-Forwarded-For.

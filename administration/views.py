@@ -145,16 +145,16 @@ def accueil(request):
     if d.peut_voir_journal():
         suivi.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"),
                       "Toutes les actions, par date et par personne"))
+        conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
+        if conflits:
+            suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
+                          f"{conflits} à régler"))
     elif d.peut_gerer_donnees_personnelles():
         suivi.append(("history", "Voir le journal des données personnelles", reverse("administration:journal"),
                       "Exports, anonymisations, demandes, conservation"))
     if d.peut_gerer_donnees_personnelles():
         suivi.append(("eye", "Voir qui a consulté les fiches", reverse("administration:consultations"),
                       "Journal des consultations, par date, par personne et par agent"))
-        conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
-        if conflits:
-            suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
-                          f"{conflits} à régler"))
     themes = [
         ("equipe", "Équipe et accès", "Les collègues qui se connectent à l’application : comptes, rôles et droits.",
          "users", "",
@@ -530,7 +530,8 @@ def _effets_des_baisses(avant, propose):
         phrases.append(
             f"{bilan['seances']} séance(s) perdront les noms des personnes (données d’avant le "
             f"{bilan['limite']:%d/%m/%Y}) ; {bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seront "
-            "supprimées"
+            "supprimées, ainsi que les e-mails, personnes à contacter et demandes traitées plus anciens ; le "
+            "journal ne désignera plus ces personnes"
         )
     for champ, cle, texte in (
         ("conservation_journal_mois", "journal", "ligne(s) du journal des actions seront supprimées"),
@@ -551,10 +552,13 @@ def reglage_conservation(request):
     instance = Parametres.charger()
     avant = {champ: getattr(instance, champ) for champ in DUREES_CONSERVATION}
     form = ConservationForm(request.POST or None, instance=instance)
-    confirmation = []
+    confirmation, cle = [], ""
     if request.method == "POST" and form.is_valid():
         confirmation = _effets_des_baisses(avant, form.instance)
-        if not confirmation or request.POST.get("confirme") == "1":
+        # La confirmation vaut pour les durées qu'elle a chiffrées : si elles ont changé entre-temps, elle est
+        # redemandée avec les nouveaux chiffres.
+        cle = ",".join(str(getattr(form.instance, champ) or "") for champ in DUREES_CONSERVATION)
+        if not confirmation or request.POST.get("confirme") == cle:
             changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data
                        if champ != "mention_information"}
             if "mention_information" in form.changed_data:
@@ -566,7 +570,7 @@ def reglage_conservation(request):
             messages.success(request, "Réglages enregistrés.")
             return redirect("administration:conservation")
     return render(request, "administration/conservation.html", {
-        "form": form, "bilan": conservation.bilan(), "confirmation": confirmation,
+        "form": form, "bilan": conservation.bilan(), "confirmation": confirmation, "cle_confirmation": cle,
         "a_regler": conservation.reglages_manquants(instance if not form.is_bound else Parametres.charger()),
     })
 

@@ -36,6 +36,13 @@ fi
 [[ -d "$VERSION_CIBLE" ]] || VERSION_CIBLE="$SENIORS_VERSIONS/$VERSION_CIBLE"
 [[ -d "$VERSION_CIBLE" ]] || echec "Version introuvable : $VERSION_CIBLE"
 
+if [[ "$RESTAURER" == "1" ]] && ! sait_reappliquer_effacements "$VERSION_CIBLE" && effacements_notes; then
+    # La base d'avant la mise à jour ferait revenir des personnes anonymisées depuis, et cette version ne sait pas
+    # refaire leur effacement : rien n'est changé.
+    echec "Retour avec la base impossible vers $(version_de "$VERSION_CIBLE") : des fiches ont été anonymisées à la \
+demande des personnes ($SENIORS_EFFACEMENTS) et cette version ne sait pas refaire ces effacements. Rien n'a été \
+changé. Faites le retour arrière sans --restaurer-base, ou demandez à l'auteur."
+fi
 info "Retour à $(version_de "$VERSION_CIBLE") ($VERSION_CIBLE)"
 confirmer "Continuer ?" || exit 0
 if [[ "$RESTAURER" == "1" ]]; then

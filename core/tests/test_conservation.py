@@ -255,7 +255,8 @@ class ReglageDansLesParametres(TestAvecHeure):
         self.assertContains(page, "1 séance(s) perdront les noms des personnes")
         self.assertContains(page, "C’est définitif.")
         self.assertEqual(Parametres.charger().conservation_participants_mois, 24)
-        page = client.post("/administration/conservation-des-donnees/", {**donnees, "confirme": "1"}, follow=True)
+        cle = page.context["cle_confirmation"]
+        page = client.post("/administration/conservation-des-donnees/", {**donnees, "confirme": cle}, follow=True)
         self.assertContains(page, "Réglages enregistrés.")
         self.assertContains(page, "1 séance sans les noms des personnes")
         self.assertEqual(Parametres.charger().conservation_participants_mois, 12)

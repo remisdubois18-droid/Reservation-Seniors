@@ -183,14 +183,15 @@ def resultat_anonymisation(participant):
     effaces = [
         "le nom, le prénom, l’e-mail, le téléphone et la note de la fiche, et son lien personnel d’annulation ;",
         "les adhésions (années et formules) et les inscriptions « chaque semaine » ;",
-        "les inscriptions aux séances à venir (la place est libérée) ;",
-        "les motifs de retrait, les e-mails en attente, les personnes à contacter et les demandes sur les données ;",
+        "les motifs de retrait, les e-mails en attente ou déjà traités, les personnes à contacter et les demandes "
+        "sur les données ;",
         "l’heure exacte des inscriptions et des pointages : seule la date reste ;",
         "le lien entre la personne et le journal des actions et des consultations (les lignes restent, sans elle).",
     ]
     gardes = (
-        f"Une fiche « Anonyme #{participant.pk} », sans identité, garde pour les statistiques "
-        f"{inscriptions} inscription(s) et {pointages} présence(s) ou absence(s) aux séances passées, datées au jour."
+        "Ses inscriptions aux séances à venir qui n’ont pas commencé sont retirées (la place est libérée). Une fiche "
+        f"« Anonyme #{participant.pk} », sans identité, garde pour les statistiques ses {inscriptions} "
+        f"inscription(s), retirées comprises, et ses {pointages} présence(s) ou absence(s), datées au jour."
     )
     boite = (
         f"Les copies des e-mails envoyées à l’adresse du service ({adresse_service}) ne sont pas dans "

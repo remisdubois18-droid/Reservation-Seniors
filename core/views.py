@@ -58,14 +58,40 @@ def blocs_mention(texte):
     ]
 
 
-# « conservées 24 mois » : le nombre de mois qui suit un mot en « conserv… » dans la même phrase.
-DUREE_DANS_LA_MENTION = re.compile(r"(\bconserv\w*[^.\d\n]{0,40}?)\b\d{1,3}(\s+mois\b)", re.IGNORECASE)
+# Partie « Combien de temps ? » du texte d'information, et phrase sur la conservation des inscriptions.
+TITRE_DUREE = re.compile(r"combien de temps", re.IGNORECASE)
+PHRASE_DUREE = re.compile(r"conserv", re.IGNORECASE)
+OBJET_DUREE = re.compile(r"inscri|activit|particip", re.IGNORECASE)
+NOMBRE_DE_MOIS = re.compile(r"\b\d{1,3}(?=\s+mois\b)")
+
+
+def phrase_duree(mois):
+    return f"Les données d’inscription aux activités sont conservées {mois} mois après la date."
 
 
 def avec_duree(texte, mois):
-    """La durée de conservation écrite dans le texte suit celle qui est réglée (RGP-07). Renvoie (texte, trouvée)."""
-    texte, remplacements = DUREE_DANS_LA_MENTION.subn(lambda m: f"{m.group(1)}{mois}{m.group(2)}", texte)
-    return texte, bool(remplacements)
+    """La durée de conservation des participants écrite dans le texte suit celle qui est réglée (RGP-07).
+
+    Seule la partie « Combien de temps ? » est touchée, et dans cette partie seulement la phrase qui parle de
+    conservation des inscriptions (activités, participants) : « conservées 24 mois » devient « conservées 36 mois ».
+    Si cette partie existe sans une telle phrase, la phrase de la durée réglée y est ajoutée. Renvoie (texte, partie
+    trouvée) : sans partie « Combien de temps ? », la page l'ajoute elle-même."""
+    lignes, dans_la_partie, partie_trouvee, phrase_trouvee = [], False, False, False
+    for ligne in texte.splitlines():
+        propre = ligne.strip()
+        if propre.endswith("?"):
+            if dans_la_partie and not phrase_trouvee:
+                lignes.append(phrase_duree(mois))
+            dans_la_partie = bool(TITRE_DUREE.search(propre))
+            partie_trouvee = partie_trouvee or dans_la_partie
+        elif dans_la_partie and PHRASE_DUREE.search(propre) and OBJET_DUREE.search(propre) \
+                and NOMBRE_DE_MOIS.search(propre):
+            ligne = NOMBRE_DE_MOIS.sub(str(mois), ligne, count=1)
+            phrase_trouvee = True
+        lignes.append(ligne)
+    if dans_la_partie and not phrase_trouvee:
+        lignes.append(phrase_duree(mois))
+    return "\n".join(lignes), partie_trouvee
 
 
 def confidentialite(request):
@@ -75,10 +101,10 @@ def confidentialite(request):
     from core.models import Parametres
 
     parametres = Parametres.charger()
-    texte, duree_dans_le_texte = avec_duree(parametres.mention_information, parametres.conservation_participants_mois)
+    texte, partie_trouvee = avec_duree(parametres.mention_information, parametres.conservation_participants_mois)
     return render(request, "core/confidentialite.html", {
         "service": parametres.nom_service, "blocs": blocs_mention(texte),
-        "duree": None if duree_dans_le_texte else parametres.conservation_participants_mois,
+        "phrase_duree": None if partie_trouvee else phrase_duree(parametres.conservation_participants_mois),
         "page_publique": True,
     })
 

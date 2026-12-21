@@ -12,8 +12,8 @@
   {% if confirmation %}
   <div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow"><b>Avant d’enregistrer : cette nuit, avec ces durées,</b>
     <ul class="mt8">{% for phrase in confirmation %}<li>{{ phrase }}.</li>{% endfor %}</ul>
-    <p class="mt8"><b>C’est définitif.</b> Vérifiez les durées ci-dessous, puis confirmez.</p>
-    <div class="btns mt16"><button class="btn btn-red" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer ces durées</button></div></div></div>
+    <p class="mt8"><b>C’est définitif.</b> Vérifiez les durées ci-dessous, puis confirmez. Si vous changez une durée, les chiffres sont recalculés avant tout enregistrement.</p>
+    <div class="btns mt16"><button class="btn btn-red" type="submit" name="confirme" value="{{ cle_confirmation }}">{% ic 'check' %}Oui, enregistrer ces durées</button></div></div></div>
   {% endif %}
   {% if a_regler %}
   <div class="notice a mb20">{% ic 'shield' %}<div class="grow">Durées pas encore renseignées : {{ a_regler|join:", " }}. Tant qu’une durée est vide, ces données sont gardées sans limite.</div></div>

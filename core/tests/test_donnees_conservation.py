@@ -125,6 +125,8 @@ class Rgp06Conservation(FichierEffacementsTemporaire):
         self.assertEqual(ancien.desactive_le, timeutils.now())
         Evenement.objects.create(agent=ancien, agent_libelle="Ancien Collègue", categorie="fiche", action="x",
                                  resume="Fiche créée")
+        # Horloge figée des tests : la ligne du journal est datée comme la désactivation.
+        Evenement.objects.filter(action="compte_desactive").update(le=timeutils.now())
         Parametres.objects.filter(pk=1).update(conservation_comptes_desactives_mois=6)
         conservation.appliquer()
         self.assertTrue(Agent.objects.filter(pk=ancien.pk).exists())  # désactivé aujourd'hui : gardé
@@ -184,6 +186,70 @@ class Rgp06Conservation(FichierEffacementsTemporaire):
         self.assertEqual(rapport["consultations_supprimees"], 1)
         self.assertFalse(Evenement.objects.filter(pk=evenement.pk).exists())
         self.assertFalse(Consultation.objects.filter(pk=consultation.pk).exists())
+
+    def test_rgp06_compte_reactive_puis_desactive_par_une_ancienne_version_garde(self):
+        admin = creer_agent("administrateur")
+        ancien = creer_agent("agent")
+        Parametres.objects.filter(pk=1).update(conservation_comptes_desactives_mois=6)
+        # Date de désactivation périmée (ancienne version remise en service), mais désactivation récente au journal.
+        Agent.objects.filter(pk=ancien.pk).update(is_active=False,
+                                                  desactive_le=timeutils.now() - dt.timedelta(days=400))
+        Evenement.objects.create(agent=admin, categorie="compte", action="compte_desactive", resume="Compte désactivé",
+                                 cible_agent=ancien)
+        self.assertEqual(conservation.appliquer()["comptes"], 0)
+
+    def test_rgp06_intervenant_par_defaut_d_une_activite_active_garde(self):
+        Parametres.objects.filter(pk=1).update(conservation_intervenants_inactifs_mois=12)
+        intervenant = creer_intervenant(actif=False, desactive_le=timeutils.now() - dt.timedelta(days=400))
+        creer_activite(intervenant_defaut=intervenant)
+        self.assertEqual(conservation.appliquer()["intervenants"], 0)
+
+    def test_rgp06_pas_de_nom_d_intervenant_dans_les_changements_de_seance(self):
+        from core.services import seances
+
+        ancien, nouveau = creer_intervenant(nom="Paul Prestataire"), creer_intervenant(nom="Pia Prestataire")
+        seance = creer_seance(date=dt.date(2026, 11, 20), intervenant=ancien)
+        seances.modifier(creer_agent("administrateur"), seance, seance.heure_debut, seance.heure_fin, seance.lieu,
+                         nouveau, seance.capacite)
+        evenement = Evenement.objects.get(action="seance_modifiee")
+        self.assertEqual(evenement.details["changements"], ["Intervenant changé"])
+
+    def test_rgp06_anciennes_lignes_du_journal_sans_nom_d_intervenant(self):
+        import importlib
+
+        from django.apps import apps
+
+        migration = importlib.import_module("core.migrations.0030_conservation_dpo_et_consultations")
+        paul = creer_intervenant(nom="Paul Prestataire")
+        Evenement.objects.create(categorie="compte", action="lien_pointage_envoye",
+                                 resume="Lien de pointage envoyé à l’intervenant extérieur Paul Prestataire")
+        Evenement.objects.create(categorie="compte", action="lien_pointage_revoque",
+                                 resume="Lien de pointage de l’intervenant extérieur Paul Prestataire rendu "
+                                        "inutilisable (adresse e-mail changée)")
+        Evenement.objects.create(categorie="parametres", action="intervenant_modifie",
+                                 resume="Intervenant « Paul Prestataire » modifié", details={"nom": "Paul P"})
+        Evenement.objects.create(categorie="pointage", action="pointage_valide", resume="Pointage validé",
+                                 agent_libelle="Paul Prestataire (lien de pointage)", details={"absents": []})
+        migration.sans_nom_d_intervenant(apps, None)
+        for e in Evenement.objects.all():
+            self.assertNotIn("Paul", e.resume + e.agent_libelle + str(e.details))
+            self.assertEqual(e.details.get("intervenant"), str(paul.uuid))
+        self.assertTrue(Evenement.objects.filter(
+            resume="Lien de pointage d’un intervenant extérieur rendu inutilisable (adresse e-mail changée)").exists())
+
+    def test_rgp06_dpo_ne_voit_pas_les_ecarts_de_pointage(self):
+        from core.models import EnvoiHorsConnexion
+
+        EnvoiHorsConnexion.objects.create(identifiant_client="x", seance=creer_seance(),
+                                          valide_sur_appareil_le=timeutils.now(),
+                                          issue=EnvoiHorsConnexion.Issue.CONFLIT)
+        for profil, voit in (("dpo", False), ("agent", True)):
+            client = Client()
+            connecter(client, creer_agent(profil))
+            page = client.get("/administration/")
+            with self.subTest(profil=profil):
+                (self.assertContains if voit else self.assertNotContains)(
+                    page, "Régler les écarts de pointage hors connexion")
 
     def test_rgp06_sessions_expirees_supprimees_la_nuit(self):
         Session.objects.create(session_key="a" * 32, session_data="",
@@ -297,6 +363,45 @@ class Rgp07ReglagesDuDpo(TestAvecHeure):
         self.assertIsNone(Parametres.charger().conservation_journal_mois)
 
 
+    def test_uti02_confirmation_redemandee_si_la_duree_change_entre_temps(self):
+        inscrire_direct(creer_participant(), creer_seance(date=dt.date(2025, 6, 1)))
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        texte = Parametres.charger().mention_information
+        page = client.post(CONSERVATION, {"conservation_participants_mois": "20", "mention_information": texte})
+        cle = page.context["cle_confirmation"]
+        # Confirmation montrée pour 20 mois, mais 1 mois envoyé avec elle : rien n'est enregistré, nouveaux chiffres.
+        page = client.post(CONSERVATION, {"conservation_participants_mois": "1", "mention_information": texte,
+                                          "confirme": cle})
+        self.assertContains(page, "1 séance(s) perdront les noms des personnes")
+        self.assertEqual(Parametres.charger().conservation_participants_mois, 24)
+
+    def test_uti02_minimum_pas_retire_en_meme_temps_que_la_baisse(self):
+        Parametres.objects.filter(pk=1).update(conservation_participants_minimum_mois=24)
+        client = Client()
+        connecter(client, creer_agent("administrateur"))
+        texte = Parametres.charger().mention_information
+        page = client.post(CONSERVATION, {"conservation_participants_mois": "1",
+                                          "conservation_participants_minimum_mois": "", "mention_information": texte})
+        self.assertContains(page, "Baissez d’abord le minimum et enregistrez, puis baissez la durée.")
+        self.assertEqual(Parametres.charger().conservation_participants_minimum_mois, 24)
+        # En deux temps, c'est possible (choix délibéré du délégué à la protection des données).
+        client.post(CONSERVATION, {"conservation_participants_mois": "24",
+                                   "conservation_participants_minimum_mois": "", "mention_information": texte})
+        self.assertIsNone(Parametres.charger().conservation_participants_minimum_mois)
+
+    def test_rgp07_seule_la_phrase_des_inscriptions_suit_la_duree(self):
+        Parametres.objects.filter(pk=1).update(
+            conservation_participants_mois=36,
+            mention_information="Combien de temps ?\nLe journal des connexions est conservé 12 mois.\n"
+                                "Les inscriptions sont conservées 24 mois.\nVos droits ?\nConservation : 3 mois.")
+        page = Client().get("/vos-donnees/")
+        self.assertContains(page, "conservé 12 mois")
+        self.assertContains(page, "Les inscriptions sont conservées 36 mois.")
+        self.assertContains(page, "Conservation : 3 mois.")
+        self.assertContains(page, "Combien de temps ?", count=1)
+
+
 # --- RGP-08 : journal des consultations, lisible par le DPO ---------------------------------------------------------
 
 
@@ -345,6 +450,25 @@ class Rgp08Consultations(TestAvecHeure):
         self.assertContains(journal, "Export des données")
         self.assertNotContains(journal, "Fiche modifiée en secret")
         self.assertNotContains(dpo.get("/administration/journal/?categorie=fiche"), "Fiche modifiée en secret")
+
+    def test_rgp08_absences_d_une_personne_tracees(self):
+        self.client.get(f"/participants/absences-repetees/{self.personne.uuid}/")
+        self.assertTrue(Consultation.objects.filter(type=Consultation.Type.ABSENCES, participant=self.personne)
+                        .exists())
+
+    def test_rgp08_une_version_anterieure_peut_supprimer_une_fiche_consultee(self):
+        from django.db import connection
+
+        self.client.get(f"/participants/fiche/{self.personne.uuid}/")
+        consultation = Consultation.objects.get()
+        with connection.cursor() as curseur:  # ce que ferait une version qui ne connaît pas cette table
+            curseur.execute("DELETE FROM core_adhesion_formules WHERE adhesion_id IN "
+                            "(SELECT id FROM core_adhesion WHERE participant_id = %s)", [self.personne.pk])
+            curseur.execute("DELETE FROM core_adhesion WHERE participant_id = %s", [self.personne.pk])
+            curseur.execute("DELETE FROM core_participant WHERE id = %s", [self.personne.pk])
+            curseur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        consultation.refresh_from_db()
+        self.assertIsNone(consultation.participant_id)
 
     def test_rgp08_consultations_refusees_sans_le_droit_donnees_personnelles(self):
         self.assertEqual(self.client.get("/administration/consultations/").status_code, 403)
@@ -404,8 +528,9 @@ class Rgp12Scripts(SimpleTestCase):
         self.assertLess(texte.index("gerer migrate"), texte.index("reappliquer_effacements"))
         self.assertLess(texte.index("reappliquer_effacements"), texte.index("systemctl start"))
         retour = self.lire("deploy/rollback.sh")
-        self.assertLess(retour.index('activer_version "$VERSION_CIBLE"'), retour.index("reappliquer_effacements"))
-        self.assertLess(retour.index("reappliquer_effacements"), retour.index("systemctl restart seniors.service"))
+        appel = retour.index("\n    reappliquer_effacements")
+        self.assertLess(retour.index('activer_version "$VERSION_CIBLE"'), appel)
+        self.assertLess(appel, retour.index("systemctl restart seniors.service"))
 
     def test_rgp12_meme_fichier_pour_l_application_et_les_scripts(self):
         self.assertEqual(bash('printf %s "$SENIORS_EFFACEMENTS"'), "/var/lib/seniors/effacements.txt")
@@ -422,6 +547,15 @@ class Rgp12Scripts(SimpleTestCase):
             sortie = bash('gerer() { echo "lancé : $*"; }; SENIORS_DOSSIER_GESTION="$1" reappliquer_effacements',
                           dossier)
             self.assertEqual(sortie, "lancé : reappliquer_effacements\n")
-            # Version qui ne connaît pas la commande : rien n'est lancé, un avertissement suffit.
-            self.assertEqual(bash('gerer() { echo lancé; }; SENIORS_DOSSIER_GESTION=/nulle-part '
-                                  'reappliquer_effacements'), "")
+            # Version qui ne connaît pas la commande : rien à refaire si la liste est vide ; sinon, arrêt.
+            liste = Path(dossier, "effacements.txt")
+            self.assertEqual(bash('gerer() { echo lancé; }; SENIORS_EFFACEMENTS="$1" '
+                                  'SENIORS_DOSSIER_GESTION=/nulle-part reappliquer_effacements', str(liste)), "")
+            liste.write_text("6f1c4c3e-6a51-4cf4-9a43-5c2c1f0f2a10\n", encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                bash('gerer() { echo lancé; }; SENIORS_EFFACEMENTS="$1" SENIORS_DOSSIER_GESTION=/nulle-part '
+                     'reappliquer_effacements', str(liste))
+
+    def test_rgp12_retour_arriere_avec_la_base_refuse_vers_une_version_trop_ancienne(self):
+        texte = self.lire("deploy/rollback.sh")
+        self.assertLess(texte.index("sait_reappliquer_effacements"), texte.index('confirmer "Continuer ?"'))

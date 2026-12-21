@@ -20,8 +20,8 @@ la liste, affichée aux seuls comptes qui ont le droit « Données personnelles 
    supprimées.
 6. Comptes des collègues désactivés depuis plus que leur durée : supprimés. Leur nom reste dans le journal (nom de
    l'auteur figé à chaque ligne ; nom du compte visé recopié à la suppression).
-7. Intervenants extérieurs désactivés depuis plus que leur durée, sans séance à venir : supprimés (les séances
-   passées n'affichent plus leur nom).
+7. Intervenants extérieurs désactivés depuis plus que leur durée, sans séance à venir et intervenant par défaut
+   d'aucune activité active : supprimés (les séances passées n'affichent plus leur nom).
 
 `bilan()` compte ce qui serait traité, sans rien modifier (page des paramètres, commande purger_donnees --essai).
 """
@@ -36,6 +36,7 @@ from core import journal, timeutils
 from core.journal import C
 from core.models import (
     AContacter,
+    Activite,
     Adhesion,
     Agent,
     Consultation,
@@ -101,7 +102,11 @@ def _comptes_a_supprimer(jour, parametres):
     instant = _avant(jour, parametres.conservation_comptes_desactives_mois)
     if instant is None:
         return Agent.objects.none()
-    return Agent.objects.filter(is_active=False, desactive_le__lt=instant)
+    # Une désactivation ou une réactivation notée au journal depuis la limite (une version antérieure remise en
+    # service ne date pas la désactivation) : le compte est gardé.
+    recente = Evenement.objects.filter(cible_agent=OuterRef("pk"), action__in=("compte_active", "compte_desactive"),
+                                       le__gte=instant)
+    return Agent.objects.filter(is_active=False, desactive_le__lt=instant).exclude(Exists(recente))
 
 
 def _intervenants_a_supprimer(jour, parametres):
@@ -110,7 +115,7 @@ def _intervenants_a_supprimer(jour, parametres):
         return Intervenant.objects.none()
     return Intervenant.objects.filter(actif=False, desactive_le__lt=instant).exclude(
         Exists(Seance.objects.filter(intervenant=OuterRef("pk"), date__gte=jour))
-    )
+    ).exclude(Exists(Activite.objects.filter(intervenant_defaut=OuterRef("pk"), actif=True)))
 
 
 def _plus_ancien(modele, jour, mois):

@@ -5,16 +5,59 @@
 - Date de désactivation des comptes et des intervenants : ceux déjà désactivés comptent à partir de cette mise à jour
   (leur date réelle n'est pas connue).
 - Nom du compte visé, recopié dans le journal à la suppression du compte.
-- Journal des consultations des fiches.
+- Journal des consultations des fiches (liens « ON DELETE SET NULL » en base : migration 0031).
+- Journal : le nom des intervenants extérieurs est retiré du texte des lignes déjà écrites (remplacé par leur
+  identifiant dans les détails quand l'intervenant existe encore).
 
 Ajout de champs vides ou avec une valeur en base et d'une table : l'ancienne version fonctionne avec.
 """
+
+import re
 
 import django.core.validators
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 from django.utils import timezone
+
+LIEN = "Intervenant extérieur (lien de pointage)"
+ENVOYE = re.compile(r"^Lien de pointage envoyé à l’intervenant extérieur (?P<nom>.+)$")
+REVOQUE = re.compile(r"^Lien de pointage de l’intervenant extérieur (?P<nom>.+) rendu inutilisable (?P<raison>\(.*\))$")
+FICHE = re.compile(r"^Intervenant « (?P<nom>.+) » (?P<quoi>modifié|créé)$")
+
+def sans_nom_d_intervenant(apps, schema_editor):
+    Evenement = apps.get_model("core", "Evenement")
+    Intervenant = apps.get_model("core", "Intervenant")
+
+    def identifiant(nom, details):
+        trouve = Intervenant.objects.filter(nom=nom).values_list("uuid", flat=True).first()
+        details = {cle: valeur for cle, valeur in (details or {}).items() if cle != "nom"}
+        if trouve:
+            details["intervenant"] = str(trouve)
+        return details
+
+    for e in Evenement.objects.filter(action__in=("lien_pointage_envoye", "lien_pointage_revoque",
+                                                  "intervenant_cree", "intervenant_modifie")):
+        for motif, texte in ((ENVOYE, "Lien de pointage envoyé à un intervenant extérieur"),
+                             (REVOQUE, "Lien de pointage d’un intervenant extérieur rendu inutilisable {raison}"),
+                             (FICHE, "Intervenant {quoi}")):
+            trouve = motif.match(e.resume)
+            if trouve:
+                e.resume = texte.format(**trouve.groupdict())
+                e.details = identifiant(trouve["nom"], e.details)
+                e.save(update_fields=["resume", "details"])
+                break
+    for e in Evenement.objects.filter(action="pointage_valide", agent__isnull=True,
+                                      agent_libelle__endswith=" (lien de pointage)").exclude(agent_libelle=LIEN):
+        e.details = identifiant(e.agent_libelle[: -len(" (lien de pointage)")], e.details)
+        e.agent_libelle = LIEN
+        e.save(update_fields=["agent_libelle", "details"])
+    for e in Evenement.objects.filter(action="seance_modifiee"):
+        changements = (e.details or {}).get("changements")
+        if isinstance(changements, list) and any(str(c).startswith("Intervenant :") for c in changements):
+            e.details["changements"] = ["Intervenant changé" if str(c).startswith("Intervenant :") else c
+                                        for c in changements]
+            e.save(update_fields=["details"])
 
 
 def dater_les_desactivations(apps, schema_editor):
@@ -124,6 +167,8 @@ class Migration(migrations.Migration):
                             ("modification", "Modification d’une fiche"),
                             ("liste", "Liste des participants"),
                             ("a_contacter", "Personnes à contacter"),
+                            ("absences", "Absences d’une personne"),
+                            ("renouvellement", "Préparation du renouvellement"),
                             (
                                 "rgpd_recherche",
                                 "Recherche d’une personne (données personnelles)",
@@ -177,4 +222,5 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.RunPython(dater_les_desactivations, migrations.RunPython.noop),
+        migrations.RunPython(sans_nom_d_intervenant, migrations.RunPython.noop),
     ]

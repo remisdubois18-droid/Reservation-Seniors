@@ -274,8 +274,9 @@ ne contient jamais le nom d'un participant ni celui d'un intervenant extérieur 
 affichée à côté, tant que sa fiche existe. Un compte supprimé garde son nom dans le journal.
 
 **Qui a consulté les fiches** (« Je veux… » → Suivi, droit « Données personnelles » : DPO et administrateur) : chaque
-ouverture d'une fiche, de son formulaire de modification, de la liste des participants, des personnes à contacter ou
-des écrans « Données personnelles » (et chaque export) ajoute une ligne : qui, quand, quel écran, quelle fiche (ou
+ouverture d'une fiche, de son formulaire de modification, de la liste des participants, des absences d'une personne,
+de la préparation du renouvellement, des personnes à contacter ou des écrans « Données personnelles » (et chaque
+export) ajoute une ligne : qui, quand, quel écran, quelle fiche (ou
 combien de fiches pour une liste). Aucune donnée de la fiche n'y est écrite. Filtres par dates et par agent ; depuis
 l'écran « Données personnelles » d'une personne, **« Voir qui a consulté cette fiche »**. Pendant un aperçu « Voir
 comme », la consultation est notée à votre nom.
@@ -324,7 +325,7 @@ délégué à la protection des données :
   inscription, présence, adhésion ni modification depuis cette durée est supprimée. C'est **définitif**. En haut de
   la carte, l'application annonce ce qui sera effacé la nuit suivante.
 - **Plus petite durée acceptée pour les participants** : garde-fou contre une faute de frappe ; une durée plus courte
-  est refusée.
+  est refusée. Pour descendre en dessous, baissez d'abord le minimum et enregistrez, puis baissez la durée.
 - **Journal des actions**, **journal des consultations**, **comptes des collègues désactivés**, **intervenants
   désactivés** (comptés à partir de la désactivation ; un intervenant qui a encore une séance à venir est gardé).
   Après la durée, les lignes, comptes ou intervenants sont supprimés la nuit ; le nom d'un compte supprimé reste
@@ -334,7 +335,8 @@ Ces durées n'ont **pas de valeur par défaut** : tant qu'une durée est vide, r
 supprimé, et un rappel s'affiche en haut de « Je veux… », seulement pour le DPO et l'administrateur. Si une durée
 baisse (ou est renseignée pour la première fois et supprime quelque chose), rien n'est enregistré tout de suite :
 l'écran affiche d'abord ce qui sera supprimé la nuit suivante (« N séance(s) perdront les noms… C'est définitif »)
-et demande **« Oui, enregistrer ces durées »**.
+et demande **« Oui, enregistrer ces durées »**. Si une durée est changée sur cet écran de confirmation, les chiffres
+sont recalculés et la confirmation redemandée.
 
 **Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données, modifiable
 sur le même écran (une ligne qui finit par « ? » devient un titre). Elle est en lien en bas de chaque e-mail aux

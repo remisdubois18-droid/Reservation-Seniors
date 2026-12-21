@@ -300,6 +300,7 @@ def absence_detail(request, uuid):
     )
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
+    consultations.noter(request, consultations.Type.ABSENCES, participant)
     return render(
         request,
         "participants/absence_detail.html",
@@ -390,6 +391,7 @@ def preparer_renouvellement(request):
             "a_renouveler": a_renouveler, "a_annuler": a_annuler, "sans_formule": sans_formule,
             "coches": coches, "suivante": suivante,
         })
+    consultations.noter(request, consultations.Type.RENOUVELLEMENT, nombre=len(personnes))
     return render(request, "participants/renouvellement.html", {
         "personnes": personnes,
         "annee": annee,

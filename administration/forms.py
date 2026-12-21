@@ -299,7 +299,8 @@ class ConservationForm(forms.ModelForm):
             ),
             "mention_information": (
                 "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
-                "finit par « ? » devient un titre."
+                "finit par « ? » devient un titre. Dans la partie « Combien de temps ? », la durée de conservation "
+                "des inscriptions écrite en chiffres (« conservées 24 mois ») suit d’elle-même la durée réglée."
             ),
         }
 
@@ -307,9 +308,16 @@ class ConservationForm(forms.ModelForm):
         donnees = super().clean()
         duree, minimum = donnees.get("conservation_participants_mois"), donnees.get(
             "conservation_participants_minimum_mois")
+        ancienne_duree = self.initial.get("conservation_participants_mois")
+        ancien_minimum = self.initial.get("conservation_participants_minimum_mois")
         if duree and minimum and duree < minimum:
             self.add_error("conservation_participants_mois",
                            f"La durée ne peut pas être plus courte que le minimum fixé ({minimum} mois).")
+        elif (duree and ancienne_duree and duree < ancienne_duree and ancien_minimum
+              and (not minimum or minimum < ancien_minimum)):
+            # Le garde-fou ne se retire pas dans le même enregistrement que la baisse qu'il doit empêcher.
+            self.add_error("conservation_participants_minimum_mois",
+                           "Baissez d’abord le minimum et enregistrez, puis baissez la durée.")
         return donnees
 
 class ModeleEmailForm(forms.ModelForm):
