@@ -2,6 +2,59 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.19.0] — 2026-12-21
+
+**Données personnelles : effacement complet, conservation réglée par le DPO, journal des consultations, restauration
+sans retour des personnes anonymisées** (audit du 21 décembre 2026, constats RGP-05, RGP-06, RGP-07, RGP-08, RGP-12 et
+UTI-02). **Deux migrations de la base** (`core 0042` : réglages, dates de désactivation, nom du compte visé dans le
+journal, table du journal des consultations, nom des intervenants retiré des anciennes lignes du journal ; `core 0043` :
+liens de cette table « ON DELETE SET NULL » en base) ; l'ancienne version fonctionne avec. Aucune durée n'est fixée par
+l'application : les nouvelles durées sont renseignées par le DPO.
+
+- **Anonymisation complète** (RGP-05) : en plus de l'identité, les adhésions et les inscriptions « chaque semaine »
+  sont supprimées, les e-mails automatiques déjà traités aussi ; les heures exactes (création de la fiche,
+  inscriptions, confirmations, retraits, rappels, corrections du pointage) ne gardent que la date ; les lignes du
+  journal des actions et du journal des consultations ne désignent plus la personne (seules les lignes « Identité
+  vérifiée » et « Fiche anonymisée » restent reliées à la fiche anonyme). L'écran de confirmation dit exactement ce
+  qui est effacé et ce qui reste, et rappelle de supprimer les copies des e-mails dans la boîte de l'adresse du
+  service.
+- **Durées de conservation renseignées par le DPO** (RGP-06, RGP-07, UTI-02) : nouvel écran « Régler la conservation
+  des données », réservé au droit « Données personnelles » (DPO et administrateur) ; les durées ne sont plus dans
+  « Régler les paramètres ». Nouvelles durées, sans valeur par défaut : journal des consultations, comptes des
+  collègues désactivés, intervenants désactivés, minimum de la durée des participants (garde-fou), en plus du journal
+  des actions. Vide : rien n'est supprimé, et un rappel s'affiche en haut de « Je veux… » pour le DPO et
+  l'administrateur seulement. Une baisse (ou une première durée qui supprime quelque chose) n'est enregistrée qu'après
+  une confirmation chiffrée (« N séance(s) perdront les noms cette nuit… C'est définitif »), redemandée si une durée
+  change entre-temps ; le minimum ne peut pas être retiré dans le même enregistrement que la baisse.
+- **Purge de nuit** : comptes désactivés depuis la durée réglée supprimés (leur nom reste dans le journal, aussi comme
+  compte visé) ; intervenants désactivés supprimés s'ils n'ont plus de séance à venir ni d'activité active dont ils
+  sont l'intervenant par défaut ; journal des consultations purgé ; sessions expirées supprimées (`clearsessions`).
+  Les dates de désactivation des comptes et des intervenants sont notées ; ceux déjà désactivés comptent à partir de
+  la mise à jour.
+- **Nom des intervenants extérieurs retiré du journal** : lien de pointage envoyé ou rendu inutilisable, fiche créée
+  ou modifiée, pointage fait avec le lien, changement d'intervenant d'une séance. L'intervenant est désigné par son
+  identifiant ; son nom s'affiche à la lecture du journal tant qu'il existe. Les anciennes lignes sont nettoyées par
+  la migration.
+- **Page « Vos données personnelles »** : dans la partie « Combien de temps ? », la durée de conservation des
+  inscriptions écrite en chiffres suit d'elle-même la durée réglée.
+- **Journal des consultations** (RGP-08, repris de Rendevo) : chaque ouverture d'une fiche, de son formulaire de
+  modification, de la liste des participants, des absences d'une personne, de la préparation du renouvellement, des
+  personnes à contacter, des écrans « Données personnelles » et chaque export ajoute une ligne (agent, heure, écran,
+  fiche ou nombre de fiches), sans la donnée elle-même ; noté au nom de l'agent réel pendant « Voir comme ». Écran
+  « Voir qui a consulté les fiches » (filtres par dates et par agent, et « Voir qui a consulté cette fiche » depuis
+  l'écran « Données personnelles » d'une personne). Le profil DPO lit ce journal et la catégorie « Données
+  personnelles » du journal des actions (et elle seule).
+- **Restauration** (RGP-12) : l'identifiant de chaque fiche anonymisée à la demande de la personne est noté hors de
+  la base, dans `/var/lib/seniors-effacements/effacements.txt` (dossier d'état propre des services, au compte
+  `seniors`), après l'enregistrement en base, et complété chaque nuit. `scripts/restore.sh` lance
+  `reappliquer_effacements` avant de redémarrer l'application (échec : l'application reste arrêtée) ;
+  `deploy/rollback.sh --restaurer-base` fait de même avec la version remise en service, et refuse d'avance, sans
+  rien changer, un retour avec la base vers une version qui ne sait pas le faire. La liste est copiée par chaque
+  sauvegarde (`/var/backups/seniors/effacements.txt`) et dans la copie chiffrée hors du serveur. Le mécanisme
+  (`core/services/effacements.py`, commande `reappliquer_effacements`) sert à toute restauration.
+- Guides de l'administrateur et du DPO, sauvegarde et restauration, supervision, mesures de sécurité, exigences,
+  architecture ; procédures et procédure d'exploitation (Word) : version 1.19.0.
+
 ## [1.18.1] — 2026-12-21
 
 **Copies de sécurité sans les sessions ouvertes, empreinte de chaque copie** (contrôles de Rendevo,
