@@ -58,14 +58,27 @@ def blocs_mention(texte):
     ]
 
 
+# « conservées 24 mois » : le nombre de mois qui suit un mot en « conserv… » dans la même phrase.
+DUREE_DANS_LA_MENTION = re.compile(r"(\bconserv\w*[^.\d\n]{0,40}?)\b\d{1,3}(\s+mois\b)", re.IGNORECASE)
+
+
+def avec_duree(texte, mois):
+    """La durée de conservation écrite dans le texte suit celle qui est réglée (RGP-07). Renvoie (texte, trouvée)."""
+    texte, remplacements = DUREE_DANS_LA_MENTION.subn(lambda m: f"{m.group(1)}{mois}{m.group(2)}", texte)
+    return texte, bool(remplacements)
+
+
 def confidentialite(request):
     """Mention d'information des participants (RGPD), sans compte : lien en bas des e-mails et de la page
-    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé dans les paramètres."""
+    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé par le délégué à la protection des données ;
+    la durée de conservation affichée est toujours celle qui est réglée."""
     from core.models import Parametres
 
     parametres = Parametres.charger()
+    texte, duree_dans_le_texte = avec_duree(parametres.mention_information, parametres.conservation_participants_mois)
     return render(request, "core/confidentialite.html", {
-        "service": parametres.nom_service, "blocs": blocs_mention(parametres.mention_information),
+        "service": parametres.nom_service, "blocs": blocs_mention(texte),
+        "duree": None if duree_dans_le_texte else parametres.conservation_participants_mois,
         "page_publique": True,
     })
 

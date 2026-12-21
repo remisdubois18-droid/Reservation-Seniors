@@ -178,8 +178,8 @@ class ParametresEtJournal(TestAvecHeure):
 
     def test_regler_les_parametres(self):
         page = self.client.get("/administration/parametres/")
-        self.assertContains(page, "durée fixée par le délégué à la protection des données")
-        self.assertContains(page, "rien ne sera effacé cette nuit")
+        self.assertContains(page, "sont réglés par le délégué à la protection des données")
+        self.assertNotContains(page, "conservation_participants_mois")
         self.client.post("/administration/parametres/", {
             "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
             "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",

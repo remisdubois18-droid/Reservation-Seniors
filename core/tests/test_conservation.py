@@ -241,22 +241,22 @@ class FichesEtAdhesions(TestAvecHeure):
 
 
 class ReglageDansLesParametres(TestAvecHeure):
-    def test_avertissement_quand_la_duree_baisse(self):
+    def test_uti02_confirmation_chiffree_quand_la_duree_baisse(self):
         seance = creer_seance(date=dt.date(2025, 6, 1))
         inscrire_direct(creer_participant(), seance)
         client = Client()
         connecter(client, creer_agent("administrateur"))
-        page = client.get("/administration/parametres/")
+        page = client.get("/administration/conservation-des-donnees/")
         self.assertContains(page, "rien ne sera effacé cette nuit")
-        donnees = {
-            "nom_service": "Service Seniors", "delai_retrait_heures": "24", "seuil_absences": "3",
-            "periode_absences": "annee_civile", "inactivite_minutes": "60", "attente_valable_apres_seuil": "on",
-            "renouvellement_jour": "15", "renouvellement_mois": "12", "rappel_renouvellement_jour": "20",
-            "rappel_renouvellement_mois": "12", "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "12",
-            "mention_information": Parametres.charger().mention_information,
-        }
-        page = client.post("/administration/parametres/", donnees, follow=True)
-        self.assertContains(page, "Nouvelle durée de conservation : cette nuit, 1 séance(s) perdront les noms")
+        donnees = {"conservation_participants_mois": "12",
+                   "mention_information": Parametres.charger().mention_information}
+        page = client.post("/administration/conservation-des-donnees/", donnees)
+        # Rien n'est enregistré avant la confirmation, qui donne le nombre de séances touchées.
+        self.assertContains(page, "1 séance(s) perdront les noms des personnes")
+        self.assertContains(page, "C’est définitif.")
+        self.assertEqual(Parametres.charger().conservation_participants_mois, 24)
+        page = client.post("/administration/conservation-des-donnees/", {**donnees, "confirme": "1"}, follow=True)
+        self.assertContains(page, "Réglages enregistrés.")
         self.assertContains(page, "1 séance sans les noms des personnes")
         self.assertEqual(Parametres.charger().conservation_participants_mois, 12)
 

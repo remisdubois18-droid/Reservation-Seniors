@@ -95,9 +95,10 @@ def envoyer(par, intervenant):
         ),
         prochaine_tentative=timeutils.now(),
     )
-    journal.noter(par, C.COMPTE, "lien_pointage_envoye",
-                  f"Lien de pointage envoyé à l’intervenant extérieur {intervenant.nom}",
-                  details={"activites": [a.nom for a in activites],
+    # Ni nom ni adresse dans le journal : l'intervenant est désigné par son identifiant, son nom est affiché à la
+    # lecture tant que sa fiche existe (administration/views.py, journal_liste).
+    journal.noter(par, C.COMPTE, "lien_pointage_envoye", "Lien de pointage envoyé à un intervenant extérieur",
+                  details={"intervenant": str(intervenant.uuid), "activites": [a.nom for a in activites],
                            "jusqu_au": intervenant.lien_valable_jusqu_au.isoformat()})
     return intervenant
 
@@ -109,7 +110,8 @@ def rendre_inutilisable(par, intervenant, raison="à la demande de l’administr
     Intervenant.objects.filter(pk=intervenant.pk).update(jeton_pointage=None)
     intervenant.jeton_pointage = None
     journal.noter(par, C.COMPTE, "lien_pointage_revoque",
-                  f"Lien de pointage de l’intervenant extérieur {intervenant.nom} rendu inutilisable ({raison})")
+                  f"Lien de pointage d’un intervenant extérieur rendu inutilisable ({raison})",
+                  details={"intervenant": str(intervenant.uuid)})
 
 
 def pointer(intervenant, seance, presences):

@@ -4,6 +4,7 @@
 {% block contenu %}
 <div class="page-head"><div><h1>Je veux…</h1><div class="sub">Choisissez un thème, puis touchez ce que vous voulez faire.</div></div></div>
 {% include "core/_bandeau_renouvellement.html" %}
+{% if conservation_a_regler %}<div class="notice a mb20">{% ic 'shield' %}<div class="grow">Durées de conservation pas encore renseignées par le délégué à la protection des données : {{ conservation_a_regler|join:", " }}. Tant qu’elles sont vides, ces données sont gardées sans limite. <a href="{% url 'administration:conservation' %}">Régler la conservation des données</a></div></div>{% endif %}
 {% if themes|length > 1 %}
 <nav class="admin-sommaire" aria-label="Thèmes de l’administration">
   {% for code, titre, sous_titre, icone, couleur, taches in themes %}

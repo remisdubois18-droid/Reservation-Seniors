@@ -153,6 +153,9 @@ class Agent(AbstractBaseUser, Droits):
     echecs_connexion = models.PositiveIntegerField(default=0, editable=False)
     verrouille_jusqua = models.DateTimeField(null=True, blank=True, editable=False)
     mot_de_passe_change_le = models.DateTimeField(null=True, blank=True, editable=False)
+    # Date de la désactivation : le compte est supprimé après la durée réglée par le délégué à la protection des
+    # données (Parametres.conservation_comptes_desactives_mois) ; son nom reste dans le journal.
+    desactive_le = models.DateTimeField(null=True, blank=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
 
     objects = AgentManager()

@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% comment %}Journal des consultations (core/consultations.py) : qui a ouvert les fiches, quand et où. Aucune donnée de la
+fiche n'y est écrite ; le nom de la personne est affiché par la relation (retirée à l'anonymisation).{% endcomment %}
+{% block titre %}Consultations des fiches{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Qui a consulté les fiches</h1><div class="sub">{{ page.paginator.count }} consultation(s){% if personne %} de la fiche de {{ personne.nom_affiche }}{% endif %}</div></div></div>
+<p class="muted mb16">Chaque ouverture d’une fiche, de la liste des participants, des personnes à contacter ou des écrans « Données personnelles » ajoute une ligne. Le journal ne contient aucune donnée de la fiche.{% if duree %} Il est gardé {{ duree }} mois.{% endif %}</p>
+<form method="get" class="card pad mb20">
+  {% if personne %}<input type="hidden" name="personne" value="{{ personne.uuid }}">{% endif %}
+  <div class="row wrap">{% include "core/_champ.html" with champ=form.debut %}{% include "core/_champ.html" with champ=form.fin %}</div>
+  {% include "core/_choix.html" with champ=form.agent %}
+  <button class="btn btn-secondary" type="submit">{% ic 'search' %}Filtrer</button>
+  {% if personne %}<a class="btn btn-quiet" href="{% url 'administration:consultations' %}">Toutes les fiches</a>{% endif %}
+</form>
+<div class="card pad"><div class="hist">
+  {% for c in page %}
+  <div class="hist-item"><time>{{ c.le|date_heure }}</time><div class="grow"><b>{{ c.agent_libelle }}</b> — {{ c.get_type_display }}{% if c.participant %} · <span class="muted">{% if c.participant.anonymise_le %}personne anonymisée{% else %}{{ c.participant.nom_affiche }}{% endif %}</span>{% elif c.nombre > 1 %} · <span class="muted">{{ c.nombre }} fiches</span>{% elif c.type == "liste" or c.type == "rgpd_recherche" %} · <span class="muted">1 fiche</span>{% else %} · <span class="muted">personne anonymisée ou fiche supprimée</span>{% endif %}</div></div>
+  {% empty %}<p class="muted">Rien pour ces critères.</p>{% endfor %}
+</div></div>
+{% if page.has_other_pages %}<nav class="row mt20" aria-label="Pages">{% if page.has_previous %}<a class="btn btn-quiet" href="?{{ requete }}&page={{ page.previous_page_number }}">{% ic 'chevL' %}Plus récentes</a>{% endif %}<span class="spacer"></span><span class="muted">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span><span class="spacer"></span>{% if page.has_next %}<a class="btn btn-quiet" href="?{{ requete }}&page={{ page.next_page_number }}">Plus anciennes{% ic 'chevR' %}</a>{% endif %}</nav>{% endif %}
+{% endblock %}

@@ -31,6 +31,9 @@ class Evenement(models.Model):
     cible_agent = models.ForeignKey(
         "core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="evenements_cible"
     )
+    # Nom du compte visé, recopié à la suppression du compte (core/services/conservation.py) : le journal dit
+    # toujours de quel compte il s'agit.
+    cible_libelle = models.CharField(max_length=150, blank=True, default="", db_default="")
     details = models.JSONField(default=dict, blank=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
 
@@ -41,3 +44,40 @@ class Evenement(models.Model):
 
     def __str__(self):
         return f"{self.le:%d/%m/%Y %H:%M} {self.action}"
+
+
+class Consultation(models.Model):
+    """Journal des consultations : QUI a ouvert la fiche (ou la liste) des participants, QUAND et OÙ.
+
+    Une ligne par affichage, écrite par core/consultations.py. On n'y écrit JAMAIS la donnée elle-même (ni nom, ni
+    coordonnées) : seulement l'agent, le type d'écran, la personne concernée (relation, retirée à l'anonymisation
+    de sa fiche) et le nombre de fiches montrées. Supprimé après Parametres.conservation_consultations_mois, si la
+    durée est réglée (core/services/conservation.py).
+    """
+
+    class Type(models.TextChoices):
+        FICHE = "fiche", "Fiche d’un participant"
+        MODIFICATION = "modification", "Modification d’une fiche"
+        LISTE = "liste", "Liste des participants"
+        A_CONTACTER = "a_contacter", "Personnes à contacter"
+        RGPD_RECHERCHE = "rgpd_recherche", "Recherche d’une personne (données personnelles)"
+        RGPD_FICHE = "rgpd_fiche", "Fiche « données personnelles »"
+        EXPORT = "export", "Export des données d’une personne"
+
+    le = models.DateTimeField(auto_now_add=True, db_index=True)
+    agent = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent au moment de la consultation (le compte peut être renommé ou supprimé ensuite).
+    agent_libelle = models.CharField(max_length=150, blank=True)
+    type = models.CharField("écran", max_length=16, choices=Type.choices)
+    participant = models.ForeignKey(
+        "core.Participant", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    nombre = models.PositiveIntegerField("nombre de fiches montrées", default=1)
+
+    class Meta:
+        ordering = ["-le", "-id"]
+        verbose_name = "consultation de fiches"
+        indexes = [models.Index(fields=["agent", "le"]), models.Index(fields=["participant", "le"])]
+
+    def __str__(self):
+        return f"{self.le:%d/%m/%Y %H:%M} {self.type}"

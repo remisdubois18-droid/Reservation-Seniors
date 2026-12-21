@@ -7,6 +7,8 @@
   <div class="done-ico {{ couleur|default:'a' }}">{% ic icone|default:'help' %}</div>
   <h1>{{ question }}</h1>
   {% if texte %}<p class="lead">{{ texte }}</p>{% endif %}
+  {% if liste %}<div class="card pad-lg mt16 texte-gauche">{% if titre_liste %}<p><b>{{ titre_liste }}</b></p>{% endif %}<ul class="mt8">{% for ligne in liste %}<li>{{ ligne }}</li>{% endfor %}</ul>
+    {% for note in notes %}{% if note %}<p class="mt8">{{ note }}</p>{% endif %}{% endfor %}</div>{% endif %}
   {% if seance %}<div class="card recap">{% aico seance.activite 'lg' %}<div><div class="t1">{{ seance.activite.nom }}</div><div class="t2">{{ seance.date|date_longue }} · {{ seance.heure_debut|heure }} – {{ seance.heure_fin|heure }}</div>{% if seance.lieu %}<div class="t2">{{ seance.lieu }}</div>{% endif %}</div></div>{% endif %}
   <form method="post" class="done-actions">{% csrf_token %}
     {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}

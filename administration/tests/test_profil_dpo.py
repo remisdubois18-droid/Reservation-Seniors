@@ -52,9 +52,11 @@ class ProfilDpo(TestAvecHeure):
         self.assertNotContains(page, "Rechercher ou créer une fiche")
         self.assertNotContains(page, "Voir les absences répétées")
 
-    def test_ni_seances_ni_fiches_ni_statistiques_ni_journal_ni_comptes(self):
+    def test_ni_seances_ni_fiches_ni_statistiques_ni_comptes(self):
+        # Le journal lui est ouvert, mais seulement la catégorie « Données personnelles » (RGP-08,
+        # core/tests/test_donnees_conservation.py).
         for adresse in ("/activites/", "/participants/", "/participants/absences-repetees/", "/statistiques/",
-                        "/administration/journal/", "/administration/collegues/", "/administration/parametres/",
+                        "/administration/collegues/", "/administration/parametres/",
                         "/administration/activites/"):
             reponse = self.client.get(adresse)
             self.assertIn(reponse.status_code, (302, 403), adresse)

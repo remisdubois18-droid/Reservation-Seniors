@@ -9,7 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 
 from administration.forms_referentiels import IntervenantForm
-from core import journal
+from core import journal, timeutils
 from core.decorators import exige
 from core.journal import C
 from core.models import Intervenant
@@ -61,13 +61,22 @@ def intervenant(request, uuid=None):
         return redirect("administration:intervenant", uuid=instance.uuid)
 
     avant_email = instance.email if instance else ""
+    avant_actif = instance.actif if instance else True
     form = IntervenantForm(request.POST or None, instance=instance, base=peut_base, lien=peut_lien)
     if request.method == "POST" and form.is_valid():
-        objet = form.save()
+        objet = form.save(commit=False)
+        if objet.actif != avant_actif:
+            # Point de départ de la durée de conservation des intervenants désactivés (core/services/conservation.py).
+            objet.desactive_le = None if objet.actif else timeutils.now()
+        objet.save()
+        form.save_m2m()
+        # Ni nom ni adresse dans le texte ni dans les détails du journal : l'identifiant suffit (nom affiché à la
+        # lecture tant que l'intervenant existe).
         journal.noter(request, C.PARAMETRES, "intervenant_modifie" if instance else "intervenant_cree",
-                      f"Intervenant « {objet.nom} » {'modifié' if instance else 'créé'}",
-                      details={champ: str(form.cleaned_data.get(champ)) for champ in form.changed_data
-                               if champ != "email"})
+                      f"Intervenant {'modifié' if instance else 'créé'}",
+                      details={"intervenant": str(objet.uuid),
+                               **{champ: str(form.cleaned_data.get(champ)) for champ in form.changed_data
+                                  if champ not in ("email", "nom")}})
         if instance and objet.email != avant_email:
             # Adresse changée : le lien envoyé à l'ancienne adresse ne fonctionne plus.
             lien_pointage.rendre_inutilisable(request, objet, raison="adresse e-mail changée")

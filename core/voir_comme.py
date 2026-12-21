@@ -13,7 +13,8 @@ Règles (les mêmes que dans l'outil du conservatoire) :
   l'agent transitoire), `request.agent_reel` l'agent connecté, `request.droits` les droits de la cible.
 - Lecture seule stricte : toute requête autre que GET, HEAD ou OPTIONS est refusée (sauf la fin de l'aperçu et la
   déconnexion), ainsi que les téléchargements et exports, le mode hors connexion et « Mon compte ». En plus, toute
-  écriture en base pendant la requête est refusée (sauf le journal, toujours attribué à l'agent réel).
+  écriture en base pendant la requête est refusée (sauf le journal des actions et celui des consultations, toujours
+  attribués à l'agent réel).
 - Coordonnées des participants : visibles seulement si la cible ET l'agent réel ont le droit de les voir.
 - Le début et la fin de chaque aperçu sont notés au journal, au nom de l'agent réel.
 """
@@ -261,7 +262,9 @@ def terminer(request, raison):
 # --- Lecture seule ---------------------------------------------------------------------------------------------
 
 TABLE_JOURNAL = 'INSERT INTO "core_evenement"'
-# Liste blanche : seules les lectures passent (plus l'écriture du journal). Tout le reste est refusé.
+# Journal des consultations (core/consultations.py) : la fiche vue pendant l'aperçu l'est par l'agent réel.
+TABLE_CONSULTATIONS = 'INSERT INTO "core_consultation"'
+# Liste blanche : seules les lectures passent (plus l'écriture des deux journaux). Tout le reste est refusé.
 LECTURES = ("SELECT", "SAVEPOINT", "RELEASE", "ROLLBACK")
 # Lectures qui écriraient ou verrouilleraient quand même : SELECT … INTO, verrous de ligne, fonctions à effet de bord.
 PIEGES = re.compile(
@@ -275,9 +278,9 @@ DEBUT_A_IGNORER = re.compile(r"\A(?:\s+|\(|/\*.*?\*/|--[^\n]*(?:\n|\Z))+", re.DO
 
 
 def est_lecture(sql):
-    """Vrai pour une lecture pure, ou pour l'écriture du journal (TABLE_JOURNAL)."""
+    """Vrai pour une lecture pure, ou pour l'écriture du journal (TABLE_JOURNAL, TABLE_CONSULTATIONS)."""
     texte = DEBUT_A_IGNORER.sub("", sql or "")
-    if texte.startswith(TABLE_JOURNAL):
+    if texte.startswith((TABLE_JOURNAL, TABLE_CONSULTATIONS)):
         return True
     mot = texte.split(None, 1)[0].upper() if texte else ""
     if mot not in LECTURES:

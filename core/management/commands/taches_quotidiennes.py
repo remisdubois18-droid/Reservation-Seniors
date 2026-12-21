@@ -2,17 +2,25 @@
 - vider les listes d'attente des séances passées (RG-17) ;
 - rappel du renouvellement par e-mail (UTI-01), à la date réglée, une fois par an, par la file d'envoi ;
 - bascule annuelle au 1er janvier (RG-26), rattrapée si le serveur était arrêté ;
-- durées de conservation des données (RG-27 : 24 mois par défaut pour les participants).
+- durées de conservation des données (RG-27 : 24 mois par défaut pour les participants ; journal, consultations,
+  comptes et intervenants désactivés : durées renseignées par le délégué à la protection des données) ;
+- sessions de connexion expirées supprimées de la base (clearsessions) ;
+- liste des effacements gardée hors de la base complétée si besoin (core/services/effacements.py).
 """
 
+import logging
+
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
-from core.services import annee, conservation, inscriptions
+from core.services import annee, conservation, effacements, inscriptions
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
     help = ("Tâches quotidiennes : listes d'attente des séances passées, rappel du renouvellement, bascule annuelle, "
-            "conservation.")
+            "conservation, sessions expirées, liste des effacements.")
 
     def handle(self, *args, **options):
         videes = inscriptions.cloturer_seances_passees()
@@ -26,3 +34,13 @@ class Command(BaseCommand):
         if rappels is not None:
             self.stdout.write(f"Rappel du renouvellement : {rappels} e-mail(s) mis en file.")
         self.stdout.write(conservation.resume(conservation.appliquer()))
+        call_command("clearsessions")
+        self.stdout.write("Sessions expirées supprimées.")
+        try:
+            ajoutes = effacements.rattraper()
+        except OSError:
+            logger.exception("Liste des effacements : écriture impossible dans %s.", effacements.fichier())
+            self.stderr.write(f"Liste des effacements : écriture impossible dans {effacements.fichier()}.")
+        else:
+            if ajoutes:
+                self.stdout.write(f"Liste des effacements : {ajoutes} fiche(s) anonymisée(s) ajoutée(s).")

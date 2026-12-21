@@ -236,6 +236,7 @@ button.lrow{width:100%;text-align:left}
 .done h1{font-size:34px;margin-bottom:10px}
 .done .lead{margin-bottom:22px}
 .done-actions{display:flex;gap:14px;justify-content:center;margin-top:26px;flex-wrap:wrap}
+.done .texte-gauche{text-align:left}
 .recap{text-align:left;display:flex;gap:18px;align-items:center;padding:22px 24px}
 .recap .t1{font-size:24px;font-weight:700}
 .recap .t2{font-size:18px;color:var(--muted);margin-top:4px}

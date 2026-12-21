@@ -13,7 +13,15 @@ paramètres. La limite est la date du jour moins cette durée. Chaque nuit (comm
    personne, plus anciennes que la limite : la personne et les détails sont retirés, la ligne reste.
 4. Fiches créées et modifiées avant la limite, sans inscription, pointage, série ni adhésion depuis : supprimées.
 
-Journal des actions (agents et système) : supprimé au-delà de sa propre durée, si elle est réglée.
+Durées renseignées par le délégué à la protection des données (écran « Régler la conservation des données »), sans
+valeur par défaut : tant que l'une est vide, rien de ce qu'elle concerne n'est supprimé (`reglages_manquants` donne
+la liste, affichée aux seuls comptes qui ont le droit « Données personnelles »).
+5. Journal des actions (agents et système) et journal des consultations : lignes plus anciennes que leur durée
+   supprimées.
+6. Comptes des collègues désactivés depuis plus que leur durée : supprimés. Leur nom reste dans le journal (nom de
+   l'auteur figé à chaque ligne ; nom du compte visé recopié à la suppression).
+7. Intervenants extérieurs désactivés depuis plus que leur durée, sans séance à venir : supprimés (les séances
+   passées n'affichent plus leur nom).
 
 `bilan()` compte ce qui serait traité, sans rien modifier (page des paramètres, commande purger_donnees --essai).
 """
@@ -29,6 +37,8 @@ from core.journal import C
 from core.models import (
     AContacter,
     Adhesion,
+    Agent,
+    Consultation,
     CorrectionPointage,
     DemandeDonnees,
     EmailEnFile,
@@ -36,6 +46,7 @@ from core.models import (
     EnvoiHorsConnexion,
     Evenement,
     Inscription,
+    Intervenant,
     LignePointage,
     Parametres,
     Participant,
@@ -81,14 +92,63 @@ def _fiches_a_supprimer(premier_jour_garde):
     )
 
 
-def bilan(jour=None):
-    """Ce que le prochain passage traiterait, sans rien modifier."""
-    premier_jour_garde = limite(jour)
+def _avant(jour, mois):
+    """Début du jour `mois` mois avant `jour` (None si la durée n'est pas réglée)."""
+    return _debut_du_jour(mois_avant(jour, mois)) if mois else None
+
+
+def _comptes_a_supprimer(jour, parametres):
+    instant = _avant(jour, parametres.conservation_comptes_desactives_mois)
+    if instant is None:
+        return Agent.objects.none()
+    return Agent.objects.filter(is_active=False, desactive_le__lt=instant)
+
+
+def _intervenants_a_supprimer(jour, parametres):
+    instant = _avant(jour, parametres.conservation_intervenants_inactifs_mois)
+    if instant is None:
+        return Intervenant.objects.none()
+    return Intervenant.objects.filter(actif=False, desactive_le__lt=instant).exclude(
+        Exists(Seance.objects.filter(intervenant=OuterRef("pk"), date__gte=jour))
+    )
+
+
+def _plus_ancien(modele, jour, mois):
+    instant = _avant(jour, mois)
+    return modele.objects.none() if instant is None else modele.objects.filter(le__lt=instant)
+
+
+# Durées sans valeur par défaut, à renseigner par le délégué à la protection des données.
+REGLAGES_DU_DPO = (
+    ("conservation_participants_minimum_mois", "le minimum de la durée de conservation des participants"),
+    ("conservation_journal_mois", "le journal des actions"),
+    ("conservation_consultations_mois", "le journal des consultations"),
+    ("conservation_comptes_desactives_mois", "les comptes désactivés"),
+    ("conservation_intervenants_inactifs_mois", "les intervenants désactivés"),
+)
+
+
+def reglages_manquants(parametres=None):
+    """Libellés des durées pas encore renseignées par le délégué à la protection des données."""
+    parametres = parametres or Parametres.charger()
+    return [libelle for champ, libelle in REGLAGES_DU_DPO if not getattr(parametres, champ)]
+
+
+def bilan(jour=None, parametres=None):
+    """Ce que le prochain passage traiterait, sans rien modifier. `parametres` : réglages proposés (non
+    enregistrés), pour la confirmation avant d'enregistrer une durée plus courte."""
+    jour = jour or timeutils.today()
+    parametres = parametres or Parametres.charger()
+    premier_jour_garde = limite(jour, parametres)
     return {
         "limite": premier_jour_garde,
         "seances": _seances_a_traiter(premier_jour_garde).count(),
         "adhesions": Adhesion.objects.filter(annee__lt=premier_jour_garde.year).count(),
         "fiches": _fiches_a_supprimer(premier_jour_garde).count(),
+        "journal": _plus_ancien(Evenement, jour, parametres.conservation_journal_mois).count(),
+        "consultations": _plus_ancien(Consultation, jour, parametres.conservation_consultations_mois).count(),
+        "comptes": _comptes_a_supprimer(jour, parametres).count(),
+        "intervenants": _intervenants_a_supprimer(jour, parametres).count(),
     }
 
 
@@ -127,6 +187,7 @@ def appliquer(jour=None):
         "duree_mois": parametres.conservation_participants_mois, "limite": premier_jour_garde.isoformat(),
         "seances": 0, "inscriptions": 0, "pointages": 0, "adhesions": 0, "emails": 0, "a_contacter": 0,
         "fiches": 0, "demandes": 0, "journal_sans_personne": 0, "journal_supprime": 0,
+        "consultations_supprimees": 0, "comptes": 0, "intervenants": 0,
     }
     for seance in _seances_a_traiter(premier_jour_garde).order_by("date", "id").iterator():
         compte = anonymiser_seance(seance, maintenant)
@@ -153,13 +214,29 @@ def appliquer(jour=None):
             EmailEnFile.objects.filter(participant__in=fiches).delete()
             Participant.objects.filter(pk__in=fiches).delete()
         rapport["fiches"] = len(fiches)
-    if parametres.conservation_journal_mois:
-        limite_journal = _debut_du_jour(mois_avant(jour, parametres.conservation_journal_mois))
-        rapport["journal_supprime"] = _supprimer(Evenement.objects.filter(le__lt=limite_journal))
+    rapport["journal_supprime"] = _supprimer(_plus_ancien(Evenement, jour, parametres.conservation_journal_mois))
+    rapport["consultations_supprimees"] = _supprimer(
+        _plus_ancien(Consultation, jour, parametres.conservation_consultations_mois)
+    )
+    rapport["comptes"] = supprimer_comptes(_comptes_a_supprimer(jour, parametres))
+    rapport["intervenants"] = _supprimer(_intervenants_a_supprimer(jour, parametres))
     if any(rapport[cle] for cle in ("seances", "adhesions", "emails", "a_contacter", "fiches", "demandes",
-                                    "journal_sans_personne", "journal_supprime")):
+                                    "journal_sans_personne", "journal_supprime", "consultations_supprimees",
+                                    "comptes", "intervenants")):
         journal.noter(None, C.RGPD, "conservation", resume(rapport), details=rapport)
     return rapport
+
+
+@transaction.atomic
+def supprimer_comptes(comptes):
+    """Supprime ces comptes ; le journal garde leur nom (auteur : agent_libelle, déjà figé ; compte visé : recopié
+    ici dans cible_libelle). Renvoie le nombre de comptes supprimés."""
+    nombre = 0
+    for agent in comptes.select_for_update():
+        Evenement.objects.filter(cible_agent=agent).update(cible_libelle=agent.nom_complet)
+        agent.delete()
+        nombre += 1
+    return nombre
 
 
 def _supprimer(lignes):
@@ -179,5 +256,11 @@ def resume(rapport):
     ]
     if rapport["journal_supprime"]:
         morceaux.append(f"{rapport['journal_supprime']} ligne(s) de journal supprimée(s)")
+    if rapport.get("consultations_supprimees"):
+        morceaux.append(f"{rapport['consultations_supprimees']} consultation(s) supprimée(s) du journal")
+    if rapport.get("comptes"):
+        morceaux.append(f"{rapport['comptes']} compte(s) désactivé(s) supprimé(s)")
+    if rapport.get("intervenants"):
+        morceaux.append(f"{rapport['intervenants']} intervenant(s) désactivé(s) supprimé(s)")
     return (f"Conservation ({rapport['duree_mois']} mois, données d’avant le "
             f"{dt.date.fromisoformat(rapport['limite']):%d/%m/%Y}) : " + ", ".join(morceaux))

@@ -34,6 +34,8 @@ class FeuillePointage(models.Model):
             return str(self.valide_par)
         if self.valide_par_intervenant_id:
             return f"{self.valide_par_intervenant.nom} (intervenant extérieur, lien de pointage)"
+        if self.source == self.Source.LIEN:  # intervenant supprimé depuis (durée de conservation)
+            return "Intervenant extérieur (lien de pointage)"
         return ""
 
 

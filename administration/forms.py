@@ -200,13 +200,11 @@ class ParametresForm(forms.ModelForm):
         fields = [
             "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
-                   "mention_information": forms.Textarea(attrs={"rows": 16})}
+        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
@@ -218,19 +216,6 @@ class ParametresForm(forms.ModelForm):
                 "qu’à la confirmation. Par défaut : non."
             ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
-            "conservation_participants_mois": (
-                "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
-                "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
-                "adhésion depuis cette durée est supprimée."
-            ),
-            "conservation_journal_mois": (
-                "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
-                "plus après la durée ci-dessus."
-            ),
-            "mention_information": (
-                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
-                "finit par « ? » devient un titre. Si la durée de conservation change, la changer aussi ici."
-            ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
             ),
@@ -259,6 +244,71 @@ class ParametresForm(forms.ModelForm):
                            "Renseignez d’abord l’adresse générique du service, ou choisissez les collègues.")
         return donnees
 
+
+
+# Durées de conservation et texte « Vos données personnelles » : réservés au droit « Données personnelles » (DPO et
+# administrateur), sur leur propre écran (RGP-07). Aucune valeur par défaut pour les durées que le délégué à la
+# protection des données doit fixer : vide, rien n'est supprimé.
+DUREES_CONSERVATION = (
+    "conservation_participants_mois", "conservation_journal_mois", "conservation_consultations_mois",
+    "conservation_comptes_desactives_mois", "conservation_intervenants_inactifs_mois",
+)
+
+
+class ConservationForm(forms.ModelForm):
+    class Meta:
+        model = Parametres
+        fields = [
+            "conservation_participants_mois", "conservation_participants_minimum_mois", "conservation_journal_mois",
+            "conservation_consultations_mois", "conservation_comptes_desactives_mois",
+            "conservation_intervenants_inactifs_mois", "mention_information",
+        ]
+        widgets = {"mention_information": forms.Textarea(attrs={"rows": 16})}
+        labels = {
+            "conservation_participants_mois": "Données des participants (mois)",
+            "conservation_participants_minimum_mois": "Plus petite durée acceptée pour les participants (mois)",
+            "conservation_journal_mois": "Journal des actions (mois)",
+            "conservation_consultations_mois": "Journal des consultations des fiches (mois)",
+            "conservation_comptes_desactives_mois": "Comptes des collègues désactivés (mois)",
+            "conservation_intervenants_inactifs_mois": "Intervenants désactivés (mois)",
+        }
+        help_texts = {
+            "conservation_participants_mois": (
+                "Au-delà, chaque nuit, une séance ne garde que ses nombres d’inscrits, de présents et d’absents ; une "
+                "fiche sans inscription ni adhésion depuis cette durée est supprimée. Cette durée est reprise "
+                "d’elle-même dans la page « Vos données personnelles »."
+            ),
+            "conservation_participants_minimum_mois": (
+                "Garde-fou : une durée plus courte est refusée (une faute de frappe effacerait des noms dès la nuit "
+                "suivante). Vide : pas de minimum."
+            ),
+            "conservation_journal_mois": (
+                "Qui a fait quoi : actions des agents et tâches automatiques, adresses IP. Vide : rien n’est "
+                "supprimé. Une ligne qui concerne une personne ne la désigne plus après la durée des participants."
+            ),
+            "conservation_consultations_mois": "Qui a ouvert les fiches des participants. Vide : rien n’est supprimé.",
+            "conservation_comptes_desactives_mois": (
+                "Compté à partir de la désactivation. Le compte est ensuite supprimé ; son nom reste dans le "
+                "journal. Vide : rien n’est supprimé."
+            ),
+            "conservation_intervenants_inactifs_mois": (
+                "Compté à partir de la désactivation, si l’intervenant n’a plus de séance à venir. Vide : rien "
+                "n’est supprimé."
+            ),
+            "mention_information": (
+                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
+                "finit par « ? » devient un titre."
+            ),
+        }
+
+    def clean(self):
+        donnees = super().clean()
+        duree, minimum = donnees.get("conservation_participants_mois"), donnees.get(
+            "conservation_participants_minimum_mois")
+        if duree and minimum and duree < minimum:
+            self.add_error("conservation_participants_mois",
+                           f"La durée ne peut pas être plus courte que le minimum fixé ({minimum} mois).")
+        return donnees
 
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
@@ -427,6 +477,22 @@ class JournalFiltreForm(forms.Form):
         label="Type", required=False, choices=[("", "Tout"), *Evenement.Categorie.choices], widget=forms.RadioSelect
     )
     agent = forms.ChoiceField(label="Agent", required=False, widget=forms.RadioSelect)
+
+    def __init__(self, *args, seulement_rgpd=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["agent"].choices = [("", "Tout le monde")] + [
+            (str(a.uuid), a.nom_complet) for a in Agent.objects.order_by("nom_complet")
+        ]
+        if seulement_rgpd:  # droit « Données personnelles » sans le droit « Journal » : cette catégorie seulement
+            del self.fields["categorie"]
+
+
+class ConsultationsFiltreForm(forms.Form):
+    debut = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    fin = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    agent = forms.ChoiceField(label="Agent", required=False, widget=forms.RadioSelect)
+    # Fiche choisie depuis l'écran « Données personnelles » de la personne (identifiant, jamais le nom).
+    personne = forms.UUIDField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
