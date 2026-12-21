@@ -109,7 +109,8 @@ jour) ou `deploy/desinstaller.sh` (tout effacer). Réglages séparés, mêmes no
 
 ## Signaler une faille de sécurité
 
-N'ouvrez pas de ticket public : écrivez à l'auteur et au RSSI de la collectivité.
+N'ouvrez pas de ticket public : voir [SECURITY.md](SECURITY.md). Le contact de sécurité de la mairie est publié par le
+site à l'adresse `/.well-known/security.txt`, une fois renseigné dans « Régler les paramètres ».
 
 ---
 Usage interne.

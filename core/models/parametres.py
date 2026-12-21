@@ -2,7 +2,7 @@
 
 import uuid
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 # Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
@@ -122,6 +122,17 @@ class Parametres(models.Model):
         "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
         db_default=MENTION_INFORMATION,
     )
+    # Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt n'est publié que si le contact et la
+    # date de fin de validité sont renseignés (sinon 404, rien d'inventé). Valeurs fixées par le RSSI de la
+    # collectivité, saisies par le service. db_default : une version antérieure remise en service écrit sans ces champs.
+    securite_contact = models.EmailField(
+        "contact de sécurité (adresse e-mail du RSSI)", blank=True, default="", db_default=""
+    )
+    securite_delai_reponse = models.CharField(
+        "délai de première réponse annoncé", max_length=120, blank=True, default="", db_default="",
+        validators=[RegexValidator(r"^[^\x00-\x1f\x7f]*$", "Une seule ligne, sans caractère spécial.")],
+    )
+    securite_expiration = models.DateField("informations de sécurité valables jusqu’au", null=True, blank=True)
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)

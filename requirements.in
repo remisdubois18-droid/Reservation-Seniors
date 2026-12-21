@@ -4,9 +4,9 @@
 Django>=5.2.18,<5.3
 # Pilote PostgreSQL en pur Python : il charge la bibliothèque libpq5 de Debian (installée avec postgresql, mise à
 # jour par Debian). Pas de variante « binary » : aucune bibliothèque native tierce dans l'archive de livraison.
-psycopg>=3.2,<3.3
+psycopg>=3.3,<3.4
 argon2-cffi>=25.1,<26
-gunicorn>=23,<24
+gunicorn>=27,<28
 # Code QR de l'activation de la double authentification (pur Python).
 segno>=1.6,<2
 

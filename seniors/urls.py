@@ -15,6 +15,8 @@ urlpatterns = [
     path("pointage/", include("accueil.urls_lien")),
     # Mention d'information des participants (RGPD), lisible sans compte.
     path("vos-donnees/", require_safe(core_views.confidentialite), name="confidentialite"),
+    # Contact pour signaler une faille de sécurité (RFC 9116), réglé dans « Régler les paramètres ».
+    path(".well-known/security.txt", require_safe(core_views.security_txt), name="security_txt"),
     path("", include("accounts.urls")),
     path("", include("core.urls")),
     path("accueil/", include("accueil.urls")),

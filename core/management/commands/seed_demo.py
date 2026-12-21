@@ -5,17 +5,28 @@ un mois de séances (trois semaines passées avec leurs pointages, une semaine e
 démonstration. Un bandeau « Données de démonstration » s'affiche ensuite sur toutes les pages.
 
 Refusée en production. Toutes les personnes sont inventées ; les adresses sont en @exemple.fr (domaine réservé).
+
+Mots de passe des comptes de démonstration : tirés au hasard à chaque chargement et affichés une seule fois (jamais
+de mot de passe connu d'avance : sur une recette joignable, le premier venu deviendrait administrateur). La double
+authentification de ces comptes est remise à zéro à chaque fois. Le chargement est refusé si SENIORS_SITE_URL n'est
+pas une adresse interne (machine locale, adresse privée, nom sans domaine public), sauf avec --acces-filtre, qui
+confirme que la recette n'est pas ouverte sur Internet ou qu'elle est filtrée par adresse IP.
 """
 
 import datetime as dt
+import ipaddress
 import random
 import secrets
 import unicodedata
+from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from accounts.services import reinitialiser_double_authentification
 from core import journal, timeutils
 from core.feries import ferie
 from core.journal import C
@@ -78,7 +89,43 @@ COMPTES = [
     ("agent@exemple.fr", "Claire Fabre", "agent"),
     ("animateur@exemple.fr", "Julien Rey", "animateur"),
 ]
-MOT_DE_PASSE_DEMO = "Demo-Seniors-2026!"
+EMAILS_DEMO = [email for email, _nom, _profil in COMPTES]
+
+# Noms réservés aux réseaux internes : jamais publiés sur Internet (RFC 6761, RFC 6762, RFC 8375, .internal de
+# l'ICANN).
+SUFFIXES_INTERNES = (".localhost", ".local", ".internal", ".home.arpa")
+# Caractères des mots de passe tirés au hasard : sans ceux qu'on confond à la lecture (0 et O, 1, l et I).
+ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def adresse_interne(url):
+    """Vrai si l'adresse du site ne peut désigner qu'une machine du réseau interne.
+
+    Machine locale, adresse IP privée ou de lien local, nom sans point (réseau local) ou nom réservé aux réseaux
+    internes. Un nom de domaine public (seniors-recette.ville.fr) n'est jamais considéré comme interne : rien ne
+    prouve qu'il n'est pas joignable depuis Internet.
+    """
+    hote = (urlsplit(url).hostname or "").rstrip(".").lower()
+    if not hote:
+        return False
+    try:
+        ip = ipaddress.ip_address(hote)
+    except ValueError:
+        return hote == "localhost" or "." not in hote or hote.endswith(SUFFIXES_INTERNES)
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_link_local or (ip.is_private and not ip.is_unspecified)
+
+
+def mot_de_passe_aleatoire(agent=None):
+    """Quatre groupes de cinq caractères tirés au hasard (environ 115 bits), conformes aux règles des mots de passe."""
+    while True:
+        mot = "-".join("".join(secrets.choice(ALPHABET) for _ in range(5)) for _ in range(4))
+        try:
+            validate_password(mot, user=agent)
+        except ValidationError:
+            continue
+        return mot
 
 
 class Command(BaseCommand):
@@ -86,20 +133,75 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--vider", action="store_true", help="Efface d'abord les activités et les participants.")
+        parser.add_argument(
+            "--nouveaux-mots-de-passe", action="store_true",
+            help="Ne charge rien : donne seulement de nouveaux mots de passe aux comptes de démonstration (et remet "
+                 "leur double authentification à zéro).",
+        )
+        parser.add_argument(
+            "--acces-filtre", action="store_true",
+            help="Confirme que la recette n'est pas ouverte sur Internet, ou qu'elle est filtrée par adresse IP : "
+                 "obligatoire quand SENIORS_SITE_URL n'est pas une adresse interne.",
+        )
 
     def handle(self, *args, **options):
         if settings.SENIORS_ENV == "production":
             raise CommandError("Refusé : données de démonstration interdites en production.")
+        if not adresse_interne(settings.SENIORS_SITE_URL) and not options["acces_filtre"]:
+            raise CommandError(
+                f"Refusé : le site ({settings.SENIORS_SITE_URL}) n'a pas une adresse interne. Les comptes de "
+                "démonstration ont tous les droits : une recette ne doit jamais être ouverte sur Internet, ou alors "
+                "filtrée par adresse IP. Si c'est le cas, relancez avec --acces-filtre."
+            )
+        if options["nouveaux_mots_de_passe"]:
+            if not Agent.objects.filter(email__in=EMAILS_DEMO).exists():
+                raise CommandError("Aucun compte de démonstration ici : lancez d'abord seed_demo sans option.")
+            with transaction.atomic():
+                mots = self.preparer_comptes(seulement_existants=True)
+            self.afficher_comptes(mots)
+            return
         if Participant.objects.exists() and not options["vider"]:
             raise CommandError("Des participants existent déjà. Relancez avec --vider pour tout remplacer.")
         with transaction.atomic():
             if options["vider"]:
                 self.vider()
-            self.charger()
+            mots = self.charger()
         self.stdout.write(self.style.SUCCESS("Données de démonstration chargées."))
-        self.stdout.write(f"Comptes de démonstration (mot de passe : {MOT_DE_PASSE_DEMO}) :")
+        self.afficher_comptes(mots)
+
+    def afficher_comptes(self, mots):
+        self.stdout.write("Comptes de démonstration (mots de passe tirés au hasard, affichés cette seule fois) :")
         for email, nom, profil in COMPTES:
-            self.stdout.write(f"  {email:28} {nom} ({profil})")
+            if email in mots:
+                self.stdout.write(f"  {email:28} {mots[email]}   {nom} ({profil})")
+        self.stdout.write(
+            "Double authentification à activer à la première connexion. Mot de passe perdu : "
+            "seed_demo --nouveaux-mots-de-passe."
+        )
+
+    def preparer_comptes(self, seulement_existants=False):
+        """Donne à chaque compte de démonstration un mot de passe neuf et remet sa double authentification à zéro.
+
+        Renvoie {e-mail: mot de passe}. Le changement de mot de passe ferme aussi les sessions ouvertes du compte.
+        """
+        mots = {}
+        self.agents = {}
+        for email, nom, profil in COMPTES:
+            agent = Agent.objects.filter(email=email).first()
+            if agent is None:
+                if seulement_existants:
+                    continue
+                agent = Agent(email=email, nom_complet=nom)
+            if not seulement_existants:
+                agent.appliquer_modele(ModeleDroits.objects.get(code=profil))
+            mots[email] = mot_de_passe_aleatoire(agent)
+            agent.set_password(mots[email])
+            agent.save()
+            if agent.totp_secret or agent.totp_confirme_le or agent.codes_secours.exists():
+                reinitialiser_double_authentification(agent)
+            self.agents[profil] = agent
+        journal.noter(None, C.SYSTEME, "seed_demo", "Nouveaux mots de passe des comptes de démonstration")
+        return mots
 
     def vider(self):
         Seance.objects.all().delete()
@@ -113,13 +215,8 @@ class Command(BaseCommand):
         aujourd_hui = timeutils.today()
         annee = aujourd_hui.year
 
-        agents = {}
-        for email, nom, profil in COMPTES:
-            agent = Agent.objects.filter(email=email).first() or Agent(email=email, nom_complet=nom)
-            agent.appliquer_modele(ModeleDroits.objects.get(code=profil))
-            agent.set_password(MOT_DE_PASSE_DEMO)
-            agent.save()
-            agents[profil] = agent
+        mots = self.preparer_comptes()
+        agents = self.agents
 
         for nom_site, adresse in ADRESSES_SITES.items():  # adresses fictives
             Ensemble.objects.filter(nom=nom_site).update(adresse=adresse)
@@ -174,6 +271,7 @@ class Command(BaseCommand):
         parametres.donnees_demo = True
         parametres.save()
         journal.noter(None, C.SYSTEME, "seed_demo", "Données de démonstration chargées")
+        return mots
 
     def creer_seance(self, activite, jour, debut, fin_h, participants, hasard, agent):
         seance = Seance.objects.create(

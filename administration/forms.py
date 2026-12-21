@@ -1,9 +1,12 @@
 """Formulaires de l'administration (comptes, droits, paramètres, e-mails, journal)."""
 
+import datetime as dt
+
 from django import forms
 from django.db.models import Q
 
 from accounts import directory, oidc
+from core import timeutils
 from core.models import (
     Activite,
     Agent,
@@ -204,9 +207,11 @@ class ParametresForm(forms.ModelForm):
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
+            "securite_contact", "securite_delai_reponse", "securite_expiration",
         ]
         widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
-                   "mention_information": forms.Textarea(attrs={"rows": 16})}
+                   "mention_information": forms.Textarea(attrs={"rows": 16}),
+                   "securite_expiration": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
@@ -244,6 +249,14 @@ class ParametresForm(forms.ModelForm):
             ),
             "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
             "créer une nouvelle fiche).",
+            "securite_contact": (
+                "Adresse donnée par le RSSI de la collectivité, publiée pour qui veut signaler une faille de sécurité."
+            ),
+            "securite_delai_reponse": "Tel que le RSSI l’a fixé. Vide : non indiqué.",
+            "securite_expiration": (
+                "Date fixée avec le RSSI, dans moins d’un an : à repousser chaque année, après avoir vérifié que "
+                "l’adresse est toujours la bonne."
+            ),
         }
 
     def clean(self):
@@ -257,6 +270,16 @@ class ParametresForm(forms.ModelForm):
         if choix == Parametres.DestinatairesRappel.SERVICE and not donnees.get("adresse_service"):
             self.add_error("rappel_renouvellement_destinataires",
                            "Renseignez d’abord l’adresse générique du service, ou choisissez les collègues.")
+        expiration = donnees.get("securite_expiration")
+        if expiration and "securite_expiration" in self.changed_data:
+            aujourd_hui = timeutils.today()
+            if expiration <= aujourd_hui:
+                self.add_error("securite_expiration", "Choisissez une date à venir.")
+            elif expiration > aujourd_hui + dt.timedelta(days=365):
+                self.add_error("securite_expiration", "Choisissez une date dans moins d’un an (règle de la norme).")
+        if donnees.get("securite_contact") and not expiration:
+            self.add_error("securite_expiration",
+                           "Indiquez jusqu’à quand ce contact est valable : sans cette date, il n’est pas publié.")
         return donnees
 
 
