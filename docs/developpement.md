@@ -35,7 +35,8 @@ scripts/check_deploy.sh
 ```
 
 Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
-`e2e/hors_connexion.js`. Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
+`e2e/hors_connexion.js`. Tablette partagée (« Quitter » sans réseau, date limite, pointage d'une collègue) : en-tête de
+`e2e/tablette_partagee.js` (données fictives préparées par `e2e/tablette_partagee_donnees.py`). Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
 `e2e/menu_tablette.js`. Contrôle axe de 15 pages à 1280 et 800 px : `e2e/accessibilite.js` (session préparée par
 `e2e/session_demo.py`).
 
