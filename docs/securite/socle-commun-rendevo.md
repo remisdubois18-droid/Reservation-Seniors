@@ -104,6 +104,9 @@ Contrôles de Seniors absents de Rendevo, à reprendre là-bas par son propriét
   l'application).
 - `upgrade.sh` : `check --deploy --fail-level ERROR`.
 - Longueur de la clé de chiffrement vérifiée au démarrage, pas seulement au premier usage.
+- Cause de chaque panne de l'annuaire et du compte Microsoft (serveur, classe et message de l'exception, sans
+  mot de passe, secret ni jeton) écrite dans le journal du serveur « seniors.auth » (`core/logs.py`, constat
+  COD-07).
 - Tests de chaque refus de la vérification du jeton Microsoft et du document de découverte, jeu de signatures RSA
   connu (Wycheproof) et valeurs connues du chiffrement (`accounts/tests/test_oidc_refus.py`,
   `core/tests/test_chiffrement.py`, voir `cryptographie.md`) : les fonctions sont les mêmes dans Rendevo.

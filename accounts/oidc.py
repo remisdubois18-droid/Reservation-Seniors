@@ -3,8 +3,10 @@
 Conception reprise de Rendevo (accounts/oidc.py), dont les contrôles sont repris ici (constat COD-02
 de l'audit du 21 décembre 2026) :
 - bibliothèque standard uniquement (aucune dépendance de plus) ;
-- aucune lecture ni écriture en base, aucun journal : on renvoie un `Resultat`. Retrouver le compte, journaliser
-  et connecter est le travail de accounts/views.py ;
+- aucune lecture ni écriture en base, aucun journal de l'application : on renvoie un `Resultat`. Retrouver le
+  compte, journaliser et connecter est le travail de accounts/views.py. Seule la cause technique d'une panne
+  (classe et message de l'exception, sans secret ni jeton) est écrite dans le journal du serveur, « seniors.auth »
+  (constat COD-07) ;
 - `echanger` ne lève jamais d'exception ; tout ce qui n'est pas prévu est un refus ;
 - flux « code d'autorisation » avec PKCE (S256), `state` et `nonce` à usage unique gardés en session ;
 - réglages vérifiés : émetteur propre au locataire de la collectivité, jamais les adresses communes ni le locataire
@@ -41,6 +43,8 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.urls import reverse
 from django.views.decorators.debug import sensitive_variables
+
+from core.logs import noter_panne
 
 DELAI = 5
 TAILLE_MAX = 1_000_000
@@ -369,7 +373,8 @@ def adresse_autorisation(tentative):
     try:
         config = _config_utilisable()
         doc = _decouverte(config)
-    except Exception:  # noqa: BLE001 — refus fermé
+    except Exception as erreur:  # noqa: BLE001 — refus fermé
+        _panne("départ", erreur)
         return None
     defi = base64.urlsafe_b64encode(hashlib.sha256(tentative["verifieur"].encode("ascii")).digest()).rstrip(b"=")
     parametres = {
@@ -531,6 +536,12 @@ def _preuve_mfa(charge, tentative, maintenant=None):
     return isinstance(amr, list) and "mfa" in [m for m in amr if isinstance(m, str)]
 
 
+@sensitive_variables("secrets")
+def _panne(operation, erreur, *secrets):
+    """Cause d'un passage en « indisponible » dans le journal du serveur, secret client et code masqués."""
+    noter_panne("microsoft", operation, erreur, secrets=(_texte("SENIORS_OIDC_CLIENT_SECRET"), *secrets))
+
+
 @sensitive_variables("code", "reponse", "tentative")
 def echanger(code, state, tentative):
     """Retour du fournisseur : renvoie un Resultat (jamais d'exception)."""
@@ -553,7 +564,8 @@ def echanger(code, state, tentative):
         doc = _decouverte(config)
     except FournisseurIncoherent as erreur:
         return Resultat(MAL_CONFIGURE, detail=str(erreur)[:20])
-    except Exception:  # noqa: BLE001
+    except Exception as erreur:  # noqa: BLE001
+        _panne("découverte", erreur)
         return Resultat(INDISPONIBLE, detail="reseau")
     try:
         reponse = http_post_form(
@@ -567,9 +579,11 @@ def echanger(code, state, tentative):
                 "code_verifier": tentative["verifieur"],
             },
         )
-    except Exception:  # noqa: BLE001
+    except Exception as erreur:  # noqa: BLE001
+        _panne("échange du code", erreur, code, tentative.get("verifieur"))
         return Resultat(INDISPONIBLE, detail="reseau")
     if not isinstance(reponse, dict):
+        noter_panne("microsoft", "échange du code", detail=f"réponse inattendue ({type(reponse).__name__})")
         return Resultat(INDISPONIBLE, detail="reponse")
     if "error" in reponse:
         if reponse["error"] in ("invalid_client", "unauthorized_client"):
@@ -581,7 +595,8 @@ def echanger(code, state, tentative):
         return Resultat(JETON_INVALIDE, detail=str(erreur)[:20])
     except FournisseurIncoherent as erreur:
         return Resultat(MAL_CONFIGURE, detail=str(erreur)[:20])
-    except Exception:  # noqa: BLE001
+    except Exception as erreur:  # noqa: BLE001
+        _panne("clés de signature", erreur)
         return Resultat(INDISPONIBLE, detail="cles")
     return Resultat(
         OK,

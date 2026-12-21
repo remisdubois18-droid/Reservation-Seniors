@@ -3,8 +3,10 @@
 Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - la bibliothèque ldap3 n'est importée qu'ici, au moment d'un échange : fonction désactivée
   (SENIORS_LDAP_URI vide) = ldap3 jamais chargée ;
-- aucune lecture ni écriture en base, aucun journal : on reçoit des chaînes, on renvoie un `Resultat`.
-  Compter les échecs, verrouiller et journaliser est le travail de accounts/services.py ;
+- aucune lecture ni écriture en base, aucun journal de l'application : on reçoit des chaînes, on renvoie un
+  `Resultat`. Compter les échecs, verrouiller et journaliser est le travail de accounts/services.py. Seule la cause
+  technique d'une panne (serveur, classe et message de l'exception, sans mot de passe) est écrite dans le journal du
+  serveur, « seniors.auth » (constat COD-07) ;
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
 - un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
   seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
@@ -33,6 +35,8 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
+
+from core.logs import noter_panne
 
 DELAI = 3  # secondes
 DELAI_DIAGNOSTIC = 10  # secondes : le décompte des comptes d'un groupe peut être plus long qu'une connexion
@@ -189,15 +193,21 @@ def _serveur(uri):
     )
 
 
-def _sur_le_premier_qui_repond(operation):
+@sensitive_variables("secrets")
+def _sur_le_premier_qui_repond(operation, operation_nom="recherche", secrets=()):
     """operation(serveur) sur le premier serveur qui répond ; le suivant seulement si le réseau ou le certificat fait
-    défaut (exception). Une réponse de l'annuaire, même un refus, est définitive. Dernière exception relancée."""
+    défaut (exception). Une réponse de l'annuaire, même un refus, est définitive. Dernière exception relancée.
+    Chaque serveur qui ne répond pas laisse sa cause dans le journal du serveur (mots de passe masqués)."""
     erreur = None
     for uri in adresses():
         try:
             return operation(_serveur(uri))
         except Exception as probleme:  # noqa: BLE001 — réseau, TLS : serveur suivant
             erreur = probleme
+            noter_panne(
+                "annuaire", f"{operation_nom}, serveur {_hote(uri) or '?'}", probleme,
+                secrets=(settings.SENIORS_LDAP_BIND_PASSWORD, *secrets),
+            )
     raise erreur or ConnectionError("aucun serveur d'annuaire")
 
 
@@ -326,10 +336,15 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
             return Resultat(OK, trouve.identifiant, trouve.nom)
         if (agent.result or {}).get("result") == 49:
             return Resultat(MAUVAIS_MOT_DE_PASSE)
+        reponse = agent.result or {}
+        noter_panne(
+            "annuaire", f"vérification du mot de passe, serveur {str(getattr(serveur, 'host', '') or '?')[:100]}",
+            detail=f"liaison refusée, code {reponse.get('result')!r} ({str(reponse.get('description', ''))[:60]})",
+        )
         return Resultat(INDISPONIBLE)
 
     try:
-        return _sur_le_premier_qui_repond(sur)
+        return _sur_le_premier_qui_repond(sur, "vérification du mot de passe", secrets=(mot_de_passe,))
     except Exception:  # noqa: BLE001
         return Resultat(INDISPONIBLE)
 
