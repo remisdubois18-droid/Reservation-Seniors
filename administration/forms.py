@@ -220,7 +220,8 @@ class ParametresForm(forms.ModelForm):
             "conservation_participants_mois": (
                 "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
                 "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
-                "adhésion depuis cette durée est supprimée."
+                "adhésion depuis cette durée est supprimée. Si elle change, le délégué doit la changer aussi dans le "
+                "texte « Vos données personnelles »."
             ),
             "conservation_journal_mois": (
                 "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
@@ -270,6 +271,10 @@ class TexteInformationForm(forms.ModelForm):
                 "aussi ici."
             ),
         }
+
+    def clean_mention_information(self):
+        # Les navigateurs envoient les fins de ligne en « \r\n » : le texte est gardé avec des « \n » seulement.
+        return self.cleaned_data["mention_information"].replace("\r\n", "\n")
 
 
 class ModeleEmailForm(forms.ModelForm):

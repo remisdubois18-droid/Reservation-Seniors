@@ -172,3 +172,27 @@ class TexteVosDonneesParLeDpo(TestAvecHeure):
         client = self._client(creer_agent("dpo"))
         client.post(self.ADRESSE, {"mention_information": self.TEXTE})
         self.assertEqual(Parametres.charger().seuil_absences, 7)
+
+    def test_texte_inchange_envoye_par_un_navigateur_pas_note_au_journal(self):
+        client = self._client(creer_agent("dpo"))
+        texte = Parametres.charger().mention_information
+        client.post(self.ADRESSE, {"mention_information": texte.replace("\n", "\r\n")})
+        self.assertFalse(Evenement.objects.filter(action="texte_information_modifie").exists())
+        self.assertEqual(Parametres.charger().mention_information, texte)
+
+
+class MigrationDesSeancesDejaAnonymisees(TestAvecHeure):
+    def test_motif_efface_des_seances_qui_avaient_deja_perdu_les_noms(self):
+        import importlib
+
+        from django.apps import apps
+
+        migration = importlib.import_module("core.migrations.0030_effacer_motifs_seances_anonymisees")
+        deja = creer_seance(date=dt.date(2024, 6, 4), statut=Seance.Statut.ANNULEE,
+                            motif_annulation="Intervenante malade", anonymisee_le=self.maintenant)
+        recente = creer_seance(date=dt.date(2026, 6, 2), statut=Seance.Statut.ANNULEE,
+                               motif_annulation="Salle indisponible")
+        migration.effacer(apps, None)
+        deja.refresh_from_db()
+        recente.refresh_from_db()
+        self.assertEqual((deja.motif_annulation, recente.motif_annulation), ("", "Salle indisponible"))

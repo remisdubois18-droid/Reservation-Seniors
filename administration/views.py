@@ -492,7 +492,10 @@ def parametres(request):
     form = ParametresForm(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
         changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
-        form.save()
+        # Seulement les réglages de ce formulaire : le texte « Vos données personnelles », réglé à part par le DPO,
+        # n'est jamais réécrit avec une copie lue au début de la requête.
+        form.save(commit=False)
+        instance.save(update_fields=[*ParametresForm.Meta.fields, "modifie_le"])
         if changes:
             journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés", details=changes)
         messages.success(request, "Paramètres enregistrés.")
@@ -515,9 +518,10 @@ def texte_information(request):
     lui-même (profil DPO, droit « Données personnelles ») ou par l'administrateur."""
     _section(request)
     instance = Parametres.charger()
+    avant = instance.mention_information
     form = TexteInformationForm(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
-        if form.has_changed():
+        if form.cleaned_data["mention_information"] != avant:
             form.save(commit=False)
             instance.save(update_fields=["mention_information", "modifie_le"])  # sans toucher aux autres réglages
             journal.noter(request, C.RGPD, "texte_information_modifie", "Texte « Vos données personnelles » modifié",

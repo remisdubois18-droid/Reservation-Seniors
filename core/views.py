@@ -60,7 +60,8 @@ def blocs_mention(texte):
 
 def confidentialite(request):
     """Mention d'information des participants (RGPD), sans compte : lien en bas des e-mails et de la page
-    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé dans les paramètres."""
+    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé par le
+    délégué à la protection des données (administration/views.py, texte_information)."""
     from core.models import Parametres
 
     parametres = Parametres.charger()
