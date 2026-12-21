@@ -18,6 +18,11 @@
     {% include "core/_champ.html" with champ=form.reseau_collectivite %}
     <p class="small">L’application voit votre poste avec l’adresse <b>{{ mon_adresse|default:"inconnue" }}</b>. Si cette adresse est celle de tous les postes de la mairie, c’est la bonne plage ; si c’est celle du frontal de la DSI, il faut d’abord régler le frontal (la DSI).</p>
     {% if not plages %}<p class="small">Aucune plage : un profil dont la double authentification est facultative ne se connecte sans code que depuis une tablette reconnue.</p>{% endif %}</div>
+  {% if annuaire %}<div class="card pad-lg mb20"><h2 class="h2">Verrouillage de l’annuaire de la collectivité</h2>
+    <p class="small">Pour que l’application ne fasse jamais verrouiller le compte Windows d’un collègue, indiquez la règle de verrouillage de l’annuaire, donnée par la DSI.</p>
+    {% include "core/_champ.html" with champ=form.annuaire_seuil_verrouillage %}
+    {% include "core/_champ.html" with champ=form.annuaire_fenetre_verrouillage %}
+    <p class="small">Règle appliquée : après {{ essais_annuaire }} mot{{ essais_annuaire|pluriel:",s" }} de passe faux, l’accès par l’annuaire est suspendu {{ minutes_annuaire }} minutes, sur tous les appareils.{% if form.instance.annuaire_seuil_verrouillage is None %} La règle de l’annuaire n’est pas encore indiquée : la règle par défaut s’applique.{% endif %}</p></div>{% endif %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:parametres' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

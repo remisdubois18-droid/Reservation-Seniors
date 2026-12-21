@@ -31,6 +31,10 @@ FENETRE_IP = dt.timedelta(minutes=15)
 # « Mot de passe oublié » : au-delà de ce nombre de demandes depuis une même adresse en 15 minutes (toutes comptées,
 # pour un compte ou non), plus aucun lien ne part ; la page répond pareil.
 DEMANDES_MOT_DE_PASSE_PAR_IP = 10
+# Connexion par le compte Microsoft (comme Rendevo) : départs ET retours comptés par adresse (un départ et un retour
+# par connexion : 40 connexions par quart d'heure depuis une même adresse, celle de la mairie comprise). Ferme les
+# rejeux en série du retour.
+ESSAIS_MICROSOFT_PAR_IP = 80
 
 
 def client_ip(request):

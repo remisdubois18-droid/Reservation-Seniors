@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts import activation
-from accounts.services import debloquer, est_suspendu, reinitialiser_double_authentification
+from accounts.services import annuaire_bloque, debloquer, fin_suspension, reinitialiser_double_authentification
 from administration.forms import (
     DUREES_CONSERVATION,
     AnnulationParLienForm,
@@ -199,7 +199,18 @@ def accueil(request):
         # l'administrateur), jamais aux autres comptes.
         "conservation_a_regler": conservation.reglages_manquants(reglages) if d.peut_gerer_donnees_personnelles()
         else [],
+        "rappel_verrouillage_annuaire": _rappel_verrouillage_annuaire(request.user),
     })
+
+
+def _rappel_verrouillage_annuaire(agent):
+    """Rappel à l'administrateur : connexion par l'annuaire réglée, règle de verrouillage de l'annuaire pas encore
+    indiquée (« Sécurité des connexions »)."""
+    from accounts import directory
+    from core.permissions import est_administrateur
+
+    return (est_administrateur(agent) and directory.est_active()
+            and Parametres.charger().annuaire_seuil_verrouillage is None)
 
 
 def _rappel_annuaire_en_clair(d):
@@ -286,7 +297,8 @@ def compte(request, uuid):
         "voir_comme_refus": _refus_voir_comme(request.user, agent),
         "refus_gestion": refus_gestion(request.user, agent),
         "sessions_ouvertes": sessions.sessions_ouvertes(agent),
-        "suspendu": est_suspendu(agent),
+        "suspendu": fin_suspension(agent),
+        "suspendu_annuaire": annuaire_bloque(agent),
         "activation_limite": activation.limite(agent) if activation.ouverte(agent) else None,
     })
 
@@ -366,7 +378,8 @@ ACTIONS_COMPTE = {
                         "connecter de nouveau. Ses appareils ne sont plus reconnus.", "Oui, fermer les sessions",
                         "logout"),
     "debloquer": ("Débloquer ce compte ?", "Les essais de connexion faux sont remis à zéro : la personne peut se "
-                  "connecter tout de suite.", "Oui, débloquer", "check"),
+                  "connecter tout de suite. Compte de l’annuaire : un seul essai lui est rendu, pour que son compte "
+                  "Windows ne soit pas verrouillé.", "Oui, débloquer", "check"),
     "reactiver": ("Réactiver ce compte ?", "La personne pourra de nouveau se connecter.", "Oui, réactiver", "check"),
 }
 

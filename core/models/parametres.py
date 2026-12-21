@@ -272,6 +272,14 @@ class Parametres(models.Model):
         "adresse qui reçoit les alertes de sécurité", blank=True, default="", db_default="")
     reseau_collectivite = models.TextField(
         "plages d’adresses du réseau de la collectivité", blank=True, default="", db_default="", max_length=2000)
+    # Politique de verrouillage de l'annuaire de la collectivité (à demander à la DSI), réglée par l'administrateur
+    # seul : seuil (nombre de mots de passe faux avant que l'annuaire verrouille le compte Windows ; 0 = jamais) et
+    # durée de sa fenêtre en minutes. L'application en tire son propre budget (accounts/services.py,
+    # politique_annuaire). Vide : 3 essais, puis 30 minutes de suspension, et un rappel aux administrateurs.
+    annuaire_seuil_verrouillage = models.PositiveSmallIntegerField(
+        "seuil de verrouillage de l’annuaire", null=True, blank=True)
+    annuaire_fenetre_verrouillage = models.PositiveSmallIntegerField(
+        "durée du verrouillage de l’annuaire (minutes)", null=True, blank=True)
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)
