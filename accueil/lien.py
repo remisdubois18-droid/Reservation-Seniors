@@ -1,9 +1,9 @@
 """Pages publiques (sans compte) du lien de pointage d'un intervenant extérieur : /pointage/<jeton>/.
 
 Mêmes protections que la page d'annulation des participants : jeton de 256 bits, essais de jetons faux limités par
-adresse IP (compteur séparé), formulaires protégés contre la falsification de requête, ni cache ni référent ni
-indexation, jeton masqué dans les journaux. Seulement les séances du jour des activités de l'intervenant, et les
-prénoms et noms de leurs inscrits.
+adresse IP (compteur séparé ; un lien valable fonctionne toujours), formulaires protégés contre la falsification de
+requête, ni cache ni référent ni indexation, jeton masqué dans les journaux. Seulement les séances du jour des
+activités de l'intervenant, et les prénoms et noms de leurs inscrits.
 """
 
 import uuid as uuid_module
@@ -25,13 +25,16 @@ def _rendu(request, gabarit, contexte, status=200):
     return reponse
 
 
-def _intervenant(request, jeton):
+def _intervenant(request, jeton, noter_utilisation=False):
     """(intervenant, réponse d'erreur) : l'un des deux est None."""
-    if security.ip_bloquee(request.client_ip, POINTAGE):
-        return None, _rendu(request, "accueil/lien/invalide.html", {"trop_d_essais": True}, status=429)
-    intervenant = lien_pointage.intervenant_du_jeton(jeton)
+    # Jeton cherché d'abord : un lien valable fonctionne toujours ; seuls les jetons faux sont refusés pour trop
+    # d'essais (audit du 21 décembre 2026, PUB-06).
+    intervenant = lien_pointage.intervenant_du_jeton(jeton, noter_utilisation)
     if intervenant is None:
-        security.noter_echec_ip(request.client_ip, POINTAGE)
+        reseau = security.reseau_de(request.client_ip)  # IPv6 : tout le /64 d'un abonné compte pour un
+        if security.ip_bloquee(reseau, POINTAGE):
+            return None, _rendu(request, "accueil/lien/invalide.html", {"trop_d_essais": True}, status=429)
+        security.noter_echec_ip(reseau, POINTAGE)
         return None, _rendu(request, "accueil/lien/invalide.html", {}, status=404)
     return intervenant, None
 
@@ -60,7 +63,7 @@ def _presences(request, inscrits):
 
 @require_http_methods(["GET", "POST"])
 def seance(request, jeton, uuid):
-    intervenant, erreur = _intervenant(request, jeton)
+    intervenant, erreur = _intervenant(request, jeton, noter_utilisation=True)
     if erreur:
         return erreur
     try:

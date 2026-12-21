@@ -4,16 +4,17 @@ limitée et réglable par le DPO, e-mail de confirmation après chaque annulatio
 import datetime as dt
 import importlib
 
-from django.apps import apps as django_apps
 from django.core import mail
 from django.test import Client
 
 from core.models import EmailEnFile, Evenement, Inscription, ModeleEmail, Parametres, Participant
 from core.services import emails, lien_personnel
 from core.services import inscriptions as regles
+from core.tests import fabriques
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
+    corps_envoye,
     creer_activite,
     creer_agent,
     creer_participant,
@@ -29,6 +30,14 @@ Code = ModeleEmail.Code
 
 def jeton_de(adresse):
     return adresse.split("/")[2]
+
+
+def historiques(migration):
+    """Modèles de l'application tels qu'ils étaient juste après `migration`."""
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    return MigrationExecutor(connection).loader.project_state(("core", migration)).apps
 
 
 class JetonEchangeContreUneSession(TestAvecHeure):
@@ -109,7 +118,9 @@ class JetonEchangeContreUneSession(TestAvecHeure):
     def test_jetons_faux_toujours_limites(self):
         for _ in range(20):
             self.client.get("/annuler/" + "b" * 43 + "/")
-        self.assertContains(self.client.get(lien_envoye(self.marie)), "Trop d’essais", status_code=429)
+        self.assertContains(self.client.get("/annuler/" + "c" * 43 + "/"), "Trop d’essais", status_code=429)
+        # Audit du 21 décembre 2026 (PUB-06) : un lien valable s'ouvre toujours, même depuis cette adresse.
+        self.assertRedirects(self.client.get(lien_envoye(self.marie)), "/annuler/", fetch_redirect_response=False)
 
 
 class DureeDeValidite(TestAvecHeure):
@@ -121,8 +132,9 @@ class DureeDeValidite(TestAvecHeure):
 
     def lien_de_l_email(self):
         email = EmailEnFile.objects.filter(participant=self.marie, est_copie=False).latest("id")
-        debut = email.corps.index("/annuler/")
-        return email.corps[debut:email.corps.index("\n", debut)]
+        corps = corps_envoye(email)  # le lien est mis au moment de l'envoi
+        debut = corps.index("/annuler/")
+        return corps[debut:corps.index("\n", debut)]
 
     def test_trente_jours_apres_la_derniere_seance_citee(self):
         premiere = creer_seance(self.gym, date=dt.date(2026, 11, 12))
@@ -178,7 +190,8 @@ class DureeDeValidite(TestAvecHeure):
         lien = self.lien_de_l_email()
         self.regler_heure(2026, 11, 20, 9, 0)
         lien_personnel.changer_duree(5)
-        self.assertNotIn(jeton_de(lien), Participant.objects.values_list("jeton_annulation", flat=True))
+        self.assertNotIn(lien_personnel.empreinte(jeton_de(lien)),
+                         Participant.objects.values_list("lien_empreinte", flat=True))
 
     def test_les_autres_reglages_n_ecrasent_pas_la_duree(self):
         perimes = Parametres.charger()  # chargés par un autre écran avant le changement
@@ -195,7 +208,7 @@ class DureeDeValidite(TestAvecHeure):
         self.assertIsNone(lien_personnel.pour_un_email(self.marie, dt.date(2026, 11, 12)))
         self.assertIsNone(lien_personnel.jeton_actuel(Participant.objects.get(pk=self.marie.pk)))
         fiche = Participant.objects.get(pk=self.marie.pk)
-        self.assertEqual((fiche.jeton_annulation, fiche.lien_derniere_seance), (None, None))
+        self.assertEqual((fiche.lien_sel, fiche.lien_empreinte, fiche.lien_derniere_seance), (None, None, None))
 
     def test_lien_remplace_pendant_la_preparation_de_l_e_mail(self):
         from unittest import mock
@@ -203,7 +216,7 @@ class DureeDeValidite(TestAvecHeure):
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
         lue = Participant.objects.get(pk=self.marie.pk)  # lecture faite juste avant que le lien soit remplacé
         lien_personnel.rendre_inutilisable(self.marie)
-        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        nouveau = Participant.objects.get(pk=self.marie.pk).lien_empreinte
         vraie = Participant.objects.get(pk=self.marie.pk)
         with mock.patch("core.services.lien_personnel.Participant.objects.only") as only:
             only.return_value.get.side_effect = [lue, vraie]
@@ -241,31 +254,36 @@ class DureeDeValidite(TestAvecHeure):
         perimee = Participant.objects.get(pk=self.marie.pk)  # chargée par la tâche des rappels
         fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": "marie.dupond@exemple.fr"})
         email = emails.mettre_en_file(perimee, seance, Code.RAPPEL_SEANCE)
-        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        nouveau = fabriques.jeton_de(self.marie)
         self.assertEqual(email.destinataire, "marie.dupond@exemple.fr")  # jamais l'ancienne adresse avec le lien
-        self.assertIn(nouveau, email.corps)
+        self.assertIn(nouveau, corps_envoye(email))
 
     def test_adresse_corrigee_les_e_mails_en_echec_gardent_l_ancien_lien(self):
         from core.services import participants as fiches
 
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
-        ancien = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        ancien = fabriques.jeton_de(self.marie)
         EmailEnFile.objects.update(statut=EmailEnFile.Statut.ECHEC)
         fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": "marie.dupond@exemple.fr"})
         echec = EmailEnFile.objects.get()
         self.assertEqual(echec.destinataire, "marie@exemple.fr")
-        self.assertIn(ancien, echec.corps)
+        # Renvoyé à l'ancienne adresse, il ne porte ni l'ancien lien (inutilisable) ni le nouveau.
+        self.assertEqual(echec.lien_empreinte, lien_personnel.empreinte(ancien))
+        self.assertNotIn(fabriques.jeton_de(self.marie), corps_envoye(echec))
+        self.assertIn(emails.LIEN_REMPLACE, corps_envoye(echec))
         self.assertEqual(Client().get(f"/annuler/{ancien}/").status_code, 404)
 
     def test_lien_rendu_inutilisable_aussi_dans_les_e_mails_a_renvoyer(self):
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
         EmailEnFile.objects.update(statut=EmailEnFile.Statut.ECHEC)
         _, nouveau = lien_personnel.rendre_inutilisable(self.marie)
-        self.assertIn(nouveau, EmailEnFile.objects.get().corps)
+        self.assertEqual(EmailEnFile.objects.get().lien_empreinte, nouveau)
+        self.assertIn(fabriques.jeton_de(self.marie), corps_envoye(EmailEnFile.objects.get()))
 
     def test_jeton_jamais_envoye_ne_fonctionne_pas(self):
-        self.assertIsNotNone(self.marie.jeton_annulation)
-        self.assertEqual(Client().get(f"/annuler/{self.marie.jeton_annulation}/").status_code, 404)
+        jeton = emails.jeton_annulation(self.marie)
+        self.assertIsNotNone(jeton)
+        self.assertEqual(Client().get(f"/annuler/{jeton}/").status_code, 404)
 
     def test_e_mail_sans_le_lien_ne_prolonge_rien(self):
         ModeleEmail.objects.filter(code=Code.INSCRIPTION_CONFIRMEE).update(corps="Bonjour {prenom}")
@@ -336,7 +354,13 @@ class DureeDeValidite(TestAvecHeure):
         inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 26)), statut=S.EN_ATTENTE)
         sans_inscription = creer_participant(email="jean@exemple.fr")
         ModeleEmail.objects.filter(code=Code.ANNULATION_PAR_LIEN).delete()
-        migration.remplir(django_apps, None)
+        # Modèles tels qu'ils étaient à cette migration (le jeton en clair, dont la colonne vidée reste en base).
+        anciens = historiques("0038_lien_personnel_limite")
+        anciens.get_model("core", "Participant").objects.update(jeton_annulation=None)
+        for fiche in (self.marie, sans_inscription):
+            anciens.get_model("core", "Participant").objects.filter(pk=fiche.pk).update(
+                jeton_annulation=f"{fiche.pk:x}".rjust(43, "j"))
+        migration.remplir(anciens, None)
         self.assertEqual(Participant.objects.get(pk=self.marie.pk).lien_derniere_seance, dt.date(2026, 11, 26))
         self.assertIsNone(Participant.objects.get(pk=sans_inscription.pk).lien_derniere_seance)
         self.assertTrue(ModeleEmail.objects.filter(code=Code.ANNULATION_PAR_LIEN).exists())

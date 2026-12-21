@@ -1,10 +1,11 @@
 """Page publique (sans compte) où une personne annule sa venue avec le lien personnel de ses e-mails.
 
-Sécurité : jeton aléatoire de 256 bits, à durée limitée, échangé contre une session à l'ouverture puis retiré de
-l'adresse (core/services/lien_personnel.py) ; essais de jetons faux limités par adresse IP (compteur séparé de celui
-de la connexion) ; aucune annulation sur un simple affichage (les logiciels de messagerie ouvrent parfois les liens
-d'eux-mêmes) : il faut confirmer par un formulaire protégé contre la falsification de requête. Ni cache, ni
-indexation ; seule l'origine du site sert de référent ; jeton masqué dans les journaux (core/logs.py).
+Sécurité : jeton de 256 bits (seule son empreinte est en base), à durée limitée, échangé contre une session à
+l'ouverture puis retiré de l'adresse (core/services/lien_personnel.py) ; essais de jetons faux limités par adresse IP
+(compteur séparé de celui de la connexion ; un lien valable s'ouvre toujours) ; aucune annulation sur un simple
+affichage (les logiciels de messagerie ouvrent parfois les liens d'eux-mêmes) : il faut confirmer par un formulaire
+protégé contre la falsification de requête. Ni cache, ni indexation ; seule l'origine du site sert de référent ; jeton
+masqué dans les journaux (core/logs.py).
 """
 
 import uuid as uuid_module
@@ -43,12 +44,16 @@ def _uuid(valeur):
 
 
 def _ouvrir(request, jeton, suite):
-    if security.ip_bloquee(request.client_ip, ANNULATION):
-        return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
+    # Le jeton est cherché d'abord : un lien valable s'ouvre toujours, même depuis une adresse IP qui a essayé trop de
+    # jetons faux (réseau de la mairie, box partagée…). Seuls les jetons faux sont refusés pour trop d'essais ; le
+    # volume des requêtes reste limité par nginx (audit du 21 décembre 2026, PUB-06).
     participant = lien_personnel.participant_du_jeton(jeton)
     if participant is None:
+        reseau = security.reseau_de(request.client_ip)  # IPv6 : tout le /64 d'un abonné compte pour un
+        if security.ip_bloquee(reseau, ANNULATION):
+            return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
         # Même réponse pour un lien inconnu, remplacé ou expiré : rien n'est révélé.
-        security.noter_echec_ip(request.client_ip, ANNULATION)
+        security.noter_echec_ip(reseau, ANNULATION)
         return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
     lien_personnel.ouvrir_session(request, participant)
     return redirect(suite)

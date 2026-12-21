@@ -273,7 +273,8 @@ class TentativeConnexion(models.Model):
     le = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
-        indexes = [models.Index(fields=["ip", "le"])]
+        # Recherche des essais récents d'une adresse pour un objet (core/security.py).
+        indexes = [models.Index(fields=["ip", "objet", "le"], name="core_tentat_ip_objet_le")]
 
 
 class SessionAgent(models.Model):

@@ -31,11 +31,13 @@ NOTES_DE_TRAVAIL = re.compile(
 
 class PiedDePage(TestCase):
     @override_settings(SENIORS_LICENSEE_NAME="Ville de Montluçon")
-    def test_version_et_collectivite_seulement(self):
+    def test_collectivite_seulement_sans_la_version(self):
+        # Audit du 21 décembre 2026 (PUB-07) : la page de connexion ne dit pas quelle version tourne.
         page = Client().get(reverse("accounts:login")).content.decode()
         pied = re.search(r'<footer class="pied">(.*?)</footer>', page, re.S).group(1)
-        self.assertEqual(pied, f"Usage interne · Activités Seniors {settings.SENIORS_VERSION} · Ville de Montluçon · "
+        self.assertEqual(pied, "Usage interne · Activités Seniors · Ville de Montluçon · "
                                '<a href="/accessibilite/">Accessibilité : non conforme</a>')
+        self.assertNotIn(settings.SENIORS_VERSION, page)
 
 
 class SansNotesDeTravail(TestCase):

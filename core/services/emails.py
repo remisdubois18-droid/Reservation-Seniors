@@ -53,6 +53,9 @@ AIDE_REPERES = {
     "annulation": "phrase avec le lien personnel pour annuler sa venue, sans compte",
 }
 _REPERE = re.compile(r"\{(\w+)\}")
+# E-mails du lien de pointage d'un intervenant extérieur, et alerte au service (core/services/lien_pointage.py).
+CODE_LIEN_POINTAGE = "lien_pointage"
+CODE_ALERTE_ABSENTS = "alerte_absents_lien"
 # Délais avant chaque nouvelle tentative (minutes) ; au-delà, l'e-mail est marqué en échec définitif.
 DELAIS_MINUTES = (5, 15, 60, 180, 720)
 DELAI_RAPPEL_PAR_DEFAUT = 48  # deux jours avant : une annulation après le rappel n'est pas tardive
@@ -101,14 +104,15 @@ def objet(texte, valeurs):
 
 
 def jeton_annulation(participant):
-    """Jeton actuel du lien personnel (créé s'il manque). Pour un e-mail, mettre_en_file passe d'abord par
-    lien_personnel.pour_un_email, qui fixe sa durée de validité et remplace un lien expiré."""
+    """Jeton actuel du lien personnel (créé s'il manque), refabriqué : il n'est jamais gardé en base. Pour un e-mail,
+    mettre_en_file passe par lien_personnel.pour_un_email, qui fixe sa durée de validité et remplace un lien expiré ;
+    le lien n'est mis dans le texte qu'au moment de l'envoi."""
     return lien_personnel.jeton_actuel(participant)
 
 
 def lien_annulation(participant):
-    """Adresse à mettre dans l'e-mail : elle ouvre la page de la personne puis redirige vers une adresse sans jeton."""
-    return settings.SENIORS_SITE_URL + reverse("annulation:ouvrir", args=[jeton_annulation(participant)])
+    """Adresse du lien personnel : elle ouvre la page de la personne puis redirige vers une adresse sans jeton."""
+    return lien_personnel.adresse(jeton_annulation(participant))
 
 
 def lien_actif(participant, parametres):
@@ -117,9 +121,11 @@ def lien_actif(participant, parametres):
 
 def phrase_annulation(participant, parametres):
     if lien_actif(participant, parametres):
+        # Le repère LIEN est remplacé par le lien au moment de l'envoi (corps_a_envoyer) : le texte gardé dans la
+        # file, et montré dans le suivi, ne contient jamais le jeton (audit du 21 décembre 2026, PUB-05).
         return (
             "Vous ne pourrez pas venir ? Prévenez-nous avec votre lien personnel, sans compte ni mot de passe :\n"
-            f"{lien_annulation(participant)}\nVotre place pourra être proposée à une autre personne."
+            f"{LIEN}\nVotre place pourra être proposée à une autre personne."
         )
     return f"Vous ne pourrez pas venir ? Merci de prévenir le {parametres.nom_service} au plus vite."
 
@@ -145,6 +151,12 @@ def pied_donnees():
     return (f"\n\n—\n{contact + chr(10) if contact else ''}"
             f"Vos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}")
 
+
+# Repère du lien personnel dans le texte gardé (le même que pour les e-mails aux collègues) ; à l'envoi, le lien
+# lui-même, ou LIEN_REMPLACE si la fiche a reçu un autre lien depuis.
+LIEN = emails_agents.LIEN
+LIEN_REMPLACE = "(ce lien a été remplacé depuis : votre prochain e-mail contiendra le nouveau ; vous pouvez aussi " \
+                "prévenir le service)"
 
 # La copie au service ne reproduit pas le lien personnel : quiconque lit la boîte du service pourrait sinon annuler
 # la venue de la personne en son nom.
@@ -198,9 +210,10 @@ def mettre_en_file(participant, seance, code, *, modele=None, derniere_seance=No
     if not participant.email or not modele.actif or participant.limitee_le is not None:
         return None  # utilisation des données limitée (core/services/limitation.py) : aucun e-mail
     parametres = Parametres.charger()
+    empreinte = ""
     if "{annulation}" in modele.corps + modele.sujet and lien_actif(participant, parametres):
-        # Adresse et jeton relus ensemble : une adresse corrigée entre-temps ne reçoit jamais le nouveau lien.
-        lien_personnel.pour_un_email(participant, derniere_seance or seance.date)
+        # Adresse et lien relus ensemble : une adresse corrigée entre-temps ne reçoit jamais le nouveau lien.
+        empreinte = lien_personnel.pour_un_email(participant, derniere_seance or seance.date) or ""
         if not participant.email:
             return None
     donnees = valeurs(participant, seance, modele, **extra)
@@ -210,8 +223,9 @@ def mettre_en_file(participant, seance, code, *, modele=None, derniere_seance=No
     email = EmailEnFile.objects.create(
         destinataire=participant.email,
         copie="" if avec_lien else copie,
-        sujet=objet(modele.sujet, donnees),
+        sujet=objet(modele.sujet, {**donnees, "annulation": ""}),  # jamais de lien dans l'objet
         corps=remplacer(modele.corps, donnees) + pied_donnees(),
+        lien_empreinte=empreinte if avec_lien else "",
         **commun,
     )
     if copie and avec_lien:
@@ -406,7 +420,29 @@ def _encore_utile(message):
         return rappel_encore_utile(message)
     if emails_automatiques.est_automatique(message.code):
         return emails_automatiques.encore_utile(message)
+    if message.code == CODE_LIEN_POINTAGE:
+        from core.services import lien_pointage
+
+        return lien_pointage.encore_utile(message)
     return True
+
+
+def corps_a_envoyer(message):
+    """Texte envoyé : celui de la file, avec le lien personnel fabriqué à l'instant (jamais enregistré)."""
+    if emails_agents.est_pour_agent(message.code):
+        return emails_agents.corps_a_envoyer(message)
+    if LIEN not in message.corps or message.est_copie:
+        return message.corps
+    if not message.lien_empreinte:
+        # Texte masqué sans lien connu (e-mail préparé avant le passage aux empreintes, puis renvoyé).
+        return message.corps.replace(LIEN, LIEN_REMPLACE)
+    from core.services import lien_pointage  # import tardif : lien_pointage dépend des règles d'inscription
+
+    if message.code == CODE_LIEN_POINTAGE:
+        lien = lien_pointage.adresse_pour_envoi(message)
+    else:
+        lien = lien_personnel.adresse_pour_envoi(message)
+    return message.corps.replace(LIEN, lien or LIEN_REMPLACE)
 
 
 def envoyer_file(limite=100):
@@ -429,8 +465,8 @@ def envoyer_file(limite=100):
                 continue
             courriel = EmailMessage(
                 subject=message.sujet,
-                # E-mail à un collègue : lien personnel fabriqué à l'instant, jamais enregistré.
-                body=emails_agents.corps_a_envoyer(message),
+                # Lien personnel fabriqué à l'instant, jamais enregistré.
+                body=corps_a_envoyer(message),
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 to=[message.destinataire],
                 cc=[message.copie] if message.copie else [],
@@ -443,6 +479,7 @@ def envoyer_file(limite=100):
                 message.derniere_erreur = resume_erreur(erreur)[:250]
                 if message.tentatives > len(DELAIS_MINUTES):
                     message.statut = EmailEnFile.Statut.ECHEC
+                    message.corps = masquer_liens(message.corps)  # un lien encore en clair (ancien e-mail)
                     abandons += 1
                     logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
                     if message.est_copie:
@@ -461,7 +498,7 @@ def envoyer_file(limite=100):
                                       f"({_libelle(message.code)}) : "
                                       f"{explication_erreur(message.derniere_erreur)[1]}",
                                       cible_agent=message.agent)
-                    elif message.code == "rappel_renouvellement":
+                    elif message.code in ("rappel_renouvellement", CODE_ALERTE_ABSENTS):
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "
                                       f"({_libelle(message.code)}) : vérifier l’adresse {message.destinataire}")
@@ -480,6 +517,9 @@ def envoyer_file(limite=100):
                 message.statut = EmailEnFile.Statut.ENVOYE
                 message.envoye_le = timeutils.now()
                 message.derniere_erreur = ""
+                # Un e-mail mis en file avant le passage aux empreintes peut encore contenir un lien en clair :
+                # une fois parti, le texte gardé ne le contient plus.
+                message.corps = masquer_liens(message.corps)
                 _remis_finalement(message)
             message.save()
     return envoyes, echecs, abandons
@@ -501,9 +541,11 @@ _EXPLICATIONS = (
      "serveur de messagerie injoignable (panne ou réglage)"),
     (("SMTPDataError",), AUTRE, "message refusé par la messagerie"),
 )
-LIBELLES_CODE = {**dict(Code.choices), "lien_pointage": "Lien de pointage (intervenant extérieur)",
+LIBELLES_CODE = {**dict(Code.choices), CODE_LIEN_POINTAGE: "Lien de pointage (intervenant extérieur)",
+                 CODE_ALERTE_ABSENTS: "Pointage par lien à vérifier (au service)",
                  "rappel_renouvellement": "Rappel du renouvellement (aux collègues)", **emails_agents.LIBELLES}
-_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage|connexion/mot-de-passe)/\S*")
+# Liens personnels (jeton dans l'adresse), au début du chemin : pas le lien d'un agent vers /accueil/pointage/….
+_LIEN_PERSONNEL = re.compile(r"https?://[^/\s]+/(annuler|pointage|connexion/mot-de-passe)/\S*")
 
 
 def resume_erreur(erreur):
@@ -560,7 +602,7 @@ def peut_etre_renvoye(message):
         if not emails_automatiques.apres_la_seance(message.code):
             return False
     # E-mails aux collègues : jamais renvoyés d'ici (« Renvoyer le lien d'accès » sur la fiche du collègue).
-    return message.participant_id is not None or message.est_copie or message.code == "lien_pointage"
+    return message.participant_id is not None or message.est_copie or message.code == CODE_LIEN_POINTAGE
 
 
 def _remettre_en_file(message):

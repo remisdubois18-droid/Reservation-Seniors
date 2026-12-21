@@ -25,12 +25,14 @@ from core.services import inscriptions as regles
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
+    corps_envoye,
     creer_activite,
     creer_agent,
     creer_lieu,
     creer_participant,
     creer_seance,
     inscrire_direct,
+    jeton_de,
     lien_envoye,
     ouvrir_lien,
 )
@@ -57,9 +59,12 @@ class ConfirmationDInscription(TestAvecHeure):
         self.assertEqual(email.destinataire, "marie@exemple.fr")
         self.assertEqual(email.copie, "")  # pas de copie au service par défaut pour ce message
         self.assertIn("jeudi 19 novembre de 10h00 à 11h00, Salle 2", email.corps)
-        self.marie.refresh_from_db()
-        self.assertIn(f"/annuler/{self.marie.jeton_annulation}/", email.corps)
-        self.assertEqual(len(self.marie.jeton_annulation), 43)
+        jeton = jeton_de(self.marie)
+        self.assertEqual(len(jeton), 43)
+        # Le texte gardé dans la file ne contient que le repère ; le lien est mis au moment de l'envoi (PUB-05).
+        self.assertNotIn(jeton, email.corps)
+        self.assertIn("[lien personnel, masqué]", email.corps)
+        self.assertIn(f"/annuler/{jeton}/", corps_envoye(email))
 
     def test_pas_d_e_mail_en_liste_d_attente_ni_sans_adresse(self):
         seance = creer_seance(self.gym, capacite=1)
@@ -107,7 +112,7 @@ class RappelAvantLaSeance(TestAvecHeure):
         self.assertEqual(emails.preparer_rappels(), 1)  # 9h30 jeudi : dans les 48 h ; 10h00 : pas encore
         email = EmailEnFile.objects.get(code=Code.RAPPEL_SEANCE)
         self.assertEqual(email.sujet, "Rappel : Gym douce le jeudi 12 novembre à 9h30")
-        self.assertIn("/annuler/", email.corps)
+        self.assertIn("/annuler/", corps_envoye(email))
         self.assertEqual(emails.preparer_rappels(), 0)  # pas deux fois
         self.regler_heure(2026, 11, 10, 10, 1)
         self.assertEqual(emails.preparer_rappels(), 1)
@@ -186,7 +191,7 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
         emails.prevenir(self.marie, seance, Code.INSCRIT_DEPUIS_ATTENTE)
         personne, service = EmailEnFile.objects.order_by("id")
         self.assertEqual((personne.destinataire, personne.copie), ("marie@exemple.fr", ""))
-        self.assertIn(f"/annuler/{self.marie.jeton_annulation}/", personne.corps)
+        self.assertIn(f"/annuler/{jeton_de(self.marie)}/", corps_envoye(personne))
         self.assertEqual(service.destinataire, "seniors@exemple.fr")
         self.assertNotIn("/annuler/", service.corps)
         self.assertIn("non reproduit ici", service.corps)
@@ -216,12 +221,12 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
         inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0)))
         self.assertEqual(emails.preparer_rappels(limite=1), 1)
 
-    def test_jeton_cree_avec_la_fiche_et_jamais_efface_par_un_enregistrement(self):
+    def test_lien_jamais_efface_par_un_enregistrement(self):
         ancienne = Participant.objects.get(pk=self.marie.pk)
         jeton = emails.jeton_annulation(self.marie)
         ancienne.telephone = "0600000000"
         ancienne.save()
-        self.assertEqual(Participant.objects.get(pk=self.marie.pk).jeton_annulation, jeton)
+        self.assertEqual(jeton_de(self.marie), jeton)
 
     def test_rappel_en_file_qui_n_a_plus_lieu_d_etre(self):
         seance = creer_seance(self.gym, date=dt.date(2026, 11, 11), debut=(9, 0), fin=(10, 0))
@@ -256,7 +261,7 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
 
         from core.logs import MasquerJetons
 
-        jeton = self.marie.jeton_annulation
+        jeton = emails.jeton_annulation(self.marie)
         record = logging.LogRecord("django.request", logging.WARNING, __file__, 1, "%s: %s",
                                    ("Not Found", f"/annuler/{jeton}/"), None)
         MasquerJetons().filter(record)
@@ -275,10 +280,10 @@ class SecondeRelecture(TestAvecHeure):
     def test_adresse_corrigee_nouveau_lien(self):
         from core.services import participants as fiches
 
-        ancien = self.marie.jeton_annulation
+        ancien = lien_envoye(self.marie)
         fiches.modifier(self.agent, self.marie, {"email": "marie.dupond@exemple.fr"})
-        self.assertNotEqual(Participant.objects.get(pk=self.marie.pk).jeton_annulation, ancien)
-        self.assertEqual(Client().get(f"/annuler/{ancien}/").status_code, 404)
+        self.assertNotEqual(f"/annuler/{jeton_de(self.marie)}/", ancien)
+        self.assertEqual(Client().get(ancien).status_code, 404)
 
     def test_rappel_en_file_refait_apres_modification(self):
         lieu = creer_lieu("Salle 2")
@@ -335,25 +340,25 @@ class SecondeRelecture(TestAvecHeure):
         self.assertContains(client.get(lien_envoye(self.marie), follow=True), "Bonjour Marie")
         from accounts.services import suite_sure
 
-        self.assertIsNone(suite_sure(client.get("/").wsgi_request, f"/annuler/{self.marie.jeton_annulation}/"))
+        self.assertIsNone(suite_sure(client.get("/").wsgi_request, f"/annuler/{jeton_de(self.marie)}/"))
 
     def test_donnees_personnelles_lien_envoye_ou_non(self):
         client = Client()
         connecter(client, creer_agent("administrateur"))
         adresse = f"/administration/donnees-personnelles/{self.marie.uuid}/"
-        self.assertContains(client.get(adresse), "Aucun e-mail contenant son lien")
+        self.assertContains(client.get(adresse), "Aucun lien envoyé pour l’instant")
         seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
         emails.confirmer_inscriptions(self.marie, [inscrire_direct(self.marie, seance)])
         self.assertContains(client.get(adresse), "en cours d’envoi")
         EmailEnFile.objects.update(statut=EmailEnFile.Statut.ENVOYE)
         self.assertContains(client.get(adresse), "a reçu par e-mail un lien")
         EmailEnFile.objects.update(statut=EmailEnFile.Statut.A_ENVOYER)
-        ancien = self.marie.jeton_annulation
+        ancien = jeton_de(self.marie)
         client.post(adresse, {"action": "renouveler_lien"})
-        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        nouveau = jeton_de(self.marie)
         email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
-        self.assertNotIn(ancien, email.corps)
-        self.assertIn(nouveau, email.corps)
+        self.assertNotIn(ancien, corps_envoye(email))
+        self.assertIn(nouveau, corps_envoye(email))
 
     def test_quitter_l_attente_message_juste(self):
         attente = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 12, 1)),
@@ -421,7 +426,7 @@ class SecondeRelecture(TestAvecHeure):
         fiches.modifier(self.agent, self.marie, {"email": "marie.dupond@exemple.fr"})
         email = EmailEnFile.objects.get(code=Code.INSCRIPTION_CONFIRMEE)
         self.assertEqual(email.destinataire, "marie.dupond@exemple.fr")
-        self.assertIn(Participant.objects.get(pk=self.marie.pk).jeton_annulation, email.corps)
+        self.assertIn(jeton_de(self.marie), corps_envoye(email))
         emails.prevenir(self.marie, seance, Code.SEANCE_MODIFIEE)
         fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": ""})
         self.assertEqual(EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER).count(), 0)
@@ -433,7 +438,7 @@ class SecondeRelecture(TestAvecHeure):
         from core.views import erreur_500
 
         requete = Client().get("/").wsgi_request
-        requete.path = f"/annuler/{self.marie.jeton_annulation}/"
+        requete.path = f"/annuler/{emails.jeton_annulation(self.marie)}/"
         with mock.patch("core.models.Parametres.charger", side_effect=RuntimeError):
             reponse = erreur_500(requete)
         self.assertEqual(reponse.status_code, 500)
@@ -562,7 +567,7 @@ class AnnulationParLaPersonne(TestAvecHeure):
         self.assertContains(self.client.get(self.adresse), "Ce lien n’est plus valable", status_code=404)
         Participant.objects.filter(pk=self.marie.pk).update(actif=True)
         rgpd.anonymiser(None, Participant.objects.get(pk=self.marie.pk))
-        self.assertIsNone(Participant.objects.get(pk=self.marie.pk).jeton_annulation)
+        self.assertIsNone(Participant.objects.get(pk=self.marie.pk).lien_empreinte)
         self.assertContains(self.client.get(self.adresse), "Page expirée", status_code=403)  # session fermée
         self.assertEqual(self.client.get(self.lien).status_code, 404)
 
@@ -586,7 +591,9 @@ class LimitationDesEssais(TestCase):
         self.assertEqual(client.get(adresse).status_code, 302)
         for _ in range(20):
             client.get("/annuler/" + "b" * 43 + "/")
-        self.assertContains(client.get(adresse), "Trop d’essais", status_code=429)
+        self.assertContains(client.get("/annuler/" + "c" * 43 + "/"), "Trop d’essais", status_code=429)
+        # Un lien valable s'ouvre toujours, même depuis cette adresse (PUB-06).
+        self.assertEqual(client.get(adresse).status_code, 302)
         from core.security import ip_bloquee
 
         self.assertFalse(ip_bloquee("127.0.0.1"))  # la connexion des agents n'est pas bloquée pour autant

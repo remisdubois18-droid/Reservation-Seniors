@@ -3,9 +3,10 @@
 from django import forms
 from django.db.models import Q
 
-from core import liens, timeutils
-from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu, Niveau
+from core import liens
+from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu, Niveau, Parametres
 from core.permissions import Droits, peut_gerer_compte
+from core.services import lien_pointage
 from core.services.seances import seances_a_venir
 
 
@@ -235,7 +236,6 @@ class IntervenantForm(forms.ModelForm):
         help_texts = {
             "email": "Le lien de pointage lui est envoyé à cette adresse.",
             "activites_pointees": "Le lien ouvre le pointage des séances du jour de ces activités, et rien d’autre.",
-            "lien_valable_jusqu_au": "Après cette date, le lien ne fonctionne plus.",
         }
 
     def __init__(self, *args, base=True, lien=True, modifiables=None, **kwargs):
@@ -253,12 +253,29 @@ class IntervenantForm(forms.ModelForm):
             self.fields["activites_pointees"].queryset = actives.distinct().select_related("ensemble") \
                 .order_by("nom")
             self.fields["activites_pointees"].label_from_instance = lambda a: f"{a.nom} – {a.ensemble.nom}"
-        if "lien_valable_jusqu_au" in self.fields and not self.initial.get("lien_valable_jusqu_au"):
-            # Date de fin proposée : le 31 décembre (les adhésions vont du 1er janvier au 31 décembre).
-            self.initial["lien_valable_jusqu_au"] = timeutils.fin_annee(timeutils.today().year)
+        if "lien_valable_jusqu_au" in self.fields:
+            # Audit du 21 décembre 2026 (PUB-04) : date de fin plafonnée (durée maximale réglée par l'administrateur),
+            # durée proposée plus courte.
+            mois = Parametres.charger().lien_pointage_mois_max
+            self.fields["lien_valable_jusqu_au"].help_text = (
+                f"Après cette date, le lien ne fonctionne plus. Au plus {mois} mois après l’envoi du lien (durée "
+                "maximale réglée par l’administrateur) ; chaque envoi crée un nouveau lien."
+            )
+            if not self.initial.get("lien_valable_jusqu_au"):
+                self.initial["lien_valable_jusqu_au"] = lien_pointage.date_fin_proposee()
 
     def clean_email(self):
         return self.cleaned_data["email"].strip().lower()
+
+    def clean_lien_valable_jusqu_au(self):
+        fin = self.cleaned_data["lien_valable_jusqu_au"]
+        maximum = lien_pointage.date_fin_maximale()
+        if fin and fin > maximum and "lien_valable_jusqu_au" in self.changed_data:
+            raise forms.ValidationError(
+                f"Au plus {Parametres.charger().lien_pointage_mois_max} mois : choisissez le "
+                f"{maximum:%d/%m/%Y} au plus tard."
+            )
+        return fin
 
     def clean(self):
         donnees = super().clean()

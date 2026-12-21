@@ -99,12 +99,37 @@ def inscrire_direct(participant, seance, statut=Inscription.Statut.INSCRIT, **ex
     return Inscription.objects.create(participant=participant, seance=seance, statut=statut, **extra)
 
 
+def jeton_de(participant):
+    """Jeton du lien personnel actuel de la fiche (refabriqué : la base n'en garde que l'empreinte), ou None."""
+    from core.services import lien_personnel
+
+    return lien_personnel.jeton_de(Participant.objects.get(pk=participant.pk))
+
+
 def lien_envoye(participant, derniere_seance=None):
     """Adresse du lien personnel telle qu'un e-mail la porte, citant des séances jusqu'au `derniere_seance` (par
     défaut aujourd'hui)."""
     from core.services import lien_personnel
 
-    return f"/annuler/{lien_personnel.pour_un_email(participant, derniere_seance or timeutils.today())}/"
+    lien_personnel.pour_un_email(participant, derniere_seance or timeutils.today())
+    return f"/annuler/{jeton_de(participant)}/"
+
+
+def donner_lien_pointage(intervenant):
+    """Donne un lien de pointage à l'intervenant (sel et empreinte en base) ; renvoie le jeton."""
+    from core import jetons
+
+    sel, empreinte = jetons.nouveau(jetons.POINTAGE)
+    Intervenant.objects.filter(pk=intervenant.pk).update(pointage_sel=sel, pointage_empreinte=empreinte)
+    intervenant.pointage_sel, intervenant.pointage_empreinte = sel, empreinte
+    return jetons.jeton(sel, jetons.POINTAGE)
+
+
+def corps_envoye(message):
+    """Texte tel qu'il part (le lien personnel y est mis au moment de l'envoi)."""
+    from core.services import emails
+
+    return emails.corps_a_envoyer(message)
 
 
 def ouvrir_lien(client, participant, derniere_seance=None, **extra):

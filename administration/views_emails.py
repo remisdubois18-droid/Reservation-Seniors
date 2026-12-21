@@ -42,8 +42,10 @@ def _preparer(request, message, a_prevenir, libelles):
     elif p is not None:
         message.qui, message.adresse_visible = p.nom_affiche, d.peut_voir_coordonnees(p)
         message.fiche = d.peut_voir_fiche(p)
-    elif message.code == "lien_pointage":
+    elif message.code == services_emails.CODE_LIEN_POINTAGE:
         message.qui, message.adresse_visible = "Intervenant extérieur", d.peut_gerer_comptes()
+    elif message.code == services_emails.CODE_ALERTE_ABSENTS:
+        message.qui, message.adresse_visible = "Adresse du service", True
     elif emails_agents.est_pour_agent(message.code):
         # Seulement pour les comptes concernés (_visibles) ; le lien personnel n'est jamais en base.
         if message.agent is not None:

@@ -99,7 +99,7 @@ class Dro01LienDePointage(TestAvecHeure):
         self.assertFalse(EmailEnFile.objects.filter(code="lien_pointage").exists())
         # Rendre le lien inutilisable reste possible (cela ne donne aucun accès).
         self.client.post(f"/administration/intervenants/{intervenant.uuid}/", {"action": "rendre_inutilisable"})
-        self.assertIsNone(Intervenant.objects.get(pk=intervenant.pk).jeton_pointage)
+        self.assertIsNone(Intervenant.objects.get(pk=intervenant.pk).pointage_empreinte)
 
 
 class Dro01Animateur(TestAvecHeure):

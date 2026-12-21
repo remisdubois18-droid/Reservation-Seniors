@@ -18,11 +18,17 @@ def _parametres_ou_rien():
 def site(request):
     contexte = {
         "nom_application": "Activités Seniors",
-        "version": settings.SENIORS_VERSION,
         "env": settings.SENIORS_ENV,
         "licencie": settings.SENIORS_LICENSEE_NAME,
         "reglages": SimpleLazyObject(_parametres_ou_rien),
     }
+    # Numéro de version : seulement pour un agent connecté (double authentification faite). Une page sans compte
+    # (connexion, liens personnels, pages d'erreur) ne dit pas quelle version tourne (audit du 21 décembre 2026,
+    # PUB-07).
+    from core.middleware import est_connecte
+
+    if getattr(request, "user", None) is not None and hasattr(request, "session") and est_connecte(request):
+        contexte["version"] = settings.SENIORS_VERSION
     droits = getattr(request, "droits", None)
     if droits is not None and getattr(request.user, "is_authenticated", False):
         parametres = Parametres.charger()

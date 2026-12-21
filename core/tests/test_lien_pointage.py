@@ -6,18 +6,21 @@ import logging
 from django.conf import settings
 from django.test import Client, TestCase
 
+from core import jetons, timeutils
 from core.logs import MasquerJetons
 from core.models import EmailEnFile, Evenement, FeuillePointage, Intervenant, LignePointage
 from core.services import lien_pointage
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
+    corps_envoye,
     creer_activite,
     creer_agent,
     creer_intervenant,
     creer_lieu,
     creer_participant,
     creer_seance,
+    donner_lien_pointage,
     inscrire_direct,
 )
 
@@ -25,10 +28,18 @@ MARDI = dt.date(2026, 11, 10)
 
 
 def intervenant_avec_lien(*activites, **extra):
-    intervenant = creer_intervenant("Sophie Lambert", email="sophie@exemple.fr", jeton_pointage="j" * 43,
-                                    lien_valable_jusqu_au=dt.date(2026, 12, 31), **extra)
+    """Intervenant avec un lien envoyé à l'instant (jeton dans intervenant.jeton)."""
+    intervenant = creer_intervenant("Sophie Lambert", email="sophie@exemple.fr",
+                                    lien_valable_jusqu_au=dt.date(2026, 12, 31), lien_envoye_le=timeutils.now(),
+                                    **extra)
     intervenant.activites_pointees.set(activites)
+    intervenant.jeton = donner_lien_pointage(intervenant)
     return intervenant
+
+
+def jeton_actuel(intervenant):
+    fiche = Intervenant.objects.get(pk=intervenant.pk)
+    return jetons.jeton_verifie(fiche.pointage_sel, fiche.pointage_empreinte, jetons.POINTAGE)
 
 
 class LienDePointage(TestAvecHeure):
@@ -46,7 +57,7 @@ class LienDePointage(TestAvecHeure):
             inscrire_direct(p, self.seance)
         self.intervenant = intervenant_avec_lien(self.gym)
         self.client = Client()
-        self.adresse = f"/pointage/{self.intervenant.jeton_pointage}/"
+        self.adresse = f"/pointage/{self.intervenant.jeton}/"
 
     def test_droit_04_seulement_les_seances_du_jour_de_ses_activites(self):
         yoga = creer_seance(self.yoga, date=MARDI, debut=(9, 0), fin=(10, 0))
@@ -66,9 +77,10 @@ class LienDePointage(TestAvecHeure):
 
     def test_droit_05_lien_refuse_expire_revoque_desactive_ou_non_exterieur(self):
         for changement in ({"lien_valable_jusqu_au": dt.date(2026, 11, 9)}, {"actif": False},
-                           {"exterieur": False}, {"jeton_pointage": None}):
+                           {"exterieur": False}, {"pointage_empreinte": None}):
             Intervenant.objects.filter(pk=self.intervenant.pk).update(
-                jeton_pointage="j" * 43, lien_valable_jusqu_au=dt.date(2026, 12, 31), actif=True, exterieur=True)
+                pointage_empreinte=jetons.empreinte(self.intervenant.jeton),
+                lien_valable_jusqu_au=dt.date(2026, 12, 31), actif=True, exterieur=True)
             Intervenant.objects.filter(pk=self.intervenant.pk).update(**changement)
             self.assertContains(self.client.get(self.adresse), "Ce lien de pointage n’est plus valable",
                                 status_code=404)
@@ -160,14 +172,15 @@ class AdministrationDuLien(TestAvecHeure):
         self.assertContains(self.client.get("/administration/"), "Intervenants et liens de pointage")
         page = self.client.get(f"/administration/intervenants/{self.intervenant.uuid}/")
         self.assertContains(page, "Lien de pointage (intervenant extérieur)")
-        self.assertContains(page, 'value="2026-12-31"')  # date de fin proposée : le 31 décembre
+        self.assertContains(page, 'value="2027-01-10"')  # date de fin proposée : dans deux mois
         self.enregistrer()
         self.client.post(f"/administration/intervenants/{self.intervenant.uuid}/", {"action": "envoyer_lien"})
-        self.intervenant.refresh_from_db()
-        self.assertEqual(len(self.intervenant.jeton_pointage), 43)
+        jeton = jeton_actuel(self.intervenant)
+        self.assertEqual(len(jeton), 43)
         email = EmailEnFile.objects.get(code="lien_pointage")
         self.assertEqual(email.destinataire, "sophie@exemple.fr")
-        self.assertIn(f"/pointage/{self.intervenant.jeton_pointage}/", email.corps)
+        self.assertNotIn(jeton, email.corps)
+        self.assertIn(f"/pointage/{jeton}/", corps_envoye(email))
         self.assertIn("Gym douce", email.corps)
         self.assertIn("31 décembre 2026", email.corps)
         self.assertTrue(Evenement.objects.filter(action="lien_pointage_envoye").exists())
@@ -183,14 +196,14 @@ class AdministrationDuLien(TestAvecHeure):
     def test_rendre_inutilisable_et_changement_d_adresse(self):
         self.enregistrer()
         self.client.post(f"/administration/intervenants/{self.intervenant.uuid}/", {"action": "envoyer_lien"})
-        ancien = Intervenant.objects.get(pk=self.intervenant.pk).jeton_pointage
+        ancien = jeton_actuel(self.intervenant)
         self.enregistrer(email="sophie.lambert@exemple.fr")
-        self.assertIsNone(Intervenant.objects.get(pk=self.intervenant.pk).jeton_pointage)
+        self.assertIsNone(Intervenant.objects.get(pk=self.intervenant.pk).pointage_empreinte)
         self.assertEqual(Client().get(f"/pointage/{ancien}/").status_code, 404)
         self.client.post(f"/administration/intervenants/{self.intervenant.uuid}/", {"action": "envoyer_lien"})
-        self.assertIsNotNone(Intervenant.objects.get(pk=self.intervenant.pk).jeton_pointage)
+        self.assertIsNotNone(jeton_actuel(self.intervenant))
         self.client.post(f"/administration/intervenants/{self.intervenant.uuid}/", {"action": "rendre_inutilisable"})
-        self.assertIsNone(Intervenant.objects.get(pk=self.intervenant.pk).jeton_pointage)
+        self.assertIsNone(Intervenant.objects.get(pk=self.intervenant.pk).pointage_empreinte)
         self.assertTrue(Evenement.objects.filter(action="lien_pointage_revoque").exists())
 
     def test_le_lien_exige_le_droit_des_comptes(self):

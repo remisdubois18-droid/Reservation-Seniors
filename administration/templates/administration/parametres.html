@@ -15,7 +15,7 @@
   <div class="card pad-lg mb20"><h2 class="h2">Retraits et absences</h2>
     {% include "core/_champ.html" with champ=form.delai_retrait_heures %}{% include "core/_champ.html" with champ=form.seuil_absences %}
     {% include "core/_choix.html" with champ=form.periode_absences %}{% include "core/_champ.html" with champ=form.a_confirmer_reserve_place %}</div>
-  <div class="card pad-lg mb20"><h2 class="h2">Pointage et connexion</h2>{% include "core/_champ.html" with champ=form.creation_rapide_pointage %}{% include "core/_champ.html" with champ=form.inactivite_minutes %}{% include "core/_champ.html" with champ=form.marge_hors_reseau_heures %}</div>
+  <div class="card pad-lg mb20"><h2 class="h2">Pointage et connexion</h2>{% include "core/_champ.html" with champ=form.creation_rapide_pointage %}{% if form.lien_pointage_mois_max %}{% include "core/_champ.html" with champ=form.lien_pointage_mois_max %}{% endif %}{% include "core/_champ.html" with champ=form.inactivite_minutes %}{% include "core/_champ.html" with champ=form.marge_hors_reseau_heures %}</div>
   <div class="card pad-lg mb20"><h2 class="h2">Liste d’attente, fiches et renouvellement</h2>
     {% include "core/_champ.html" with champ=form.attente_valable_apres_seuil %}{% include "core/_champ.html" with champ=form.reactivation_fiches %}
     <div class="grid g2">{% include "core/_champ.html" with champ=form.renouvellement_jour %}{% include "core/_champ.html" with champ=form.renouvellement_mois %}</div>

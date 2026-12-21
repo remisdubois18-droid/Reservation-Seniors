@@ -35,6 +35,14 @@ DEMANDES_MOT_DE_PASSE_PAR_IP = 10
 # par connexion : 40 connexions par quart d'heure depuis une même adresse, celle de la mairie comprise). Ferme les
 # rejeux en série du retour.
 ESSAIS_MICROSOFT_PAR_IP = 80
+# Taille de la table des essais : lignes gardées au plus par adresse et par objet dans la fenêtre (bien au-dessus des
+# limites ci-dessus), et durée au-delà de laquelle une ligne est effacée.
+PLAFOND_PAR_IP = 100
+CONSERVATION_ESSAIS = dt.timedelta(days=1)
+# Essais de liens personnels (annulation, pointage) : comptés par réseau (reseau_de), gardés le temps de la fenêtre
+# seulement, et au plus PLAFOND_ESSAIS_LIENS en tout dans la fenêtre (au-delà, nginx limite encore le débit).
+OBJETS_LIENS = (TentativeConnexion.Objet.ANNULATION, TentativeConnexion.Objet.POINTAGE)
+PLAFOND_ESSAIS_LIENS = 5000
 
 
 def client_ip(request):
@@ -74,9 +82,22 @@ def ip_bloquee(ip, objet=TentativeConnexion.Objet.CONNEXION, maximum=ECHECS_MAX_
 
 
 def noter_echec_ip(ip, objet=TentativeConnexion.Objet.CONNEXION):
+    """Note un essai. La table reste petite (audit du 21 décembre 2026, PUB-06) : au plus PLAFOND_PAR_IP lignes par
+    adresse et par objet dans la fenêtre (au-delà, l'adresse est de toute façon bloquée et le reste tant qu'elle
+    insiste), rien de plus d'un jour (CONSERVATION_ESSAIS), et pour les liens personnels, rien de plus que la fenêtre
+    et au plus PLAFOND_ESSAIS_LIENS lignes en tout."""
     if ip:
-        TentativeConnexion.objects.create(ip=ip, objet=objet)
-        TentativeConnexion.objects.filter(le__lt=timeutils.now() - dt.timedelta(days=1)).delete()
+        maintenant = timeutils.now()
+        debut = maintenant - FENETRE_IP
+        recents = TentativeConnexion.objects.filter(ip=ip, objet=objet, le__gte=debut)
+        noter = recents[:PLAFOND_PAR_IP].count() < PLAFOND_PAR_IP
+        if noter and objet in OBJETS_LIENS:
+            liens = TentativeConnexion.objects.filter(objet__in=OBJETS_LIENS, le__gte=debut)
+            noter = liens[:PLAFOND_ESSAIS_LIENS].count() < PLAFOND_ESSAIS_LIENS
+        if noter:
+            TentativeConnexion.objects.create(ip=ip, objet=objet)
+        TentativeConnexion.objects.filter(objet__in=OBJETS_LIENS, le__lt=debut).delete()
+        TentativeConnexion.objects.filter(le__lt=maintenant - CONSERVATION_ESSAIS).delete()
     if objet == TentativeConnexion.Objet.CONNEXION:
         alerter_si_besoin()
 

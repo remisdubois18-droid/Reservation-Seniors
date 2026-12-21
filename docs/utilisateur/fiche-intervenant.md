@@ -23,5 +23,7 @@ téléphone, pas d'adresse, pas les autres jours.
 - **Le lien est personnel** : ne le transférez à personne. Si vous pensez qu'une autre personne l'a reçu, prévenez le
   service, qui le rendra inutilisable et vous en enverra un nouveau.
 - **Le lien ne fonctionne plus** (« Ce lien de pointage n'est plus valable ») : il a une date de fin, ou le service
-  l'a remplacé. Demandez-en un nouveau au Service Seniors.
-- **« Trop d'essais »** : attendez un quart d'heure, puis rouvrez le lien.
+  l'a remplacé. Chaque nouvel envoi remplace le lien précédent : utilisez celui de l'e-mail le plus récent, ou
+  demandez-en un nouveau au Service Seniors.
+- **« Trop d'essais »** : le lien ouvert n'est pas le bon (adresse incomplète, ancien e-mail). Ouvrez celui de
+  l'e-mail le plus récent, en entier.

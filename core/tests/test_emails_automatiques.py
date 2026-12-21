@@ -11,12 +11,14 @@ from core.services import emails, emails_automatiques, pointage, seances
 from core.services import inscriptions as regles
 from core.tests.fabriques import (
     TestAvecHeure,
+    corps_envoye,
     creer_activite,
     creer_agent,
     creer_participant,
     creer_seance,
     ensemble,
     inscrire_direct,
+    jeton_de,
 )
 
 M = EmailAutomatique.Moment
@@ -190,10 +192,10 @@ class AvantLaSeance(TestAvecHeure):
         emails.Parametres.objects.update(adresse_service="seniors@exemple.fr")
         inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 11)))
         emails_automatiques.preparer()
-        self.marie.refresh_from_db()
-        self.assertIn(f"/annuler/{self.marie.jeton_annulation}/", envoyes(self.email).get().corps)
+        jeton = jeton_de(self.marie)
+        self.assertIn(f"/annuler/{jeton}/", corps_envoye(envoyes(self.email).get()))
         copie = EmailEnFile.objects.get(code=self.email.code, est_copie=True)
-        self.assertNotIn(self.marie.jeton_annulation, copie.corps)
+        self.assertNotIn(jeton, corps_envoye(copie))
 
 
 class ApresLaSeance(TestAvecHeure):

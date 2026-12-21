@@ -46,8 +46,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `effacements.py` | liste des fiches anonymisées gardée hors de la base, réappliquée après une restauration |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
 | `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/` puis `/annuler/`), e-mail de confirmation |
-| `lien_personnel.py` | lien personnel des e-mails : seul module qui cherche ou remplace le jeton ; durée de validité (réglée par le DPO) ; échange du jeton contre une session, sans jeton dans l'adresse |
-| `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) |
+| `lien_personnel.py` | lien personnel des e-mails : seul module qui crée, cherche ou remplace le lien (sel et empreinte en base, jeton refabriqué par `core/jetons.py` au moment de l'envoi) ; durée de validité (réglée par le DPO) ; échange du jeton contre une session, sans jeton dans l'adresse |
+| `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) : nouveau jeton à chaque envoi (empreinte seule en base), date de fin plafonnée, dernière utilisation, alerte au service si plus de la moitié d'absents |
 | `comptes.py`, `hors_connexion.py` | comptes et droits ; pointage hors connexion |
 
 ## 3. Modèle de données

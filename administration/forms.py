@@ -225,7 +225,8 @@ class ParametresForm(forms.ModelForm):
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
-            "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes", "marge_hors_reseau_heures",
+            "a_confirmer_reserve_place", "creation_rapide_pointage", "lien_pointage_mois_max", "inactivite_minutes",
+            "marge_hors_reseau_heures",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
@@ -245,7 +246,10 @@ class ParametresForm(forms.ModelForm):
                 "urgente (nom, téléphone, adresse e-mail)."
             ),
             "suppleant_technique": "La personne qui la remplace en son absence (nom, téléphone, adresse e-mail).",
-            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
+            "adresse_service": (
+                "Mise en copie des e-mails choisis dans « E-mails aux participants ». Reçoit aussi un e-mail quand un "
+                "pointage fait avec le lien d’un intervenant extérieur compte plus de la moitié d’absents."
+            ),
             "telephone_service": (
                 "Affiché en gros sur les pages ouvertes aux participants et en bas de leurs e-mails (repère "
                 "{telephone_service}). Vide : rien n’est affiché."
@@ -291,6 +295,11 @@ class ParametresForm(forms.ModelForm):
                 "connexion de l’agent. Passé ce délai, la tablette n’affiche plus les noms, et un pointage fait plus "
                 "tard n’est pas enregistré. Par défaut : 2 heures."
             ),
+            "lien_pointage_mois_max": (
+                "Le lien de pointage d’un intervenant extérieur fonctionne au plus ce nombre de mois après son envoi, "
+                "y compris les liens déjà envoyés (de 1 à 12). Par défaut : 4 mois ; 2 mois sont proposés pour un "
+                "nouveau lien. Réglage réservé à l’administrateur."
+            ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
             ),
@@ -332,8 +341,14 @@ class ParametresForm(forms.ModelForm):
         # Sans choix envoyé, l'état reste celui sans audit : « non conforme ».
         self.fields["accessibilite_etat"].required = False
         self.administrateur = administrateur
-        if not administrateur:  # audit du 21 décembre 2026 (DRO-03) : liste réglée par l'administrateur seulement
+        if not administrateur:  # audit du 21 décembre 2026 (DRO-03, PUB-04) : réglés par l'administrateur seulement
             del self.fields["domaines_autorises"]
+            del self.fields["lien_pointage_mois_max"]
+        else:
+            self.fields["lien_pointage_mois_max"].required = False  # vide : la durée actuelle est gardée
+
+    def clean_lien_pointage_mois_max(self):
+        return self.cleaned_data.get("lien_pointage_mois_max") or self.instance.lien_pointage_mois_max
 
     def clean_accessibilite_etat(self):
         return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
@@ -515,6 +530,10 @@ class ConservationForm(forms.ModelForm):
                            "Baissez d’abord le minimum et enregistrez, puis baissez la durée.")
         return donnees
 
+# Le lien personnel n'est mis que dans le texte, au moment de l'envoi (audit du 21 décembre 2026, PUB-05).
+SUJET_SANS_LIEN = "Le lien personnel ne peut pas figurer dans l’objet de l’e-mail : mettez {annulation} dans le texte."
+
+
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
 
@@ -552,6 +571,8 @@ class ModeleEmailForm(forms.ModelForm):
 
     def clean(self):
         donnees = super().clean()
+        if "annulation" in emails.reperes_utilises(donnees.get("sujet")):
+            self.add_error("sujet", SUJET_SANS_LIEN)
         verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
         return donnees
 
@@ -658,6 +679,8 @@ class EmailAutomatiqueForm(forms.ModelForm):
             donnees["activites"] = Activite.objects.none()
         if moment:
             permis = emails_automatiques.reperes(moment)
+            if "annulation" in emails.reperes_utilises(donnees.get("sujet")) and "annulation" in permis:
+                self.add_error("sujet", SUJET_SANS_LIEN)
             for champ in ("sujet", "corps"):
                 inconnus = sorted(emails.reperes_utilises(donnees.get(champ)) - set(permis))
                 if "annulation" in inconnus:

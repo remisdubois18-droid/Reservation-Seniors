@@ -100,18 +100,35 @@ class Intervenant(models.Model):
     activites_pointees = models.ManyToManyField(
         "core.Activite", verbose_name="activités qu’il pointe", blank=True, related_name="intervenants_pointage"
     )
-    jeton_pointage = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Seuls le sel et l'empreinte du jeton sont gardés (core/jetons.py ; audit du 21 décembre 2026, PUB-05) ; un
+    # nouveau jeton à chaque envoi (PUB-04). Sel vide : lien envoyé quand le jeton était encore gardé en clair ; il
+    # fonctionne jusqu'au prochain envoi.
+    pointage_sel = models.CharField(max_length=32, null=True, blank=True, editable=False)
+    pointage_empreinte = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Date de fin choisie à l'envoi, au plus Parametres.lien_pointage_mois_max mois après l'envoi (PUB-04).
     lien_valable_jusqu_au = models.DateField("lien valable jusqu’au", null=True, blank=True)
     lien_envoye_le = models.DateTimeField("lien envoyé le", null=True, blank=True, editable=False)
     # Date de la désactivation : l'intervenant est supprimé après la durée réglée par le délégué à la protection des
     # données (Parametres.conservation_intervenants_inactifs_mois).
     desactive_le = models.DateTimeField(null=True, blank=True, editable=False)
+    lien_utilise_le = models.DateTimeField("lien utilisé le", null=True, blank=True, editable=False)
+
+    # Champs du lien écrits seulement par core/services/lien_pointage.py (envoi, révocation, utilisation).
+    CHAMPS_DU_LIEN = ("pointage_sel", "pointage_empreinte", "lien_envoye_le", "lien_utilise_le")
 
     class Meta:
         ordering = ["nom"]
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        # Une fiche lue avant un envoi du lien (nouveau jeton) ou une utilisation ne les défait jamais.
+        if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
+            kwargs["update_fields"] = [
+                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name not in self.CHAMPS_DU_LIEN
+            ]
+        super().save(*args, **kwargs)
 
 
 class Activite(models.Model):

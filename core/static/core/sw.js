@@ -11,7 +11,7 @@
 'use strict';
 
 var CONFIG = /*__CONFIG__*/{};
-var CACHE = 'seniors-' + (CONFIG.version || 'dev');
+var CACHE = 'seniors-' + (CONFIG.cache || 'dev');
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
