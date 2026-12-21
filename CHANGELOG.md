@@ -2,6 +2,23 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.8.0] — 2026-12-21
+
+**Aide en ligne et guides à jour** (audit du 21 décembre 2026, constat UTI-03). **Aucune migration** ; rien ne change
+dans la base.
+
+- **Lien « Aide » dans le menu**, pour toute personne connectée (aucun droit particulier : les guides ne contiennent
+  aucune donnée). Une page par rôle : agent, animateur, administrateur, DPO, plus une **fiche d'une page pour
+  l'intervenant extérieur** (bouton « Imprimer »). Les pages sont construites à partir des fichiers de
+  `docs/utilisateur/` : une seule source, rien n'est recopié. Sans connexion, ces pages renvoient vers la connexion
+  comme tout le reste.
+- **Guides remis d'accord avec les écrans** : tâche « Intervenants et liens de pointage » et bouton « Ajouter un
+  intervenant extérieur » (la case « Intervenant extérieur » n'existe plus) ; carte « Envoyer le lien » ; durée
+  d'inactivité réglable (60 minutes au départ) ; tâche « Voir qui a modifié quoi (journal) ». Nouveaux guides de
+  l'animateur et du DPO.
+- **Processus de version** : l'étape « relire les guides » est ajoutée à « Livrer une version »
+  (`docs/developpement.md`).
+
 ## [1.7.1] — 2026-12-21
 
 **Contrôles de Rendevo repris et intégration continue à chaque envoi** (audit du 21 décembre 2026, constats COD-02
