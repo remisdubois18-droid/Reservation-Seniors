@@ -145,10 +145,16 @@ def valider(agent, seance, presences, source=FeuillePointage.Source.EN_LIGNE, va
 
 
 @transaction.atomic
-def corriger(agent, seance, presences):
-    """Corrige un pointage validé ; renvoie la liste des corrections (avant / après, qui, quand)."""
+def corriger(agent, seance, presences, version_attendue=None):
+    """Corrige un pointage validé ; renvoie la liste des corrections (avant / après, qui, quand).
+
+    `version_attendue` : version de la feuille affichée quand l'agent a commencé sa correction. Comparée une fois la
+    feuille verrouillée : si un autre appareil l'a corrigée entre-temps, rien n'est écrit (ErreurPointage
+    « ecart_version ») et l'agent voit l'écart avant de décider."""
     seance = _verrouiller(seance)
     feuille = FeuillePointage.objects.select_for_update().get(seance=seance)
+    if version_attendue is not None and str(version_attendue) != str(feuille.version):
+        raise ErreurPointage("ecart_version", "Ce pointage vient d’être corrigé sur un autre appareil.")
     corrections = []
     existantes = {ligne.participant_id: ligne for ligne in feuille.lignes.all()}
     for participant_id, present in presences.items():

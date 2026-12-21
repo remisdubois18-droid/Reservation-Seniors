@@ -117,6 +117,15 @@ class Droits:
         return self.actif and (self.user.peut_pointer or self.anime_l_activite(seance.activite)) \
             and self.peut_voir_seance(seance)
 
+    @property
+    def activites_pointables(self):
+        """Identifiants des activités dont l'agent peut pointer les séances (règle de peut_pointer), pour trier en
+        base avant de vérifier chaque séance."""
+        if not self.actif:
+            return set()
+        lisibles = self.activites_lisibles
+        return lisibles if self.user.peut_pointer else lisibles & self._animees
+
     def anime_l_activite(self, activite):
         return self.actif and activite.id in self._animees
 

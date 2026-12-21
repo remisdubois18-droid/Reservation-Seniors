@@ -1,5 +1,8 @@
 """Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
 
+import contextlib
+import contextvars
+import copy
 import re
 import uuid
 
@@ -30,6 +33,26 @@ données de la collectivité : dpo@mairie-montlucon.fr
 Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
 ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
 respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
+
+# Paramètres gardés en mémoire le temps d'une requête (ou d'une étape des tâches planifiées), au lieu d'être relus en
+# base à chaque règle appliquée. Rien n'est gardé d'une requête à l'autre : un réglage enregistré par un autre agent
+# (autre processus du serveur) vaut dès la requête suivante.
+_en_memoire = contextvars.ContextVar("parametres_en_memoire", default=None)
+
+
+@contextlib.contextmanager
+def parametres_en_memoire():
+    """Pendant ce bloc, Parametres.charger() ne lit la base qu'une fois (vidé à chaque enregistrement des
+    paramètres). Sans effet si un bloc englobant est déjà ouvert."""
+    if _en_memoire.get() is not None:
+        yield
+        return
+    jeton = _en_memoire.set({})
+    try:
+        yield
+    finally:
+        _en_memoire.reset(jeton)
 
 
 class Parametres(models.Model):
@@ -162,10 +185,28 @@ class Parametres(models.Model):
     class Meta:
         verbose_name = "paramètres"
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        Parametres.oublier()
+
     @classmethod
     def charger(cls):
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        """Les paramètres. Dans un bloc parametres_en_memoire() (chaque requête), lus en base une seule fois ; chaque
+        appel renvoie une copie, qu'on peut modifier et enregistrer sans toucher à celle gardée en mémoire. Tous les
+        champs sont gardés, quels qu'ils soient."""
+        memoire = _en_memoire.get()
+        if memoire is None:
+            return cls.objects.get_or_create(pk=1)[0]
+        if "parametres" not in memoire:
+            memoire["parametres"] = cls.objects.get_or_create(pk=1)[0]
+        return copy.copy(memoire["parametres"])
+
+    @staticmethod
+    def oublier():
+        """Vide la copie en mémoire : la prochaine lecture repasse par la base."""
+        memoire = _en_memoire.get()
+        if memoire is not None:
+            memoire.pop("parametres", None)
 
     @property
     def telephone_lien(self):

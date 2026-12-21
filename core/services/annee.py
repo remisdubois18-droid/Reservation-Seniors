@@ -12,17 +12,20 @@ La conservation des données (RG-27) est dans core/services/conservation.py.
 
 import calendar
 import datetime as dt
+import logging
 
 from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 
-from core import journal, timeutils
+from core import journal, timeutils, verrous
 from core.journal import C
 from core.models import Adhesion, Agent, EmailEnFile, Inscription, Parametres, Participant
+from core.models.parametres import parametres_en_memoire
 from core.services import inscriptions as regles
 
 CODE_RAPPEL = "rappel_renouvellement"
+logger = logging.getLogger("seniors.taches")
 
 
 def bascule_due(jour=None):
@@ -41,26 +44,26 @@ def premiere_execution_marquee():
     return False
 
 
-@transaction.atomic
-def bascule_annuelle(jour=None, forcer=False):
-    """Désactive les fiches sans adhésion pour l'année ; renvoie un rapport (dict) ou None si rien à faire."""
-    jour = jour or timeutils.today()
+class BasculeEnCours(Exception):
+    """La bascule annuelle tourne déjà (lancée ailleurs en même temps) : rien n'est fait."""
+
+
+def _desactiver_fiche(participant_id, jour, maintenant):
+    """Désactive une fiche et annule ses inscriptions futures, dans sa propre transaction. Renvoie le nombre
+    d'inscriptions annulées, ou None si la fiche n'est plus à désactiver (renouvelée entre-temps, par exemple)."""
     annee = jour.year
-    parametres = Parametres.objects.select_for_update().get(pk=1)
-    derniere = parametres.derniere_bascule_annuelle
-    if not forcer and derniere is not None and derniere >= annee:
-        return None
-    a_garder = Adhesion.objects.filter(annee=annee).exclude(statut=Adhesion.Statut.DESACTIVEE).values("participant")
-    a_desactiver = Participant.objects.filter(actif=True, anonymise_le__isnull=True).exclude(pk__in=a_garder)
-    maintenant = timeutils.now()
-    fiches = inscriptions_annulees = 0
-    for participant in a_desactiver:
+    with transaction.atomic():
+        # La fiche d'abord (même ordre que les inscriptions : la personne, puis ses séances).
+        participant = Participant.objects.select_for_update().filter(pk=participant_id).first()
+        if participant is None or not fiches_a_renouveler(annee).filter(pk=participant_id).exists():
+            return None
+        annulees = 0
         futures = participant.inscriptions.exclude(statut=Inscription.Statut.RETIRE).filter(seance__date__gte=jour)
         for inscription in futures.select_related("seance"):
             if inscription.seance.est_commencee(maintenant):
                 continue
             regles.retirer(None, inscription, justifie=True, motif="Adhésion non renouvelée")
-            inscriptions_annulees += 1
+            annulees += 1
         participant.actif = False
         participant.desactive_le = maintenant
         participant.save(update_fields=["actif", "desactive_le"])
@@ -69,22 +72,65 @@ def bascule_annuelle(jour=None, forcer=False):
         )
         journal.noter(None, C.SYSTEME, "fiche_desactivee", f"Fiche désactivée au 1er janvier {annee} (non renouvelée)",
                       participant=participant)
-        fiches += 1
-    parametres.derniere_bascule_annuelle = annee
-    parametres.save(update_fields=["derniere_bascule_annuelle"])
-    rapport = {"annee": annee, "fiches_desactivees": fiches, "inscriptions_annulees": inscriptions_annulees}
-    journal.noter(None, C.SYSTEME, "bascule_annuelle",
-                  f"Bascule annuelle {annee} : {fiches} fiche(s) désactivée(s), {inscriptions_annulees} inscription(s) "
-                  f"future(s) annulée(s)", details=rapport)
-    return rapport
+    return annulees
 
+
+def bascule_annuelle(jour=None, forcer=False):
+    """Désactive les fiches sans adhésion pour l'année ; renvoie un rapport (dict) ou None si rien à faire.
+
+    Fiche par fiche, chacune dans sa propre transaction : la bascule ne bloque pas l'application pendant qu'elle
+    tourne, et une fiche en erreur (écrite dans le journal technique et dans le journal des actions) n'empêche pas
+    les autres. L'année n'est notée comme basculée qu'à la fin, et seulement si aucune fiche n'est restée en erreur :
+    sinon, les tâches de la nuit suivante reprennent les fiches restantes (celles déjà traitées ne le sont pas deux
+    fois). Lève BasculeEnCours si une autre bascule tourne en même temps.
+    """
+    jour = jour or timeutils.today()
+    annee = jour.year
+    with verrous.tache_exclusive("bascule_annuelle") as obtenu:
+        if not obtenu:
+            raise BasculeEnCours
+        derniere = Parametres.objects.get(pk=1).derniere_bascule_annuelle
+        if not forcer and derniere is not None and derniere >= annee:
+            return None
+        maintenant = timeutils.now()
+        fiches = inscriptions_annulees = 0
+        en_erreur = []
+        with parametres_en_memoire():
+            for participant_id in list(fiches_a_renouveler(annee).order_by("pk").values_list("pk", flat=True)):
+                try:
+                    annulees = _desactiver_fiche(participant_id, jour, maintenant)
+                except Exception:  # noqa: BLE001 - une fiche en erreur n'arrête pas la bascule des autres
+                    logger.exception("Bascule annuelle %s : fiche %s en erreur", annee, participant_id)
+                    en_erreur.append(participant_id)
+                    journal.noter(None, C.SYSTEME, "bascule_fiche_en_erreur",
+                                  f"Bascule annuelle {annee} : fiche non traitée (erreur technique), reprise par les "
+                                  "tâches de la nuit suivante",
+                                  participant=Participant.objects.filter(pk=participant_id).first())
+                    continue
+                if annulees is None:
+                    continue
+                fiches += 1
+                inscriptions_annulees += annulees
+        rapport = {"annee": annee, "fiches_desactivees": fiches, "inscriptions_annulees": inscriptions_annulees}
+        resume = (f"Bascule annuelle {annee} : {fiches} fiche(s) désactivée(s), {inscriptions_annulees} "
+                  "inscription(s) future(s) annulée(s)")
+        if en_erreur:
+            rapport["fiches_en_erreur"] = len(en_erreur)
+            resume += f", {len(en_erreur)} fiche(s) en erreur, reprise(s) par les tâches de la nuit suivante"
+        else:
+            with transaction.atomic():
+                parametres = Parametres.objects.select_for_update().get(pk=1)
+                parametres.derniere_bascule_annuelle = annee
+                parametres.save(update_fields=["derniere_bascule_annuelle"])
+        journal.noter(None, C.SYSTEME, "bascule_annuelle", resume, details=rapport)
+    return rapport
 
 
 # --- Rappel du renouvellement (UTI-01) ------------------------------------------------------------------------
 
 
 def fiches_a_renouveler(annee_suivante):
-    """Fiches actives qui seront désactivées au 1er janvier de `annee_suivante` si rien n'est fait (même règle que
+    """Fiches actives qui seront désactivées au 1er janvier de `annee_suivante` si rien n'est fait (la règle même de
     bascule_annuelle)."""
     a_garder = (Adhesion.objects.filter(annee=annee_suivante).exclude(statut=Adhesion.Statut.DESACTIVEE)
                 .values("participant"))
