@@ -45,7 +45,12 @@ def _preparer(request, message, a_prevenir, libelles):
         message.qui, message.adresse_visible = "Intervenant extérieur", d.peut_gerer_comptes()
     elif emails_agents.est_pour_agent(message.code):
         # Seulement pour les comptes concernés (_visibles) ; le lien personnel n'est jamais en base.
-        message.qui = f"Collègue : {message.agent.nom_complet}" if message.agent is not None else "Collègue"
+        if message.agent is not None:
+            message.qui = f"Collègue : {message.agent.nom_complet}"
+        elif message.code == emails_agents.AVIS_TEXTES:
+            message.qui = "Délégué à la protection des données"  # adresse réglée dans l'outil, sans compte
+        else:
+            message.qui = "Collègue"
         message.adresse_visible = True
     else:
         message.qui, message.adresse_visible = "—", False

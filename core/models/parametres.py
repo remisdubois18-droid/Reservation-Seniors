@@ -186,6 +186,12 @@ class Parametres(models.Model):
         "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
         db_default=MENTION_INFORMATION,
     )
+    # Audit du 21 décembre 2026 (DRO-06) : reçoit, avec les administrateurs, un avis à chaque changement d'un texte
+    # d'e-mail, création d'un e-mail ou changement de la page « Vos données personnelles ». Réglée par le DPO ou
+    # l'administrateur (droit « Données personnelles »). Vide : seuls les administrateurs sont prévenus.
+    adresse_dpo = models.EmailField(
+        "adresse e-mail du délégué à la protection des données", blank=True, default="", db_default=""
+    )
     # Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt n'est publié que si le contact et la
     # date de fin de validité sont renseignés (sinon 404, rien d'inventé). Valeurs fixées par le RSSI de la
     # collectivité, saisies par le service. db_default : une version antérieure remise en service écrit sans ces champs.

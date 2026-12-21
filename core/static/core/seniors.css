@@ -553,3 +553,5 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 .aide-sommaire{margin:14px 0}
 .aide-sommaire ul{margin:6px 0 6px 22px}
 @media print{.aide-onglets,.aide-sommaire{display:none!important}.aide p,.aide li{font-size:14pt}}
+/* Journal : ancien et nouveau texte d'un e-mail ou de la page publique (DRO-06) */
+.texte-journal{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.95em;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;margin:6px 0 0}
