@@ -250,6 +250,12 @@ def recevoir(agent, droits, corps, requete=None):
             donnees["motif"] = APRES_FIN_DE_SESSION
     try:
         with transaction.atomic():
+            if deja is not None:
+                # Nouvel essai d'un envoi refusé : ligne verrouillée AVANT tout pointage (même ordre de verrous que
+                # appliquer_refuse). Réglée entre-temps depuis l'écran des écarts : rien n'est écrit.
+                existant = EnvoiHorsConnexion.objects.select_for_update().get(pk=deja.pk)
+                if existant.issue != Issue.REFUSE or existant.resolu_le is not None:
+                    return existant
             feuille = pointage.feuille_de(seance)
             issue = None
             if hors_delai:
@@ -278,9 +284,7 @@ def recevoir(agent, droits, corps, requete=None):
                 issue = Issue.CONFLIT if differences else Issue.IDENTIQUE
                 donnees["ecart"] = [[p, a, b] for p, a, b in differences]
             if deja is not None:
-                envoi = EnvoiHorsConnexion.objects.select_for_update().get(pk=deja.pk)
-                if envoi.issue != Issue.REFUSE or envoi.resolu_le is not None:
-                    return envoi  # réglé depuis l'écran des écarts pendant ce nouvel essai
+                envoi = existant
                 envoi.agent, envoi.valide_sur_appareil_le, envoi.donnees, envoi.issue = agent, valide_le, donnees, issue
                 envoi.save(update_fields=["agent", "valide_sur_appareil_le", "donnees", "issue"])
             else:

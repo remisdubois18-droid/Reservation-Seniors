@@ -456,6 +456,10 @@ _RAPPELS = (Code.RAPPEL_SEANCE, "rappel_renouvellement")
 DUREE_MAX_PASSE = dt.timedelta(minutes=10)
 
 
+class OuvertureImpossible(Exception):  # noqa: N818
+    """Connexion au serveur de messagerie impossible (l'erreur d'origine est dans __cause__)."""
+
+
 def _ordre_d_envoi():
     return Case(When(code__in=_INFORMATION, then=Value(0)), When(code__in=_RAPPELS, then=Value(2)),
                 default=Value(1), output_field=IntegerField())
@@ -540,11 +544,23 @@ def envoyer_file(limite=100):
             except Exception as erreur:  # noqa: BLE001 — connexion déjà coupée par le serveur
                 logger.info("Fermeture de la connexion à la messagerie : %s", resume_erreur(erreur))
 
+    def ouvrir():
+        try:
+            connexion.open()
+        except Exception as erreur:
+            # Connexion à moitié ouverte (avant STARTTLS ou l'identification) : jamais réutilisée.
+            try:
+                connexion.close()
+            except Exception as autre:  # noqa: BLE001
+                logger.info("Fermeture de la connexion à la messagerie : %s", resume_erreur(autre))
+            connexion.connection = None
+            raise OuvertureImpossible(erreur) from erreur
+        etat["ouverte"] = True
+
     def expedier(courriel):
         try:
             if not etat["ouverte"]:
-                connexion.open()
-                etat["ouverte"] = True
+                ouvrir()
             courriel.send(fail_silently=False)
         except smtplib.SMTPServerDisconnected:
             # Certains relais coupent la connexion après un nombre d'e-mails : une seule reconnexion par passe.
@@ -552,8 +568,7 @@ def envoyer_file(limite=100):
                 raise
             etat["reouverte"] = True
             fermer()
-            connexion.open()
-            etat["ouverte"] = True
+            ouvrir()
             courriel.send(fail_silently=False)
         etat["partis"] += 1
 
@@ -584,9 +599,11 @@ def envoyer_file(limite=100):
                     expedier(courriel)
                 except Exception as erreur:  # noqa: BLE001 — serveur de messagerie indisponible, refus…
                     echecs += 1
-                    resume = resume_erreur(erreur)
+                    ouverture = isinstance(erreur, OuvertureImpossible)
+                    resume = resume_erreur(erreur.__cause__ if ouverture else erreur)
                     abandons += _echec(message, resume)
-                    if explication_erreur(resume)[0] == SERVEUR:
+                    # Connexion impossible (quelle que soit l'erreur) ou refus du serveur : la passe s'arrête.
+                    if ouverture or explication_erreur(resume)[0] == SERVEUR:
                         panne = resume
                         logger.warning("Messagerie indisponible (%s) : passe arrêtée, e-mails reportés", resume)
                 else:
