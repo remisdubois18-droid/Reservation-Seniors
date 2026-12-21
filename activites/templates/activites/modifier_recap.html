@@ -12,7 +12,7 @@
     {% if salle_conflits %}<div class="salle-alerte">{% include "activites/_salle_occupee.html" with texte_choix="Pour changer de salle, revenez au formulaire. Pour la garder, cochez la case." obligatoire=True %}</div>{% endif %}
     {% for champ in form %}<input type="hidden" name="{{ champ.name }}" value="{{ champ.value|default_if_none:'' }}">{% endfor %}
     <a class="btn btn-quiet btn-lg" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'arrowL' %}Non, revenir</a>
-    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer</button>
+    <button class="btn btn-primary btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer</button>
   </form>
 </div>
 {% endblock %}

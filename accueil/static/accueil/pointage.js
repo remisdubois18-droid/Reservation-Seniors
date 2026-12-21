@@ -62,8 +62,20 @@
     });
 
     // Ordre (inscription / alphabétique) et affichage (« Prénom Nom » / « Nom Prénom »).
-    var boutonOrdre = document.getElementById('bouton-ordre');
-    var boutonAffichage = document.getElementById('bouton-affichage');
+    var choixOrdre = document.getElementById('choix-ordre');
+    var choixAffichage = document.getElementById('choix-affichage');
+    function marquer(groupe, valeur) {
+      Array.prototype.forEach.call(groupe.querySelectorAll('.seg-btn'), function (b) {
+        b.setAttribute('aria-pressed', b.dataset.valeur === valeur ? 'true' : 'false');
+      });
+    }
+    function brancher(groupe, cle, defaut) {
+      groupe.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('.seg-btn') : null;
+        if (!b) return;
+        ecrire(cle, b.dataset.valeur); appliquer();
+      });
+    }
     function comparerNoms(a, b) {
       var cle = function (l) { return (l.dataset.nom + ' ' + l.dataset.prenom).toLocaleLowerCase('fr'); };
       return cle(a).localeCompare(cle(b), 'fr');
@@ -79,18 +91,14 @@
         l.querySelector('.js-nom').textContent = affichage === 'nom'
           ? l.dataset.nom + ' ' + l.dataset.prenom : l.dataset.prenom + ' ' + l.dataset.nom;
       });
-      boutonOrdre.querySelector('span').textContent = ordre === 'alpha' ? 'Ordre d’inscription' : 'Ordre alphabétique';
-      boutonAffichage.querySelector('span').textContent = affichage === 'nom' ? 'Afficher « Prénom Nom »' : 'Afficher « Nom Prénom »';
+      marquer(choixOrdre, ordre);
+      marquer(choixAffichage, affichage);
     }
     if (lignes.length) {
-      boutonOrdre.hidden = false;
-      boutonAffichage.hidden = false;
-      boutonOrdre.addEventListener('click', function () {
-        ecrire(CLE_ORDRE, lire(CLE_ORDRE, 'inscription') === 'alpha' ? 'inscription' : 'alpha'); appliquer();
-      });
-      boutonAffichage.addEventListener('click', function () {
-        ecrire(CLE_AFFICHAGE, lire(CLE_AFFICHAGE, 'prenom') === 'nom' ? 'prenom' : 'nom'); appliquer();
-      });
+      choixOrdre.hidden = false;
+      choixAffichage.hidden = false;
+      brancher(choixOrdre, CLE_ORDRE);
+      brancher(choixAffichage, CLE_AFFICHAGE);
       appliquer();
     }
     compter();
@@ -221,7 +229,7 @@
       };
       window.SeniorsConfirmer(
         form.dataset.correction === '1' ? 'Enregistrer la correction ?' : 'Valider le pointage ?',
-        texte, 'Oui, valider', 'btn-green', envoyer);
+        texte, 'Oui, valider', 'btn-primary', envoyer);
     });
   });
 })();

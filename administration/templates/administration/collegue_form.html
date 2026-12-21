@@ -14,6 +14,6 @@
         <div class="role-droits"><div><b class="oui">{% ic 'check' %}Peut :</b> {% if droits.tout %}tout faire dans l’application.{% else %}{{ droits.peut|join:", " }}.{% endif %}</div>{% if droits.ne_peut_pas %}<div><b class="non">{% ic 'x' %}Ne peut pas :</b> {{ droits.ne_peut_pas|join:", " }}.</div>{% endif %}</div></div></label>{% endwith %}{% endwith %}{% endfor %}
     </div>{% for e in form.profil.errors %}<span class="erreur">{{ e }}</span>{% endfor %}</fieldset>
   </div>
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'arrowR' %}Vérifier</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'arrowR' %}Vérifier</button></div>
 </form>
 {% endblock %}

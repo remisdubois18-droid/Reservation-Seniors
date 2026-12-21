@@ -32,7 +32,7 @@
   {% for m in page %}
   <a class="lrow" href="{% url 'administration:suivi_email' m.uuid %}">
     <div class="grow"><div class="t1">{{ m.qui }}{% if m.adresse_visible %} <span class="muted small">· {{ m.destinataire }}</span>{% endif %}</div>
-      <div class="t2">{{ m.libelle }}{% if m.est_copie %} (copie){% endif %}{% if m.seance %} · {{ m.seance.activite.nom }}, {{ m.seance.date|date_texte }}{% endif %} · créé le {{ m.cree_le|date_heure }}</div>
+      <div class="t2">{{ m.libelle }}{% if m.est_copie %} (copie){% endif %}{% if m.seance %} · {{ m.seance.activite.nom }}, {{ m.seance.date|date_courte }}{% endif %} · créé le {{ m.cree_le|date_heure }}</div>
       {% if m.statut == 'echec' %}<div class="t2 rouge">{% ic 'alert' %} {{ m.explication|capfirst }}</div>
       {% elif m.statut == 'a_envoyer' and m.tentatives %}<div class="t2">Essai {{ m.tentatives }} raté : {{ m.explication }} · nouvel essai {{ m.prochaine_tentative|date_heure }}</div>{% endif %}</div>
     {% if m.statut == 'envoye' %}<span class="pill pill-green">Parti le {{ m.envoye_le|date_heure }}</span>

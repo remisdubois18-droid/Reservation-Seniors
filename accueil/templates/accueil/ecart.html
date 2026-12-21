@@ -16,7 +16,7 @@
 {% if envoi.issue == 'conflit' %}
 <form method="post" class="form-foot">{% csrf_token %}
   <button class="btn btn-secondary btn-lg" type="submit" name="choix" value="valide">{% ic 'check' %}Garder le pointage déjà validé</button>
-  <button class="btn btn-green btn-lg" type="submit" name="choix" value="appareil">{% ic 'tablet' %}Retenir la version de cet appareil</button>
+  <button class="btn btn-primary btn-lg" type="submit" name="choix" value="appareil">{% ic 'tablet' %}Retenir la version de cet appareil</button>
 </form>
 {% else %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Écart réglé : {{ envoi.get_issue_display|lower }}.</div></div>{% endif %}
 {% endblock %}

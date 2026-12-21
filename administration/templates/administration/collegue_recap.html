@@ -12,6 +12,6 @@
 <form method="post" class="form-foot">{% csrf_token %}
   {% for champ in form %}<input type="hidden" name="{{ champ.name }}" value="{{ champ.value|default_if_none:'' }}">{% endfor %}
   <a class="btn btn-quiet btn-lg" href="{% url 'administration:ajouter_collegue' %}">{% ic 'arrowL' %}Revenir</a>
-  <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, créer le compte</button>
+  <button class="btn btn-primary btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, créer le compte</button>
 </form>
 {% endblock %}

@@ -18,7 +18,7 @@
 {% else %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Le pointage de cette séance n’est pas ouvert (séance annulée ou pas encore commencée) : ces présences ne peuvent pas être appliquées pour l’instant.</div></div>{% endif %}
 <form method="post" class="form-foot">{% csrf_token %}
   <button class="btn btn-secondary btn-lg" type="submit" name="choix" value="laisser">Laisser de côté</button>
-  {% if applicable %}<button class="btn btn-green btn-lg" type="submit" name="choix" value="appliquer">{% ic 'check' %}Appliquer au pointage</button>{% endif %}
+  {% if applicable %}<button class="btn btn-primary btn-lg" type="submit" name="choix" value="appliquer">{% ic 'check' %}Appliquer au pointage</button>{% endif %}
 </form>
 {% elif envoi.issue == 'repris' %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Appliqué au pointage le {{ envoi.resolu_le|date_heure }} par {{ envoi.resolu_par|default:"—" }}.</div></div>
 {% else %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Laissé de côté le {{ envoi.resolu_le|date_heure }} par {{ envoi.resolu_par|default:"—" }}.</div></div>{% endif %}

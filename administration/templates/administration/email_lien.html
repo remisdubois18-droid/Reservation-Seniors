@@ -9,6 +9,6 @@
   {% include "core/_champ.html" with champ=form.annulation_par_lien %}
   <p class="muted mb16">Délai de retrait actuel : {{ delai_retrait }} {{ delai_retrait|pluriel:"heure,heures" }} (Régler les paramètres). Avant ce délai, l’annulation libère la place sans compter comme une absence.</p>
   {% include "core/_choix.html" with champ=form.annulation_tardive_lien %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

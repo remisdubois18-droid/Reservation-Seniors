@@ -64,6 +64,20 @@ modifications, avec la mention « Socle commun : à reporter dans Rendevo ».
 - **Interface** : aucun style ni script en ligne (politique de sécurité du contenu) ; couleurs d'activité par classe
   `c-<couleur>` ; choix en boutons (`core/_choix.html`) ; toute action importante a une confirmation (page serveur,
   ou formulaire `data-confirmer="…"` qui ouvre la fenêtre commune).
+- **Noms, dates, boutons, tailles** (cohérence des écrans) :
+  - Noms de personnes : « NOM Prénom » (nom en capitales) dans les listes triées par nom, filtre `|nom_liste` ;
+    « Prénom Nom » dans une phrase, filtre `|nom_phrase` (ou `nom_affiche`). Au pointage, l'agent choisit l'ordre
+    d'affichage sur sa tablette.
+  - Dates : une seule forme courte dans les listes, « mar. 22 déc. », filtre `|date_courte` ; la forme longue
+    (`|date_longue`, `|date_texte`) sert aux titres et aux phrases.
+  - Boutons : une seule couleur (`btn-primary`) pour enregistrer ou valider ; `btn-red` seulement pour ce qui
+    supprime ou rend inutilisable, y compris dans la confirmation (`data-confirmer-classe="btn-red"`) ; `btn-quiet`
+    pour sortir sans rien faire, libellé « Ne pas enregistrer » (jamais « Annuler », réservé à ce qui annule une
+    séance, une venue ou un renouvellement). Sortie à gauche, validation à droite (`form-foot`).
+  - Tailles de texte (`core/static/core/seniors.css`) : 16, 18, 20, 24, 30, 34 et 44 px, rien en dessous de 16 px ;
+    capitales espacées seulement pour les sur-titres décoratifs (`.eyebrow`).
+  - Listes de personnes : pages de 50 ou recherche faite par le serveur à partir de 2 lettres
+    (`core/recherche.py`), toujours après le filtre de droits de l'agent.
 - **Formulaires dont tous les champs sont facultatifs** : `Form(request.POST if request.method == "POST" else None)`
   (un `request.POST` vide est « faux »).
 - **Dépendances** : bornes dans `requirements.in`, puis

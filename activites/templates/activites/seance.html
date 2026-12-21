@@ -30,19 +30,18 @@
   <div class="card pad mb20"><div class="card-title">{% ic 'alert' %}À confirmer (absences répétées)</div>
     <p class="muted small mb12">Ces inscriptions ne sont pas encore valables. Sans confirmation, la personne n’est pas inscrite.</p>
     <div class="rows">{% for i in a_confirmer %}
-      <div class="prow"><span class="avatar a">{{ i.participant.initiales }}</span><div class="nm">{% if i.fiche_visible %}<a href="{% url 'participants:fiche' i.participant.uuid %}">{{ i.participant.nom_affiche }}</a>{% else %}{{ i.participant.nom_affiche }}{% endif %}<small>Demandée le {{ i.cree_le|date_heure }}</small></div>
+      <div class="prow">{% if i.fiche_visible %}<a class="prow-a" href="{% url 'participants:fiche' i.participant.uuid %}"><span class="avatar a">{{ i.participant.initiales }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>Demandée le {{ i.cree_le|date_heure }}</small></div></a>{% else %}<div class="prow-a"><span class="avatar a">{{ i.participant.initiales }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>Demandée le {{ i.cree_le|date_heure }}</small></div></div>{% endif %}
       {% if peut_gerer %}<div class="acts">
         <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Ne pas inscrire cette personne ?" data-confirmer-texte="La personne ne sera pas inscrite à cette séance." data-confirmer-bouton="Oui, ne pas l’inscrire" data-confirmer-classe="btn-red">{% csrf_token %}<input type="hidden" name="decision" value="refuser"><button class="btn btn-quiet btn-sm">{% ic 'x' %}Ne pas inscrire</button></form>
-        <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Confirmer cette inscription ?" data-confirmer-texte="{{ i.participant.nom_affiche }} a atteint le seuil d’absences répétées." data-confirmer-bouton="Oui, confirmer">{% csrf_token %}<button class="btn btn-green btn-sm">{% ic 'check' %}Confirmer</button></form>
+        <form method="post" action="{% url 'activites:confirmer' i.uuid %}" class="inline" data-confirmer="Confirmer cette inscription ?" data-confirmer-texte="{{ i.participant.nom_affiche }} a atteint le seuil d’absences répétées." data-confirmer-bouton="Oui, confirmer">{% csrf_token %}<button class="btn btn-primary btn-sm">{% ic 'check' %}Confirmer</button></form>
       </div>{% endif %}</div>
     {% endfor %}</div>
   </div>
   {% endif %}
   <div class="rows">
     {% for i in inscrits %}
-    <div class="prow"><span class="avatar">{{ i.participant.initiales }}</span>
-      <div class="nm">{% if i.fiche_visible %}<a href="{% url 'participants:fiche' i.participant.uuid %}">{{ i.participant.nom_affiche }}</a>{% else %}{{ i.participant.nom_affiche }}{% endif %}<small>{% if i.ajoute_sur_place %}Ajouté(e) sur place{% if i.depassement_autorise_par %} · dépassement des places autorisé par {{ i.depassement_autorise_par }}{% endif %}{% elif i.depuis_liste_attente %}Depuis la liste d’attente{% elif i.serie_id %}Inscrit(e) chaque semaine{% else %}Inscrit(e) le {{ i.cree_le|date:"d/m/Y" }}{% endif %}</small></div>
-      {% if peut_inscrire %}<div class="acts"><a class="btn btn-danger btn-sm" href="{% url 'activites:retirer' i.uuid %}">{% ic 'userMinus' %}Retirer</a></div>{% endif %}
+    <div class="prow">{% if i.fiche_visible %}<a class="prow-a" href="{% url 'participants:fiche' i.participant.uuid %}"><span class="avatar">{{ i.participant.initiales }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>{% if i.ajoute_sur_place %}Ajouté(e) sur place{% if i.depassement_autorise_par %} · dépassement des places autorisé par {{ i.depassement_autorise_par }}{% endif %}{% elif i.depuis_liste_attente %}Depuis la liste d’attente{% elif i.serie_id %}Inscrit(e) chaque semaine{% else %}Inscrit(e) le {{ i.cree_le|date:"d/m/Y" }}{% endif %}</small></div></a>{% else %}<div class="prow-a"><span class="avatar">{{ i.participant.initiales }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>{% if i.ajoute_sur_place %}Ajouté(e) sur place{% if i.depassement_autorise_par %} · dépassement des places autorisé par {{ i.depassement_autorise_par }}{% endif %}{% elif i.depuis_liste_attente %}Depuis la liste d’attente{% elif i.serie_id %}Inscrit(e) chaque semaine{% else %}Inscrit(e) le {{ i.cree_le|date:"d/m/Y" }}{% endif %}</small></div></div>{% endif %}
+      {% if peut_inscrire %}<div class="acts"><a class="btn btn-red btn-sm" href="{% url 'activites:retirer' i.uuid %}">{% ic 'userMinus' %}Retirer</a></div>{% endif %}
     </div>
     {% empty %}<div class="card pad muted">Personne n’est encore inscrit.</div>{% endfor %}
   </div>
@@ -51,8 +50,7 @@
   <div class="row mb16"><span class="lead">Dans l’ordre d’arrivée sur la liste. Dès qu’une place se libère, la première personne est inscrite automatiquement et prévenue.</span></div>
   <div class="rows">
     {% for i in attente %}
-    <div class="prow"><span class="pos{% if forloop.first %} first{% endif %}">{{ forloop.counter }}</span>
-      <div class="nm">{% if i.fiche_visible %}<a href="{% url 'participants:fiche' i.participant.uuid %}">{{ i.participant.nom_affiche }}</a>{% else %}{{ i.participant.nom_affiche }}{% endif %}<small>{% if forloop.first %}Prochaine personne · {% endif %}En attente depuis le {{ i.attente_depuis|date_heure }}</small></div>
+    <div class="prow">{% if i.fiche_visible %}<a class="prow-a" href="{% url 'participants:fiche' i.participant.uuid %}"><span class="pos{% if forloop.first %} first{% endif %}">{{ forloop.counter }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>{% if forloop.first %}Prochaine personne · {% endif %}En attente depuis le {{ i.attente_depuis|date_heure }}</small></div></a>{% else %}<div class="prow-a"><span class="pos{% if forloop.first %} first{% endif %}">{{ forloop.counter }}</span><div class="nm">{{ i.participant.nom_affiche }}<small>{% if forloop.first %}Prochaine personne · {% endif %}En attente depuis le {{ i.attente_depuis|date_heure }}</small></div></div>{% endif %}
       {% if peut_inscrire %}<div class="acts"><a class="btn btn-quiet btn-sm" href="{% url 'activites:retirer' i.uuid %}">{% ic 'x' %}Retirer de la liste</a></div>{% endif %}
     </div>
     {% empty %}<div class="card pad muted">Personne en attente.</div>{% endfor %}
@@ -70,7 +68,7 @@
       </div>
       {% if peut_gerer and not commencee %}<div class="btns mt20">
         <a class="btn btn-secondary btn-lg" href="{% url 'activites:modifier_seance' seance.uuid %}">{% ic 'edit' %}Modifier</a>
-        <a class="btn btn-danger btn-lg" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
+        <a class="btn btn-red btn-lg" href="{% url 'activites:annuler_seance' seance.uuid %}">{% ic 'x' %}Annuler la séance</a>
       </div>{% elif peut_gerer and commencee and not seance.annulee and not seance.anonymisee_le %}<p class="muted mt16">La séance a commencé : elle ne peut plus être modifiée ni annulée. Notez les absences au pointage.</p>{% endif %}
     </div>
     <div class="card pad"><div class="card-title">{% ic 'users' %}Capacité</div>

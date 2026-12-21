@@ -20,7 +20,7 @@
   {% include "core/_choix.html" with champ=form.formules %}
   {% include "core/_choix.html" with champ=form.animateurs %}
   {% include "core/_champ.html" with champ=form.actif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if retour %}{{ retour }}{% else %}{% url 'administration:activites' %}{% endif %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if retour %}{{ retour }}{% else %}{% url 'administration:activites' %}{% endif %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% if instance %}
 <section class="card pad-lg mt20" aria-labelledby="titre-supprimer">
@@ -35,7 +35,7 @@
     <form method="post" action="{% url 'administration:activite_supprimer' instance.uuid %}" class="inline" data-confirmer="Supprimer « {{ instance.nom }} » ?" data-confirmer-texte="L’activité{% if bilan.nb_seances %} et ses {{ bilan.nb_seances }} {{ bilan.nb_seances|pluriel:"séance,séances" }} sans inscription{% endif %} seront supprimées définitivement." data-confirmer-bouton="Oui, supprimer" data-confirmer-classe="btn-red">{% csrf_token %}<input type="hidden" name="action" value="supprimer"><button class="btn btn-red" type="submit">{% ic 'trash' %}Supprimer l’activité</button></form>
     {% endif %}
     {% if instance.actif %}
-    <form method="post" action="{% url 'administration:activite_supprimer' instance.uuid %}" class="inline" data-confirmer="Archiver « {{ instance.nom }} » ?" data-confirmer-texte="Elle ne sera plus proposée pour de nouvelles séances. Son historique et ses statistiques sont gardés. Vous pourrez la réactiver (case « Active »)." data-confirmer-bouton="Oui, archiver">{% csrf_token %}<input type="hidden" name="action" value="archiver"><button class="btn btn-secondary" type="submit"{% if not bilan.archivable %} disabled{% endif %}>{% ic 'download' %}Archiver l’activité</button></form>
+    <form method="post" action="{% url 'administration:activite_supprimer' instance.uuid %}" class="inline" data-confirmer="Archiver « {{ instance.nom }} » ?" data-confirmer-classe="btn-red" data-confirmer-texte="Elle ne sera plus proposée pour de nouvelles séances. Son historique et ses statistiques sont gardés. Vous pourrez la réactiver (case « Active »)." data-confirmer-bouton="Oui, archiver">{% csrf_token %}<input type="hidden" name="action" value="archiver"><button class="btn btn-secondary" type="submit"{% if not bilan.archivable %} disabled{% endif %}>{% ic 'download' %}Archiver l’activité</button></form>
     {% endif %}
   </div>
   {% if not bilan.supprimable %}<p class="muted small mt12">Elle a des inscriptions : on ne peut pas la supprimer sans perdre les présences et les statistiques. Archivez-la.</p>{% endif %}

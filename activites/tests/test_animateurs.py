@@ -105,7 +105,7 @@ class FichesDesInscritsEnLecture(TestAvecHeure):
     def test_liste_limitee_a_ses_inscrits(self):
         page = self.client.get("/participants/")
         self.assertContains(page, "Personnes inscrites à vos activités, en lecture seule")
-        self.assertContains(page, "Durand")
+        self.assertContains(page, "DURAND")
         self.assertNotContains(page, "Martin")
         self.assertNotContains(page, "Roux")
         self.assertNotContains(page, "Créer une fiche")

@@ -9,14 +9,15 @@
 <div class="notice a mb16">{% ic 'alert' %}<div class="grow"><b>La séance est complète.</b> Vous pouvez quand même ajouter une personne : le dépassement des places sera enregistré à votre nom ({{ user.nom_complet }}) et visible dans le journal.</div></div>
 {% endif %}
 <div class="card pad">
-  <div class="search mb12"><label class="sr" for="recherche">Nom ou prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Tapez un nom ou un prénom…" autocomplete="off" data-filtre="#liste-ajout" data-filtre-vide="#aucune" autofocus></div>
+  {% include "core/_recherche_liste.html" %}
   <div class="rows md-liste-scroll" id="liste-ajout">
     {% for p in personnes %}
-    <form method="post" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}" data-confirmer="Ajouter {{ p.prenom }} {{ p.nom }} ?" data-confirmer-texte="{% if places_libres <= 0 %}La séance est complète : vous autorisez le dépassement des places ({{ seance.capacite|add:1 }} personnes pour {{ seance.capacite }} places au moins). Ce sera enregistré à votre nom.{% else %}La personne sera inscrite à cette séance et notée présente.{% endif %}" data-confirmer-bouton="{% if places_libres <= 0 %}Oui, autoriser le dépassement{% else %}Oui, ajouter{% endif %}">{% csrf_token %}<input type="hidden" name="participant" value="{{ p.uuid }}">{% if places_libres <= 0 %}<input type="hidden" name="depasser" value="1">{% endif %}
-      <button class="lrow" type="submit"><span class="avatar">{{ p.initiales }}</span><div class="grow"><div class="t1">{{ p.nom }} {{ p.prenom }}</div></div>{% ic 'plus' 'chev' %}</button></form>
+    <form method="post" data-confirmer="Ajouter {{ p.prenom }} {{ p.nom }} ?" data-confirmer-texte="{% if places_libres <= 0 %}La séance est complète : vous autorisez le dépassement des places ({{ seance.capacite|add:1 }} personnes pour {{ seance.capacite }} places au moins). Ce sera enregistré à votre nom.{% else %}La personne sera inscrite à cette séance et notée présente.{% endif %}" data-confirmer-bouton="{% if places_libres <= 0 %}Oui, autoriser le dépassement{% else %}Oui, ajouter{% endif %}">{% csrf_token %}<input type="hidden" name="participant" value="{{ p.uuid }}">{% if places_libres <= 0 %}<input type="hidden" name="depasser" value="1">{% endif %}
+      <button class="lrow" type="submit"><span class="avatar">{{ p.initiales }}</span><div class="grow"><div class="t1">{{ p|nom_liste }}</div></div>{% ic 'plus' 'chev' %}</button></form>
+    {% empty %}<p class="muted">Aucune fiche trouvée.</p>
     {% endfor %}
   </div>
-  <p class="muted mt12" id="aucune" hidden>Aucune fiche trouvée.</p>
+  {% include "core/_pages_liste.html" %}
 </div>
 {% if rapide %}
 <form method="post" class="card pad mt20" data-confirmer="Créer cette fiche et l’ajouter ?"{% if places_libres <= 0 %} data-confirmer-texte="La séance est complète : vous autorisez le dépassement des places, enregistré à votre nom."{% endif %} data-confirmer-bouton="Oui, créer et ajouter">{% csrf_token %}<input type="hidden" name="rapide" value="1">{% if places_libres <= 0 %}<input type="hidden" name="depasser" value="1">{% endif %}

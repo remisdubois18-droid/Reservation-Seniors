@@ -4,16 +4,17 @@
 {% block contenu %}
 <a class="back" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'arrowL' %}Retour à la fiche</a>
 <div class="page-head"><div><h1>Renouveler pour {{ annee_suivante }}</h1><div class="sub">{{ participant.nom_affiche }}. L’adhésion en cours reste active jusqu’au 31 décembre.</div></div></div>
+{% if deja %}<div class="notice g mb20" role="status">{% ic 'check' %}<div class="grow"><b>Déjà renouvelée pour {{ annee_suivante }}</b>{% if formules_suivante %} ({% if formules_suivante|length > 1 %}Formules{% else %}Formule{% endif %} {{ formules_suivante|join:", " }}){% endif %}. Vous pouvez changer les formules ci-dessous.</div></div>{% endif %}
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   {% include "core/_choix.html" with champ=form.formules %}
   <div class="form-foot">
-    <a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a>
-    <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Renouveler pour {{ annee_suivante }}</button></div>
+    <a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Ne pas enregistrer</a>
+    <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if deja %}Modifier les formules{% else %}Renouveler pour {{ annee_suivante }}{% endif %}</button></div>
 </form>
 {% if deja %}
 <form method="post" class="mt20" data-confirmer="Annuler le renouvellement pour {{ annee_suivante }} ?" data-confirmer-texte="Sans renouvellement, la fiche sera désactivée au 1er janvier." data-confirmer-bouton="Oui, annuler le renouvellement" data-confirmer-classe="btn-red">{% csrf_token %}
-  <button class="btn btn-danger btn-lg" type="submit" name="annuler" value="1">{% ic 'x' %}Annuler le renouvellement</button>
+  <button class="btn btn-red btn-lg" type="submit" name="annuler" value="1">{% ic 'x' %}Annuler le renouvellement</button>
 </form>
 {% endif %}
 {% endblock %}

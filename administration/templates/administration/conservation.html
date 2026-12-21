@@ -28,6 +28,6 @@
   <div class="card pad-lg mb20"><h2 class="h2">Page « Vos données personnelles »</h2>
     {% include "core/_champ.html" with champ=form.mention_information %}
     <p class="small"><a href="{% url 'confidentialite' %}" target="_blank" rel="noopener">{% ic 'shield' %}Voir la page « Vos données personnelles »</a> (à imprimer et à remettre à l’adhésion).</p></div>
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

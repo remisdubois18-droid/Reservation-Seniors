@@ -28,7 +28,7 @@ class ListeEtFiche(TestAvecHeure):
 
     def test_liste_sans_nom_dans_l_adresse(self):
         reponse = self.client.get("/participants/")
-        self.assertContains(reponse, "Dupont Bernard")
+        self.assertContains(reponse, "DUPONT Bernard")
         self.assertContains(reponse, f"/participants/fiche/{self.p.uuid}/")
         self.assertContains(reponse, 'id="recherche-fiches" method="post"')  # recherche sans nom dans l'adresse
 
@@ -59,7 +59,7 @@ class ListeEtFiche(TestAvecHeure):
         self.assertContains(reponse, "Désactivée")
         self.assertNotContains(reponse, f"/participants/fiche/{p.uuid}/modifier/")
         self.assertEqual(self.client.get(f"/participants/fiche/{p.uuid}/modifier/").status_code, 403)
-        self.assertContains(self.client.get("/participants/?vue=desactivees"), p.nom)
+        self.assertContains(self.client.get("/participants/?vue=desactivees"), p.nom.upper())
 
     def test_presences_absences_et_historique(self):
         from core.models import FeuillePointage, LignePointage
@@ -162,7 +162,7 @@ class ParcoursInscription(TestAvecHeure):
 
     def test_recherche_puis_fiche_puis_confirmation(self):
         liste = self.client.get(f"/activites/seance/{self.seance.uuid}/inscrire/")
-        self.assertContains(liste, "Colin Marie")
+        self.assertContains(liste, "COLIN Marie")
         fiche = self.client.get(f"/activites/seance/{self.seance.uuid}/inscrire/{self.p.uuid}/")
         self.assertContains(fiche, "Adhésion 2026")
         self.assertContains(fiche, "Inscrire chaque semaine")

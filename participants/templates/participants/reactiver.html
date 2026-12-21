@@ -7,6 +7,6 @@
 <form method="post" class="card pad-lg" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   {% include "core/_choix.html" with champ=form.formules %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Annuler</a><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Réactiver</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'participants:fiche' participant.uuid %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Réactiver</button></div>
 </form>
 {% endblock %}

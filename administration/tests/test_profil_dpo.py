@@ -65,7 +65,7 @@ class ProfilDpo(TestAvecHeure):
 
     def test_donnees_personnelles_accessibles(self):
         personne = creer_participant(nom="Martin", prenom="Rose")
-        self.assertContains(self.client.get("/administration/donnees-personnelles/"), "Rose Martin")
+        self.assertContains(self.client.get("/administration/donnees-personnelles/"), "MARTIN Rose")
         self.assertContains(self.client.get(f"/administration/donnees-personnelles/{personne.uuid}/"),
                             "Données personnelles de Rose Martin")
 

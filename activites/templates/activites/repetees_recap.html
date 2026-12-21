@@ -10,6 +10,6 @@
   {% include "activites/_salle_occupee.html" with texte_choix="Pour changer de salle, revenez au formulaire. Pour la garder, cochez la case." obligatoire=True %}
   {% for champ in form %}{% if champ.name == 'sauter_feries' %}{% if champ.value %}<input type="hidden" name="sauter_feries" value="on">{% endif %}{% else %}<input type="hidden" name="{{ champ.name }}" value="{{ champ.value|default_if_none:'' }}">{% endif %}{% endfor %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seances_repetees' activite.uuid %}">{% ic 'arrowL' %}Revenir</a>
-    {% if dates %}<button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, créer ces séances</button>{% endif %}</div>
+    {% if dates %}<button class="btn btn-primary btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, créer ces séances</button>{% endif %}</div>
 </form>
 {% endblock %}

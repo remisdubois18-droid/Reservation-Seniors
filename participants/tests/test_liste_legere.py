@@ -43,21 +43,21 @@ class ListeLegere(TestAvecHeure):
     def test_liste_paginee(self):
         _creer(60)
         page = self.client.get("/participants/")
-        self.assertContains(page, "Nom000 ")
-        self.assertContains(page, "Nom049 ")
-        self.assertNotContains(page, "Nom050 ")
+        self.assertContains(page, "NOM000 ")
+        self.assertContains(page, "NOM049 ")
+        self.assertNotContains(page, "NOM050 ")
         self.assertContains(page, "60 personnes")
         self.assertContains(page, "Page 1 sur 2")
         self.assertEqual(Consultation.objects.latest("pk").nombre, 50)
         suite = self.client.get("/participants/?page=2")
-        self.assertContains(suite, "Nom059 ")
-        self.assertNotContains(suite, "Nom000 ")
+        self.assertContains(suite, "NOM059 ")
+        self.assertNotContains(suite, "NOM000 ")
 
     def test_recherche_par_le_serveur_seules_les_fiches_trouvees(self):
         _creer(10)
         helene = creer_participant(nom="Dupré", prenom="Hélène")
         reponse = self._chercher("helene dup")
-        self.assertContains(reponse, "Dupré Hélène")
+        self.assertContains(reponse, "DUPRÉ Hélène")
         self.assertContains(reponse, f"/participants/fiche/{helene.uuid}/")
         self.assertNotContains(reponse, "Nom001")
         self.assertNotContains(reponse, "<html")  # la liste seule, pour recherche.js
@@ -67,14 +67,14 @@ class ListeLegere(TestAvecHeure):
         creer_participant(nom="Martin", prenom="Paul")
         creer_participant(nom="Durand", prenom="Anne")
         reponse = self.client.post("/participants/", {"q": "mart"})
-        self.assertContains(reponse, "Martin Paul")
-        self.assertNotContains(reponse, "Durand Anne")
+        self.assertContains(reponse, "MARTIN Paul")
+        self.assertNotContains(reponse, "DURAND Anne")
 
     def test_une_seule_lettre_ne_cherche_pas(self):
         creer_participant(nom="Martin", prenom="Paul")
         creer_participant(nom="Durand", prenom="Anne")
         reponse = self._chercher("m")
-        self.assertContains(reponse, "Durand Anne")  # la première page de la liste
+        self.assertContains(reponse, "DURAND Anne")  # la première page de la liste
 
     def test_resultats_limites(self):
         _creer(views.RESULTATS_MAX + 5)
@@ -93,7 +93,7 @@ class ListeLegere(TestAvecHeure):
         client = Client()
         connecter(client, animateur)
         reponse = self._chercher("martin", client=client)
-        self.assertContains(reponse, "Martin Paul")
+        self.assertContains(reponse, "MARTIN Paul")
         self.assertNotContains(reponse, "Martineau")
 
     def test_fiche_sans_la_liste(self):
@@ -101,7 +101,7 @@ class ListeLegere(TestAvecHeure):
         autre = creer_participant(nom="Durand", prenom="Anne")
         page = self.client.get(f"/participants/fiche/{personne.uuid}/")
         self.assertContains(page, "Martin")
-        self.assertNotContains(page, "Durand")
+        self.assertNotContains(page, "DURAND")
         self.assertNotContains(page, str(autre.uuid))
         self.assertContains(page, 'id="recherche-fiches"')
 
@@ -129,5 +129,5 @@ class RenouvellementPagine(TestAvecHeure):
         creer_participant(nom="Martin", prenom="Paul")
         creer_participant(nom="Durand", prenom="Anne")
         reponse = self.client.post("/participants/renouvellement/", {"chercher": "1", "q": "durand"})
-        self.assertContains(reponse, "Durand Anne")
-        self.assertNotContains(reponse, "Martin Paul")
+        self.assertContains(reponse, "DURAND Anne")
+        self.assertNotContains(reponse, "MARTIN Paul")

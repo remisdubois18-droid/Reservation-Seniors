@@ -150,7 +150,7 @@ class AbsencesRepetees(TestAvecHeure):
             reponse = client.get("/participants/absences-repetees/")
             self.assertEqual(reponse.status_code, attendu, profil)
             if attendu == 200:
-                self.assertContains(reponse, self.p.nom_affiche)
+                self.assertContains(reponse, f"{self.p.nom.upper()} {self.p.prenom}")
 
 
 class RenouvellementEtBascule(TestAvecHeure):

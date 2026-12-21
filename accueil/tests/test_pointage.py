@@ -146,7 +146,7 @@ class Pointage(TestAvecHeure):
     def test_rg14_ajout_sur_place_fiche_existante_et_place_restante(self):
         p = creer_participant(prenom="Yvette", nom="Roux")
         page = self.client.get(f"/accueil/pointage/{self.seance.uuid}/ajouter/")
-        self.assertContains(page, "Roux Yvette")
+        self.assertContains(page, "ROUX Yvette")
         self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/", {"participant": p.uuid})
         inscription = Inscription.objects.get(participant=p)
         self.assertTrue(inscription.ajoute_sur_place)

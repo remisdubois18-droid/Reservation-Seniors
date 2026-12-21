@@ -11,7 +11,7 @@
   <form method="post" class="done-actions">{% csrf_token %}
     {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
     <a class="btn btn-quiet btn-lg" href="{{ retour }}">{% ic 'arrowL' %}Non, revenir</a>
-    <button class="btn {{ classe_bouton|default:'btn-green' }} btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{{ bouton }}</button>
+    <button class="btn {{ classe_bouton|default:'btn-primary' }} btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{{ bouton }}</button>
   </form>
 </div>
 {% endblock %}

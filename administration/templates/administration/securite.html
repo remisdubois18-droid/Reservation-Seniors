@@ -23,6 +23,6 @@
     {% include "core/_champ.html" with champ=form.annuaire_seuil_verrouillage %}
     {% include "core/_champ.html" with champ=form.annuaire_fenetre_verrouillage %}
     <p class="small">Règle appliquée : après {{ essais_annuaire }} mot{{ essais_annuaire|pluriel:",s" }} de passe faux, l’accès par l’annuaire est suspendu {{ minutes_annuaire }} minutes, sur tous les appareils.{% if form.instance.annuaire_seuil_verrouillage is None %} La règle de l’annuaire n’est pas encore indiquée : la règle par défaut s’applique.{% endif %}</p></div>{% endif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:parametres' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:parametres' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}
