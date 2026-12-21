@@ -139,6 +139,15 @@ Ils voyagent dans la roue Django avec leurs fichiers de licence. L'application n
 | `ldap3/utils/tls_backport.py` | Contrôle du nom d'hôte d'un certificat, repris de la bibliothèque standard de Python 3.4.3 | Code d'origine sous `PSF-2.0`, placé par l'auteur de `ldap3` dans un fichier sous LGPL | Oui, quand `ldap3` est chargée (Python 3.12 a retiré `ssl.match_hostname`) |
 | `ldap3/protocol/rfc4511.py` | Module ASN.1 de la RFC 4511, « Copyright (C) The Internet Society (2006) » | Règles de l'IETF pour les RFC | Oui, quand `ldap3` est chargée |
 
+### 7.6 Données tierces livrées : empreintes de mots de passe compromis
+
+`accounts/donnees/empreintes_compromises.txt` contient les empreintes SHA-1 (et seulement elles, jamais les mots de
+passe) de 10 702 mots de passe tirés de deux listes publiques de mots de passe divulgués du projet **SecLists**
+(`Passwords/Common-Credentials/Pwdb_top-1000000.txt` et `xato-net-10-million-passwords-1000000.txt`), limités à ceux
+qui passeraient les autres règles de l'application (12 caractères, trois sortes). Licence `MIT` (annexe A17). Le
+fichier sert au refus des mots de passe compromis (`accounts/validators.py`), sans aucun appel extérieur.
+`accounts/donnees/mots_de_passe_courants.txt` (mots de passe et mots courants en France) est écrit pour le projet.
+
 ## 8. Outils de développement et de test (non distribués)
 
 Ils ne figurent ni dans `requirements.txt` ni dans l'archive (l'archive contient le script de test `e2e/hors_connexion.js`, mais ni Playwright ni Chromium) : aucune obligation de redistribution. Cités par transparence, versions constatées sur le poste de développement :
@@ -1611,3 +1620,31 @@ express Statement of Purpose.
 ```
 
 </details>
+
+### A17. MIT : SecLists (listes de mots de passe divulgués, dont sont tirées les empreintes de `accounts/donnees/`)
+
+Source du texte : dépôt SecLists de Daniel Miessler, fichier `LICENSE`.
+
+```text
+MIT License
+
+Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

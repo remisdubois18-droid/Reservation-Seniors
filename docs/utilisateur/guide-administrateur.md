@@ -8,8 +8,10 @@ que les tâches permises par vos droits.
 1. « Ajouter un collègue » : prénom et nom, adresse e-mail, mode de connexion (mot de passe de l'application ; ou
    annuaire de la collectivité, ou compte Microsoft, si la DSI les a activés), puis **son rôle**.
 2. Vérifiez le récapitulatif, touchez « Oui, créer le compte ».
-3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
-   authentification.
+3. La personne reçoit un e-mail pour choisir son mot de passe (compte de l'annuaire ou Microsoft : un e-mail avec le
+   lien d'activation). Elle a **3 jours** pour ouvrir ce lien puis se connecter dans le même navigateur et activer la
+   double authentification : le mot de passe seul ne suffit pas pour installer un téléphone. Passé ce délai, la fiche
+   du collègue l'indique : touchez « Renvoyer » (lien d'accès). Elle reçoit un e-mail d'avertissement à l'activation.
 
 Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (tout, sauf les données
 personnelles : il gère les comptes de ses collègues, sauf les comptes administrateurs et DPO) ; **Gestionnaire** (organise les activités au quotidien) ;
@@ -35,7 +37,10 @@ et droits ») : un tableau, une ligne par droit, une colonne par profil.
   elle est animatrice, et se connecte avec son seul mot de passe. Ce réglage vaut **tout de suite** pour les comptes
   qui ont ce profil (les autres droits, eux, ne changent que pour les comptes créés ensuite). Il est vérifié à chaque
   page : si les droits d'un de ces comptes s'élargissent (droit ajouté sur sa fiche, accès en modification à un site
-  ou une activité), la personne est déconnectée et le code lui est demandé à la connexion suivante.
+  ou une activité), la personne est déconnectée et le code lui est demandé à la connexion suivante. **Même
+  facultative, la connexion sans code n'est permise que depuis le réseau de la collectivité ou une tablette
+  reconnue** (un appareil où un collègue s'est déjà connecté avec son code depuis moins de 90 jours) ; ailleurs, le
+  code est demandé. L'écran du profil le rappelle en rouge.
 
 Réglage de départ (un intervenant extérieur n'a pas de compte :
 voir « Intervenants extérieurs : le lien de pointage ») :
@@ -167,11 +172,46 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
 même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 
+## Sessions, blocage et tablette perdue
+
+La fiche d'un collègue (« Collègues et droits », touchez la personne) montre :
+
+- **Sessions ouvertes** : chaque appareil où la personne est connectée (date de connexion, dernière activité, adresse
+  IP, appareil). **« Fermer toutes les sessions »** la déconnecte partout, quel que soit son mode de connexion
+  (mot de passe de l'application, annuaire ou Microsoft), et ses appareils ne sont plus reconnus. Les sessions sont
+  aussi fermées d'elles-mêmes quand vous désactivez le compte, réinitialisez sa double authentification, changez son
+  adresse e-mail ou son mode de connexion, ou lui retirez un droit, et quand elle choisit un nouveau mot de passe par
+  le lien reçu.
+- **Connexion suspendue** (après plusieurs mots de passe faux) : **« Débloquer »** remet les essais à zéro. Sur son
+  appareil habituel, la personne n'est pas bloquée par les essais de quelqu'un d'autre.
+- **Réinitialiser** (double authentification) : ferme ses sessions ; elle reçoit un e-mail d'avertissement et un lien
+  d'activation valable 3 jours.
+
+**Tablette (ou téléphone) perdue ou volée** — à faire tout de suite :
+
+1. Sur la fiche de chaque collègue qui s'en servait : **« Fermer toutes les sessions »**. La tablette n'est plus
+   connectée, et n'est plus une tablette reconnue.
+2. Demandez à ces collègues de **changer leur mot de passe** (« Mon compte » → « Changer le mot de passe »), ou
+   envoyez-leur un nouveau lien (« Renvoyer » sur leur fiche) ; pour un compte de l'annuaire, c'est le mot de passe de
+   la collectivité qui se change. Si le téléphone de la double authentification est perdu aussi : « Réinitialiser ».
+3. Prévenez la DSI pour qu'elle **efface la tablette à distance** avec son outil de gestion des tablettes : les noms
+   des inscrits du jour et les pointages en attente gardés pour le mode hors connexion y sont effacés.
+4. Vérifiez dans « Voir qui a modifié quoi » (catégorie « Connexions ») qu'aucune connexion suspecte n'a eu lieu.
+
 ## Régler les paramètres
 
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
 confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
+
+**Sécurité des connexions** (lien en bas de « Régler les paramètres », réservé à l'administrateur) :
+
+- **Adresse qui reçoit les alertes de sécurité** : quand beaucoup d'essais de connexion échouent sur tout le site
+  (essais de mots de passe en série), l'application ralentit les appareils inconnus et prévient cette adresse
+  (au plus une fois par heure). Vide : tous les administrateurs sont prévenus.
+- **Plages d'adresses du réseau de la collectivité** (une par ligne, par exemple `192.0.2.0/24`, à demander à la DSI) :
+  seules ces adresses permettent la connexion sans code d'un profil limité au pointage (en plus des tablettes
+  reconnues). Vide : seule la tablette reconnue le permet.
 
 ## E-mails aux participants
 
