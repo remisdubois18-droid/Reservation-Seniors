@@ -37,7 +37,7 @@
 <div class="grid g3">
   {% for a in stats.activites %}
   <div class="card pad">
-    <div class="row mb16">{% aico a.activite 'sm' %}<b class="h3">{{ a.activite.nom }}</b></div>
+    <div class="row mb16">{% aico a.activite 'sm' %}<h3 class="h3">{{ a.activite.nom }}</h3></div>
     <div class="chiffres">
       <div class="g"><b>{{ a.presents }}</b><span>{{ a.presents|pluriel:"présent,présents" }}</span></div>
       <div class="r"><b>{{ a.absents }}</b><span>{{ a.absents|pluriel:"absent,absents" }}</span></div>

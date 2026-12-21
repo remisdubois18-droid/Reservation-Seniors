@@ -7,14 +7,14 @@
 <div class="md">
   <div>
     <div class="search mb12"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-fiches" data-filtre-vide="#aucun-resultat"></div>
-    <div class="md-list" id="liste-fiches">
+    <ul class="md-list" id="liste-fiches">
       {% for p in personnes %}
-      <a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"{% if p == selection %} aria-current="page"{% endif %}>
+      <li data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}"{% if p == selection %} aria-current="page"{% endif %}>
         <span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
         <span>{{ p.nom }} {{ p.prenom }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
-      </a>
+      </a></li>
       {% endfor %}
-    </div>
+    </ul>
     <p class="muted mt12" id="aucun-resultat" hidden>Aucun résultat.</p>
   </div>
   <div>
