@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.25.0] — 2026-12-21
+
+**Restauration, plan de reprise et documentation d'exploitation** (audit du 21 décembre 2026, constats EXP-04 à
+EXP-08, contrôles de Rendevo du chantier des sauvegardes). **Aucune migration.**
+
+- **Restauration sans risque pour la base en service (EXP-04)** : `scripts/restore.sh` vérifie d'abord l'empreinte
+  SHA-256 de la copie (copie sans empreinte refusée, sauf `--sans-empreinte`) ; si la copie de précaution de l'état
+  actuel échoue, rien n'est changé et l'application repart (sauf `--sans-copie-prealable`). La copie est restaurée
+  dans une base temporaire, avec le compte de l'application (jamais « postgres »), en une seule transaction, arrêt à
+  la première erreur ; la base en service n'est remplacée (échange des noms, en une transaction) que si tout a
+  réussi, et elle est gardée sous le nom `seniors_avant_restauration_<date>`. Si les migrations ou la réapplication
+  des effacements échouent, ou si la restauration est interrompue (Ctrl-C, fenêtre fermée), l'état d'avant revient ;
+  si ce retour est impossible, l'application reste arrêtée et désactivée. Copies de la nuit suspendues pendant la
+  restauration. `restore.sh --nettoyer` liste et supprime les bases gardées ; le contrôle de la nuit les signale
+  au-delà de 7 jours ; la désinstallation les supprime aussi.
+- **Clé du serveur contrôlée** : nouvelle commande `seniors-manage verifier_cle`, lancée par la restauration et par
+  le retour arrière avec la base : avertit si `SENIORS_TOTP_KEY` ne lit pas les secrets de double authentification
+  restaurés.
+- **Base fermée aux autres rôles** (`REVOKE CONNECT … FROM PUBLIC`) à l'installation, à la mise à jour et pour les
+  bases créées par la restauration.
+- **Plan de reprise (EXP-05)** : procédure d'exploitation, partie F : essai de restauration sur la machine de recette
+  avant l'ouverture puis tous les 6 mois, avec la fiche où la DSI note date, durée mesurée et résultat (F4) ; plan de
+  reprise dont la durée et la perte acceptées sont fixées par la DSI et le Service Seniors (F5). Aucun essai n'est
+  déclaré fait. Tous les chemins de restauration refont les effacements demandés par les personnes.
+- **Documentation d'exploitation (EXP-06)** : la procédure d'exploitation est le document de référence, les autres y
+  renvoient ; passages périmés retirés (« une seule commande fait tout », essai annuel) ; statut « À valider » tant que
+  des champs manquent ; `core/tests/test_kit.py` vérifie l'expéditeur, la fréquence des copies et les migrations de
+  chaque version, dont la liste des versions qui ne changent pas la base.
+- **Compte de service de l'annuaire (EXP-07)** : la procédure Word ne cite plus le compte d'une personne : compte de
+  service dédié, en lecture seule, créé par la DSI ; expéditeur `rendevo1@` comme partout ailleurs.
+- **Journaux techniques (EXP-08)** : journaux du site dans `/var/log/nginx/seniors/` (déplacés à la mise à jour avec
+  leurs anciennes rotations), un fichier par jour, compressés (`/etc/logrotate.d/seniors`) ; durée fixée par le RSSI
+  et le DPO, réglable sur le serveur (`./deploy/regler-systeme.sh --journaux-jours`, `--journal-taille`), appliquée
+  aussi au journal du système ; sans durée fixée, règles de Debian et de systemd. Envoi au serveur de journaux de la
+  DSI documenté (étape F6).
+- Fiche sauvegarde et restauration et DAT (section 4.3) mis à jour, à la charte de la DSI.
+
 ## [1.24.1] — 2026-12-21
 
 **Tests et organisation du code** (audit du 21 décembre 2026, constats COD-04, COD-05, COD-06, COD-07 et MET-11).
