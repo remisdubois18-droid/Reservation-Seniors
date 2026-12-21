@@ -1,7 +1,7 @@
 # Guide de l'administrateur
 
 Menu **Administration** : la page **« Je veux… »** liste ce que vous pouvez faire, en langage courant. Vous ne voyez
-que les tâches permises par vos droits.
+que les tâches permises par vos droits. Ce guide est aussi dans l'application : menu **Aide**.
 
 ## Ajouter un collègue
 
@@ -119,21 +119,25 @@ Bon à savoir :
 
 ## Intervenants extérieurs : le lien de pointage
 
-Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Envoyer un lien de pointage à
-un intervenant extérieur** (ou « Gérer les intervenants ») → l'intervenant (ou « Ajouter un intervenant ») :
+Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Intervenants et liens de
+pointage** → **Ajouter un intervenant extérieur** (ou touchez un intervenant déjà dans la liste) :
 
-1. Cochez **« Intervenant extérieur »**, puis indiquez **son adresse e-mail**, **les activités qu'il pointe** et la
-   **date de fin** du lien (31 décembre proposé). Enregistrez.
-2. Touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son lien personnel.
+1. Indiquez son **nom**, **son adresse e-mail**, **les activités qu'il pointe** et la **date de fin** du lien
+   (31 décembre proposé). Enregistrez.
+2. Dans la carte **« Envoyer le lien »**, touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son
+   lien personnel. Après l'envoi, le bouton devient **« Renvoyer le lien »**.
 3. Le jour de la séance, le lien lui montre ses séances du jour ; dès l'heure de début, la liste des inscrits
    (prénoms et noms seulement) avec « Présent / Absent », puis « Valider ». Il ne voit ni fiches, ni coordonnées, ni
    autres jours, et ne peut pas corriger un pointage validé : les agents le corrigent si besoin. Le pointage indique
    « validé par … (intervenant extérieur, lien de pointage) ».
 
 **« Rendre le lien inutilisable »** si le lien a pu être transféré ; le lien cesse aussi de fonctionner après sa date
-de fin, si son adresse e-mail change, s'il est désactivé ou si « Intervenant extérieur » est décoché. Le lien se gère
-avec le droit « Comptes et droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de
-l'intervenant, avec le droit « Activités, formules, sites, lieux et intervenants ».
+de fin, si son adresse e-mail change ou si l'intervenant est désactivé. Le lien se gère avec le droit « Comptes et
+droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de l'intervenant, avec le droit
+« Activités, formules, sites, lieux et intervenants ».
+
+Pour expliquer le pointage à l'intervenant, remettez-lui la **[fiche de l'intervenant extérieur](fiche-intervenant.md)**
+(menu **Aide** → « Fiche de l'intervenant extérieur », bouton « Imprimer cette fiche »).
 
 ## Sites et lieux
 
@@ -171,7 +175,7 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
+confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** est décrite plus bas.
 
 **Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
 s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
@@ -287,7 +291,7 @@ avec son état.
 
 ## Voir qui a modifié quoi
 
-Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
+« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
 
 ## Données personnelles
 

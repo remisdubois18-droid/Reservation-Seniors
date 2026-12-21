@@ -85,15 +85,19 @@ tar xzf seniors-<version>.tar.gz && cd seniors-<version>
 rm -rf wheels && git init && git add -A && git commit -m "Version <version> remise par l'auteur"
 ```
 
-1. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
-2. Mettre à jour la procédure d'exploitation (`docs/exploitation/dossier-exploitation.md` : ligne
+1. **Relire les guides à chaque version** (`docs/utilisateur/` : agent, animateur, administrateur, DPO, fiche de
+   l'intervenant extérieur) en les comparant aux écrans : noms des boutons, des menus et des tâches de « Je veux… »,
+   droits de chaque rôle. Ces fichiers sont la seule source de l'aide du menu **Aide** : on les corrige là, jamais
+   ailleurs. `core/tests/test_aide.py` vérifie que chaque page de l'aide se construit.
+2. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
+3. Mettre à jour la procédure d'exploitation (`docs/exploitation/dossier-exploitation.md` : ligne
    `version-document`, tableau des versions, section 1) ; `core/tests/test_kit.py` vérifie qu'elle cite les messages
    des scripts tels quels.
-3. `scripts/build_release.sh` → dans `dist/` : `seniors-<version>.tar.gz` (code, roues vérifiées),
+4. `scripts/build_release.sh` → dans `dist/` : `seniors-<version>.tar.gz` (code, roues vérifiées),
    `seniors-<version>-source.tar.gz`, `SHA256SUMS` et **le kit à remettre**, `kit-RESSE-<version>.zip`, rangé en
    `serveur/` et `documentation/` comme celui de Rendevo (avec la
    procédure en Word : pandoc et python-docx sur le poste ; sinon `--sans-procedure`, kit à ne pas remettre).
-4. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-application-<version>.sh`, puis, quand on le décide,
+5. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-application-<version>.sh`, puis, quand on le décide,
    `bash Seniors-mise-a-jour-systeme-<version>.sh`), ou
    `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).
 

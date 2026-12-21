@@ -90,7 +90,7 @@ docs/                 exigences, architecture, exploitation, utilisateurs, sécu
 | Pour qui | Documents |
 |---|---|
 | Métier et projet | [Exigences, droits et fonctionnement retenu](docs/exigences.md) |
-| Utilisateurs | [Guide de l'agent](docs/utilisateur/guide-agent.md) · [Guide de l'administrateur](docs/utilisateur/guide-administrateur.md) |
+| Utilisateurs | [Guide de l'agent](docs/utilisateur/guide-agent.md) · [Guide de l'animateur](docs/utilisateur/guide-animateur.md) · [Guide de l'administrateur](docs/utilisateur/guide-administrateur.md) · [Guide du DPO](docs/utilisateur/guide-dpo.md) · [Fiche de l'intervenant extérieur](docs/utilisateur/fiche-intervenant.md) (aussi dans l'application, menu Aide) |
 | DSI | [Installation](docs/exploitation/installation.md) · [Mise à jour et retour arrière](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Désinstallation](docs/exploitation/desinstallation.md) · [Tout effacer et réinstaller](docs/exploitation/repartir-de-zero.md) · [Configuration](docs/exploitation/configuration.md) · [Supervision](docs/exploitation/supervision.md) · [Annuaire LDAP](docs/exploitation/annuaire-ldap.md) · [Compte Microsoft](docs/exploitation/connexion-oidc.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
 | Développeurs | [Architecture](docs/architecture.md) · [Guide du développeur](docs/developpement.md) |

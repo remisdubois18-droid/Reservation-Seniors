@@ -6,13 +6,14 @@ import re
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import connection
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from core import aide as aide_pages
 from core import voir_comme
 
 
@@ -78,6 +79,27 @@ def accessibilite(request):
 
     parametres = Parametres.charger()
     return render(request, "core/accessibilite.html", {"service": parametres.nom_service, "page_publique": True})
+
+
+def aide(request):
+    """Aide en ligne : un choix de guides, un par profil. Réservée aux agents connectés (l'intergiciel renvoie les
+    autres vers la connexion) ; aucun droit particulier n'est nécessaire : les guides ne contiennent aucune donnée."""
+    request.section = "aide"
+    return render(request, "core/aide.html", {"pages": aide_pages.PAGES, "page": None})
+
+
+def aide_page(request, slug):
+    """Un guide, assemblé à partir des fichiers Markdown du dépôt (core/aide.py)."""
+    page = aide_pages.PAR_SLUG.get(slug)
+    if page is None:
+        raise Http404
+    request.section = "aide"
+    try:
+        contenu, sommaire = aide_pages.rendre(aide_pages.markdown_de_la_page(page))
+    except (OSError, aide_pages.SectionIntrouvable):
+        raise Http404 from None
+    return render(request, "core/aide.html", {"pages": aide_pages.PAGES, "page": page, "contenu": contenu,
+                                              "sommaire": sommaire})
 
 
 def _page_publique(request, status, **cas):

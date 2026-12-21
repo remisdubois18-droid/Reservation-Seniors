@@ -26,7 +26,7 @@
     <span class="brand-txt"><strong>Activités Seniors</strong><small>SERVICE SENIORS</small></span>
   </a>
   <nav class="app-nav" aria-label="Menu principal">
-    {% for code, libelle, icone, adresse in menu %}<a href="{% url adresse %}" title="{{ libelle }}"{% if code == section %} class="on" aria-current="page"{% endif %}>{% ic icone %}<span>{{ libelle }}</span></a>{% endfor %}
+    {% for code, libelle, icone, adresse in menu %}<a href="{% url adresse %}" title="{{ libelle }}"{% if code == section %} class="on" aria-current="page"{% endif %}>{% ic icone %}<span>{{ libelle }}</span></a>{% endfor %}<a href="{% url 'core:aide' %}" title="Aide" aria-label="Aide"{% if section == 'aide' %} class="on" aria-current="page"{% endif %}>{% ic 'help' %}<span>Aide</span></a>
   </nav>
   <div class="app-right">
     {% if voir_comme %}<span class="who">

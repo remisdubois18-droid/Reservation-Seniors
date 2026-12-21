@@ -1,0 +1,23 @@
+# Guide du délégué à la protection des données
+
+Ce guide est pour la personne qui a le rôle **DPO** (délégué à la protection des données). Ce rôle donne seulement le
+droit « Données personnelles » : ni séances, ni fiches, ni absences, ni statistiques, ni journal, ni comptes. Seul un
+administrateur crée un compte DPO.
+
+## Se connecter et trouver ses outils
+
+1. Tapez votre adresse e-mail et votre mot de passe, puis le **code à 6 chiffres** de l'application
+   d'authentification de votre téléphone (la double authentification est obligatoire).
+2. Vous arrivez directement sur la page **« Je veux… »** de l'administration. Vous y voyez seulement les tâches liées
+   aux données personnelles : **« Répondre à une demande sur les données personnelles »** et **« Modifier le texte
+   Vos données personnelles »**.
+3. Pour quitter, touchez **« Quitter »** en haut à droite.
+
+## Ce que vous faites au quotidien
+
+- **Répondre à une demande** : une personne a demandé une copie de ses données, la correction d'une information ou leur
+  effacement. Le délai de réponse est d'un mois ; la date limite est affichée.
+- **Exporter ou anonymiser une fiche**, sur demande seulement : l'effacement est définitif.
+- **Tenir à jour le texte d'information** « Vos données personnelles », lu par les participants.
+
+Le détail de chaque geste est dans la partie « Données personnelles » ci-dessous, reprise du guide de l'administrateur.
