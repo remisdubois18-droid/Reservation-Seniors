@@ -39,6 +39,13 @@ Test de bout en bout du mode hors connexion (Chromium et Playwright installés) 
 `e2e/menu_tablette.js`. Contrôle axe de 15 pages à 1280 et 800 px : `e2e/accessibilite.js` (session préparée par
 `e2e/session_demo.py`).
 
+Essai de charge (poste de développement seulement, base locale dédiée `seniors_charge`) : `loadtest/charge.py`
+reprend les mesures de l'audit sur 3 000 personnes, 3 439 séances et 59 000 inscriptions (temps et nombre de
+requêtes des pages principales), fait ouvrir les pages par 20 agents en même temps, et vérifie avec de vrais fils
+d'exécution la dernière place et l'envoi hors connexion reçu en double. Mode d'emploi en tête du fichier ; la suite de
+tests le lance à très petite échelle (`core/tests/test_essai_charge.py`). Les tests de concurrence à deux connexions
+sont dans `core/tests/test_concurrence.py`.
+
 Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
 sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout
 n'y est pas : il demande des sessions et des séances préparées à la main.
