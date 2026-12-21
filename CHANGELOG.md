@@ -2,6 +2,21 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.18.1] — 2026-12-21
+
+**Copies de sécurité sans les sessions ouvertes, empreinte de chaque copie** (contrôles de Rendevo,
+`docs/securite/socle-commun-rendevo.md` ; suite d'EXP-12, chantier 27). **Aucune migration.**
+
+- `scripts/backup.sh` ne copie plus les données de `django_session` (sessions déjà passées par la double
+  authentification, qu'une copie volée ou une restauration ferait revivre) ni de `core_sessionagent` (adresse IP et
+  appareil, gardés seulement le temps de la session). Après une restauration, les agents se reconnectent. La copie
+  hors du serveur (`seniors-copie-hors-serveur`) exclut désormais aussi `core_sessionagent`.
+- Empreinte SHA-256 écrite avec chaque copie (`seniors-….dump.sha256`, avant que la copie prenne son nom définitif),
+  retirée avec elle à la fin de la durée de conservation. Sa vérification automatique à la restauration revient au
+  chantier de la restauration (`restore.sh`).
+- Relevés du serveur (`collecter-infos.sh`, fiche des valeurs, `verifier-installation.sh`) : les copies seulement.
+- Procédure de mise à jour : liste des versions qui ne changent pas la base remise juste (1.15.0 oui, 1.16.0 non).
+
 ## [1.18.0] — 2026-12-21
 
 **Droits et traçabilité des textes d'e-mails** (audit du 21 décembre 2026, constats DRO-05, DRO-06, DRO-11 et
