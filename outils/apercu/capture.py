@@ -489,7 +489,6 @@ def pages_participant():
                 .order_by("seance__date", "seance__heure_debut").first()
             )
             personne_ = inscription.participant
-            adresse = f"/annuler/{emails.jeton_annulation(personne_)}/"
             exemples = [
                 ("confirmation", "E-mail de confirmation d’inscription",
                  lambda: emails.confirmer_inscriptions(personne_, [inscription])),
@@ -500,13 +499,17 @@ def pages_participant():
                 EmailEnFile.objects.filter(participant=personne_).delete()
                 email = creer()
                 lien = emails.lien_annulation(personne_)
-                corps = escape(email.corps).replace(escape(lien), f'<a class="lien" href="{adresse}">{escape(lien)}</a>')
+                chemin = lien.removeprefix(settings.SENIORS_SITE_URL)
+                corps = escape(email.corps).replace(escape(lien), f'<a class="lien" href="{chemin}">{escape(lien)}</a>')
                 html = gabarit.render({"email": email, "titre": titre, "corps": mark_safe(corps.replace("\n", "<br>")),
                                        "service": Parametres.charger().nom_service},
                                       RequestFactory().get("/", HTTP_HOST="localhost"))
                 pages[f"/apercu/e-mails/{nom}/"] = {"statut": 200, "html": html, "titre": titre}
+            # Le lien des e-mails ouvre la session, puis la page s'affiche à une adresse sans jeton.
+            anonyme.get(emails.lien_annulation(personne_).removeprefix(settings.SENIORS_SITE_URL))
+            adresse = "/annuler/"
             pages.update(parcourir(anonyme, [adresse], 4))
-            envoi = {"inscription": str(inscription.uuid)}
+            envoi = {"inscription": str(inscription.uuid), "personne": str(personne_.uuid)}
             garder(pages, f"{adresse}?confirmer={inscription.uuid}", anonyme.get(f"{adresse}?confirmer={inscription.uuid}"),
                    "Confirmer l’annulation")
             r = anonyme.post(adresse, {**envoi, "confirme": "1"}, follow=True)

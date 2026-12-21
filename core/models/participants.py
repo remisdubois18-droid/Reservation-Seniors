@@ -15,6 +15,9 @@ def nouveau_jeton():
     return secrets.token_urlsafe(32)
 
 
+CHAMPS_DU_LIEN = ("jeton_annulation", "lien_derniere_seance")
+
+
 class Participant(models.Model):
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nom = models.CharField("nom", max_length=100)
@@ -25,12 +28,15 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
-    # Lien personnel d'annulation (e-mails de confirmation et de rappel) : créé avec la fiche (jamais vide, pour
-    # qu'un enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué, effacé à l'anonymisation. Il ne
-    # sert qu'à annuler sa venue aux séances à venir, sans compte.
+    # Lien personnel des e-mails (annuler sa venue, « Mes données ») : créé avec la fiche (jamais vide, pour qu'un
+    # enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué ou expiré, effacé à l'anonymisation.
+    # Écrit seulement par core/services/lien_personnel.py.
     jeton_annulation = models.CharField(
         max_length=64, unique=True, null=True, blank=True, editable=False, default=nouveau_jeton
     )
+    # Dernière séance citée dans un e-mail contenant le lien : il fonctionne jusqu'à ce jour plus la durée réglée
+    # (Parametres.lien_personnel_jours). Vide : aucun e-mail n'a encore porté ce jeton, il ne fonctionne pas.
+    lien_derniere_seance = models.DateField(null=True, blank=True, editable=False)
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
@@ -41,6 +47,15 @@ class Participant(models.Model):
 
     def __str__(self):
         return self.nom_affiche
+
+    def save(self, *args, **kwargs):
+        # Les champs du lien personnel ne s'écrivent que par core/services/lien_personnel.py (requêtes ciblées) :
+        # une fiche chargée avant un changement du lien (nouveau jeton, validité prolongée) ne le défait jamais.
+        if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
+            kwargs["update_fields"] = [
+                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name not in CHAMPS_DU_LIEN
+            ]
+        super().save(*args, **kwargs)
 
     @property
     def nom_affiche(self):

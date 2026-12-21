@@ -7,7 +7,7 @@
 <form method="post" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
   <div class="card pad-lg mb20"><h2 class="h2">Envoi</h2>
-    {% include "core/_champ.html" with champ=form.actif %}{% include "core/_champ.html" with champ=form.copie_service %}
+    {% if form.actif %}{% include "core/_champ.html" with champ=form.actif %}{% else %}<p class="muted mb16">Toujours envoyé : si l’annulation n’était pas le fait de la personne, elle l’apprend ainsi.</p>{% endif %}{% include "core/_champ.html" with champ=form.copie_service %}
     {% if form.delai_heures %}{% include "core/_champ.html" with champ=form.delai_heures %}
     {% if modele.delai_heures and modele.delai_heures <= delai_retrait %}<div class="notice a">{% ic 'clock' %}<div class="grow">Le délai de retrait est de {{ delai_retrait }} {{ delai_retrait|pluriel:"heure,heures" }} : une annulation faite avec le lien après ce rappel est tardive (voir « Régler le lien d’annulation »).</div></div>{% endif %}{% endif %}
   </div>

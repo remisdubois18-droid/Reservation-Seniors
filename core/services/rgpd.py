@@ -22,6 +22,7 @@ from core.models import (
     Parametres,
 )
 from core.services import inscriptions as regles
+from core.services import lien_personnel
 
 
 def exporter(participant):
@@ -41,9 +42,10 @@ def exporter(participant):
             "creee_le": date(participant.cree_le),
             "desactivee_le": date(participant.desactive_le),
             "lien_personnel_d_annulation": (
-                "actif" if participant.jeton_annulation and participant.actif
+                "actif" if lien_personnel.est_valable(participant) and participant.actif
                 and Parametres.charger().annulation_par_lien else "inactif"
             ),
+            "lien_personnel_valable_jusqu_au": date(lien_personnel.valable_jusquau(participant)),
         },
         "adhesions": [
             {"annee": a.annee, "statut": a.get_statut_display(), "formules": [f.nom for f in a.formules.all()]}
@@ -117,7 +119,7 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.email = ""
     participant.telephone = ""
     participant.note = ""
-    participant.jeton_annulation = None  # le lien personnel des e-mails ne fonctionne plus
+    lien_personnel.effacer(participant)  # le lien personnel des e-mails ne fonctionne plus
     participant.actif = False
     participant.desactive_le = participant.desactive_le or timeutils.now()
     participant.anonymise_le = timeutils.now()

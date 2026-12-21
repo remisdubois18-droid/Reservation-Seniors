@@ -192,7 +192,7 @@ def a_l_inscription(participant, inscriptions):
         if not nouvelles:
             continue
         message = emails.mettre_en_file(
-            participant, nouvelles[0].seance, email.code, modele=email,
+            participant, nouvelles[0].seance, email.code, modele=email, derniere_seance=nouvelles[-1].seance.date,
             seances="\n".join(emails.ligne_seance(i.seance) for i in nouvelles),
         )
         if message is not None:

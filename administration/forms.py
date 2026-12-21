@@ -414,6 +414,23 @@ class TexteInformationForm(forms.ModelForm):
         return donnees
 
 
+class LienPersonnelForm(forms.ModelForm):
+    """Durée de validité du lien personnel des e-mails : réglée par le DPO ou l'administrateur."""
+
+    class Meta:
+        model = Parametres
+        fields = ["lien_personnel_jours"]
+        labels = {"lien_personnel_jours": "Le lien fonctionne combien de jours après la dernière séance citée ?"}
+        help_texts = {
+            "lien_personnel_jours": (
+                "Entre 1 et 365 jours. Par défaut : 30 jours. Chaque e-mail qui contient le lien le prolonge "
+                "jusqu’à cette durée après la dernière séance qu’il cite. Un lien expiré ne fonctionne plus "
+                "jamais : l’e-mail suivant en contient un nouveau. Une nouvelle durée vaut aussitôt pour les liens "
+                "encore valables ; un lien déjà expiré le reste."
+            ),
+        }
+
+
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
 
@@ -435,11 +452,15 @@ class ModeleEmailForm(forms.ModelForm):
             )
         else:
             del self.fields["delai_heures"]
-        self.fields["actif"].help_text = (
-            "Si cet e-mail n’est pas envoyé, les personnes concernées sont ajoutées à la liste « À contacter » "
-            "pour être prévenues par téléphone." if information else "Si cet e-mail n’est pas envoyé, rien ne le "
-            "remplace."
-        )
+        if self.instance.code == ModeleEmail.Code.ANNULATION_PAR_LIEN:
+            # Toujours envoyé : si l'annulation n'était pas le fait de la personne, elle l'apprend ainsi.
+            del self.fields["actif"]
+        if "actif" in self.fields:
+            self.fields["actif"].help_text = (
+                "Si cet e-mail n’est pas envoyé, les personnes concernées sont ajoutées à la liste « À contacter » "
+                "pour être prévenues par téléphone." if information else "Si cet e-mail n’est pas envoyé, rien ne le "
+                "remplace."
+            )
         self.fields["copie_service"].help_text = (
             f"Adresse du service : {adresse_service}." if adresse_service
             else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."

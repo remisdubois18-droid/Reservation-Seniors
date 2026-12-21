@@ -5,8 +5,9 @@
   n'est exécuté, rien d'autre n'est lisible.
 - E-mails d'information (passage depuis la liste d'attente, séance modifiée ou annulée) : une personne sans e-mail,
   ou un e-mail désactivé, l'ajoute à la liste « À contacter » (RG-20) — elle est toujours prévenue.
-- E-mails de service (confirmation d'inscription, rappel avant la séance) : envoyés seulement s'ils sont activés et
-  si la personne a une adresse ; ils contiennent son lien personnel d'annulation (`core/services/annulation.py`).
+- E-mails de service (confirmation d'inscription, rappel avant la séance, confirmation d'une annulation faite avec
+  le lien) : envoyés seulement s'ils sont activés et si la personne a une adresse ; les deux premiers contiennent son
+  lien personnel d'annulation, à durée limitée (`core/services/lien_personnel.py`).
 - L'envoi réel est fait par la commande `envoyer_emails` (timer systemd chaque minute), qui prépare aussi les
   rappels dus. Les e-mails aux collègues (mot de passe, invitation, avis au DPO) passent par la même file :
   `core/services/emails_agents.py`.
@@ -15,7 +16,6 @@
 import datetime as dt
 import logging
 import re
-import secrets
 import smtplib
 
 from django.conf import settings
@@ -26,8 +26,8 @@ from django.urls import reverse
 
 from core import journal, timeutils
 from core.journal import C
-from core.models import AContacter, EmailEnFile, Inscription, ModeleEmail, Parametres, Participant, Seance
-from core.services import emails_agents
+from core.models import AContacter, EmailEnFile, Inscription, ModeleEmail, Parametres, Seance
+from core.services import emails_agents, lien_personnel
 
 logger = logging.getLogger("seniors.emails")
 
@@ -60,7 +60,7 @@ DELAI_RAPPEL_PAR_DEFAUT = 48  # deux jours avant : une annulation après le rapp
 # Ordre d'affichage dans l'administration et moment de l'envoi.
 ORDRE = (
     Code.INSCRIPTION_CONFIRMEE, Code.RAPPEL_SEANCE, Code.INSCRIT_DEPUIS_ATTENTE, Code.SEANCE_MODIFIEE,
-    Code.SEANCE_ANNULEE,
+    Code.SEANCE_ANNULEE, Code.ANNULATION_PAR_LIEN,
 )
 QUAND = {
     Code.INSCRIPTION_CONFIRMEE: "Quand un agent inscrit la personne (un seul e-mail pour une inscription chaque "
@@ -70,6 +70,8 @@ QUAND = {
     "inscrits.",
     Code.SEANCE_MODIFIEE: "Quand l’horaire, le lieu ou l’intervenant d’une séance change.",
     Code.SEANCE_ANNULEE: "Quand une séance est annulée.",
+    Code.ANNULATION_PAR_LIEN: "Quand la personne annule sa venue, ou quitte une liste d’attente, avec le lien "
+    "personnel de ses e-mails. Si ce n’était pas elle, elle peut ainsi prévenir le service.",
 }
 
 RAISON_DU_CODE = {
@@ -99,19 +101,14 @@ def objet(texte, valeurs):
 
 
 def jeton_annulation(participant):
-    """Jeton du lien personnel (256 bits aléatoires), créé au premier besoin et gardé tant que la fiche existe."""
-    if not participant.jeton_annulation:
-        Participant.objects.filter(pk=participant.pk, jeton_annulation__isnull=True).update(
-            jeton_annulation=secrets.token_urlsafe(32)
-        )
-        participant.jeton_annulation = Participant.objects.values_list("jeton_annulation", flat=True).get(
-            pk=participant.pk
-        )
-    return participant.jeton_annulation
+    """Jeton actuel du lien personnel (créé s'il manque). Pour un e-mail, mettre_en_file passe d'abord par
+    lien_personnel.pour_un_email, qui fixe sa durée de validité et remplace un lien expiré."""
+    return lien_personnel.jeton_actuel(participant)
 
 
 def lien_annulation(participant):
-    return settings.SENIORS_SITE_URL + reverse("annulation:page", args=[jeton_annulation(participant)])
+    """Adresse à mettre dans l'e-mail : elle ouvre la page de la personne puis redirige vers une adresse sans jeton."""
+    return settings.SENIORS_SITE_URL + reverse("annulation:ouvrir", args=[jeton_annulation(participant)])
 
 
 def lien_actif(participant, parametres):
@@ -190,16 +187,22 @@ def valeurs(participant, seance, modele=None, **extra):
     return donnees
 
 
-def mettre_en_file(participant, seance, code, *, modele=None, **extra):
+def mettre_en_file(participant, seance, code, *, modele=None, derniere_seance=None, **extra):
     """Met l'e-mail en file s'il est activé et si la personne a une adresse ; renvoie l'EmailEnFile ou None.
 
-    Copie au service : dans le même message, sauf si le texte contient le lien personnel d'annulation ; la copie
-    part alors à part, sans le lien.
+    Lien personnel d'annulation : il fonctionnera jusqu'à la durée réglée après la dernière séance citée
+    (`derniere_seance`, par défaut la date de `seance`). Copie au service : dans le même message, sauf si le texte
+    contient le lien ; la copie part alors à part, sans le lien.
     """
     modele = modele or ModeleEmail.objects.get(code=code)
     if not participant.email or not modele.actif:
         return None
     parametres = Parametres.charger()
+    if "{annulation}" in modele.corps + modele.sujet and lien_actif(participant, parametres):
+        # Adresse et jeton relus ensemble : une adresse corrigée entre-temps ne reçoit jamais le nouveau lien.
+        lien_personnel.pour_un_email(participant, derniere_seance or seance.date)
+        if not participant.email:
+            return None
     donnees = valeurs(participant, seance, modele, **extra)
     copie = parametres.adresse_service if modele.copie_service else ""
     avec_lien = "annulation" in donnees and lien_actif(participant, parametres)
@@ -279,6 +282,7 @@ def confirmer_inscriptions(participant, inscriptions):
     )
     premiere = min(inscrites, key=lambda i: (i.seance.date, i.seance.heure_debut)).seance
     email = mettre_en_file(participant, premiere, Code.INSCRIPTION_CONFIRMEE,
+                           derniere_seance=max(i.seance.date for i in citees),
                            seances="\n".join(ligne_seance(i.seance, i) for i in citees))
     if email is not None:
         rappel_deja_du(inscrites)
@@ -287,6 +291,15 @@ def confirmer_inscriptions(participant, inscriptions):
 
     emails_automatiques.a_l_inscription(participant, inscrites)
     return email
+
+
+def confirmer_annulation(participant, inscription):
+    """Annulation faite par la personne avec son lien : court e-mail de confirmation, mis en file (envoyé par la
+    commande envoyer_emails, jamais pendant la requête). Si ce n'était pas elle, elle peut ainsi prévenir le service."""
+    modele = ModeleEmail.objects.get(code=Code.ANNULATION_PAR_LIEN)
+    modele.actif = True  # toujours envoyé : seul son texte se règle
+    return mettre_en_file(participant, inscription.seance, Code.ANNULATION_PAR_LIEN, modele=modele,
+                          seances=ligne_seance(inscription.seance))
 
 
 def preparer_rappels(limite=500):

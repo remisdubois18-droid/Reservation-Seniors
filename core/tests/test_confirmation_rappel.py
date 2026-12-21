@@ -31,6 +31,8 @@ from core.tests.fabriques import (
     creer_participant,
     creer_seance,
     inscrire_direct,
+    lien_envoye,
+    ouvrir_lien,
 )
 
 S = Inscription.Statut
@@ -163,11 +165,12 @@ class CorrectionsDeLaRelecture(TestAvecHeure):
         # « Referrer-Policy: strict-origin » : le navigateur envoie l'origine réelle à la confirmation ; avec
         # « no-referrer », il enverrait « Origin: null », refusé par la protection contre la falsification de requête.
         inscription = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 19)))
-        adresse = f"/annuler/{self.marie.jeton_annulation}/"
+        adresse = "/annuler/"
         client = Client(enforce_csrf_checks=True)
+        ouvrir_lien(client, self.marie, secure=True)
         client.get(f"{adresse}?confirmer={inscription.uuid}", secure=True)  # étape de confirmation (formulaire protégé)
         envoi = {"csrfmiddlewaretoken": client.cookies[settings.CSRF_COOKIE_NAME].value, "inscription": str(inscription.uuid),
-                 "confirme": "1"}
+                 "confirme": "1", "personne": str(self.marie.uuid)}
         self.assertEqual(client.post(adresse, envoi, secure=True, HTTP_ORIGIN="null").status_code, 403)
         self.assertEqual(Inscription.objects.get(pk=inscription.pk).statut, S.INSCRIT)
         reponse = client.post(adresse, envoi, secure=True, HTTP_ORIGIN="https://testserver")
@@ -318,7 +321,7 @@ class SecondeRelecture(TestAvecHeure):
         from django.test import override_settings
 
         client = Client(enforce_csrf_checks=True)
-        reponse = client.post(f"/annuler/{self.marie.jeton_annulation}/", {"inscription": "x"})
+        reponse = client.post("/annuler/", {"inscription": "x"})
         self.assertContains(reponse, "Page expirée", status_code=403)
         self.assertNotContains(reponse, 'href="/"', status_code=403)
         self.assertEqual((reponse["Referrer-Policy"], reponse["Cache-Control"]), ("strict-origin", "no-store"))
@@ -329,7 +332,7 @@ class SecondeRelecture(TestAvecHeure):
         client = Client()
         connecter(client, self.agent)
         self.regler_heure(2026, 11, 10, 15, 0)  # plus d'une heure sans activité
-        self.assertContains(client.get(f"/annuler/{self.marie.jeton_annulation}/"), "Bonjour Marie")
+        self.assertContains(client.get(lien_envoye(self.marie), follow=True), "Bonjour Marie")
         from accounts.services import suite_sure
 
         self.assertIsNone(suite_sure(client.get("/").wsgi_request, f"/annuler/{self.marie.jeton_annulation}/"))
@@ -355,8 +358,10 @@ class SecondeRelecture(TestAvecHeure):
     def test_quitter_l_attente_message_juste(self):
         attente = inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 12, 1)),
                                   statut=S.EN_ATTENTE, position=1)
-        adresse = f"/annuler/{self.marie.jeton_annulation}/"
-        reponse = Client().post(adresse, {"inscription": str(attente.uuid), "confirme": "1"}, follow=True)
+        client = Client()
+        ouvrir_lien(client, self.marie)
+        reponse = client.post("/annuler/", {"inscription": str(attente.uuid), "confirme": "1",
+                                            "personne": str(self.marie.uuid)}, follow=True)
         self.assertContains(reponse, "Vous n’êtes plus sur la liste d’attente de l’activité « Gym douce » du mardi 1er "
                             "décembre")
 
@@ -469,10 +474,11 @@ class AnnulationParLaPersonne(TestAvecHeure):
         self.gym = creer_activite("Gym douce")
         self.seance = creer_seance(self.gym, date=dt.date(2026, 11, 19))
         self.inscription = inscrire_direct(self.marie, self.seance)
-        self.adresse = f"/annuler/{emails.jeton_annulation(self.marie)}/"
+        self.lien = ouvrir_lien(self.client, self.marie, self.seance.date)
+        self.adresse = "/annuler/"
 
     def envoyer(self, inscription=None, confirme=True):
-        donnees = {"inscription": str((inscription or self.inscription).uuid)}
+        donnees = {"inscription": str((inscription or self.inscription).uuid), "personne": str(self.marie.uuid)}
         if confirme:
             donnees["confirme"] = "1"
         return self.client.post(self.adresse, donnees)
@@ -496,7 +502,7 @@ class AnnulationParLaPersonne(TestAvecHeure):
         self.seance.save()
         inscrire_direct(attente, self.seance, statut=S.EN_ATTENTE, position=1)
         reponse = self.envoyer()
-        self.assertRedirects(reponse, f"{self.adresse}?annulee={self.inscription.uuid}")
+        self.assertRedirects(reponse, f"/annuler/?annulee={self.inscription.uuid}")
         self.assertContains(self.client.get(reponse["Location"]), "C’est noté")
         retrait = Inscription.objects.get(pk=self.inscription.pk)
         self.assertEqual((retrait.statut, retrait.retire_par_la_personne, retrait.retrait_justifie),
@@ -509,6 +515,7 @@ class AnnulationParLaPersonne(TestAvecHeure):
 
     def test_annulation_tardive_a_qualifier_par_un_agent(self):
         self.regler_heure(2026, 11, 18, 18, 0)  # moins de 24 h avant
+        ouvrir_lien(self.client, self.marie, self.seance.date)  # la session du lien dure deux heures
         self.assertContains(self.envoyer(confirme=False), "le service verra si cette annulation compte")
         self.envoyer()
         retrait = Inscription.objects.get(pk=self.inscription.pk)
@@ -526,6 +533,7 @@ class AnnulationParLaPersonne(TestAvecHeure):
     def test_reglage_non_justifiee_d_office(self):
         Parametres.objects.filter(pk=1).update(annulation_tardive_lien="non_justifiee")
         self.regler_heure(2026, 11, 18, 18, 0)
+        ouvrir_lien(self.client, self.marie, self.seance.date)
         self.envoyer()
         self.assertEqual(absences.nombre_absences(self.marie), 1)
 
@@ -555,7 +563,8 @@ class AnnulationParLaPersonne(TestAvecHeure):
         Participant.objects.filter(pk=self.marie.pk).update(actif=True)
         rgpd.anonymiser(None, Participant.objects.get(pk=self.marie.pk))
         self.assertIsNone(Participant.objects.get(pk=self.marie.pk).jeton_annulation)
-        self.assertEqual(self.client.get(self.adresse).status_code, 404)
+        self.assertContains(self.client.get(self.adresse), "Page expirée", status_code=403)  # session fermée
+        self.assertEqual(self.client.get(self.lien).status_code, 404)
 
     def test_annulation_en_ligne_desactivee(self):
         Parametres.objects.filter(pk=1).update(annulation_par_lien=False)
@@ -572,9 +581,9 @@ class LimitationDesEssais(TestCase):
 
     def test_trop_de_jetons_faux_depuis_une_adresse(self):
         marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
-        adresse = f"/annuler/{emails.jeton_annulation(marie)}/"
+        adresse = lien_envoye(marie)
         client = Client()
-        self.assertEqual(client.get(adresse).status_code, 200)
+        self.assertEqual(client.get(adresse).status_code, 302)
         for _ in range(20):
             client.get("/annuler/" + "b" * 43 + "/")
         self.assertContains(client.get(adresse), "Trop d’essais", status_code=429)
@@ -588,7 +597,8 @@ class LienRenduInutilisable(TestAvecHeure):
         client = Client()
         connecter(client, creer_agent("administrateur"))
         marie = creer_participant(email="marie@exemple.fr")
-        adresse = f"/annuler/{emails.jeton_annulation(marie)}/"
+        adresse = lien_envoye(marie)
+        self.assertEqual(Client().get(adresse).status_code, 302)
         page = client.get(f"/administration/donnees-personnelles/{marie.uuid}/")
         self.assertContains(page, "Rendre inutilisable son lien d’annulation")
         client.post(f"/administration/donnees-personnelles/{marie.uuid}/", {"action": "renouveler_lien"})

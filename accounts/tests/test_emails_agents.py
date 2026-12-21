@@ -288,10 +288,12 @@ class AutresEmailsAuxCollegues(TestCase):
         self.assertEqual(APPELS, [])
 
     def test_avis_au_dpo_mis_en_file(self):
-        from core.services import emails
+        from core.tests.fabriques import ouvrir_lien
 
         rose = creer_participant(prenom="Rose", email="rose@exemple.fr")
-        page = Client().post(f"/annuler/{emails.jeton_annulation(rose)}/mes-donnees/", {"type": "copie"})
+        client = Client()
+        ouvrir_lien(client, rose)  # le lien des e-mails ouvre la page, puis le formulaire est envoyé sans le jeton
+        page = client.post("/annuler/mes-donnees/", {"type": "copie", "personne": str(rose.uuid)})
         self.assertEqual(page.status_code, 302)
         avis = EmailEnFile.objects.get(code="agent_demande_donnees")
         self.assertEqual((avis.agent, avis.destinataire), (self.admin, "alice@exemple.fr"))

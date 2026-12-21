@@ -22,4 +22,11 @@
   {% empty %}<p class="muted">Aucune fiche.</p>{% endfor %}
 </div>
 <p class="muted" id="aucun-resultat" hidden>Aucune fiche ne correspond.</p>
+<div class="card pad-lg mt24"><h2 class="h2">{% ic 'lock' %}Lien personnel des e-mails</h2>
+  <p class="muted mt8 mb16">Le lien des e-mails de confirmation et de rappel permet à la personne d’annuler sa venue et de faire une demande sur ses données, sans compte. Sa durée de validité est fixée par le délégué à la protection des données.</p>
+  <form method="post" novalidate>{% csrf_token %}{% include "core/_erreurs_form.html" with form=form_lien %}
+    {% include "core/_champ.html" with champ=form_lien.lien_personnel_jours %}
+    <div class="form-foot"><button class="btn btn-primary" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  </form>
+</div>
 {% endblock %}

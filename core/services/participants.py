@@ -8,8 +8,8 @@ from django.db import transaction
 from core import journal, timeutils
 from core.journal import C
 from core.models import AContacter, Adhesion, EmailEnFile, Parametres, Participant
-from core.models.participants import nouveau_jeton
 from core.services import inscriptions as regles
+from core.services import lien_personnel
 
 # RG-25 : « à partir de mi-décembre », les agents préparent le renouvellement de l'année suivante. La date exacte
 # (15 décembre par défaut) se règle dans les paramètres.
@@ -59,9 +59,9 @@ def creer(agent, donnees, formules):
     return participant
 
 
-def _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien_jeton):
-    """E-mails pas encore partis : vers la nouvelle adresse, avec le nouveau lien ; adresse retirée : plus envoyés,
-    et la personne passe à « À contacter » pour les messages d'information."""
+def _e_mails_en_file_vers_la_nouvelle_adresse(participant):
+    """E-mails pas encore partis : vers la nouvelle adresse (le nouveau lien y est déjà) ; adresse retirée : plus
+    envoyés, et la personne passe à « À contacter » pour les messages d'information."""
     from core.services import emails
 
     for message in EmailEnFile.objects.select_for_update().filter(
@@ -69,9 +69,7 @@ def _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien_jeton):
     ):
         if participant.email:
             message.destinataire = participant.email
-            if ancien_jeton:
-                message.corps = message.corps.replace(ancien_jeton, participant.jeton_annulation)
-            message.save(update_fields=["destinataire", "corps"])
+            message.save(update_fields=["destinataire"])
             continue
         message.statut = EmailEnFile.Statut.INUTILE
         message.save(update_fields=["statut"])
@@ -97,11 +95,13 @@ def modifier(agent, participant, donnees, formules=None):
             setattr(participant, champ, nouveau)
     if "email" in avant_apres:
         # Adresse corrigée ou retirée : le lien envoyé à l'ancienne adresse (peut-être celle de quelqu'un d'autre)
-        # ne fonctionne plus ; un nouveau part avec le prochain e-mail.
-        ancien = participant.jeton_annulation
-        participant.jeton_annulation = nouveau_jeton()
+        # ne fonctionne plus ; un nouveau part avec le prochain e-mail. La fiche est verrouillée d'abord : un e-mail
+        # préparé en même temps est mis en file soit avant (et il est redirigé ci-dessous), soit après, avec la
+        # nouvelle adresse (lien_personnel.pour_un_email revérifie le jeton en l'écrivant).
+        # Les e-mails en échec, adressés à l'ancienne adresse, gardent l'ancien lien, inutilisable.
+        lien_personnel.rendre_inutilisable(participant, renvoyables=False)
         avant_apres["lien_annulation"] = "renouvelé"
-        _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien)
+        _e_mails_en_file_vers_la_nouvelle_adresse(participant)
     participant.save()
     if formules is not None:
         adh = adhesion(participant)
