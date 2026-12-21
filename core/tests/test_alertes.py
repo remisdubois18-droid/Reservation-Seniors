@@ -4,6 +4,7 @@ dans « Régler les paramètres ».
 
 import datetime as dt
 import io
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -145,10 +146,13 @@ class Alerter(TestAvecHeure):
     def test_exp01_commande(self):
         self.regler("exploitation@exemple.fr")
         erreurs = io.StringIO()
-        call_command("alerter_panne", "seniors-quotidien.service", "--dossier-etat", str(self.dossier),
-                     stderr=erreurs)
+        # Hors systemd, la priorité « <2> » n'est pas affichée (le poste de l'intégration continue, lui, tourne sous
+        # systemd : JOURNAL_STREAM retiré le temps de l'appel).
+        with mock.patch.dict("os.environ"):
+            os.environ.pop("JOURNAL_STREAM", None)
+            call_command("alerter_panne", "seniors-quotidien.service", "--dossier-etat", str(self.dossier),
+                         stderr=erreurs)
         self.assertIn("les tâches de la nuit ont échoué", mail.outbox[0].subject)
-        # Hors systemd, la priorité « <2> » n'est pas affichée.
         self.assertTrue(erreurs.getvalue().startswith("ALERTE : "))
         with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError), \
                 mock.patch.dict("os.environ", {"JOURNAL_STREAM": "8:1234"}), self.assertRaises(CommandError):
