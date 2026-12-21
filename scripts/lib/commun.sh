@@ -844,6 +844,37 @@ groupe_du_filtre() {
 SENIORS_APT_AUTO="/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto"
 SENIORS_NEEDRESTART="/etc/needrestart/conf.d/seniors.conf"
 
+ecrire_correctifs_automatiques() {
+    # Correctifs de sécurité de Debian installés tout seuls chaque jour (paquet unattended-upgrades, réglages de Debian
+    # dans 50unattended-upgrades), puis services concernés redémarrés sans question (needrestart). $1 : script qui
+    # écrit ces réglages (rappelé en commentaire). Les paquets unattended-upgrades et needrestart sont déjà installés.
+    # Mêmes réglages que scripts/mettre-a-jour-systeme.sh, qui garde sa propre copie : installé dans /usr/local/bin,
+    # il peut tourner avec la bibliothèque d'une version précédente (retour arrière d'une mise à jour).
+    local origine="$1"
+    cat >"$SENIORS_APT_AUTO" <<FIN
+// Activités Seniors ($origine) : chaque jour, Debian rafraîchit la liste des mises à jour et
+// installe tout seul ses correctifs (paquet unattended-upgrades, réglages de Debian dans 50unattended-upgrades).
+APT::Periodic::Enable "1";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+FIN
+    chmod 644 "$SENIORS_APT_AUTO"
+    install -d -m 755 "$(dirname "$SENIORS_NEEDRESTART")"
+    cat >"$SENIORS_NEEDRESTART" <<FIN
+# Activités Seniors ($origine) : après chaque mise à jour, automatique ou non, redémarrer sans
+# question les services qui utilisent encore une ancienne bibliothèque. Sinon, la faille corrigée resterait active
+# jusqu'au prochain redémarrage du serveur.
+\$nrconf{restart} = 'a';
+FIN
+    chmod 644 "$SENIORS_NEEDRESTART"
+}
+
+activer_taches_apt() {
+    # Tâches quotidiennes de Debian qui rafraîchissent la liste des mises à jour et installent les correctifs.
+    [[ -d /run/systemd/system ]] || return 0
+    systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1
+}
+
 lire_simulation_apt() {
     # Lit la sortie de « apt-get -s upgrade » : une ligne par paquet à mettre à jour, son nom suivi de « * » quand la
     # nouvelle version vient du dépôt des correctifs de sécurité de Debian.

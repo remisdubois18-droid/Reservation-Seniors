@@ -11,6 +11,8 @@
 # collectivité (facultatif : connexion des agents avec leur mot de passe Windows ; mot de passe du compte de service
 # saisi masqué). Il affiche un récapitulatif à corriger ou valider, puis installe tout sans autre question :
 #   1. paquets Debian : python3, python3-venv, postgresql, libpq5 (pilote PostgreSQL), nginx, curl, openssl ;
+#      correctifs de sécurité de Debian rendus automatiques (unattended-upgrades, needrestart), sauf
+#      --sans-correctifs-automatiques ;
 #   2. utilisateur système « seniors » (sans shell) et dossiers ;
 #   3. base PostgreSQL « seniors » (socket Unix, AUCUN mot de passe, rien sur le réseau) ;
 #   4. /etc/seniors/seniors.env complet : clés générées, site, messagerie, collectivité, annuaire ;
@@ -65,6 +67,9 @@
 #                          pare-feu local proposé (gardé seulement si l'accès SSH marche encore)
 #   --messagerie           seulement régler le relais d'envoi des e-mails, puis envoyer un e-mail de test
 #   --sans-nginx           n'installe pas le site nginx
+#   --sans-correctifs-automatiques
+#                          ne rend pas automatiques les correctifs de sécurité de Debian (la DSI applique ses propres
+#                          règles) ; ils restent à appliquer avec seniors-mise-a-jour-systeme --sans-automatique
 #   --modele               affiche le modèle du fichier de réponses, déjà rempli pour seniors.montlucon.fr (rangé dans
 #                          le kit sous le nom reponses-modele.conf), sans rien modifier ; copié dans
 #                          /root/seniors-installation.conf, ses réponses sont proposées par ./deploy/install.sh
@@ -89,6 +94,7 @@ SSL_DIR="/etc/ssl/seniors"
 OPTION_NOM=""
 OPTION_RELAIS=""
 AVEC_NGINX=1
+CORRECTIFS_AUTO=1
 SEULEMENT_CERTIFICAT=0
 SEULEMENT_ANNUAIRE=0
 SEULEMENT_OUVERTURE=0
@@ -120,6 +126,7 @@ while [[ $# -gt 0 ]]; do
         --ouverture) SEULEMENT_OUVERTURE=1; shift ;;
         --messagerie) SEULEMENT_MESSAGERIE=1; shift ;;
         --sans-nginx) AVEC_NGINX=0; shift ;;
+        --sans-correctifs-automatiques) CORRECTIFS_AUTO=0; shift ;;
         --oui) OUI=1; shift ;;
         --modele) MODELE=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -1470,6 +1477,26 @@ fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)' \
     || echec "Python 3.13 ou plus récent est nécessaire (Debian 13)."
 ok "Paquets présents."
+# Correctifs de sécurité de Debian installés tout seuls chaque jour (comme ./deploy/regler-systeme.sh) : un serveur
+# ouvert sur Internet ne doit pas attendre qu'on pense à les appliquer.
+CORRECTIFS_OK=0
+if [[ "$CORRECTIFS_AUTO" == "1" && "${SENIORS_SANS_APT:-0}" != "1" ]]; then
+    if NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            unattended-upgrades needrestart >/dev/null \
+        && ecrire_correctifs_automatiques "deploy/install.sh" && activer_taches_apt; then
+        if apt-config dump 2>/dev/null | maj_auto_dans_config; then
+            CORRECTIFS_OK=1
+            ok "Correctifs de sécurité de Debian automatiques (chaque matin)."
+        else
+            attention "Un autre réglage de ce serveur coupe les correctifs automatiques : voir avec la DSI."
+        fi
+    else
+        attention "Correctifs automatiques non activés (voir ci-dessus) :" \
+            "./deploy/regler-systeme.sh après l'installation."
+    fi
+elif [[ "$CORRECTIFS_AUTO" == "0" ]]; then
+    info "Correctifs automatiques non touchés (--sans-correctifs-automatiques) : la DSI applique ses propres règles."
+fi
 
 etape 2 "Utilisateur et dossiers"
 id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 \
@@ -1646,8 +1673,16 @@ echo "    1. Copier les clés et une sauvegarde hors du serveur, chiffrées (san
 echo "       réactiver sa double authentification) : seniors-copie-hors-serveur --pour <votre identifiant>, ou" >&2
 echo "       seniors-copie-hors-serveur --dsi si l'outil de sauvegarde de la DSI récupère chaque nuit" >&2
 echo "       $SENIORS_SAUVEGARDES et $SENIORS_CONFIG_DIR. Au-delà de 8 jours sans copie, une alerte part." >&2
-echo "    2. Appliquer les correctifs de sécurité de Debian et les rendre automatiques :" \
-    "seniors-mise-a-jour-systeme" >&2
+if [[ "$CORRECTIFS_OK" == "1" ]]; then
+    echo "    2. Appliquer dès maintenant les correctifs de sécurité de Debian déjà parus (ensuite, ils" >&2
+    echo "       s'installent tout seuls chaque matin) : seniors-mise-a-jour-systeme" >&2
+elif [[ "$CORRECTIFS_AUTO" == "0" ]]; then
+    echo "    2. Appliquer les correctifs de sécurité de Debian selon les règles de la DSI :" \
+        "seniors-mise-a-jour-systeme --sans-automatique" >&2
+else
+    echo "    2. Appliquer les correctifs de sécurité de Debian et les rendre automatiques :" \
+        "seniors-mise-a-jour-systeme" >&2
+fi
 if [[ "$ADMIN_A_CREER" == "1" ]]; then
     echo "    3. $R_ADMIN_NOM reçoit un e-mail pour choisir son mot de passe (lien aussi affiché ci-dessus)," >&2
     echo "       puis active la double authentification sur son téléphone à la première connexion." >&2
