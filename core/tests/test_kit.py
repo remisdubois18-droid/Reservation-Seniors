@@ -123,6 +123,13 @@ MESSAGES = [
     "La sauvegarde de l'instant a échoué",
     "OK - Activités Seniors : site, sauvegarde (",
     "CRITICAL - Activités Seniors : ",
+    "MISE À JOUR ARRÊTÉE pendant",
+    "a modifié la base de données",
+    "Revenir quand même au code seul, sans restaurer la base ?",
+    "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) :",
+    "La même phrase, une seconde fois :",
+    "Dernière copie chiffrée :",
+    "Place insuffisante dans",
 ]
 
 

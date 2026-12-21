@@ -65,7 +65,7 @@ arret_imprevu() {
             attention "Commande à lancer (en root) : $SENIORS_COURANTE/deploy/rollback.sh"
         fi
     fi
-    attention "Envoyer ces lignes à l'auteur avant de relancer la mise à jour."
+    attention "Envoyer ces lignes au contact technique avant de relancer la mise à jour."
     exit "$code"
 }
 trap 'arret_imprevu $LINENO' ERR
