@@ -83,7 +83,7 @@ même »). Ouverture simultanée sur deux appareils : simple avertissement (`tes
 |---|---|---|---|
 | RG-21 | Seuil (3, paramètre) d'absences injustifiées, toutes activités, sur l'année civile (paramètre) : absences au pointage + retraits tardifs non justifiés. | `core/services/absences.py` | `test_rg21_*` |
 | RG-22 | Aucune action automatique ; au seuil, nouvelles inscriptions « à confirmer » (sans place ni e-mail par défaut) ; listées avec les absences répétées. | `statut_previsible`, `confirmer` | `test_rg22_*` |
-| RG-23 | Liste visible de tous les agents (l'intervenant extérieur n'a pas de compte). | `Droits.peut_voir_absences` | `test_rg23_*` |
+| RG-23 | Liste visible de tous les agents (l'intervenant extérieur n'a pas de compte). Chacun n'y voit que les personnes et les séances des activités qu'il peut lire ; le détail d'une personne demande l'accès à sa fiche (audit du 21/12/2026, DRO-05 ; la règle doit être revue par le Service Seniors). | `Droits.peut_voir_absences` | `test_rg23_*`, `test_dro05_*` |
 
 ### 8.7 Année d'adhésion et renouvellement
 
