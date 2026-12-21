@@ -11,11 +11,11 @@ bibliothèques natives sont exclues de l'archive de livraison (`requirements.in`
 ```bash
 python3.13 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
 export SENIORS_ENV=dev SENIORS_DB_HOST=localhost SENIORS_DB_USER=postgres SENIORS_DB_PASSWORD=postgres
 createdb -h localhost -U postgres seniors
 .venv/bin/python manage.py migrate
-.venv/bin/python manage.py seed_demo        # données fictives, comptes de démonstration affichés
+.venv/bin/python manage.py seed_demo        # données fictives, comptes et mots de passe (au hasard) affichés
 .venv/bin/python manage.py runserver
 ```
 
@@ -34,7 +34,17 @@ scripts/check_deploy.sh
 ```
 
 Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
-`e2e/hors_connexion.js`.
+`e2e/hors_connexion.js`. Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
+`e2e/menu_tablette.js`. Contrôle axe de 15 pages à 1280 et 800 px : `e2e/accessibilite.js` (session préparée par
+`e2e/session_demo.py`).
+
+Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
+sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout
+n'y est pas : il demande des sessions et des séances préparées à la main.
+
+Le socle de sécurité (connexion Microsoft, annuaire, double authentification, chiffrement, scripts) est le même que
+celui de Rendevo : toute correction se note dans `docs/securite/socle-commun-rendevo.md` et dans le journal des
+modifications, avec la mention « Socle commun : à reporter dans Rendevo ».
 
 ## Conventions
 
@@ -54,7 +64,11 @@ Test de bout en bout du mode hors connexion (Chromium et Playwright installés) 
   (un `request.POST` vide est « faux »).
 - **Dépendances** : bornes dans `requirements.in`, puis
   `pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in` ; mettre à jour
-  `THIRD-PARTY-NOTICES.md`.
+  `THIRD-PARTY-NOTICES.md`. Outils de développement : bornes dans `requirements-dev.in`, puis
+  `pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in` (à refaire
+  aussi après un changement de `requirements.txt`, dont il reprend les versions).
+- **Intégration continue** (`.github/workflows/ci.yml`) : actions et image épinglées par leur empreinte, avec la
+  version en commentaire (`uses: actions/checkout@<empreinte> # v4.4.0`) ; jamais une étiquette seule.
 
 ## Ajouter un champ à la fiche participant
 
@@ -84,15 +98,19 @@ tar xzf seniors-<version>.tar.gz && cd seniors-<version>
 rm -rf wheels && git init && git add -A && git commit -m "Version <version> remise par l'auteur"
 ```
 
-1. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
-2. Mettre à jour la procédure d'exploitation (`docs/exploitation/dossier-exploitation.md` : ligne
+1. **Relire les guides à chaque version** (`docs/utilisateur/` : agent, animateur, administrateur, DPO, fiche de
+   l'intervenant extérieur) en les comparant aux écrans : noms des boutons, des menus et des tâches de « Je veux… »,
+   droits de chaque rôle. Ces fichiers sont la seule source de l'aide du menu **Aide** : on les corrige là, jamais
+   ailleurs. `core/tests/test_aide.py` vérifie que chaque page de l'aide se construit.
+2. Mettre à jour `VERSION` et `CHANGELOG.md`, valider (`git commit`).
+3. Mettre à jour la procédure d'exploitation (`docs/exploitation/dossier-exploitation.md` : ligne
    `version-document`, tableau des versions, section 1) ; `core/tests/test_kit.py` vérifie qu'elle cite les messages
    des scripts tels quels.
-3. `scripts/build_release.sh` → dans `dist/` : `seniors-<version>.tar.gz` (code, roues vérifiées),
+4. `scripts/build_release.sh` → dans `dist/` : `seniors-<version>.tar.gz` (code, roues vérifiées),
    `seniors-<version>-source.tar.gz`, `SHA256SUMS` et **le kit à remettre**, `kit-RESSE-<version>.zip`, rangé en
    `serveur/` et `documentation/` comme celui de Rendevo (avec la
    procédure en Word : pandoc et python-docx sur le poste ; sinon `--sans-procedure`, kit à ne pas remettre).
-4. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-application-<version>.sh`, puis, quand on le décide,
+5. Sur le serveur : partie A de la procédure (`bash Seniors-mise-a-jour-application-<version>.sh`, puis, quand on le décide,
    `bash Seniors-mise-a-jour-systeme-<version>.sh`), ou
    `deploy/upgrade.sh` (voir `docs/exploitation/mise-a-jour.md`).
 

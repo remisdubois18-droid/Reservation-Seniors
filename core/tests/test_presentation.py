@@ -34,7 +34,8 @@ class PiedDePage(TestCase):
     def test_version_et_collectivite_seulement(self):
         page = Client().get(reverse("accounts:login")).content.decode()
         pied = re.search(r'<footer class="pied">(.*?)</footer>', page, re.S).group(1)
-        self.assertEqual(pied, f"Usage interne · Activités Seniors {settings.SENIORS_VERSION} · Ville de Montluçon")
+        self.assertEqual(pied, f"Usage interne · Activités Seniors {settings.SENIORS_VERSION} · Ville de Montluçon · "
+                               '<a href="/accessibilite/">Accessibilité : non conforme</a>')
 
 
 class SansNotesDeTravail(TestCase):
@@ -54,8 +55,8 @@ class SansNotesDeTravail(TestCase):
     def test_description_du_role_agent(self):
         self.assertEqual(
             ModeleDroits.objects.get(code="agent").description,
-            "Pour les agents du Service Seniors. Tout, sauf les données personnelles (DPO). Crée et règle les comptes "
-            "des collègues, sauf les comptes administrateurs et DPO.",
+            "Pour les agents du Service Seniors : séances, inscriptions, fiches, statistiques, activités et listes. "
+            "Ne règle ni les comptes, ni les paramètres et textes des e-mails, ni les données personnelles.",
         )
 
 
@@ -104,5 +105,5 @@ class VersionEnPiedDePage(TestAvecHeure):
         pointage.valider(agent, seance, {})
         page = client.get(reverse("accueil:pointage", args=[seance.uuid]) + "?corriger=1")
         self.assertContains(page, "Enregistrer la correction")
-        self.assertContains(page, f"Activités Seniors {settings.SENIORS_VERSION}</footer>")
+        self.assertContains(page, f"Activités Seniors {settings.SENIORS_VERSION} · <a href=\"/accessibilite/\">")
         self.assertContains(page, '<input type="hidden" name="version" value="1">')

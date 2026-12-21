@@ -1,0 +1,8 @@
+{% comment %}Coordonnées du service sur les pages publiques (réglées dans « Régler les paramètres ») : seuls les
+éléments renseignés sont affichés ; rien du tout si aucun ne l'est.{% endcomment %}
+{% if reglages.a_des_coordonnees %}<section class="contact-service" aria-labelledby="contact-service-titre">
+  <h2 class="h3" id="contact-service-titre">Joindre le {{ reglages.nom_service }}</h2>
+  {% if reglages.telephone_service %}<p class="contact-tel"><a href="tel:{{ reglages.telephone_lien }}">{% ic 'phone' %}<span>{{ reglages.telephone_service }}</span></a></p>{% endif %}
+  {% if reglages.horaires_service %}<p class="contact-ligne">{% ic 'clock' %}<span>{{ reglages.horaires_service }}</span></p>{% endif %}
+  {% if reglages.adresse_postale_service %}<p class="contact-ligne">{% ic 'pin' %}<span>{{ reglages.adresse_postale_service|linebreaksbr }}</span></p>{% endif %}
+</section>{% endif %}

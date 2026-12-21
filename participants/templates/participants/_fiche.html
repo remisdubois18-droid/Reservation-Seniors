@@ -1,7 +1,7 @@
 <article class="card pad-lg" aria-label="Fiche de {{ participant.nom_affiche }}">
   <div class="pid">
     <span class="avatar lg{% if not participant.actif %} grey{% endif %}">{{ participant.initiales }}</span>
-    <div class="spacer"><h1>{{ participant.nom_affiche }}</h1>
+    <div class="spacer"><h2>{{ participant.nom_affiche }}</h2>
       <div class="pills">
         {% if not participant.actif %}<span class="pill pill-grey pill-lg">{% ic 'lock' %}Désactivée{% if participant.desactive_le %} le {{ participant.desactive_le|date:"d/m/Y" }}{% endif %}</span>{% endif %}
         {% if adhesion and adhesion.valide %}<span class="pill pill-green pill-lg">{% ic 'card' %}Adhésion {{ adhesion.annee }} : {% for f in adhesion.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
@@ -43,8 +43,8 @@
   </div>
 
   <div class="mt24"><div class="card-title">{% ic 'history' %}Historique</div>
-    {% if historique %}<div class="hist">{% for h in historique %}
-      <div class="hist-item"><time>{{ h.date|date:"d/m/Y" }} {{ h.heure|heure }}</time><div class="grow"><b>{{ h.activite.nom }}</b></div>
+    {% if historique %}<ul class="hist">{% for h in historique %}
+      <li class="hist-item"><time>{{ h.date|date:"d/m/Y" }} {{ h.heure|heure }}</time><div class="grow"><b>{{ h.activite.nom }}</b></div>
         {% if h.type == 'present' %}<span class="pill pill-green">{% ic 'check' %}Présent(e)</span>
         {% elif h.type == 'absent' %}<span class="pill pill-red">{% ic 'x' %}Absent(e)</span>
         {% else %}{% with i=h.inscription %}
@@ -54,9 +54,9 @@
             {% if peut_modifier and h.peut_justifier %}<form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="justifie" value="oui"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Justifié</button></form><form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline" data-confirmer="Non justifié ?" data-confirmer-texte="Le retrait comptera comme une absence." data-confirmer-bouton="Oui, non justifié">{% csrf_token %}<input type="hidden" name="justifie" value="non"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Non justifié</button></form>{% endif %}
           {% elif i.retrait_tardif %}<span class="pill {% if i.retrait_justifie %}pill-blue{% else %}pill-red{% endif %}">Retrait tardif {% if i.retrait_justifie %}justifié{% else %}non justifié{% endif %}{% if i.retire_par_la_personne %} · annulé par la personne{% endif %}</span>
             {% if peut_modifier and h.peut_justifier %}<form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline" data-confirmer="Changer la justification ?" data-confirmer-texte="{% if i.retrait_justifie %}Le retrait comptera comme une absence.{% else %}Le retrait ne comptera plus comme une absence.{% endif %}" data-confirmer-bouton="Oui, changer">{% csrf_token %}<input type="hidden" name="justifie" value="{% if i.retrait_justifie %}non{% else %}oui{% endif %}"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">{% if i.retrait_justifie %}Marquer non justifié{% else %}Marquer justifié{% endif %}</button></form>{% endif %}
-          {% else %}<span class="pill pill-grey">Retiré(e){% if i.motif_retrait %} : {{ i.motif_retrait }}{% endif %}</span>{% endif %}
+          {% else %}<span class="pill pill-grey">Retiré(e){% if i.motif_retrait and coordonnees %} : {{ i.motif_retrait }}{% endif %}</span>{% endif %}
         {% endwith %}{% endif %}
-      </div>{% endfor %}</div>
+      </li>{% endfor %}</ul>
     {% else %}<p class="muted">Pas encore d’historique.</p>{% endif %}
   </div>
 </article>

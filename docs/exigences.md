@@ -128,7 +128,7 @@ profil » (code 403).
 
 | Règle | Énoncé | Tests |
 |---|---|---|
-| DROIT-01 | Profil « Agent » (défaut du service) : tout faire comme l'administrateur. | `test_droit_01_*` |
+| DROIT-01 | Profil « Agent » (défaut du service) : le travail du service (séances, fiches, statistiques, activités et listes), sans les comptes, les paramètres et textes des e-mails, le journal ni les données personnelles (audit du 21/12/2026) ; l'administrateur peut rendre des droits. | `test_droit_01_*` |
 | DROIT-02 | Administrateur : tout. | `test_droit_02_*` |
 | DROIT-03 | Animateur : pointage et lecture des inscrits, sans coordonnées ni statistiques. | `test_droit_03_*` |
 | DROIT-11 | Animateurs d'une activité : **tout compte actif** peut être choisi (Modifier l'activité → « Animateurs »), quel que soit son rôle. L'animateur s'affiche sur chaque séance (« Animée par … », avant l'éventuel intervenant extérieur), voit les séances et les inscrits de son activité même sans autre accès, en fait le pointage même sans le droit « pointage », peut y ajouter une personne arrivée sur place, et voit **en lecture seule** la fiche des personnes inscrites (ou en attente) à ses activités, pour l'année en cours et les suivantes — onglet « Mes inscrits », coordonnées selon ses droits ; rien sur les autres activités ni les autres fiches. Les **intervenants** sont les personnes extérieures, sans compte (migration 0020 : un intervenant « du service » qui avait un compte devient animateur). | `activites/tests/test_animateurs.py` |
@@ -176,7 +176,7 @@ Choix qui complètent le cahier des charges. « Réglable » : il se change dans
 | Copie au service | Copie des messages d'information (liste d'attente, séance modifiée ou annulée) ; pas de copie de la confirmation ni du rappel. Une copie ne reproduit jamais le lien personnel d'annulation. | Réglable, e-mail par e-mail (Choisir les e-mails) |
 | Annulation par la personne après le délai de retrait (RG-09) | « À qualifier » par un agent (justifiée ou non), visible sur la fiche, la page « Absences répétées » et l'accueil ; elle ne compte pas comme absence avant d'être qualifiée. Autres choix : justifiée ou non justifiée d'office. | Réglable (Choisir les e-mails → lien d'annulation) |
 | Durées de conservation (RG-27) | Participants : 24 mois (durée fixée par le délégué à la protection des données). Journal : vide, rien n'est supprimé. | Réglable |
-| Page « Vos données personnelles » | Texte du délégué à la protection des données ; page publique `/vos-donnees/`, en lien en bas des e-mails aux participants et de la page d'annulation. | Réglable (texte) |
+| Page « Vos données personnelles » | Texte du délégué à la protection des données ; page publique `/vos-donnees/`, en lien en bas des e-mails aux participants et de la page d'annulation. | Réglable (texte), par le DPO ou l'administrateur (« Modifier le texte « Vos données personnelles » ») |
 | Profil « Gestionnaire » | Séances, inscriptions et listes d'attente, fiches et coordonnées, activités et formules, statistiques ; ni comptes et droits, ni paramètres, ni journal, ni données personnelles. | Modifiable (Administration → profils) |
 | Séance déjà commencée | Ne se modifie ni ne s'annule ; les absences se notent au pointage (l'écran l'explique). | Fixé (`core/services/seances.py`) |
 | Changement du seul nombre de places | Aucun message aux inscrits (rien ne change pour eux) ; tout autre changement les prévient. | Fixé (`core/services/seances.py`) |

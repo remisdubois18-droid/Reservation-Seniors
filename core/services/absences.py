@@ -19,10 +19,10 @@ from core import timeutils
 from core.models import Inscription, LignePointage, Parametres, Participant, Seance
 
 
-def periode(reference=None):
+def periode(reference=None, parametres=None):
     """(premier jour, dernier jour) de la période de calcul contenant `reference` (aujourd'hui par défaut)."""
     reference = reference or timeutils.today()
-    if Parametres.charger().periode_absences == Parametres.Periode.DOUZE_MOIS:
+    if (parametres or Parametres.charger()).periode_absences == Parametres.Periode.DOUZE_MOIS:
         return reference - dt.timedelta(days=364), reference
     return dt.date(reference.year, 1, 1), dt.date(reference.year, 12, 31)
 
@@ -82,16 +82,17 @@ def retraits_a_qualifier(droits=None):
     )
 
 
-def nombre_absences(participant, reference=None):
-    debut, fin = periode(reference)
+def nombre_absences(participant, reference=None, parametres=None):
+    debut, fin = periode(reference, parametres)
     return (
         _pointages_absents(debut, fin).filter(participant=participant).count()
         + _retraits_non_justifies(debut, fin).filter(participant=participant).count()
     )
 
 
-def seuil_atteint(participant, reference=None):
-    return nombre_absences(participant, reference) >= Parametres.charger().seuil_absences
+def seuil_atteint(participant, reference=None, parametres=None):
+    parametres = parametres or Parametres.charger()
+    return nombre_absences(participant, reference, parametres) >= parametres.seuil_absences
 
 
 @dataclass
@@ -109,8 +110,9 @@ class PersonneAuSeuil:
 
 def personnes_au_seuil(reference=None):
     """Liste simple (7.5) : personnes ayant atteint le seuil, avec leur nombre d'absences, décroissant."""
-    debut, fin = periode(reference)
-    seuil = Parametres.charger().seuil_absences
+    parametres = Parametres.charger()
+    debut, fin = periode(reference, parametres)
+    seuil = parametres.seuil_absences
     compte = {}
     for ligne in _pointages_absents(debut, fin).values("participant").annotate(n=Count("id")):
         compte[ligne["participant"]] = compte.get(ligne["participant"], 0) + ligne["n"]

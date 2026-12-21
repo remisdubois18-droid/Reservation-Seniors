@@ -1,8 +1,18 @@
 """Variables communes à tous les gabarits."""
 
 from django.conf import settings
+from django.utils.functional import SimpleLazyObject
 
 from core.models import Parametres
+
+
+def _parametres_ou_rien():
+    """Paramètres pour le pied de page (coordonnées du service, état d'accessibilité), lus seulement si la page les
+    affiche ; None si la base ne répond pas (page d'erreur 500), le pied s'affiche alors sans eux."""
+    try:
+        return Parametres.charger()
+    except Exception:  # noqa: BLE001 — une page d'erreur ne doit jamais provoquer une seconde erreur
+        return None
 
 
 def site(request):
@@ -11,6 +21,7 @@ def site(request):
         "version": settings.SENIORS_VERSION,
         "env": settings.SENIORS_ENV,
         "licencie": settings.SENIORS_LICENSEE_NAME,
+        "reglages": SimpleLazyObject(_parametres_ou_rien),
     }
     droits = getattr(request, "droits", None)
     if droits is not None and getattr(request.user, "is_authenticated", False):

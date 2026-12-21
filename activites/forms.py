@@ -4,6 +4,7 @@ import datetime as dt
 
 from django import forms
 
+from core import liens
 from core.models import Intervenant, Lieu
 
 ATTR_DATE = {"type": "date"}
@@ -124,7 +125,16 @@ class ModifierSeanceForm(LieuxDuSiteMixin, HorairesMixin, forms.Form):
 
 
 class AnnulerSeanceForm(forms.Form):
-    motif = forms.CharField(label="Motif (il sera indiqué aux inscrits)", required=False, max_length=250)
+    motif = forms.CharField(
+        label="Motif (il sera indiqué aux inscrits)", required=False, max_length=250,
+        help_text="Ne notez jamais de raison médicale, même celle de l’intervenant. Par exemple : « Intervenant "
+                  "indisponible ».",
+    )
+
+    def clean(self):
+        donnees = super().clean()
+        liens.verifier_champs(self, ["motif"])  # repris dans l'e-mail aux inscrits (audit du 21/12/2026, DRO-03)
+        return donnees
 
 
 class RechercheForm(forms.Form):
@@ -139,7 +149,10 @@ class InscriptionForm(forms.Form):
 class RetraitForm(forms.Form):
     JUSTIF = [("oui", "Justifié"), ("non", "Non justifié")]
     justification = forms.ChoiceField(choices=JUSTIF, widget=forms.RadioSelect, required=False, label="Ce retrait est")
-    motif = forms.CharField(label="Motif", required=False, max_length=250)
+    # Texte libre : il appelle une raison de santé (« hospitalisée »…). Avertissement sous le champ (RGP-01) ; le
+    # motif n'est montré qu'aux comptes qui voient les coordonnées et il est effacé avec la fiche.
+    motif = forms.CharField(label="Motif", required=False, max_length=250,
+                            help_text="Ne notez jamais de raison médicale.")
     toute_la_serie = forms.BooleanField(required=False, label="Retirer aussi toutes les séances suivantes de la série")
 
     def __init__(self, *args, justification_requise=False, **kwargs):

@@ -154,6 +154,28 @@ def _presences_du_formulaire(post, lignes):
     return presences
 
 
+def _ecart_avec_un_autre_appareil(request, contexte, seance):
+    """Pointage validé (ou corrigé) sur un autre appareil depuis l'ouverture de cette liste : rien n'est écrasé sans
+    montrer ce qui changerait par rapport au pointage enregistré, relu à l'instant."""
+    feuille = services.feuille_de(seance)
+    lignes = services.lignes_a_afficher(seance, feuille)
+    presences = _presences_du_formulaire(request.POST, lignes)
+    absents = [ligne.participant for ligne in lignes if not presences[ligne.participant.pk]]
+    enregistre = {ligne.participant_id: ligne.present for ligne in feuille.lignes.all()} if feuille else {}
+    changements = []
+    for ligne in lignes:
+        avant, apres = enregistre.get(ligne.participant.pk), presences[ligne.participant.pk]
+        if avant is not None and avant != apres:
+            changements.append((ligne.participant, avant, apres))
+    return render(request, "accueil/pointage_confirmer.html", {
+        **contexte, "lignes": lignes, "presences": presences, "absents": absents,
+        "nb_presents": len(lignes) - len(absents), "correction": True, "post": request.POST,
+        "ecart_appareil": True, "changements": changements,
+        "version_feuille": str(feuille.version) if feuille is not None else "",
+        "valide_par": feuille.valide_par_libelle if feuille else None,
+    })
+
+
 def pointage(request, uuid):
     request.section = "accueil"
     seance = _seance_pointable(request, uuid)
@@ -176,20 +198,7 @@ def pointage(request, uuid):
         presences = _presences_du_formulaire(request.POST, lignes)
         absents = [ligne.participant for ligne in lignes if not presences[ligne.participant.pk]]
         if "version" in request.POST and request.POST["version"] != version and request.POST.get("ecart_vu") != "1":
-            # Validé (ou corrigé) sur un autre appareil depuis l'ouverture de cette liste : on n'écrase rien
-            # sans montrer ce qui changerait par rapport au pointage enregistré.
-            enregistre = {ligne.participant_id: ligne.present for ligne in feuille.lignes.all()} if feuille else {}
-            changements = []
-            for ligne in lignes:
-                avant, apres = enregistre.get(ligne.participant.pk), presences[ligne.participant.pk]
-                if avant is not None and avant != apres:
-                    changements.append((ligne.participant, avant, apres))
-            return render(request, "accueil/pointage_confirmer.html", {
-                **contexte, "lignes": lignes, "presences": presences, "absents": absents,
-                "nb_presents": len(lignes) - len(absents), "correction": True, "post": request.POST,
-                "ecart_appareil": True, "changements": changements, "version_feuille": version,
-                "valide_par": feuille.valide_par_libelle if feuille else None,
-            })
+            return _ecart_avec_un_autre_appareil(request, contexte, seance)
         if request.POST.get("confirme") != "1":
             return render(request, "accueil/pointage_confirmer.html", {
                 **contexte, "lignes": lignes, "presences": presences, "absents": absents,
@@ -201,9 +210,13 @@ def pointage(request, uuid):
                 services.valider(request.user, seance, presences)
                 messages.success(request, "Pointage enregistré.")
             else:
-                corrections = services.corriger(request.user, seance, presences)
+                corrections = services.corriger(request.user, seance, presences,
+                                                version_attendue=request.POST.get("version"))
                 messages.success(request, f"Pointage corrigé ({len(corrections)} changement(s)).")
         except services.ErreurPointage as erreur:
+            if erreur.code in ("deja_valide", "ecart_version"):
+                # Validé ou corrigé sur un autre appareil au même moment : vérifié sous verrou, rien n'a été écrit.
+                return _ecart_avec_un_autre_appareil(request, contexte, seance)
             messages.error(request, erreur.message)
         return redirect("accueil:pointage", uuid=seance.uuid)
     if getattr(request, "voir_comme", None):
@@ -336,19 +349,26 @@ def envoyer(request):
     })
 
 
-def _ecarts_visibles(request):
-    envois = EnvoiHorsConnexion.objects.select_related("seance__activite", "agent").order_by("-recu_le")
-    return [e for e in envois if request.droits.peut_pointer(e.seance)]
+def _ecarts_visibles(request, issues):
+    """Envois hors connexion de ces issues, sur les activités que l'agent peut pointer : tri fait en base (le droit
+    est ensuite vérifié sur chaque séance). Les données envoyées par l'appareil (colonne la plus lourde) ne sont pas
+    chargées : la liste ne les montre pas."""
+    return (
+        EnvoiHorsConnexion.objects.filter(issue__in=issues, seance__activite_id__in=request.droits.activites_pointables)
+        .select_related("seance__activite", "agent", "resolu_par")
+        .defer("donnees")
+        .order_by("-recu_le")
+    )
 
 
 def ecarts(request):
     request.section = "accueil"
-    tous = _ecarts_visibles(request)
+    Issue = EnvoiHorsConnexion.Issue
+    a_regler = _ecarts_visibles(request, [Issue.CONFLIT])
+    regles = _ecarts_visibles(request, [Issue.RETENU, Issue.ECARTE])[:20]
     return render(request, "accueil/ecarts.html", {
-        "a_regler": [e for e in tous if e.issue == EnvoiHorsConnexion.Issue.CONFLIT],
-        "regles": [e for e in tous if e.issue in (EnvoiHorsConnexion.Issue.RETENU, EnvoiHorsConnexion.Issue.ECARTE)][
-            :20
-        ],
+        "a_regler": [e for e in a_regler if request.droits.peut_pointer(e.seance)],
+        "regles": [e for e in regles if request.droits.peut_pointer(e.seance)],
     })
 
 

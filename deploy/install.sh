@@ -23,9 +23,11 @@
 #      connexion à l'annuaire s'il est réglé (en cas d'échec : correction et nouvel essai) ;
 #   9. première sauvegarde, premier administrateur (e-mail pour choisir son mot de passe), vérification complète.
 #
-# Derrière le relais de la DSI (Nginx Proxy Manager, qui gère le certificat et transmet les visites en HTTP) :
-# répondre à la question « Adresse IP du relais » (ou --frontal) ; nginx n'écoute alors qu'en HTTP (port 80),
-# seniors-frontal.conf. Sans relais (réponse vide, cas par défaut), rien ne change : nginx gère HTTPS lui-même.
+# Derrière le relais de la DSI (Nginx Proxy Manager, qui gère le certificat public) : répondre à la question
+# « Adresse IP du relais » (ou --frontal) ; nginx ne sert alors que le relais (seniors-frontal.conf), de préférence
+# en HTTPS (port 443, certificat interne sur ce serveur : liaison chiffrée), sinon en HTTP (port 80, seulement sur
+# un réseau dédié, isolé des postes). Sans relais (réponse vide, cas par défaut), nginx gère HTTPS lui-même.
+# Pare-feu local (nftables, facultatif) : proposé par ./deploy/regler-ouverture.sh.
 #
 # Les réponses (jamais le mot de passe) sont gardées dans /root/seniors-installation.conf et proposées au
 # lancement suivant. Relançable sans danger : une installation existante garde sa configuration ; le script ne
@@ -46,7 +48,9 @@
 # Options :
 #   --server-name NOM      nom du site (sinon demandé)
 #   --frontal IP[,IP…]     adresse du relais de la DSI placé devant ce serveur (plusieurs : séparées par des virgules) :
-#                          nginx écoute en HTTP seulement, le certificat est géré par le relais
+#                          le certificat public est géré par le relais, nginx ne sert que lui
+#   --liaison https|http   avec le relais : liaison chiffrée (https, recommandé, certificat interne sur ce serveur) ou
+#                          en clair (http, seulement sur un réseau dédié, isolé des postes)
 #   --reponses FICHIER     réponses proposées (défaut : /root/seniors-installation.conf)
 #   --changer-certificat   seulement installer ou remplacer le certificat HTTPS, puis recharger nginx
 #   --annuaire             seulement régler (ou corriger, ou couper) la connexion par l'annuaire de la collectivité,
@@ -57,7 +61,8 @@
 #                          écrit par scripts/exporter-annuaire-conservatoire.sh), mot de passe du compte de service
 #                          compris (jamais affiché)
 #   --ouverture            seulement ouvrir le site sur l'extérieur (ou changer cette ouverture) : nom public du site,
-#                          relais de la DSI, certificat ; adresse des liens envoyés par e-mail et site nginx mis à jour
+#                          relais de la DSI, certificat ; adresse des liens envoyés par e-mail et site nginx mis à jour ;
+#                          pare-feu local proposé (gardé seulement si l'accès SSH marche encore)
 #   --messagerie           seulement régler le relais d'envoi des e-mails, puis envoyer un e-mail de test
 #   --sans-nginx           n'installe pas le site nginx
 #   --modele               affiche le modèle du fichier de réponses, déjà rempli pour seniors.montlucon.fr (rangé dans
@@ -77,6 +82,8 @@ SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 . "$SOURCE/scripts/lib/commun.sh"
 # shellcheck source=scripts/lib/reponses.sh
 . "$SOURCE/scripts/lib/reponses.sh"
+# shellcheck source=scripts/lib/parefeu.sh
+. "$SOURCE/scripts/lib/parefeu.sh"
 
 SSL_DIR="/etc/ssl/seniors"
 OPTION_NOM=""
@@ -89,13 +96,20 @@ SEULEMENT_MESSAGERIE=0
 # --depuis-conservatoire : fichier des réglages de Rendevo à reprendre (vide = non).
 DEPUIS_CONSERVATOIRE=""
 FICHIER_REPONSES="$SENIORS_REPONSES"
-# Adresses du relais de la DSI retenues (vide = pas de relais : nginx gère HTTPS lui-même).
+# Adresses du relais de la DSI retenues (vide = pas de relais : nginx gère HTTPS lui-même), et liaison avec lui.
 RELAIS=""
+LIAISON="https"
+OPTION_LIAISON=""
+# 1 : le certificat demandé sert seulement à la liaison chiffrée avec le relais (certificat interne).
+CERT_POUR_RELAIS=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --server-name) OPTION_NOM="${2:-}"; shift 2 ;;
         --frontal) OPTION_RELAIS="$(normaliser_relais "${2:-}")"
             [[ -n "$OPTION_RELAIS" ]] || echec "--frontal : indiquez l'adresse IP du relais (ex. --frontal 192.0.2.10)."
+            shift 2 ;;
+        --liaison) OPTION_LIAISON="${2:-}"
+            liaison_valide "$OPTION_LIAISON" || echec "--liaison : https (recommandé) ou http."
             shift 2 ;;
         --reponses) FICHIER_REPONSES="${2:-}"; shift 2 ;;
         --changer-certificat) SEULEMENT_CERTIFICAT=1; shift ;;
@@ -131,8 +145,8 @@ COLLECTIVITE=Ville de Montluçon
 # Relais d'envoi des e-mails : le même que pour le conservatoire.
 SMTP_SERVEUR=mail.montlucon.com
 SMTP_PORT=587
-# Identifiant du compte rendevo1 sur le relais, le même que pour le conservatoire (à compléter ; vide = relais qui
-# accepte ce serveur sans mot de passe, et le mot de passe n'est alors pas demandé).
+# Identifiant du compte d'Activités Seniors sur le relais : un compte propre, créé par la DSI (dossier d'exploitation,
+# section 11) ; vide = relais qui accepte ce serveur sans mot de passe, et le mot de passe n'est alors pas demandé.
 SMTP_IDENTIFIANT=
 EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
 EXPEDITEUR_NOM=Service Seniors
@@ -156,8 +170,11 @@ ADMIN_EMAIL=
 ADMIN_NOM=
 # Adresse IP du relais de la DSI (Nginx Proxy Manager) placé devant ce serveur ; vide = pas de relais.
 RELAIS=
-# Certificat HTTPS (sans relais) : fichiers (CERTIFICAT_FICHIER et CLE_FICHIER, déposés dans /root/), autosigne
-# (certificat de test) ou plus_tard.
+# Liaison entre le relais et ce serveur : https (recommandé, chiffrée) ou http (seulement sur un réseau dédié).
+RELAIS_LIAISON=https
+# Certificat HTTPS (sans relais, ou relais en HTTPS : certificat interne) : fichiers (CERTIFICAT_FICHIER et
+# CLE_FICHIER, déposés dans /root/), autosigne (certificat de test, ou certificat créé sur ce serveur derrière le
+# relais) ou plus_tard.
 CERTIFICAT=
 CERTIFICAT_FICHIER=
 CLE_FICHIER=
@@ -277,6 +294,12 @@ controler_certificat() {
         attention "Ce certificat est expiré."; return 1
     fi
     if ! openssl x509 -in "$cert" -noout -checkhost "$nom" 2>/dev/null | grep -q 'does match'; then
+        if [[ "$CERT_POUR_RELAIS" == "1" ]]; then
+            # Derrière le relais, le certificat ne sert qu'à chiffrer la liaison avec le relais, qui ne le vérifie
+            # pas : un certificat interne au nom du serveur convient.
+            explication "(Certificat interne, pas au nom de « $nom » : il convient pour la liaison avec le relais.)"
+            return 0
+        fi
         attention "Ce certificat n'est pas fait pour « $nom » (noms couverts : $(openssl x509 -in "$cert" -noout \
             -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^,]*' | tr '\n' ' '))."
         return 1
@@ -331,12 +354,24 @@ preparer_certificat() {
 
 question_certificat() {
     # Choisit CERT_CHOIX : garder | fichiers | autosigne | plus_tard (et CERT_RESUME pour le récapitulatif).
-    local choix=""
-    titre "Certificat HTTPS pour $NOM"
+    # CERT_POUR_RELAIS=1 : certificat interne pour la liaison chiffrée avec le relais (pas de « plus tard » : sans
+    # certificat, le relais ne joindrait plus ce serveur ; un certificat créé ici convient, le relais l'accepte).
+    local choix="" refus=plus_tard
+    if [[ "$CERT_POUR_RELAIS" == "1" ]]; then
+        refus=autosigne
+        titre "Certificat interne pour la liaison avec le relais"
+        explication "Il chiffre les échanges entre le relais de la DSI et ce serveur (mots de passe, données des" \
+            "participants). Les visiteurs ne le voient pas : ils voient celui du relais."
+    else
+        titre "Certificat HTTPS pour $NOM"
+    fi
     if [[ -f "$SSL_DIR/fullchain.pem" && -f "$SSL_DIR/privkey.pem" ]]; then
         if controler_certificat "$SSL_DIR/fullchain.pem" "$SSL_DIR/privkey.pem" "$NOM"; then
             CERT_RESUME="déjà en place : $(resume_certificat "$SSL_DIR/fullchain.pem")"
             explication "Certificat trouvé dans $SSL_DIR : $(resume_certificat "$SSL_DIR/fullchain.pem")."
+            if [[ "$CERT_POUR_RELAIS" != "1" ]] && est_autosigne "$SSL_DIR/fullchain.pem"; then
+                explication "(Autosigné : les tablettes le refusent. À garder seulement en attendant celui de la DSI.)"
+            fi
             if [[ "$SEULEMENT_CERTIFICAT" == "0" ]] && oui_non "Le garder ?" o; then
                 CERT_CHOIX=garder; return 0
             fi
@@ -346,6 +381,14 @@ question_certificat() {
     fi
     if [[ "$OUI" == "1" ]]; then
         choix="${R_CERTIFICAT:-}"
+        [[ "$CERT_POUR_RELAIS" == "1" && "$choix" != fichiers ]] && choix=autosigne
+    elif [[ "$CERT_POUR_RELAIS" == "1" ]]; then
+        explication "1) J'ai les fichiers du certificat interne (donnés par la DSI : .pem, .crt, .cer, .key, ou un .pfx)" \
+            "2) Certificat créé sur ce serveur (autosigné) : le relais l'accepte, la liaison est chiffrée de même"
+        while [[ ! "$choix" =~ ^[12]$ ]]; do
+            read -r -p "  Votre choix [1/2] : " choix
+        done
+        case "$choix" in 1) choix=fichiers ;; 2) choix=autosigne ;; esac
     else
         explication "1) J'ai les fichiers du certificat (donnés par la DSI : .pem, .crt, .cer, .key, ou un seul .pfx)" \
             "2) Certificat de test (autosigné) : le navigateur affiche un avertissement et les tablettes ne pourront" \
@@ -368,7 +411,7 @@ question_certificat() {
                         "Fichier introuvable ou illisible"
                     cle_fichier="$R_CLE_FICHIER"
                     certificats_en_pem "$R_CERTIFICAT_FICHIER" > "$TRAVAIL/lu.pem" || true
-                    if [[ "$(grep -c 'BEGIN CERTIFICATE' "$TRAVAIL/lu.pem")" == "1" ]] \
+                    if [[ "$(grep -c 'BEGIN CERTIFICATE' "$TRAVAIL/lu.pem")" == "1" ]] && [[ "$CERT_POUR_RELAIS" != "1" ]] \
                         && ! est_autosigne "$TRAVAIL/lu.pem" && [[ "$OUI" != "1" ]]; then
                         explication "Ce fichier ne contient que le certificat du site : ajoutez la chaîne (certificats" \
                             "intermédiaires de l'autorité) si vous l'avez, sinon les tablettes peuvent le refuser."
@@ -379,13 +422,22 @@ question_certificat() {
                 if preparer_certificat "$R_CERTIFICAT_FICHIER" "$cle_fichier" "$chaine_fichier"; then
                     CERT_CHOIX=fichiers
                     CERT_RESUME="fichiers fournis : $(resume_certificat "$TRAVAIL/fullchain.pem")"
-                    ok "Certificat valable pour $NOM : $(resume_certificat "$TRAVAIL/fullchain.pem")."
+                    ok "Certificat utilisable : $(resume_certificat "$TRAVAIL/fullchain.pem")."
                     return 0
                 fi
                 [[ "$OUI" == "1" ]] && echec "Certificat inutilisable (fichier $FICHIER_REPONSES)."
-                oui_non "Essayer d'autres fichiers ?" o || { CERT_CHOIX=plus_tard; CERT_RESUME="plus tard"; return 0; }
+                oui_non "Essayer d'autres fichiers ?" o || { choix="$refus"; break; }
             done ;;
-        autosigne) CERT_CHOIX=autosigne; CERT_RESUME="certificat de test (autosigné), créé pour $NOM" ;;
+    esac
+    case "$choix" in
+        fichiers) ;;
+        autosigne)
+            CERT_CHOIX=autosigne
+            if [[ "$CERT_POUR_RELAIS" == "1" ]]; then
+                CERT_RESUME="certificat créé sur ce serveur (autosigné), pour la liaison chiffrée avec le relais"
+            else
+                CERT_RESUME="certificat de test (autosigné), créé pour $NOM"
+            fi ;;
         *) CERT_CHOIX=plus_tard; CERT_RESUME="plus tard (déposer les fichiers dans $SSL_DIR)" ;;
     esac
 }
@@ -404,7 +456,9 @@ installer_certificat() {
                 install -m 600 "$TRAVAIL/fullchain.pem" "$SSL_DIR/fullchain.pem"
                 install -m 600 "$TRAVAIL/privkey.pem" "$SSL_DIR/privkey.pem"
             else
-                openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=$NOM" \
+                # Derrière le relais, il n'est pas vérifié : longue validité, pour ne pas avoir à le refaire.
+                openssl req -x509 -newkey rsa:2048 -nodes -days "$([[ "$CERT_POUR_RELAIS" == "1" ]] && echo 3650 || echo 365)" \
+                    -subj "/CN=$NOM" \
                     -addext "subjectAltName=DNS:$NOM" -keyout "$SSL_DIR/privkey.pem" \
                     -out "$SSL_DIR/fullchain.pem" 2>/dev/null
                 chmod 600 "$SSL_DIR"/*.pem
@@ -417,9 +471,9 @@ installer_certificat() {
 }
 
 recharger_nginx() {
-    # recharger_nginx : vrai si nginx accepte la configuration et tourne. Sans relais, il faut le certificat ;
-    # derrière le relais de la DSI, nginx n'en a pas besoin (HTTP seulement).
-    [[ -n "$RELAIS" || -f "$SSL_DIR/fullchain.pem" ]] || return 1
+    # recharger_nginx : vrai si nginx accepte la configuration et tourne. Il faut le certificat, sauf derrière le
+    # relais de la DSI avec une liaison en HTTP.
+    [[ ( -n "$RELAIS" && "$LIAISON" == http ) || -f "$SSL_DIR/fullchain.pem" ]] || return 1
     if nginx -t >/dev/null 2>&1; then
         systemctl enable nginx >/dev/null 2>&1 || true
         systemctl reload-or-restart nginx
@@ -431,35 +485,83 @@ recharger_nginx() {
 }
 
 controle_https() {
-    # Page de connexion en HTTPS, par la machine elle-même (marche même sans DNS).
+    # Page de connexion en HTTPS, par la machine elle-même (marche même sans DNS). Derrière le relais, le serveur
+    # croit l'en-tête X-Forwarded-Proto venant de lui-même, comme venant du relais (sans relais, nginx le remplace).
     local code
     code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" \
-        "https://$1/connexion/" 2>/dev/null || true)"
+        -H "X-Forwarded-Proto: https" "https://$1/connexion/" 2>/dev/null || true)"
     [[ "$code" == "200" ]]
 }
 
 controle_http_local() {
-    # Derrière le relais de la DSI : page de connexion en HTTP sur 127.0.0.1, avec le nom du site dans l'en-tête Host
-    # (comme le relais l'envoie). Le certificat et HTTPS sont l'affaire du relais.
+    # Derrière le relais de la DSI (liaison en HTTP) : page de connexion en HTTP sur 127.0.0.1, avec le nom du site
+    # dans l'en-tête Host et le protocole du visiteur, comme le relais les envoie.
     local code
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $1" "http://127.0.0.1/connexion/" \
-        2>/dev/null || true)"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $1" -H "X-Forwarded-Proto: https" \
+        "http://127.0.0.1/connexion/" 2>/dev/null || true)"
     [[ "$code" == "200" ]]
 }
 
+certificat_de_test_face_au_public() {
+    # Vrai si, sans relais, le certificat en place est autosigné (certificat de test, ou certificat interne créé pour
+    # la liaison avec un relais retiré depuis) : les visiteurs le voient et les tablettes le refusent.
+    [[ "$AVEC_NGINX" == "1" && -z "$RELAIS" && -f "$SSL_DIR/fullchain.pem" ]] && est_autosigne "$SSL_DIR/fullchain.pem"
+}
+
+controle_relais_local() {
+    # controle_relais_local NOM : derrière le relais, la page de connexion répond-elle en local, comme pour le relais ?
+    if [[ "$LIAISON" == https ]]; then controle_https "$1"; else controle_http_local "$1"; fi
+}
+
 question_relais() {
-    # Remplit R_RELAIS : adresses du relais de la DSI placé devant ce serveur, ou vide (pas de relais).
+    # Remplit R_RELAIS : adresses du relais de la DSI placé devant ce serveur, ou vide (pas de relais) ; puis, avec un
+    # relais, R_RELAIS_LIAISON (https ou http) et CERT_POUR_RELAIS.
     local question="Adresse IP du relais de la DSI placé devant ce serveur (Entrée = aucun)"
     [[ -n "${R_RELAIS:-}" ]] && question="Adresse IP du relais de la DSI placé devant ce serveur (effacer = aucun)"
     titre "Relais de la DSI (Nginx Proxy Manager)"
-    explication "Si la DSI publie le site sur Internet par son relais, c'est le relais qui gère le certificat HTTPS ;" \
-        "ce serveur reçoit alors les visites en HTTP, et seulement depuis le relais." \
+    explication "Si la DSI publie le site sur Internet par son relais, c'est le relais qui gère le certificat HTTPS" \
+        "public ; ce serveur ne reçoit alors les visites que du relais." \
         "Sans relais : laisser vide, ce serveur gère lui-même son certificat." \
         "Plusieurs adresses : séparées par des virgules."
     local refus="Adresse invalide : une adresse IP (ex. 192.0.2.10), ni 127.0.0.1 ni un réseau ;"
     refus+=" plusieurs : séparées par des virgules"
     demander_valide R_RELAIS "$question" relais_valide "$refus"
     R_RELAIS="$(normaliser_relais "${R_RELAIS:-}")"
+    CERT_POUR_RELAIS=0
+    [[ -n "$R_RELAIS" ]] || return 0
+    question_liaison
+    [[ "$R_RELAIS_LIAISON" == https ]] && CERT_POUR_RELAIS=1
+    return 0
+}
+
+question_liaison() {
+    # Remplit R_RELAIS_LIAISON : https (recommandé) ou http. Proposé : la réponse déjà donnée, sinon https.
+    local choix=""
+    liaison_valide "${R_RELAIS_LIAISON:-}" || R_RELAIS_LIAISON=https
+    [[ "$OUI" == "1" ]] && return 0
+    titre "Liaison entre le relais et ce serveur"
+    explication "1) En HTTPS (recommandé) : les mots de passe et les données des participants passent chiffrés entre" \
+        "   le relais et ce serveur. Il faut un certificat sur ce serveur : celui que la DSI délivre (autorité" \
+        "   interne), ou un certificat créé ici, que le relais accepte." \
+        "2) En HTTP : tout passe en clair sur le réseau interne. Seulement si ce serveur et le relais sont sur un" \
+        "   réseau dédié, isolé des postes ; la DSI doit l'écrire dans le dossier d'exploitation." \
+        "Quel que soit le choix, la DSI règle le relais en conséquence (informations affichées à la fin)."
+    while [[ ! "$choix" =~ ^[12]$ ]]; do
+        read -r -p "  Votre choix [1/2] (Entrée = $([[ "$R_RELAIS_LIAISON" == https ]] && echo 1 || echo 2)) : " choix
+        [[ -z "$choix" ]] && choix="$([[ "$R_RELAIS_LIAISON" == https ]] && echo 1 || echo 2)"
+    done
+    if [[ "$choix" == 1 ]]; then R_RELAIS_LIAISON=https; else R_RELAIS_LIAISON=http; fi
+}
+
+resume_relais() {
+    # resume_relais RELAIS LIAISON : ligne « Relais DSI » des récapitulatifs.
+    if [[ -z "$1" ]]; then
+        echo "aucun (ce serveur gère lui-même HTTPS, ports 80 et 443)"
+    elif [[ "$2" == https ]]; then
+        echo "$1 (liaison chiffrée en HTTPS, port 443, depuis le relais seulement)"
+    else
+        echo "$1 (liaison EN CLAIR en HTTP, port 80, depuis le relais seulement : réseau dédié exigé)"
+    fi
 }
 
 # =============================================================================
@@ -811,12 +913,15 @@ ecrire_messagerie() {
 }
 
 installer_site_nginx() {
-    # installer_site_nginx : site nginx de NOM (avec ou sans le relais RELAIS), d'après le modèle de cette version.
-    # Site en place différent : remplacé (copie gardée) si le relais change, sinon gardé avec le modèle à côté
-    # (.nouveau), sauf FORCER_SITE=1 (ouverture : le nom change, le site doit suivre ; copie gardée).
+    # installer_site_nginx : site nginx de NOM (avec ou sans le relais RELAIS, liaison LIAISON), d'après le modèle de
+    # cette version. Site en place différent : remplacé (copie gardée) si le relais ou la liaison changent, ou si le
+    # site en place servait encore toute machine du réseau ; sinon gardé avec le modèle à côté (.nouveau), sauf
+    # FORCER_SITE=1 (ouverture : le nom change, le site doit suivre ; copie gardée).
+    local en_place=/etc/nginx/sites-available/seniors
     if [[ -n "$RELAIS" ]]; then
-        # Derrière le relais de la DSI : HTTP seulement, adresse réelle des visiteurs crue seulement venant du relais.
-        site_nginx "$SOURCE/deploy/nginx/seniors-frontal.conf" "$NOM" "$RELAIS" > "$TRAVAIL/seniors.conf"
+        # Derrière le relais de la DSI : ne sert que le relais ; adresse réelle des visiteurs crue seulement venant
+        # de lui.
+        site_nginx "$SOURCE/deploy/nginx/seniors-frontal.conf" "$NOM" "$RELAIS" "$LIAISON" > "$TRAVAIL/seniors.conf"
     else
         site_nginx "$SOURCE/deploy/nginx/seniors.conf" "$NOM" > "$TRAVAIL/seniors.conf"
     fi
@@ -829,23 +934,34 @@ installer_site_nginx() {
         fi
     fi
     if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
-        if [[ "${FORCER_SITE:-0}" == "1" || "$(relais_du_site /etc/nginx/sites-available/seniors)" != "$RELAIS" ]]; then
-            # Relais ajouté, changé ou retiré, ou nom changé : le site en place ne convient plus, il est remplacé
-            # (copie gardée).
+        if [[ "${FORCER_SITE:-0}" == "1" || "$(relais_du_site "$en_place")" != "$RELAIS" ]] \
+            || { [[ -n "$RELAIS" ]] && [[ "$(liaison_du_site "$en_place")" != "$LIAISON" ]]; } \
+            || ! site_a_jour "$en_place"; then
+            # Relais ajouté, changé ou retiré, liaison changée, nom changé, ou site d'une version plus ancienne (liens
+            # personnels écrits dans le journal quand ils sont refusés, ou, derrière le relais, toute machine du
+            # réseau servie) : le site en place ne convient plus, il est remplacé (copie gardée).
             ANCIEN_SITE="/etc/nginx/sites-available/seniors.ancien-$(date +%Y%m%d-%H%M%S)"
             mv -f /etc/nginx/sites-available/seniors "$ANCIEN_SITE"
             install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
             if [[ "${FORCER_SITE:-0}" == "1" ]]; then
                 attention "Site nginx récrit pour $NOM ; l'ancien est gardé : $ANCIEN_SITE"
             elif [[ -n "$RELAIS" ]]; then
-                attention "Site nginx remplacé pour le relais de la DSI ($RELAIS) ; l'ancien est gardé : $ANCIEN_SITE"
+                attention "Site nginx remplacé pour le relais de la DSI ($(resume_relais "$RELAIS" "$LIAISON")) ;" \
+                    "l'ancien est gardé : $ANCIEN_SITE"
             else
                 attention "Site nginx remplacé : plus de relais, ce serveur gère HTTPS ;" \
                     "l'ancien est gardé : $ANCIEN_SITE"
             fi
         else
-            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
-            attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+            # Site gardé : seules les protections de cette version y sont ajoutées (contrôle « nginx -t », site
+            # d'avant remis en cas de refus).
+            mettre_a_jour_site_nginx || true
+            if cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
+                rm -f /etc/nginx/sites-available/seniors.nouveau
+            else
+                install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
+                attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+            fi
         fi
     else
         install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
@@ -856,11 +972,17 @@ installer_site_nginx() {
 # --- Changer seulement le certificat ------------------------------------------------------------------------
 if [[ "$SEULEMENT_CERTIFICAT" == "1" ]]; then
     [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
-    RELAIS_EN_PLACE="$(relais_du_site "$SENIORS_SITE_NGINX")"
-    if [[ -n "$RELAIS_EN_PLACE" ]]; then
-        info "Ce serveur est derrière le relais de la DSI ($RELAIS_EN_PLACE) : le certificat HTTPS est géré par le" \
-            "relais (Nginx Proxy Manager) et se change là-bas. Rien à faire sur ce serveur."
+    RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    LIAISON="$(liaison_du_site "$SENIORS_SITE_NGINX")"
+    if [[ -n "$RELAIS" && "$LIAISON" == http ]]; then
+        info "Ce serveur est derrière le relais de la DSI ($RELAIS), joint en HTTP : le certificat HTTPS est géré" \
+            "par le relais (Nginx Proxy Manager) et se change là-bas. Rien à faire sur ce serveur."
         exit 0
+    fi
+    if [[ -n "$RELAIS" ]]; then
+        # Liaison chiffrée avec le relais : seul le certificat interne de ce serveur se change ici (celui que voient
+        # les visiteurs est sur le relais).
+        CERT_POUR_RELAIS=1
     fi
     command -v openssl >/dev/null || echec "openssl est nécessaire (apt-get install openssl)."
     NOM="$(nom_du_site)"
@@ -961,7 +1083,10 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     # Réponses gardées pour une prochaine fois (jamais le mot de passe).
     if [[ ! -r "$FICHIER_REPONSES" ]]; then
         reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
-        [[ -e "$SENIORS_SITE_NGINX" ]] && R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+        if [[ -e "$SENIORS_SITE_NGINX" ]]; then
+            R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+            [[ -z "$R_RELAIS" ]] || R_RELAIS_LIAISON="$(liaison_du_site "$SENIORS_SITE_NGINX")"
+        fi
     fi
     ecrire_reponses "$SENIORS_REPONSES"
     exit "$RESULTAT"
@@ -1022,10 +1147,15 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
     lire_reponses "$FICHIER_REPONSES"
     NOM_AVANT="$(nom_du_site)"
     RELAIS_AVANT="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    LIAISON_AVANT="$(liaison_du_site "$SENIORS_SITE_NGINX")"
     R_NOM_DU_SITE="${OPTION_NOM:-$NOM_AVANT}"
     R_RELAIS="${OPTION_RELAIS:-$RELAIS_AVANT}"
+    # Liaison proposée : --liaison, sinon celle du site en place (derrière le relais), sinon celle du fichier
+    # (https si rien).
+    if [[ -n "$OPTION_LIAISON" ]]; then R_RELAIS_LIAISON="$OPTION_LIAISON"
+    elif [[ -n "$RELAIS_AVANT" ]]; then R_RELAIS_LIAISON="$LIAISON_AVANT"; fi
     printf "\n\033[1;34m  Activités Seniors : ouverture sur l'extérieur\033[0m\n" >&2
-    explication "Aujourd'hui : https://$NOM_AVANT, $([[ -n "$RELAIS_AVANT" ]] && echo "derrière le relais de la DSI ($RELAIS_AVANT)" || echo "sans relais (ce serveur gère HTTPS)")." \
+    explication "Aujourd'hui : https://$NOM_AVANT, $([[ -n "$RELAIS_AVANT" ]] && echo "derrière le relais de la DSI ($(resume_relais "$RELAIS_AVANT" "$LIAISON_AVANT"))" || echo "sans relais (ce serveur gère HTTPS)")." \
         "Les valeurs actuelles sont proposées : Entrée les garde."
     while true; do
         titre "Nom public du site"
@@ -1037,18 +1167,18 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
         question_relais
         CERT_CHOIX=relais
         CERT_RESUME="géré par le relais de la DSI (rien à installer sur ce serveur)"
-        if [[ -z "$R_RELAIS" ]]; then question_certificat; fi
+        if [[ -z "$R_RELAIS" || "$R_RELAIS_LIAISON" == https ]]; then question_certificat; fi
         titre "Récapitulatif"
         printf '  Site           : %s\n' "https://$NOM$([[ "$NOM" != "$NOM_AVANT" ]] && echo " (avant : $NOM_AVANT)")" >&2
-        if [[ -n "$R_RELAIS" ]]; then
-            printf '  Relais DSI     : %s\n' "$R_RELAIS (visites reçues en HTTP, port 80, depuis le relais seulement)" >&2
-        else
-            printf '  Relais DSI     : %s\n' "aucun (ce serveur gère lui-même HTTPS, ports 80 et 443)" >&2
-        fi
+        printf '  Relais DSI     : %s\n' "$(resume_relais "$R_RELAIS" "$R_RELAIS_LIAISON")" >&2
         printf '  Certificat     : %s\n' "$CERT_RESUME" >&2
         if [[ "$NOM" != "$NOM_AVANT" ]]; then
             explication "Les liens déjà envoyés par e-mail avec l'ancien nom ne marcheront plus (annulation, pointage," \
                 "choix du mot de passe) : à renvoyer si besoin."
+        fi
+        if [[ -n "$R_RELAIS" && ( "$R_RELAIS" != "$RELAIS_AVANT" || "$R_RELAIS_LIAISON" != "$LIAISON_AVANT" ) ]]; then
+            explication "Le relais devra être réglé en même temps (protocole et port affichés à la fin) : d'ici là, il ne" \
+                "joindra plus ce serveur."
         fi
         echo >&2
         [[ "$OUI" == "1" ]] && break
@@ -1061,9 +1191,12 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
         esac
     done
     RELAIS="$R_RELAIS"
-    if [[ "$NOM" == "$NOM_AVANT" && "$RELAIS" == "$RELAIS_AVANT" && "$CERT_CHOIX" =~ ^(garder|relais|plus_tard)$ ]]; then
+    LIAISON="$R_RELAIS_LIAISON"
+    if [[ "$NOM" == "$NOM_AVANT" && "$RELAIS" == "$RELAIS_AVANT" && "$CERT_CHOIX" =~ ^(garder|relais|plus_tard)$ ]] \
+        && { [[ -z "$RELAIS" ]] || [[ "$LIAISON" == "$LIAISON_AVANT" ]]; } && site_a_jour "$SENIORS_SITE_NGINX"; then
         info "Rien à changer : le site est déjà ouvert ainsi."
-        afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+        afficher_infos_relais "$NOM" "$RELAIS" "$LIAISON" | sed 's/^/  /' >&2
+        proposer_parefeu
         exit 0
     fi
     # État d'avant gardé (réglages, site nginx, certificat) pour pouvoir le remettre si le contrôle échoue.
@@ -1084,8 +1217,8 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
     RESULTAT=0
     if [[ -n "$RELAIS" ]]; then
-        if recharger_nginx && controle_http_local "$NOM"; then
-            ok "La page de connexion répond en local (http://127.0.0.1, nom $NOM) ; HTTPS est assuré par le relais."
+        if recharger_nginx && controle_relais_local "$NOM"; then
+            ok "La page de connexion répond en local (comme pour le relais : $(resume_relais "$RELAIS" "$LIAISON"))."
         else
             RESULTAT=1
             attention "La page de connexion ne répond pas en local : « nginx -t » et « journalctl -u nginx -n 30 »."
@@ -1111,10 +1244,13 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
         systemctl restart seniors.service
         controle_sante || true
         RELAIS="$RELAIS_AVANT"
+        LIAISON="$LIAISON_AVANT"
         recharger_nginx || attention "nginx refuse encore sa configuration : « nginx -t »."
+        mettre_a_jour_parefeu
         ok "Ouverture d'avant remise (https://$NOM_AVANT) : rien n'a changé."
         exit 1
     fi
+    mettre_a_jour_parefeu
     R_NOM_DU_SITE="$NOM"
     case "$CERT_CHOIX" in garder|relais) R_CERTIFICAT="" ;; *) R_CERTIFICAT="$CERT_CHOIX" ;; esac
     if [[ ! -r "$FICHIER_REPONSES" ]]; then
@@ -1125,16 +1261,22 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
     echo "  Reste à faire par la DSI pour l'ouverture sur l'extérieur :" >&2
     echo "    - DNS public : « $NOM » doit pointer vers $([[ -n "$RELAIS" ]] && echo "le relais de la DSI" || echo "l'adresse publique de ce serveur")." >&2
     if [[ -n "$RELAIS" ]]; then
-        echo "    - Pare-feu : le port 80 de ce serveur joignable SEULEMENT depuis le relais ($RELAIS)." >&2
-        echo "    - Relais : publier le site avec les informations ci-dessous, et son certificat pour $NOM." >&2
-    else
-        echo "    - Pare-feu : ports 443 (et 80, redirection) de ce serveur ouverts depuis Internet ; SSH seulement" >&2
-        echo "      depuis le réseau d'administration." >&2
+        echo "    - Relais : publier le site avec les informations ci-dessous, et son certificat pour $NOM ; journal" >&2
+        echo "      d'accès sans les liens personnels (onglet « Advanced », lignes ci-dessous)." >&2
+        if [[ "$LIAISON" == http ]]; then
+            echo "    - Liaison en clair : ce serveur et le relais sur un réseau dédié, isolé des postes, écrit dans le" >&2
+            echo "      dossier d'exploitation (ou passer en HTTPS : relancer ./deploy/regler-ouverture.sh)." >&2
+        fi
+    fi
+    if certificat_de_test_face_au_public; then
+        echo "    - Certificat de test (autosigné) : les tablettes le refusent ; le remplacer par celui de la DSI :" >&2
+        echo "      ./deploy/regler-ouverture.sh" >&2
     fi
     echo "    - Contrôle depuis l'extérieur (tablette en 4G, Wi-Fi coupé) : https://$NOM/ affiche le cadenas." >&2
     echo >&2
-    afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+    afficher_infos_relais "$NOM" "$RELAIS" "$LIAISON" | sed 's/^/  /' >&2
     echo >&2
+    proposer_parefeu
     exit "$RESULTAT"
 fi
 
@@ -1164,9 +1306,24 @@ EXISTANTE=0
 SMTP_MDP="${SENIORS_SMTP_PASSWORD:-}"
 LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-}"
 [[ -n "$OPTION_NOM" ]] && R_NOM_DU_SITE="$OPTION_NOM"
+# Fichier de réponses écrit par une version plus ancienne : un relais sans liaison indiquée était joint en HTTP, et le
+# relais est réglé ainsi. On le garde (passer en HTTPS sans régler le relais couperait le site) ; la question propose
+# toujours la liaison chiffrée.
+if [[ -n "${R_RELAIS:-}" && -z "${R_RELAIS_LIAISON:-}" ]]; then
+    R_RELAIS_LIAISON=http
+    LIAISON_D_AVANT=1
+fi
 # Relais proposé : celui du site nginx en place (installation existante), sinon celui du fichier ; --frontal l'emporte.
-if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
+if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then
+    R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    [[ -z "$R_RELAIS" ]] || R_RELAIS_LIAISON="$(liaison_du_site "$SENIORS_SITE_NGINX")"
+fi
 [[ -n "$OPTION_RELAIS" ]] && R_RELAIS="$OPTION_RELAIS"
+[[ -n "$OPTION_LIAISON" ]] && R_RELAIS_LIAISON="$OPTION_LIAISON"
+if [[ "${LIAISON_D_AVANT:-0}" == "1" && "$R_RELAIS_LIAISON" == http ]]; then
+    attention "Réponses d'une version précédente : liaison avec le relais en HTTP (en clair) gardée, comme le relais" \
+        "est réglé. Recommandé : la liaison chiffrée (réponse 1, ou --liaison https), en réglant le relais en même temps."
+fi
 if [[ "$OUI" == "1" && "$EXISTANTE" == "0" && -z "${R_NOM_DU_SITE:-}" ]]; then
     echec "Indiquez le nom du site : --server-name seniors.ville.fr (ou NOM_DU_SITE dans $FICHIER_REPONSES)."
 fi
@@ -1209,7 +1366,7 @@ poser_questions() {
     CERT_RESUME=""
     if [[ "$AVEC_NGINX" == "1" ]]; then
         question_relais
-        if [[ -n "$R_RELAIS" ]]; then
+        if [[ -n "$R_RELAIS" && "$R_RELAIS_LIAISON" == http ]]; then
             CERT_CHOIX=relais
             CERT_RESUME="géré par le relais de la DSI (rien à installer sur ce serveur)"
         else
@@ -1265,12 +1422,7 @@ recapitulatif() {
         printf '  Messagerie     : %s\n' "réglages actuels gardés" >&2
     fi
     if [[ "$AVEC_NGINX" == "1" ]]; then
-        if [[ -n "$R_RELAIS" ]]; then
-            printf '  Relais DSI     : %s\n' "$R_RELAIS (visites reçues en HTTP, port 80, depuis le relais seulement)" \
-                >&2
-        else
-            printf '  Relais DSI     : %s\n' "aucun (ce serveur gère lui-même HTTPS)" >&2
-        fi
+        printf '  Relais DSI     : %s\n' "$(resume_relais "$R_RELAIS" "${R_RELAIS_LIAISON:-https}")" >&2
         printf '  Certificat     : %s\n' "$CERT_RESUME" >&2
     fi
     if [[ "$ADMIN_A_CREER" == "1" ]]; then
@@ -1300,7 +1452,7 @@ while true; do
         *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
     esac
 done
-if [[ "$AVEC_NGINX" == "1" ]]; then RELAIS="$R_RELAIS"; fi
+if [[ "$AVEC_NGINX" == "1" ]]; then RELAIS="$R_RELAIS"; LIAISON="${R_RELAIS_LIAISON:-https}"; fi
 
 # =============================================================================
 # B. Installation (plus aucune question, sauf si l'e-mail de test est refusé)
@@ -1371,7 +1523,7 @@ chmod 640 "$SENIORS_ENV_FICHIER"
 etape 5 "Certificat"
 if [[ "$AVEC_NGINX" != "1" ]]; then
     ok "Sans nginx (--sans-nginx) : pas de certificat."
-elif [[ -n "$RELAIS" ]]; then
+elif [[ -n "$RELAIS" && "$LIAISON" == http ]]; then
     ok "Certificat géré par le relais de la DSI (Nginx Proxy Manager) : rien à installer sur ce serveur."
 else
     installer_certificat
@@ -1398,17 +1550,15 @@ systemctl restart seniors.service
 systemctl start "${SENIORS_UNITES[@]}"
 controle_sante || echec "L'application ne répond pas : voir « journalctl -u seniors -n 50 »."
 ok "Application démarrée."
-# État lu par la supervision, tout de suite (ensuite : chaque nuit).
-"$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
 HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
     installer_site_nginx
     if [[ -n "$RELAIS" ]]; then
-        if recharger_nginx && controle_http_local "$NOM"; then
+        if recharger_nginx && controle_relais_local "$NOM"; then
             HTTPS_OK=1
-            ok "La page de connexion répond en local (http://127.0.0.1, nom $NOM) ; HTTPS est assuré par le relais."
+            ok "La page de connexion répond en local (comme pour le relais : $(resume_relais "$RELAIS" "$LIAISON"))."
         else
-            attention "La page de connexion ne répond pas en local (http://127.0.0.1, nom $NOM) :" \
+            attention "La page de connexion ne répond pas en local (nom $NOM) :" \
                 "« nginx -t » et « journalctl -u nginx -n 30 »."
         fi
     elif recharger_nginx && controle_https "$NOM"; then
@@ -1419,6 +1569,8 @@ if [[ "$AVEC_NGINX" == "1" ]]; then
     else
         attention "https://$NOM/ ne répond pas : « nginx -t » et « journalctl -u nginx -n 30 »."
     fi
+    # Pare-feu local déjà posé (réinstallation) : il suit l'ouverture, avec le même accès SSH.
+    mettre_a_jour_parefeu
 fi
 
 etape 8 "E-mail de test, annuaire"
@@ -1465,6 +1617,8 @@ fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
 "$SOURCE/scripts/backup.sh" >/dev/null && ok "Sauvegarde faite dans $SENIORS_SAUVEGARDES."
+# État lu par la supervision, tout de suite après la première sauvegarde (ensuite : chaque nuit).
+"$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
 if [[ "$ADMIN_A_CREER" == "1" ]]; then
     if gerer createadmin --email "$R_ADMIN_EMAIL" --nom "$R_ADMIN_NOM"; then
         ok "Administrateur créé : $R_ADMIN_NOM <$R_ADMIN_EMAIL>."
@@ -1500,16 +1654,24 @@ if [[ "$ADMIN_A_CREER" == "1" ]]; then
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
 [[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/regler-annuaire.sh" >&2
-[[ "$CERT_CHOIX" == "autosigne" ]] && echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible :" \
-    "./deploy/regler-ouverture.sh" >&2
+if certificat_de_test_face_au_public; then
+    echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible : ./deploy/regler-ouverture.sh" >&2
+fi
 if [[ -n "$RELAIS" ]]; then
     if [[ "$HTTPS_OK" == "0" ]]; then
         echo "    - La page de connexion ne répond pas encore en local (voir ci-dessus)." >&2
     fi
     echo "    - Faire régler le relais de la DSI avec les informations ci-dessous (détail des réglages :" >&2
     echo "      docs/exploitation/installation.md, « Installation derrière le relais de la DSI »)." >&2
+    if [[ "$LIAISON" == http ]]; then
+        echo "    - Liaison en clair avec le relais : ce serveur et le relais sur un réseau dédié, isolé des postes," >&2
+        echo "      écrit dans le dossier d'exploitation (ou passer en HTTPS : ./deploy/regler-ouverture.sh)." >&2
+    fi
 elif [[ "$AVEC_NGINX" == "1" && "$HTTPS_OK" == "0" ]]; then
     echo "    - HTTPS ne répond pas encore (voir ci-dessus)." >&2
+fi
+if [[ "$AVEC_NGINX" == "1" ]] && ! parefeu_en_place; then
+    echo "    - Pare-feu local (facultatif, si la DSI n'en a pas devant ce serveur) : ./deploy/regler-ouverture.sh" >&2
 fi
 echo "    - Premiers réglages dans l'application : docs/exploitation/procedure-installation.md, § 8." >&2
 echo "    - Alertes de panne : renseigner l'adresse qui les reçoit (Administration → « Régler les paramètres »)," >&2
@@ -1518,6 +1680,6 @@ echo "      et brancher seniors-controle-supervision sur l'outil de supervision 
 echo >&2
 if [[ "$AVEC_NGINX" == "1" ]]; then
     # Aussi à tout moment, sans rien modifier : seniors-infos-relais
-    afficher_infos_relais "$NOM" "$RELAIS" | sed 's/^/  /' >&2
+    afficher_infos_relais "$NOM" "$RELAIS" "$LIAISON" | sed 's/^/  /' >&2
     echo >&2
 fi

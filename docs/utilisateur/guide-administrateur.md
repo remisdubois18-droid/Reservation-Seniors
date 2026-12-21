@@ -1,7 +1,7 @@
 # Guide de l'administrateur
 
 Menu **Administration** : la page **« Je veux… »** liste ce que vous pouvez faire, en langage courant. Vous ne voyez
-que les tâches permises par vos droits.
+que les tâches permises par vos droits. Ce guide est aussi dans l'application : menu **Aide**.
 
 ## Ajouter un collègue
 
@@ -11,11 +11,13 @@ que les tâches permises par vos droits.
 3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
    authentification.
 
-Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (tout, sauf les données
-personnelles : il gère les comptes de ses collègues, sauf les comptes administrateurs et DPO) ; **Gestionnaire** (organise les activités au quotidien) ;
-**Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ; **DPO** (délégué à la protection
-des données : seulement les données personnelles, voir plus bas). Le récapitulatif montre ce que le rôle choisi
-permet.
+Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (séances, inscriptions,
+fiches, statistiques, activités et listes ; ne règle ni les comptes, ni les paramètres et textes des e-mails, ni le
+journal, ni les données personnelles) ; **Responsable** (comme un agent, plus les comptes des collègues et le
+journal : seul l'administrateur le donne, à la personne qu'il choisit pour l'épauler) ; **Gestionnaire** (organise
+les activités au quotidien) ; **Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ;
+**DPO** (délégué à la protection des données : seulement les données personnelles, voir plus bas). Le récapitulatif
+montre ce que le rôle choisi permet.
 
 ## Voir qui peut faire quoi, créer ou supprimer un profil
 
@@ -40,24 +42,27 @@ et droits ») : un tableau, une ligne par droit, une colonne par profil.
 Réglage de départ (un intervenant extérieur n'a pas de compte :
 voir « Intervenants extérieurs : le lien de pointage ») :
 
-| Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur |
-|---|---|---|---|---|
-| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
-| Faire le pointage | Oui | Oui | Oui | Oui |
-| Ajouter une personne au pointage | Oui | Oui | Oui | Sur les activités où il est animateur |
-| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non |
-| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Celles de ses inscrits, en lecture |
-| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non |
-| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
-| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non |
-| Absences répétées | Oui | Oui | Oui | Oui |
-| Statistiques et export Excel | Oui | Oui | Oui | Non |
-| Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Non |
-| Paramètres et e-mails aux participants | Oui | Oui | Non | Non |
-| Journal : qui a modifié quoi | Oui | Oui | Non | Non |
-| Comptes et droits des collègues | Oui | Oui | Non | Non |
-| Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non |
-| Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
+| Ce que la personne peut faire | Administrateur | Responsable | Agent | Gestionnaire | Animateur |
+|---|---|---|---|---|---|
+| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
+| Faire le pointage | Oui | Oui | Oui | Oui | Oui |
+| Ajouter une personne au pointage | Oui | Oui | Oui | Oui | Sur les activités où il est animateur |
+| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Oui | Non |
+| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Voir et modifier | Celles de ses inscrits, en lecture |
+| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Toutes | Non |
+| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
+| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Oui | Non |
+| Absences répétées | Oui | Oui | Oui | Oui | Oui |
+| Statistiques et export Excel | Oui | Oui | Oui | Oui | Non |
+| Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Oui | Non |
+| Paramètres et e-mails aux participants | Oui | Non | Non | Non | Non |
+| Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
+| Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Non | Non | Non |
+| Données personnelles : export et anonymisation d’une fiche | Oui | Non | Non | Non | Non |
+| Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
+
+Le profil « Agent » livré est volontairement restreint (audit du 21 décembre 2026) : un administrateur peut toujours
+rendre un droit à un compte ou au profil, s'il le décide.
 
 Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
 sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
@@ -79,15 +84,25 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
-**Qui règle qui** (versions 1.4.2 et 1.4.3, comme pour le conservatoire). L'**administrateur** (tous les droits :
-profil « Administrateur ») règle tous les comptes et tous les profils. Une personne qui gère les comptes sans être
-administrateur (par exemple un **Agent**, qui a tout sauf « Données personnelles ») est autonome pour les comptes de
-ses collègues : elle voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens :
-jamais son propre compte, ni un compte administrateur, ni un compte DPO (qui a « Données personnelles »). Elle ne
-donne jamais un droit qu'elle n'a pas, ni « Données personnelles » : **seul l'administrateur crée les comptes DPO**.
-Les profils « Administrateur » et « DPO » ne se modifient que par l'administrateur. Un compte réservé à
-l'administrateur porte la mention « Administrateur seulement » dans la liste des collègues. Il reste toujours au
-moins un administrateur actif. Un compte DPO n'est jamais proposé comme animateur d'une activité.
+**Adresse e-mail, mode de connexion et compte de l'annuaire ou de Microsoft rattaché** : seul l'administrateur les
+change (un responsable change seulement le nom). Quand l'adresse, le mode de connexion ou la double
+authentification d'un compte changent, un **avis de sécurité** part à l'adresse du compte (à l'ancienne adresse si
+elle vient de changer), par la file d'envoi, sans lien : la personne qui n'était pas au courant prévient
+l'administrateur. Ces avis sont visibles dans « Suivre les e-mails envoyés ».
+
+**Qui règle qui.** L'**administrateur** (tous les droits : profil « Administrateur ») règle tous les comptes et tous
+les profils. Lui seul donne trois droits : **« Comptes et droits des collègues »**, **« Paramètres et textes des
+e-mails »** et **« Données personnelles »** (audit du 21 décembre 2026). Une personne qui gère les comptes sans être
+administrateur (un **Responsable**) est autonome pour les comptes de ses collègues : elle voit tous les comptes, mais
+ne règle que ceux qui n'ont aucun droit de plus que les siens : jamais son propre compte, ni un compte
+administrateur, DPO ou responsable, ni un compte qui a un droit que seul l'administrateur donne. **Être animateur
+d'une activité compte comme un droit** (voir ses séances, les pointer, lire la fiche de ses inscrits) : un
+responsable limité à un site ne règle pas le compte d'un animateur d'un autre site, et ne le « voit » pas comme lui.
+Elle ne donne jamais un droit qu'elle n'a pas, ni un droit réservé à l'administrateur : **seul l'administrateur crée
+les comptes DPO et responsables**. Les profils « Administrateur », « Responsable » et « DPO » ne se modifient que par
+l'administrateur. Un compte réservé à l'administrateur porte la mention « Administrateur seulement » dans la liste des
+collègues. Il reste toujours au moins un administrateur actif. Un compte DPO n'est jamais proposé comme animateur
+d'une activité.
 
 ## Voir comme un collègue ou un profil
 
@@ -119,21 +134,29 @@ Bon à savoir :
 
 ## Intervenants extérieurs : le lien de pointage
 
-Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Envoyer un lien de pointage à
-un intervenant extérieur** (ou « Gérer les intervenants ») → l'intervenant (ou « Ajouter un intervenant ») :
+Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je veux… » → **Intervenants et liens de
+pointage** → **Ajouter un intervenant extérieur** (ou touchez un intervenant déjà dans la liste) :
 
-1. Cochez **« Intervenant extérieur »**, puis indiquez **son adresse e-mail**, **les activités qu'il pointe** et la
-   **date de fin** du lien (31 décembre proposé). Enregistrez.
-2. Touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son lien personnel.
+1. Indiquez son **nom**, **son adresse e-mail**, **les activités qu'il pointe** et la **date de fin** du lien
+   (31 décembre proposé). Enregistrez.
+2. Dans la carte **« Envoyer le lien »**, touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son
+   lien personnel. Après l'envoi, le bouton devient **« Renvoyer le lien »**.
 3. Le jour de la séance, le lien lui montre ses séances du jour ; dès l'heure de début, la liste des inscrits
    (prénoms et noms seulement) avec « Présent / Absent », puis « Valider ». Il ne voit ni fiches, ni coordonnées, ni
    autres jours, et ne peut pas corriger un pointage validé : les agents le corrigent si besoin. Le pointage indique
    « validé par … (intervenant extérieur, lien de pointage) ».
 
 **« Rendre le lien inutilisable »** si le lien a pu être transféré ; le lien cesse aussi de fonctionner après sa date
-de fin, si son adresse e-mail change, s'il est désactivé ou si « Intervenant extérieur » est décoché. Le lien se gère
-avec le droit « Comptes et droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de
-l'intervenant, avec le droit « Activités, formules, sites, lieux et intervenants ».
+de fin, si son adresse e-mail change ou si l'intervenant est désactivé. Le lien se gère avec le droit « Comptes et
+droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de l'intervenant, avec le droit
+« Activités, formules, sites, lieux et intervenants ».
+
+Pour expliquer le pointage à l'intervenant, remettez-lui la **[fiche de l'intervenant extérieur](fiche-intervenant.md)**
+(menu **Aide** → « Fiche de l'intervenant extérieur », bouton « Imprimer cette fiche »).
+
+Seules **les activités dont vous pouvez modifier les séances** sont proposées pour le lien. Si un intervenant pointe
+déjà une activité que vous ne pouvez pas modifier (un autre site), son adresse, ses activités et l'envoi du lien sont
+réglés par une personne qui le peut ; vous pouvez seulement rendre son lien inutilisable.
 
 ## Sites et lieux
 
@@ -160,8 +183,11 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
 - **Créer ou modifier une activité** : nom, site, description, lieu (parmi ceux du site) et intervenant par défaut,
   nombre de places, pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne
   s'efface).
-- **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés peuvent ajouter une personne au
-  pointage des séances de cette activité, même sans accès aux fiches ; sur les autres activités, non.
+- **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés voient les séances de cette
+  activité, en font le pointage, lisent la fiche de ses inscrits et peuvent ajouter une personne au pointage, même
+  sans accès aux fiches ; sur les autres activités, non. Comme c'est un droit, seuls **les comptes que vous pouvez
+  régler** (« Comptes et droits ») sont proposés, et seulement sur **les activités dont vous pouvez modifier les
+  séances**. Une activité ne change de site que si vous pouvez modifier ses séances, ici et sur le nouveau site.
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
 
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
@@ -170,10 +196,34 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 ## Régler les paramètres
 
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
-du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
+du service (copie des e-mails), **contact technique et suppléant** (la personne à appeler en cas de panne ou de faille de
+sécurité : ils s'affichent en haut de « Je veux… », et un rappel s'y affiche tant que le contact n'est pas renseigné),
+création rapide de fiche au pointage, réservation de place par une inscription « à
+confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** est décrite plus bas.
 
-**Adresses qui reçoivent les alertes de panne** (carte « Le service ») : une ou plusieurs adresses, séparées par des
+**Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
+s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
+« Accessibilité »), le téléphone en lien direct pour appeler, et en bas de tous leurs e-mails. Le repère
+`{telephone_service}` les met aussi dans le texte d'un e-mail. Un élément laissé vide n'est pas affiché.
+
+**Déclaration d'accessibilité** : la page publique « Accessibilité », en lien en bas de chaque page, est la déclaration
+exigée par la loi (article 47 de la loi du 11 février 2005). Tant qu'aucun audit d'accessibilité n'a été fait, l'état
+est « non conforme ». Après un audit, réglez ici l'état (non, partiellement ou totalement conforme), la date de la
+déclaration, les résultats et les contenus non accessibles, l'adresse e-mail du contact accessibilité et les adresses
+du schéma pluriannuel de mise en accessibilité de la collectivité et de son plan d'action de l'année. Les voies de
+recours vers le Défenseur des droits sont toujours affichées.
+
+**Domaines autorisés dans les liens** (carte « Liens dans les e-mails et les pages publiques », visible de
+l'administrateur seulement) : un domaine par ligne, par exemple celui de la mairie. Les e-mails aux participants
+partent de l'adresse officielle du service : pour qu'aucun lien piégé n'y soit glissé, un texte d'e-mail ou la page
+« Vos données personnelles » qui cite un site hors de cette liste n'est pas enregistré, avec un message qui dit
+quelle adresse pose problème. Toujours acceptés : cnil.fr et l'adresse de l'application. Sur la page publique, une
+adresse hors de la liste s'affiche comme simple texte, sans lien. La même vérification s'applique aux textes repris
+dans ces e-mails et sur ces pages : nom, téléphone, horaires et adresse du service, déclaration d'accessibilité,
+noms des activités, des sites, des lieux et des intervenants, adresse des sites, motif d'annulation d'une séance. Un texte enregistré avant la mise à jour n'est vérifié qu'à son prochain
+enregistrement : relisez une fois les textes des e-mails après la mise à jour.
+
+**Adresses qui reçoivent les alertes de panne** (carte « Le service », sous « En cas de panne ou de faille de sécurité ») : une ou plusieurs adresses, séparées par des
 virgules, par exemple la boîte de la personne qui gère le serveur et celle de la DSI. Elles reçoivent un e-mail
 « [Activités Seniors] Alerte … » quand le site, la sauvegarde de la nuit, l'envoi des e-mails ou les tâches de la nuit
 tombent en panne, ou quand le contrôle de la nuit trouve un problème (sauvegarde trop ancienne, copie hors du serveur
@@ -197,8 +247,9 @@ paramètres ». L'e-mail est à transmettre à la personne qui gère le serveur 
   séance modifiée ou annulée), les personnes concernées sont alors ajoutées à la liste « À contacter » : elles sont
   toujours prévenues.
 - **Copie au service** : l'adresse générique (Régler les paramètres) reçoit une copie.
-- **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`…) sont remplacés
-  automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation.
+- **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`, `{telephone_service}`…)
+  sont remplacés automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation. Les
+  coordonnées du service (Régler les paramètres) sont ajoutées d'office en bas de chaque e-mail.
 - **Régler le lien d'annulation** : chaque personne a un lien personnel (dans la confirmation et le rappel) pour voir
   ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
@@ -241,21 +292,26 @@ réglages, texte et suppression sont notés au journal.
 ## Suivre les e-mails envoyés
 
 « Je veux… » → **Suivre les e-mails envoyés** (thème « E-mails et réglages » ; accessible à qui voit les fiches) :
-chaque e-mail envoyé aux participants et aux intervenants extérieurs, du plus récent au plus ancien, avec son état.
+chaque e-mail envoyé aux participants, aux intervenants extérieurs et aux collègues, du plus récent au plus ancien,
+avec son état.
 
 | État | Ce que cela veut dire | Que faire |
 |---|---|---|
 | **Parti** | La messagerie de la collectivité l'a accepté. | Rien. Si la personne dit ne pas l'avoir reçu : ouvrez-le → « Elle ne l'a pas reçu » : elle passe dans « À contacter ». |
 | **En attente** | Il part dans la minute ; ou un essai a raté et l'application réessaie seule (5 min, 15 min, 1 h, 3 h, 12 h). | Rien, sauf si le bandeau rouge « Des e-mails ne partent pas » reste affiché : prévenir la personne qui gère le serveur. |
 | **Échec** | Non remis après 6 essais. La personne est **ajoutée d'office à « À contacter »**. L'écran dit si le problème vient de **son adresse** (erronée, n'existe plus) ou de **la messagerie**. | Adresse : la vérifier avec la personne, corriger la fiche, la prévenir par téléphone. Messagerie : une fois réparée, « Renvoyer cet e-mail » ou « Les renvoyer » (échecs des 7 derniers jours dont la séance n'a pas commencé). |
-| **Plus utile** | Pas envoyé : séance commencée ou annulée, venue annulée, fiche désactivée. | Rien. |
+| **Plus utile** | Pas envoyé : séance commencée ou annulée, venue annulée, fiche désactivée ; pour un collègue, compte désactivé ou adresse changée entre-temps. | Rien. |
 
 - Onglets par état, recherche par nom, objet ou adresse exacte ; bouton **E-mails envoyés** sur chaque fiche.
 - L'adresse n'est montrée qu'à qui voit les coordonnées de la personne ; le lien personnel (annulation, pointage)
   n'est jamais affiché.
 - Quand un e-mail finit par partir après un renvoi, la ligne « À contacter » correspondante se ferme seule.
-- Les e-mails aux collègues (accès, mot de passe) partent tout de suite et n'apparaissent pas ici : un échec est
-  affiché à l'écran (« L'e-mail d'accès n'a pas pu partir ») et noté au journal.
+- Les e-mails aux collègues (lien d'accès, invitation, « mot de passe oublié », avis d'une demande sur les données
+  personnelles) passent par la même file : ils partent dans la minute, avec les mêmes nouvelles tentatives. Ils ne
+  sont montrés qu'à qui règle les comptes (l'avis d'une demande sur les données : à qui a « Données personnelles ») ;
+  le lien pour choisir un mot de passe n'est jamais gardé ni affiché. Un échec définitif est noté au journal ; ils ne
+  se renvoient pas d'ici : une fois la messagerie réparée, ouvrir la fiche du collègue puis « Renvoyer le lien
+  d'accès », ou la personne refait « Mot de passe oublié ».
 
 ## Fin d'année : le renouvellement
 
@@ -277,7 +333,7 @@ chaque e-mail envoyé aux participants et aux intervenants extérieurs, du plus 
 
 ## Voir qui a modifié quoi
 
-Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
+« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
 
 ## Données personnelles
 
@@ -313,10 +369,17 @@ inscription, présence, adhésion ni modification depuis 24 mois est supprimée.
 carte, l'application annonce ce qui sera effacé la nuit suivante ; si vous baissez la durée, un message le redit
 après l'enregistrement. Le journal peut aussi être vidé après une durée (facultatif ; vide : rien n'est supprimé).
 
-**Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données, modifiable
-dans la même carte (une ligne qui finit par « ? » devient un titre). Elle est en lien en bas de chaque e-mail aux
-participants et de la page d'annulation. Le lien « Voir la page » l'ouvre : bouton **Imprimer**, pour la remettre à
-l'adhésion. Si la durée de conservation change, changez-la aussi dans ce texte.
+**Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données. Seuls les
+comptes qui ont « Données personnelles » (profil DPO, administrateur) le modifient : « Je veux… » → **Modifier le
+texte « Vos données personnelles »** (une ligne qui finit par « ? » devient un titre). L'écran rappelle ce que la
+page « Mes données personnelles » du lien personnel annonce à chaque personne : les deux pages doivent dire la même
+chose. La page est en lien en bas de chaque e-mail aux participants et de la page d'annulation. Le lien « Voir la
+page » l'ouvre : bouton **Imprimer**, pour la remettre à l'adhésion. Si la durée de conservation change, changez-la
+aussi dans ce texte.
+
+**Motifs en texte libre** : le motif d'un retrait n'est montré qu'aux comptes qui voient le téléphone et l'e-mail de
+la personne ; il est effacé quand la fiche est anonymisée. Le motif d'annulation d'une séance est effacé quand la
+séance perd les noms des personnes. Sous chaque champ « Motif », un rappel : ne jamais noter de raison médicale.
 
 ## Liste d'attente, fiches et renouvellement
 

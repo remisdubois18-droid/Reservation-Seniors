@@ -8,10 +8,11 @@ from django.core import mail
 from django.test import Client, TestCase
 
 from accounts import codes_secours, totp
-from accounts.mails import lien_mot_de_passe
+from accounts.mails import lien_mot_de_passe, traiter_demandes
 from core import timeutils
 from core.middleware import SESSION_ACTIVITE
-from core.models import Agent, Evenement, Parametres, TentativeConnexion
+from core.models import Agent, EmailEnFile, Evenement, Parametres, TentativeConnexion
+from core.services import emails_agents
 from core.tests.fabriques import connecter, creer_agent
 
 MDP = "Mot-de-passe-Solide-1"
@@ -178,10 +179,14 @@ class LiensParEmail(TestCase):
 
     def test_mot_de_passe_oublie_meme_reponse_pour_inconnu(self):
         creer_agent(email="connu@exemple.fr")
-        Client().post("/connexion/mot-de-passe-oublie/", {"email": "connu@exemple.fr"})
+        connu = Client().post("/connexion/mot-de-passe-oublie/", {"email": "connu@exemple.fr"})
         reponse = Client().post("/connexion/mot-de-passe-oublie/", {"email": "inconnu@exemple.fr"})
         self.assertContains(reponse, "Regardez votre messagerie")
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(connu.content, reponse.content)
+        # Rien ne part pendant la requête ; la minuterie d'envoi met en file le lien du seul compte connu.
+        self.assertEqual(len(mail.outbox), 0)
+        traiter_demandes()
+        self.assertEqual(EmailEnFile.objects.filter(code=emails_agents.MOT_DE_PASSE).count(), 1)
 
     def test_lien_invalide(self):
         agent = creer_agent()
@@ -222,7 +227,9 @@ class MonCompte(TestCase):
         self.assertTrue(agent.comptes)
         self.assertEqual(agent.profil.code, "administrateur")
         self.assertIn("/connexion/mot-de-passe/", sortie.getvalue())
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("mis en file d'envoi", sortie.getvalue())
+        self.assertEqual(EmailEnFile.objects.get().code, emails_agents.INVITATION)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_lienmotdepasse(self):
         from io import StringIO

@@ -9,7 +9,7 @@ from django.test import Client, TestCase
 from core import timeutils
 from core.models import Agent, DemandeDonnees, Evenement, ModeleDroits, Niveau, Parametres
 from core.permissions import Droits, est_administrateur, peut_donner_droits, peut_gerer_compte
-from core.services import conservation, demandes_donnees, rgpd
+from core.services import conservation, demandes_donnees, emails, rgpd
 from core.tests.fabriques import TestAvecHeure, connecter, creer_agent, creer_participant
 
 T = DemandeDonnees.Type
@@ -84,15 +84,19 @@ class QuiRegleQui(TestAvecHeure):
     def test_regles(self):
         dpo = ModeleDroits.objects.get(code="dpo")
         self.assertTrue(est_administrateur(self.admin))
-        agent = creer_agent("agent")  # 1.4.3 : tout sauf « Données personnelles », gère les comptes en autonomie
-        self.assertFalse(est_administrateur(agent))
-        self.assertTrue(peut_gerer_compte(agent, self.gestion))
-        self.assertTrue(peut_gerer_compte(agent, creer_agent("agent")))
-        self.assertTrue(peut_donner_droits(agent, ModeleDroits.objects.get(code="agent")))
-        for compte in (self.admin, self.dpo, agent):
-            self.assertFalse(peut_gerer_compte(agent, compte), compte)
-        self.assertFalse(peut_donner_droits(agent, dpo))
-        self.assertFalse(peut_donner_droits(agent, ModeleDroits.objects.get(code="administrateur")))
+        # Audit du 21/12/2026 (DRO-02) : le profil Agent ne gère plus les comptes ; le profil Responsable, donné par
+        # l'administrateur, les gère en autonomie, sauf les comptes administrateurs, DPO et responsables.
+        agent = creer_agent("agent")
+        self.assertFalse(peut_gerer_compte(agent, creer_agent("agent")))
+        chef = creer_agent("responsable")
+        self.assertFalse(est_administrateur(chef))
+        self.assertTrue(peut_gerer_compte(chef, agent))
+        self.assertTrue(peut_gerer_compte(chef, creer_agent("animateur")))
+        self.assertTrue(peut_donner_droits(chef, ModeleDroits.objects.get(code="agent")))
+        for compte in (self.admin, self.dpo, chef, creer_agent("responsable"), self.gestion):
+            self.assertFalse(peut_gerer_compte(chef, compte), compte)
+        for code in ("dpo", "administrateur", "responsable"):
+            self.assertFalse(peut_donner_droits(chef, ModeleDroits.objects.get(code=code)), code)
         self.assertFalse(est_administrateur(self.gestion))
         self.assertTrue(peut_donner_droits(self.admin, dpo))
         self.assertFalse(peut_donner_droits(self.gestion, dpo))
@@ -111,7 +115,7 @@ class QuiRegleQui(TestAvecHeure):
         codes = {m.code for m in page.context["form"].fields["profil"].queryset}
         self.assertNotIn("dpo", codes)
         self.assertNotIn("administrateur", codes)
-        self.assertNotIn("agent", codes)
+        self.assertNotIn("responsable", codes)  # la gestion des comptes est donnée par l'administrateur seulement
         reponse = self.client.post("/administration/collegues/ajouter/", {
             "nom_complet": "Paul Pirate", "email": "paul@exemple.fr", "mode_connexion": "local",
             "profil": ModeleDroits.objects.get(code="dpo").pk, "confirme": "1",
@@ -222,6 +226,8 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         demande = DemandeDonnees.objects.get()
         self.assertEqual((demande.participant, demande.type), (self.rose, T.COPIE))
         self.assertContains(self.client.get(reponse["Location"]), "Votre demande est envoyée")
+        self.assertEqual(len(mail.outbox), 0)  # mis en file : rien ne part pendant la requête de la personne
+        emails.envoyer_file()
         destinataires = sorted(m.to[0] for m in mail.outbox)
         self.assertEqual(destinataires, ["alice@exemple.fr", "dpo@exemple.fr"])  # pas le gestionnaire
         for message in mail.outbox:
@@ -365,6 +371,7 @@ class MigrationAgentSansDonneesPersonnelles(TestCase):
 
         self.module = importlib.import_module("core.migrations.0028_agent_sans_donnees_personnelles")
         self.apps = apps
+        importlib.import_module("core.migrations.0036_droits_resserres").rendre(apps, None)  # état d’avant la 1.8.0
         self.module.rendre(apps, None)  # état d'avant la 1.4.3
         self.agent = creer_agent("agent")
         self.assertTrue(self.agent.donnees_personnelles)

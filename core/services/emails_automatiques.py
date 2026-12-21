@@ -42,7 +42,10 @@ Portee = EmailAutomatique.Portee
 RETARD_MAX = dt.timedelta(days=7)
 DELAI_MAX = {Unite.HEURES: 168, Unite.JOURS: 60}
 
-REPERES = ("prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "seances", "annulation")
+REPERES = (
+    "prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "telephone_service", "seances",
+    "annulation",
+)
 AIDE_REPERES = {
     **emails.AIDE_REPERES,
     "date": "date de la séance (à l’inscription chaque semaine : la première)",
@@ -345,6 +348,7 @@ def apercu(email):
     if email.portee == Portee.ACTIVITES:
         activite = email.activites.first()
     debut, fin = timeutils.heure_courte(dt.time(10, 0)), timeutils.heure_courte(dt.time(11, 0))
+    parametres = Parametres.charger()
     valeurs = {
         "prenom": "Jeanne",
         "nom": "Exemple",
@@ -353,7 +357,8 @@ def apercu(email):
         "heure": debut,
         "heure_fin": fin,
         "lieu": "Salle 1 – Maison des Aînés, 12 rue des Lilas",
-        "service": Parametres.charger().nom_service,
+        "service": parametres.nom_service,
+        "telephone_service": parametres.telephone_service,
         "seances": f"- {timeutils.date_longue(jour)} de {debut} à {fin}, Salle 1 – Maison des Aînés, 12 rue des Lilas",
         "annulation": "Vous ne pourrez pas venir ? Prévenez-nous avec votre lien personnel, sans compte ni mot de "
         "passe :\n[lien personnel de la personne]\nVotre place pourra être proposée à une autre personne.",

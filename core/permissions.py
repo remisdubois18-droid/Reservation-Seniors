@@ -117,6 +117,15 @@ class Droits:
         return self.actif and (self.user.peut_pointer or self.anime_l_activite(seance.activite)) \
             and self.peut_voir_seance(seance)
 
+    @property
+    def activites_pointables(self):
+        """Identifiants des activités dont l'agent peut pointer les séances (règle de peut_pointer), pour trier en
+        base avant de vérifier chaque séance."""
+        if not self.actif:
+            return set()
+        lisibles = self.activites_lisibles
+        return lisibles if self.user.peut_pointer else lisibles & self._animees
+
     def anime_l_activite(self, activite):
         return self.actif and activite.id in self._animees
 
@@ -370,10 +379,12 @@ def double_authentification_exigee(agent):
 
 # --- Qui règle qui : administrateur, gestion des comptes, profil DPO (version 1.4.2) ------------------------------
 # Choix du propriétaire (18/12/2026), comme dans l'outil du conservatoire : seul l'administrateur crée les comptes
-# DPO et touche aux comptes administrateurs. Une personne qui gère les comptes sans être administrateur voit tous
-# les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens, jamais le sien, ni un compte
-# administrateur, ni un compte qui a les données personnelles (DPO) ; elle ne donne jamais plus de droits qu'elle
-# n'en a, ni les données personnelles.
+# DPO et touche aux comptes administrateurs. Depuis l'audit du 21 décembre 2026 (DRO-02), le profil « Agent » ne gère
+# plus les comptes : seuls l'administrateur et le profil « Responsable » (choisi par l'administrateur) les gèrent. Une
+# personne qui gère les comptes sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun
+# droit de plus que les siens (activités animées comprises), jamais le sien, ni un compte administrateur, ni un
+# compte qui a un droit réservé à l'administrateur ; elle ne donne jamais plus de droits qu'elle n'en a, ni un droit
+# réservé à l'administrateur.
 
 # Administrateur : tous les droits au plus haut (profils « Administrateur » et « Agent » de départ).
 DROITS_ADMINISTRATEUR = {
@@ -383,8 +394,11 @@ DROITS_ADMINISTRATEUR = {
     **dict.fromkeys(("peut_pointer", *DROITS_D_ADMINISTRATION), True),
 }
 ORDRE_COORDONNEES = {AccesCoordonnees.AUCUNE: 0, AccesCoordonnees.SECTEURS: 1, AccesCoordonnees.TOUTES: 2}
-# Droit que seul l'administrateur donne : celui du profil DPO.
-DROITS_RESERVES_A_L_ADMINISTRATEUR = ("donnees_personnelles",)
+# Droits que seul l'administrateur donne (audit du 21 décembre 2026, DRO-02 et DRO-03) : les données personnelles
+# (profil DPO), la gestion des comptes (profil « Responsable », choisi nommément par l'administrateur) et les
+# paramètres et textes des e-mails. Une personne qui gère les comptes sans être administrateur ne règle donc jamais
+# un compte qui a l'un de ces droits.
+DROITS_RESERVES_A_L_ADMINISTRATEUR = ("donnees_personnelles", "comptes", "parametres")
 
 
 def _valeur(r, champ):
@@ -404,24 +418,63 @@ def _rang(champ, valeur):
     return 1 if valeur else 0
 
 
+def _compte_enregistre(r):
+    return isinstance(r, Agent) and r.pk is not None and not getattr(r, "transitoire", False)
+
+
+def activites_animees(r):
+    """Activités dont le compte enregistré `r` est animateur (vide pour un profil, un dict ou un agent transitoire)."""
+    if not _compte_enregistre(r):
+        return set()
+    return set(r.activites_animees.values_list("id", flat=True))
+
+
+def anime_des_activites(r):
+    """Vrai si `r` est un compte enregistré animateur d'au moins une activité. L'animation est un accès implicite :
+    lecture des séances de l'activité, pointage, et lecture des fiches de ses inscrits (classe Droits)."""
+    return bool(activites_animees(r))
+
+
+def animation_hors_de_portee(r, reference):
+    """Vrai si `r` anime une activité que `reference` ne peut pas lire (audit du 21 décembre 2026, DRO-01)."""
+    animees = activites_animees(r)
+    if not animees:
+        return False
+    if not _compte_enregistre(reference):
+        return _valeur(reference, "niveau_general") == Niveau.AUCUN
+    return not animees <= Droits(reference).activites_lisibles
+
+
 def _niveaux_secteurs(r, secteurs=None):
     """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré (ou `secteurs`, les
     exceptions demandées dans un formulaire : {(genre, id): niveau ou None})."""
     niveaux = [_valeur(r, "niveau_general")]
     if secteurs is not None:
         niveaux += [niveau for niveau in secteurs.values() if niveau]
-    elif isinstance(r, Agent) and r.pk is not None and not getattr(r, "transitoire", False):
+    elif _compte_enregistre(r):
         niveaux += list(DroitSecteur.objects.filter(agent=r).values_list("niveau", flat=True))
     return [ORDRE_NIVEAU.get(niveau, 0) for niveau in niveaux]
 
 
 def droits_en_plus(r, reference, secteurs=None):
     """Champs de droits où les réglages `r` (compte, profil ou dict) vont plus loin que `reference` (compte). Les
-    exceptions par secteur comptent : un niveau quelque part au-dessus du plus bas niveau de `reference` suffit."""
+    exceptions par secteur comptent : un niveau quelque part au-dessus du plus bas niveau de `reference` suffit.
+
+    L'animation d'une activité compte aussi (DRO-01) : un animateur lit les séances de ses activités, les pointe et
+    voit en lecture la fiche de leurs inscrits. Sinon, une personne limitée à un site réglerait (ou verrait comme) le
+    compte d'un animateur d'un autre site, et obtiendrait par lui les noms, les fiches et le pointage de ce site. Une
+    activité animée que `reference` peut lire ne compte pas : un responsable de site règle les animateurs de son
+    site."""
     en_plus = [champ for champ in CHAMPS_DROITS if champ != "niveau_general"
                and _rang(champ, _valeur(r, champ)) > _rang(champ, _valeur(reference, champ))]
-    if max(_niveaux_secteurs(r, secteurs)) > min(_niveaux_secteurs(reference)):
+    if max(_niveaux_secteurs(r, secteurs)) > min(_niveaux_secteurs(reference)) \
+            or animation_hors_de_portee(r, reference):
         en_plus.insert(0, "niveau_general")
+    if anime_des_activites(r):
+        if not _valeur(reference, "peut_pointer") and "peut_pointer" not in en_plus:
+            en_plus.append("peut_pointer")
+        if _valeur(reference, "participants") == Niveau.AUCUN and "participants" not in en_plus:
+            en_plus.append("participants")
     return en_plus
 
 
@@ -472,4 +525,8 @@ def refus_gestion(acteur, cible):
         return "Seul l’administrateur règle un compte administrateur."
     if cible.donnees_personnelles:
         return "Seul l’administrateur règle un compte qui a les données personnelles (DPO)."
+    if cible.comptes:
+        return "Seul l’administrateur règle un compte qui gère les comptes (Responsable)."
+    if cible.parametres:
+        return "Seul l’administrateur règle un compte qui a les paramètres et les textes des e-mails."
     return "Ce compte a des droits que vous n’avez pas : seul l’administrateur peut le régler."

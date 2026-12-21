@@ -19,10 +19,10 @@ from core.tests.test_relais import BASH, RACINE
 
 SCRIPT = RACINE / "scripts" / "copie-hors-serveur.sh"
 PHRASE = "Phrase d'été très longue, avec « guillemets »"
-FAUX_BACKUP = """#!/usr/bin/env bash
-f="$SENIORS_ESSAI_SAUVEGARDES/seniors-copie-$(date +%Y%m%d-%H%M%S).dump"
-head -c 4096 /dev/urandom >"$f"
-echo "$f"
+# Faux pg_dump : écrit ses arguments, puis des octets au hasard.
+FAUX_PG_DUMP = """#!/usr/bin/env bash
+echo "arguments : $* ; phrase dans l'environnement : ${SENIORS_COPIE_PHRASE:-non}"
+head -c 4096 /dev/urandom
 """
 
 
@@ -38,15 +38,15 @@ class CopieHorsServeur(SimpleTestCase):
             "SENIORS_SECRET_KEY=cle-secrete-tres-reconnaissable\nSENIORS_TOTP_KEY=cle-totp-reconnaissable\n",
             encoding="utf-8")
         self.sauvegardes = self.travail / "sauvegardes"
-        self.backup = self.travail / "backup.sh"
-        self.backup.write_text(FAUX_BACKUP, encoding="utf-8")
+        self.backup = self.travail / "pg_dump"
+        self.backup.write_text(FAUX_PG_DUMP, encoding="utf-8")
         self.backup.chmod(0o755)
         self.dossier = self.travail / "maison" / "seniors-a-copier"
 
     def lancer(self, *arguments, phrase=PHRASE):
         env = {
             **os.environ, "SENIORS_ESSAI_SAUVEGARDES": str(self.sauvegardes), "SENIORS_ESSAI_CONFIG": str(self.config),
-            "SENIORS_ESSAI_BACKUP": str(self.backup), "SENIORS_COPIE_DESTINATION": str(self.travail / "maison"),
+            "SENIORS_ESSAI_PG_DUMP": str(self.backup), "SENIORS_COPIE_DESTINATION": str(self.travail / "maison"),
             "SENIORS_COPIE_OUVERTURE": str(self.travail / "ouverture"), "SENIORS_COPIE_TMP": str(self.travail / "tmp"),
             "SENIORS_COPIE_PHRASE": phrase,
         }
@@ -81,9 +81,19 @@ class CopieHorsServeur(SimpleTestCase):
         self.assertEqual((oct(infos.st_mode & 0o7777), infos.st_uid, infos.st_gid), ("0o750", 0, 65534))
         self.assertIn("support n° 1", sortie)
         self.assertIn("seniors-copie-hors-serveur --fait", sortie)
-        # Une sauvegarde faite à l'instant ; rien de clair laissé dans le dossier de travail.
-        self.assertTrue(list(self.sauvegardes.glob("seniors-copie-*.dump")))
+        # Sauvegarde faite à l'instant, pour cette copie seulement : rien de clair laissé sur le disque.
+        self.assertEqual(list(self.sauvegardes.glob("*.dump")), [])
         self.assertEqual(list((self.travail / "tmp").iterdir()), [])
+        # Empreintes SHA-256 des deux fichiers chiffrés, déposées avec eux.
+        empreintes = next(self.dossier.glob("seniors-empreintes-*.sha256"))
+        self.assertEqual(empreintes.stat().st_uid, 65534)
+        verification = subprocess.run(  # noqa: S603
+            [shutil.which("sha256sum") or "/usr/bin/sha256sum", "--check", "--strict", empreintes.name],
+            cwd=self.dossier, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(verification.returncode, 0, verification.stdout)
+        self.assertEqual(len(empreintes.read_text().splitlines()), 2)
+        self.assertIn("seniors-empreintes-", sortie)
 
     def test_exp02_ouverture_avec_la_bonne_phrase_seulement(self):
         self.lancer("--pour", "nobody")
@@ -96,11 +106,40 @@ class CopieHorsServeur(SimpleTestCase):
         self.assertRegex(sortie, r"(?m)^    install -d -m 0750 /etc/seniors && cp -a ")
         code, sortie = self.lancer("--ouvrir", str(sauvegarde))
         self.assertEqual(code, 0, sortie)
+        self.assertIn("Empreinte du fichier conforme", sortie)
         self.assertIn("Empreinte de la sauvegarde conforme.", sortie)
+        # La table des sessions n'est jamais copiée : pg_dump l'a reçue vide.
+        ouvert = self.ouvert(sortie)
+        dump = next(ouvert.glob("seniors-copie-*.dump")).read_bytes()
+        self.assertTrue(dump.startswith(
+            b"arguments : --exclude-table-data=django_session ; phrase dans l'environnement : non\n"))
         self.assertRegex(sortie, r"(?m)^    /opt/seniors/current/scripts/restore\.sh /.*seniors-copie-.*\.dump$")
         code, sortie = self.lancer("--ouvrir", str(cles), phrase="Une autre phrase assez longue")
         self.assertEqual(code, 1)
         self.assertIn("phrase de passe différente", sortie)
+
+    def test_exp02_fichier_abime_repere_avant_ouverture(self):
+        self.lancer("--pour", "nobody")
+        _cles, sauvegarde = self.fichiers()
+        sauvegarde.chmod(0o600)
+        with sauvegarde.open("r+b") as f:
+            f.seek(100)
+            f.write(b"\x00\x01\x02")
+        code, sortie = self.lancer("--ouvrir", str(sauvegarde))
+        self.assertEqual(code, 1)
+        self.assertIn("est abîmé ou modifié", sortie)
+
+    def test_exp02_base_injoignable_rien_prepare(self):
+        self.backup.write_text("#!/usr/bin/env bash\nexit 1\n")
+        code, sortie = self.lancer("--pour", "nobody")
+        self.assertEqual(code, 1)
+        self.assertIn("La sauvegarde de l'instant a échoué", sortie)
+        self.assertFalse(self.dossier.exists())
+
+    def test_exp02_sessions_jamais_copiees(self):
+        texte = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("pg_dump --format=custom --no-owner --exclude-table-data=django_session", texte)
+        self.assertNotIn("backup.sh", texte)
 
     def test_exp02_phrase_trop_courte_refusee(self):
         code, sortie = self.lancer("--pour", "nobody", phrase="courte")
@@ -121,6 +160,17 @@ class CopieHorsServeur(SimpleTestCase):
         code, sortie = self.lancer("--etat")
         self.assertEqual(code, 0, sortie)
         self.assertIn("dernière le", sortie)
+
+    def test_exp02_dossier_renomme_par_le_compte_rien_retire(self):
+        self.lancer("--pour", "nobody")
+        renomme = self.dossier.with_name("autre-nom")
+        self.dossier.rename(renomme)
+        self.dossier.mkdir()
+        (self.dossier / "a-moi").write_text("x")
+        code, sortie = self.lancer("--fait")
+        self.assertEqual(code, 0, sortie)
+        self.assertIn("a été déplacé, renommé ou remplacé : rien n'a été retiré", sortie)
+        self.assertTrue((self.dossier / "a-moi").exists())
 
     def test_exp02_en_retard_au_dela_de_8_jours(self):
         temoin = self.sauvegardes / "derniere-copie-hors-serveur"
@@ -168,6 +218,9 @@ class ScriptCopieHorsServeur(SimpleTestCase):
                 self.assertIn(f'"$SOURCE/scripts/copie-hors-serveur.sh" {commande}',
                               (RACINE / script).read_text(encoding="utf-8"))
         self.assertIn(commande, (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
+        # Sauvegardes gardées à la désinstallation : la date de la dernière copie ne masque pas l'alerte après.
+        self.assertIn('rm -f "$SENIORS_SAUVEGARDES/derniere-copie-hors-serveur"',
+                      (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
 
     def test_exp02_la_phrase_ne_passe_jamais_par_la_ligne_de_commande(self):
         texte = SCRIPT.read_text(encoding="utf-8")

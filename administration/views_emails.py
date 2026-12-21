@@ -1,7 +1,9 @@
 """Suivi des e-mails (RG-32) : envoyés, en attente, en échec, et qui prévenir par téléphone.
 
 Réservé à qui voit « À contacter » (accès aux fiches). L'adresse n'est affichée que si l'agent voit les coordonnées
-de la personne ; le lien personnel (annulation, pointage) n'est jamais affiché.
+de la personne ; le lien personnel (annulation, pointage) n'est jamais affiché. E-mails aux collègues (mot de passe,
+invitation) : seulement pour qui règle les comptes ; avis d'une demande sur les données : seulement pour qui a
+« Données personnelles ». Leur lien n'est jamais gardé en base, et ils ne se renvoient pas d'ici.
 """
 
 from django.contrib import messages
@@ -13,7 +15,7 @@ from django.views.decorators.http import require_POST
 from core.decorators import exige
 from core.models import AContacter, EmailEnFile, Participant
 from core.services import emails as services_emails
-from core.services import emails_automatiques
+from core.services import emails_agents, emails_automatiques
 
 S = EmailEnFile.Statut
 VUES = (
@@ -41,11 +43,21 @@ def _preparer(request, message, a_prevenir, libelles):
         message.fiche = d.peut_voir_fiche(p)
     elif message.code == "lien_pointage":
         message.qui, message.adresse_visible = "Intervenant extérieur", d.peut_gerer_comptes()
+    elif emails_agents.est_pour_agent(message.code):
+        # Seulement pour les comptes concernés (_visibles) ; le lien personnel n'est jamais en base.
+        message.qui = f"Collègue : {message.agent.nom_complet}" if message.agent is not None else "Collègue"
+        message.adresse_visible = True
     else:
         message.qui, message.adresse_visible = "—", False
     message.cote, message.explication = services_emails.explication_erreur(message.derniere_erreur)
     message.a_prevenir = message.pk in a_prevenir
     return message
+
+
+def _visibles(request):
+    """E-mails que ce compte peut voir : ceux aux collègues seulement s'il règle les comptes (ou, pour l'avis d'une
+    demande sur les données, s'il a « Données personnelles »)."""
+    return EmailEnFile.objects.exclude(code__in=emails_agents.codes_caches(request.droits))
 
 
 def _a_prevenir(ids):
@@ -66,7 +78,7 @@ def suivi(request):
             personne = Participant.objects.filter(uuid=request.GET["personne"]).first()
         except ValueError:
             personne = None
-    base = EmailEnFile.objects.all()
+    base = _visibles(request)
     if personne is not None:
         base = base.filter(participant=personne)
     if q:
@@ -74,8 +86,8 @@ def suivi(request):
                            | Q(sujet__icontains=q) | Q(destinataire__iexact=q))
     comptes = {r["statut"]: r["n"] for r in base.order_by().values("statut").annotate(n=Count("pk"))}
     liste = base.filter(statut=statuts[vue]) if statuts[vue] else base
-    page = Paginator(liste.select_related("participant", "seance__activite").order_by("-cree_le"), 50).get_page(
-        request.GET.get("page"))
+    page = Paginator(liste.select_related("participant", "seance__activite", "agent").order_by("-cree_le"),
+                     50).get_page(request.GET.get("page"))
     a_prevenir = _a_prevenir([m.pk for m in page])
     libelles = emails_automatiques.libelles()
     for message in page:
@@ -95,7 +107,8 @@ def suivi(request):
 @exige(lambda d: d.peut_voir_a_contacter())
 def detail(request, uuid):
     _section(request)
-    message = get_object_or_404(EmailEnFile.objects.select_related("participant", "seance__activite"), uuid=uuid)
+    message = get_object_or_404(_visibles(request).select_related("participant", "seance__activite", "agent"),
+                                uuid=uuid)
     _preparer(request, message, _a_prevenir([message.pk]), emails_automatiques.libelles())
     peut_agir = request.droits.peut_marquer_prevenu()
     return render(request, "administration/suivi_email.html", {
@@ -112,7 +125,7 @@ def detail(request, uuid):
 @require_POST
 @exige(lambda d: d.peut_marquer_prevenu())
 def action(request, uuid, action):
-    message = get_object_or_404(EmailEnFile.objects.select_related("participant", "seance"), uuid=uuid)
+    message = get_object_or_404(_visibles(request).select_related("participant", "seance"), uuid=uuid)
     try:
         if action == "renvoyer":
             services_emails.renvoyer(request.user, message)

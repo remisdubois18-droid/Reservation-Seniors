@@ -1,7 +1,7 @@
 # Guide de l'agent
 
 Ce guide explique, pas à pas, ce que vous ferez chaque jour avec l'application **Activités Seniors**, sur la tablette
-ou sur l'ordinateur.
+ou sur l'ordinateur. Vous le retrouvez dans l'application : menu **Aide**.
 
 ## 1. Se connecter
 
@@ -19,7 +19,7 @@ ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vo
 ni de téléphone) ; « Mon compte » l'indique. Si vos droits s'élargissent ensuite, l'application vous déconnecte et vous
 demandera le code à la connexion suivante.
 
-**Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
+**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 
 ## 2. Faire le pointage
@@ -98,6 +98,9 @@ Dans la séance, onglet **Inscrits**, touchez **« Retirer »** à côté du nom
 - Plus de 24 heures avant la séance : le retrait est simplement noté.
 - **Moins de 24 heures avant** : choisissez **« Justifié »** ou **« Non justifié »**. Un retrait non justifié compte
   comme une absence. Ce choix peut être changé plus tard depuis la fiche de la personne.
+- Le **motif** est facultatif. **Ne notez jamais de raison médicale** (maladie, hospitalisation…) : écrivez plutôt
+  « Empêchement » ou laissez vide. Le motif n'est visible que des collègues qui voient le téléphone et l'e-mail de la
+  personne.
 
 La place libérée est donnée **automatiquement** à la première personne de la liste d'attente, qui reçoit un e-mail.
 Si elle n'a pas d'e-mail, elle apparaît dans la liste **« À contacter »**.
@@ -110,7 +113,9 @@ n'est pas choisi, elle ne compte pas comme une absence.
 ## 6. La séance : modifier ou annuler
 
 Onglet **« La séance »** : **Modifier** (horaire, lieu, intervenant, nombre de places — jamais moins que le nombre
-d'inscrits) ou **Annuler la séance**. Les inscrits sont prévenus par e-mail, ou ajoutés à « À contacter ».
+d'inscrits) ou **Annuler la séance**. Les inscrits sont prévenus par e-mail, ou ajoutés à « À contacter ». Le motif
+de l'annulation est écrit dans l'e-mail : n'y notez jamais de raison médicale, même celle de l'intervenant (par
+exemple « Intervenant indisponible »). Il est effacé avec les noms des personnes, à la fin de la durée de conservation.
 
 ## 7. Les participants
 
@@ -148,10 +153,13 @@ l'administration). Le jour de la séance, il ouvre ce lien : ses séances du jou
 touche la séance, marque **« Absent »** les personnes qui ne sont pas venues (tout le monde est « Présent » au départ),
 puis **« Valider le pointage »** et **« Oui, valider »**. Pour une erreur après validation, il prévient le service :
 un agent corrige le pointage. Le lien ne marche pas sans réseau.
+Une fiche d'une page, à lui remettre, l'explique : [fiche de l'intervenant extérieur](fiche-intervenant.md).
 
 ## 10. En cas de souci
 
 - **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
   authentification.
 - **« Trop d'essais »** : attendez quelques minutes.
-- **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion.
+- **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion. L'e-mail arrive dans les
+  minutes qui suivent (regardez aussi les courriers indésirables) ; une nouvelle demande n'est possible qu'un
+  quart d'heure plus tard.

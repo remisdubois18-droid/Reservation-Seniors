@@ -166,6 +166,24 @@ correction, au mieux. La DSI peut informer l'Auteur, de façon confidentielle, d
 n'y est pas tenue. La
 Collectivité décide seule des mesures à prendre, y compris la coupure temporaire de l'accès depuis Internet.
 
+## Article 7 bis - Délai de réaction pour les failles de sécurité
+
+7 bis.1. Lorsque l'Auteur a connaissance d'une faille de sécurité du Logiciel, ou d'une bibliothèque qu'il contient
+(par exemple Django), il en informe sans attendre le contact technique de la Collectivité et son suppléant, désignés
+par le Service Seniors dans l'application (« Régler les paramètres »), puis il réagit dans un **délai fixé par les
+signataires** : [DÉLAI DE RÉACTION POUR LES FAILLES DE SÉCURITÉ, fixé par les signataires]. Réagir, c'est accuser
+réception, puis proposer une Version corrigée ou, à défaut, une mesure de contournement. Par exception à l'article 9.1,
+cet engagement porte sur la réaction, non sur le résultat.
+
+7 bis.2. Sans attendre ce délai, la DSI ou son prestataire peut à tout moment livrer elle-même une Version corrigée, par
+la fiche « correctif urgent de Django sans l'auteur » de la Documentation (`docs/exploitation/correctif-urgent-django.md`),
+qui ne demande aucune clé ni aucun compte de l'Auteur (article 8.1). Cette Version est identifiée comme modifiée par la
+Collectivité ou son prestataire (article 5.4).
+
+7 bis.3. Si le délai est dépassé, ou si l'Auteur ne répond pas, la Collectivité n'a ni accord ni mise en demeure à
+demander : elle corrige elle-même, ou coupe temporairement l'accès depuis Internet (article 7.6). Cela ne met pas fin à
+ses droits.
+
 ## Article 8 - Continuité et reprise par un tiers
 
 8.1. La Collectivité peut, **à tout moment**, faire modifier, maintenir et héberger le Logiciel par la DSI ou par un
@@ -211,7 +229,7 @@ Collectivité peut y mettre fin sans préavis si elle cesse d'utiliser le Logici
 11.2. La fin de la convention **ne met pas fin à la licence**, sauf si la Collectivité le demande : la licence suit ses
 propres règles (durée légale de protection, résiliation par l'Auteur pour manquement grave seulement, période de
 transition de six mois, export des Données : articles 3.3, 15.2 et 15.4 de la licence). Les engagements « au mieux » de
-l'Auteur (articles 4.4, 5.3, 7.6 et 8.4) cessent avec la convention.
+l'Auteur (articles 4.4, 5.3, 7.6, 7 bis.1 et 8.4) cessent avec la convention.
 
 11.3. Restent applicables après la fin : les articles 2, 3.3, 6, 9 et 12.
 
@@ -262,6 +280,7 @@ dans sa version [NUMÉRO DE VERSION DE LA LICENCE], complété, paraphé et join
 | [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [STRUCTURES DU SERVICE SENIORS] (par exemple « Maison des Aînés, Université du Temps de Vivre ») | La Collectivité (voir note 1) |
 | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité |
 | [LIEU D'HÉBERGEMENT], [DÉPÔT DE LA COLLECTIVITÉ], [NOM, DSI] | La DSI |
+| [DÉLAI DE RÉACTION POUR LES FAILLES DE SÉCURITÉ] (article 7 bis.1) | Les deux parties : fixé par les signataires |
 | [PLAFOND DE RESPONSABILITÉ] | Les deux parties, avec le service juridique |
 | [NUMÉRO DE VERSION DE LA LICENCE], [NUMÉRO DE VERSION], [RÉSULTAT DES TESTS ET DE PIP-AUDIT], [LIEU DE SIGNATURE], [DATE] | À la signature ou à la remise |
 

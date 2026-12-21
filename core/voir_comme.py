@@ -30,8 +30,8 @@ from django.template.loader import get_template
 from django.urls import Resolver404, resolve
 
 from core import journal, timeutils
-from core.models import ORDRE_NIVEAU, Agent, ModeleDroits
-from core.permissions import Droits
+from core.models import ORDRE_NIVEAU, Agent, ModeleDroits, Niveau
+from core.permissions import Droits, animation_hors_de_portee, anime_des_activites
 
 SESSION_VOIR_COMME = "voir_comme"
 DUREE_SECONDES = 30 * 60
@@ -141,13 +141,23 @@ def _niveaux_secteurs(agent):
 
 
 def droits_en_plus(agent_reel, cible):
-    """Ce que la cible pourrait voir ou faire et que l'agent réel ne peut pas : [libellé]. Vide si rien."""
+    """Ce que la cible pourrait voir ou faire et que l'agent réel ne peut pas : [libellé]. Vide si rien.
+
+    L'animation d'une activité compte (audit du 21 décembre 2026, DRO-01) : l'animateur lit les séances de ses
+    activités, les pointe et voit en lecture la fiche de leurs inscrits. Une activité animée que l'agent réel peut
+    lire ne compte pas."""
     en_plus = []
-    if max(_niveaux_secteurs(cible)) > min(_niveaux_secteurs(agent_reel)):
+    if max(_niveaux_secteurs(cible)) > min(_niveaux_secteurs(agent_reel)) \
+            or animation_hors_de_portee(cible, agent_reel):
         en_plus.append("les activités de certains secteurs")
+    anime = anime_des_activites(cible)
     for champ, texte in DROITS_COMPARES:
         valeur, reel = getattr(cible, champ), getattr(agent_reel, champ)
         plus = _niveau(valeur) > _niveau(reel) if champ == "participants" else bool(valeur) and not reel
+        if anime and champ == "participants":
+            plus = plus or reel == Niveau.AUCUN
+        elif anime and champ == "peut_pointer":
+            plus = plus or not reel
         if plus:
             en_plus.append(texte)
     return en_plus

@@ -7,7 +7,8 @@ La demande :
 - n'est pas enregistrée deux fois : une demande du même type encore en attente suffit ;
 - prévient par e-mail les comptes actifs qui ont « Données personnelles » (DPO, administrateur), seuls à pouvoir la
   traiter. Le message ne donne ni nom ni coordonnée : le type de demande, sa date, la date limite de réponse et
-  l'adresse de l'administration.
+  l'adresse de l'administration. Il est mis dans la file d'envoi (core/services/emails_agents.py) : rien ne part
+  pendant la requête de la personne.
 
 Elle est traitée depuis la page « Données personnelles » de la fiche (« Marquer comme traitée »), ou d'elle-même
 quand les données sont exportées (copie) ou la fiche anonymisée (la demande disparaît avec l'identité). Une fois
@@ -16,10 +17,8 @@ traitée, elle perd ses précisions (texte libre de la personne).
 
 import calendar
 import datetime as dt
-import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F
 from django.urls import reverse
@@ -27,8 +26,7 @@ from django.urls import reverse
 from core import journal, timeutils
 from core.journal import C
 from core.models import Agent, DemandeDonnees, Parametres, Participant
-
-logger = logging.getLogger("seniors.emails")
+from core.services import emails_agents
 
 Type = DemandeDonnees.Type
 
@@ -84,7 +82,7 @@ def soumettre(participant, type_demande, precisions="", maintenant=None):
         journal.noter(None, C.RGPD, "demande_donnees_recue",
                       f"Demande reçue par le lien personnel : {demande.get_type_display().lower()}",
                       participant=participant, libelle="La personne (lien de ses e-mails)")
-        transaction.on_commit(lambda: prevenir(demande))
+        prevenir(demande)
     return demande, True
 
 
@@ -94,13 +92,14 @@ def destinataires():
 
 
 def prevenir(demande):
-    """E-mail à chaque compte habilité, sans nom ni coordonnée de la personne. Renvoie le nombre d'e-mails partis.
-    Un échec n'empêche rien : la demande reste dans la liste « à traiter » de l'administration."""
+    """Met en file un e-mail pour chaque compte habilité, sans nom ni coordonnée de la personne. Renvoie le nombre
+    d'e-mails mis en file. Un échec d'envoi n'empêche rien : la demande reste dans la liste « à traiter » de
+    l'administration, et l'échec est noté au journal."""
     service = Parametres.charger().nom_service
     adresse = settings.SENIORS_SITE_URL + reverse("administration:rgpd_recherche")
     limite = repondre_avant(demande.recue_le)
     sujet = "Demande sur les données personnelles — Activités Seniors"
-    partis = 0
+    nombre = 0
     for agent in destinataires():
         corps = (
             f"Bonjour {agent.nom_complet},\n\n"
@@ -112,15 +111,9 @@ def prevenir(demande):
             f"Pour la voir et la traiter (connexion nécessaire) :\n{adresse}\n\n"
             "Ce message ne contient volontairement ni le nom ni les coordonnées de la personne.\n"
         )
-        try:
-            send_mail(sujet, corps, None, [agent.email], fail_silently=False)
-        except Exception as erreur:  # noqa: BLE001 — messagerie injoignable, refus…
-            logger.warning("E-mail « demande sur les données » non envoyé : %s", type(erreur).__name__)
-            journal.noter(None, C.EMAIL, "email_agent_non_envoye",
-                          "E-mail « demande sur les données personnelles » non envoyé", cible_agent=agent)
-        else:
-            partis += 1
-    return partis
+        emails_agents.mettre_en_file(agent, emails_agents.DEMANDE_DONNEES, sujet, corps)
+        nombre += 1
+    return nombre
 
 
 def marquer_traitees(lignes, agent, maintenant=None):

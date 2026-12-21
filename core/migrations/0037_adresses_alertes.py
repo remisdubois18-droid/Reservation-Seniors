@@ -11,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0029_rappel_renouvellement"),
+        ("core", "0036_droits_resserres"),
     ]
 
     operations = [

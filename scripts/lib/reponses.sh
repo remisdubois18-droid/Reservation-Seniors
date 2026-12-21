@@ -17,6 +17,8 @@
 SENIORS_REPONSES="/root/seniors-installation.conf"
 # Questions de l'installation, dans l'ordre du fichier.
 # RELAIS : adresse(s) du relais de la DSI placé devant ce serveur, séparées par des virgules ; vide = pas de relais.
+# RELAIS_LIAISON : comment le relais joint ce serveur : https (recommandé : certificat interne sur ce serveur) ou http
+# (seulement sur un réseau dédié, isolé des postes) ; vide = https pour une nouvelle installation.
 # LDAP_… : annuaire de la collectivité (vide = pas de connexion par l'annuaire). LDAP_SECOURS : second serveur,
 # essayé quand le premier ne répond pas (« nom:port » s'il écoute sur un autre port). LDAP_GROUPE : nom complet du groupe
 # des agents autorisés ; LDAP_FILTRE : filtre écrit à la main par la DSI, gardé tel quel (vide en général) ;
@@ -26,7 +28,7 @@ SENIORS_REPONSES="/root/seniors-installation.conf"
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
     LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_SANS_CHIFFREMENT LDAP_IP LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
     LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
-    ADMIN_EMAIL ADMIN_NOM RELAIS CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
+    ADMIN_EMAIL ADMIN_NOM RELAIS RELAIS_LIAISON CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
 # Réponses qui désignent une personne : lues (fichier modèle rempli pour --oui) mais jamais écrites dans le fichier
 # gardé sur le serveur, et jamais pré-remplies dans les questions.
 REPONSES_PERSONNELLES=(ADMIN_EMAIL ADMIN_NOM LDAP_TEST)
@@ -293,6 +295,9 @@ reponses_depuis_conservatoire() {
     R_LDAP_ATTRIBUT="${R_LDAP_ATTRIBUT:-mail}"
     # Le groupe (ou filtre) des agents autorisés n'est PAS repris : les agents du site senior ne sont pas ceux du
     # conservatoire. Celui déjà réglé ici reste proposé ; sinon, il est demandé.
+    # Compte de service du conservatoire : à remplacer par un compte propre à Activités Seniors (annuaire-ldap.md).
+    attention "Compte de service repris du conservatoire ($R_LDAP_COMPTE) : il est partagé. Demandez à la DSI un" \
+        "compte propre à Activités Seniors (lecture seule, non nominatif) et tapez-le à la question « Compte de service »."
     mdp="$(valeur_dans "$fichier" RESCO_LDAP_BIND_PASSWORD)"
     # Mot de passe absent du fichier : celui en place n'est gardé que pour le même compte de service.
     # shellcheck disable=SC2034  # lu par deploy/install.sh

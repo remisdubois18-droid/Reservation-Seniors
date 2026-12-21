@@ -13,7 +13,11 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
   ni certificat) ; les mots de passe circulent alors en clair sur le réseau. Jamais de liaison anonyme (mot de passe
   vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
   identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
-- le mot de passe est transmis tel que saisi, sans normalisation.
+- le mot de passe est transmis tel que saisi, sans normalisation ;
+- contrôles repris de Rendevo (constat COD-02 de l'audit du 21 décembre 2026) : rien n'est envoyé si le
+  journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune référence vers un autre serveur ni aucun
+  alias suivis ; nom du serveur annoncé dans la poignée de main TLS (SNI) ; nom affiché sans caractère de contrôle
+  ni de mise en forme invisible ; DN et filtre des réglages vérifiés.
 
 `diagnostic` contrôle les réglages pas à pas (commande tester_annuaire : installation, vérification) ; il ne lève
 jamais d'exception non plus.
@@ -21,6 +25,7 @@ jamais d'exception non plus.
 
 import re
 import ssl
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -103,8 +108,17 @@ def problemes_config():
         )
     if not settings.SENIORS_LDAP_BASE_DN:
         problemes.append("SENIORS_LDAP_BASE_DN manquant")
+    elif _caracteres_de_controle(settings.SENIORS_LDAP_BASE_DN):
+        problemes.append("SENIORS_LDAP_BASE_DN contient un caractère de contrôle")
     if not settings.SENIORS_LDAP_BIND_DN or not settings.SENIORS_LDAP_BIND_PASSWORD:
         problemes.append("compte de service (SENIORS_LDAP_BIND_DN et SENIORS_LDAP_BIND_PASSWORD) manquant")
+    elif _caracteres_de_controle(settings.SENIORS_LDAP_BIND_DN):
+        problemes.append("SENIORS_LDAP_BIND_DN contient un caractère de contrôle")
+    if not _filtre_bien_forme(_filtre_utilisateurs()):
+        problemes.append(
+            "SENIORS_LDAP_USER_FILTER : filtres entre parenthèses, parenthèses équilibrées, rien entre deux filtres "
+            "(une parenthèse dans un nom de groupe s'écrit \\28 ou \\29)"
+        )
     attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
     if attribut not in ATTRIBUTS_CONNEXION:
         problemes.append("SENIORS_LDAP_LOGIN_ATTRIBUTE doit valoir mail ou userPrincipalName")
@@ -114,22 +128,65 @@ def problemes_config():
     return problemes
 
 
+def _caracteres_de_controle(texte):
+    return any(unicodedata.category(c) == "Cc" for c in texte)
+
+
+def _filtre_utilisateurs():
+    return (settings.SENIORS_LDAP_USER_FILTER or "").strip() or FILTRE_DEFAUT
+
+
+def _filtre_bien_forme(texte):
+    """Un ou plusieurs filtres entre parenthèses, à la suite (ils sont réunis par « & » à la recherche), parenthèses
+    équilibrées, sans caractère de contrôle. La syntaxe fine est vérifiée par ldap3 à chaque recherche et par la
+    commande tester_annuaire (recherche d'essai)."""
+    if _caracteres_de_controle(texte) or not (texte.startswith("(") and texte.endswith(")")):
+        return False
+    profondeur = 0
+    for caractere in texte:
+        if caractere == "(":
+            profondeur += 1
+        elif caractere == ")":
+            profondeur -= 1
+            if profondeur < 0:
+                return False
+        elif profondeur == 0:
+            return False  # texte entre deux filtres
+    return profondeur == 0
+
+
 def est_active():
     return bool(adresses()) and not problemes_config()
 
 
-def _serveur(uri):
+def _ldap3():
+    """ldap3, chargée au premier échange. Son journal interne écrit les échanges, mots de passe compris : ce module
+    ne l'allume jamais ; si quelqu'un d'autre l'a fait, rien n'est envoyé (refus : annuaire indisponible)."""
     import ldap3
+    import ldap3.utils.log
 
+    if ldap3.utils.log.get_library_log_detail_level() != ldap3.utils.log.OFF:
+        raise RuntimeError("journal interne de ldap3 allumé")
+    return ldap3
+
+
+def _serveur(uri):
+    ldap3 = _ldap3()
+    # Aucune référence vers un autre serveur n'est suivie (allowed_referral_hosts vide).
     if _choix_chiffrement() is False:
         # SENIORS_LDAP_TLS=non (décision de la DSI) : ni LDAPS ni StartTLS, aucun certificat.
-        return ldap3.Server(uri, use_ssl=False, connect_timeout=DELAI, get_info=ldap3.NONE)
+        return ldap3.Server(
+            uri, use_ssl=False, connect_timeout=DELAI, get_info=ldap3.NONE, allowed_referral_hosts=[]
+        )
     tls = ldap3.Tls(
         validate=ssl.CERT_REQUIRED,
         version=ssl.PROTOCOL_TLS_CLIENT,
         ca_certs_file=settings.SENIORS_LDAP_CA_FILE or None,
+        sni=_hote(uri),
     )
-    return ldap3.Server(uri, use_ssl=True, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE)
+    return ldap3.Server(
+        uri, use_ssl=True, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE, allowed_referral_hosts=[]
+    )
 
 
 def _sur_le_premier_qui_repond(operation):
@@ -158,8 +215,7 @@ def _echapper(valeur):
 
 @sensitive_variables("mot_de_passe")
 def _connexion(serveur, utilisateur, mot_de_passe, delai=DELAI):
-    import ldap3
-
+    ldap3 = _ldap3()
     return ldap3.Connection(
         serveur,
         user=utilisateur,
@@ -188,18 +244,28 @@ def _identifiant(entree):
     return ""
 
 
+def _nom_affiche(texte):
+    """Nom montré à l'administrateur au rattachement : sans caractère de contrôle ni de mise en forme invisible
+    (inversion du sens d'écriture, espace sans largeur), espaces regroupés, 100 caractères au plus."""
+    propre = "".join(c for c in texte if not unicodedata.category(c).startswith("C"))
+    return " ".join(propre.split())[:100]
+
+
 def _chercher(serveur, login):
-    """(Resultat, dn) — recherche par le compte de service."""
+    """(Resultat, dn) — recherche par le compte de service. Les alias ne sont jamais suivis."""
+    import ldap3
+
     service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD)
     if not service.bind():
         return Resultat(MAL_CONFIGURE), None
     try:
         attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
-        filtre_base = settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT
+        filtre_base = _filtre_utilisateurs()
         filtre = f"(&{filtre_base}({attribut}={_echapper(login)}))"
         service.search(
             settings.SENIORS_LDAP_BASE_DN,
             filtre,
+            dereference_aliases=ldap3.DEREF_NEVER,
             attributes=[*ATTRIBUTS_IDENTIFIANT, "displayName", "cn"],
             size_limit=2,
             time_limit=DELAI,
@@ -221,8 +287,9 @@ def _chercher(serveur, login):
         if brutes and brutes[0]:
             # Valeur telle que reçue (octets UTF-8) : indépendante de la description des attributs par l'annuaire.
             brut = brutes[0]
-            nom = (brut.decode("utf-8", "replace") if isinstance(brut, bytes) else str(brut)).strip()[:100]
-            break
+            nom = _nom_affiche(brut.decode("utf-8", "replace") if isinstance(brut, bytes) else str(brut))
+            if nom:
+                break
     return Resultat(TROUVE, identifiant, nom), entree.entry_dn
 
 
@@ -340,24 +407,26 @@ def _controles(serveur, service, adresse):
     import ldap3
 
     base = settings.SENIORS_LDAP_BASE_DN
-    service.search(base, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[], time_limit=DELAI_DIAGNOSTIC)
+    service.search(base, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[], time_limit=DELAI_DIAGNOSTIC,
+                   dereference_aliases=ldap3.DEREF_NEVER)
     if not service.entries:
         yield Etape(False, f"Endroit où chercher introuvable : {base}",
                     "Vérifiez SENIORS_LDAP_BASE_DN (nom complet, ex. OU=Agents,DC=montlucon,DC=local).")
         return
     yield Etape(True, f"Endroit où chercher trouvé : {base}")
-    filtre = settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT
+    filtre = _filtre_utilisateurs()
     groupe = groupe_du_filtre(filtre)
     if groupe:
         service.search(groupe, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[],
-                       time_limit=DELAI_DIAGNOSTIC)
+                       time_limit=DELAI_DIAGNOSTIC, dereference_aliases=ldap3.DEREF_NEVER)
         if not service.entries:
             yield Etape(False, f"Groupe introuvable : {groupe}",
                         "Vérifiez le nom complet du groupe (propriétés du groupe dans l'annuaire, onglet « Éditeur "
                         "d'attributs », distinguishedName).")
             return
         yield Etape(True, f"Groupe trouvé : {groupe}")
-    service.search(base, filtre, attributes=[], size_limit=LIMITE_DECOMPTE, time_limit=DELAI_DIAGNOSTIC)
+    service.search(base, filtre, attributes=[], size_limit=LIMITE_DECOMPTE, time_limit=DELAI_DIAGNOSTIC,
+                   dereference_aliases=ldap3.DEREF_NEVER)
     nombre = len(service.entries)
     if not nombre:
         yield Etape(False, "Aucun compte ne peut être rattaché avec ces réglages",

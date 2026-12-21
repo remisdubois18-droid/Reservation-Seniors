@@ -659,8 +659,9 @@ class ConnexionEnAccueil(TestAvecHeure):
             "login", "code", "activation", "logout", "mot_de_passe_oublie", "choisir_mot_de_passe", "oidc_depart",
             "oidc_retour", "mon_compte", "changer_mot_de_passe", "nouveaux_codes"})
         noms = {motif.name for motif in get_resolver().url_patterns if getattr(motif, "name", None)}
-        # Pages sans compte : connexion, santé, mention d'information des participants (texte seul).
-        self.assertEqual(noms, {"racine", "sante", "confidentialite"})
+        # Pages sans compte : connexion, santé, mention d’information des participants, déclaration
+        # d’accessibilité et contact de sécurité (texte seul).
+        self.assertEqual(noms, {"racine", "sante", "confidentialite", "accessibilite", "security_txt"})
         avant = Agent.objects.count()
         reponse = Client().post("/connexion/", {"email": "nouveau@exemple.fr", "mot_de_passe": "Nimporte-quoi-12"})
         self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect.")

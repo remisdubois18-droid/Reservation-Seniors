@@ -58,7 +58,7 @@ class EtatDeLaNuit(SimpleTestCase):
         self.certificat = certificat(self.travail, 365)
 
     def sauvegarde(self, heures):
-        fichier = self.sauvegardes / f"seniors-{heures}.dump"
+        fichier = self.sauvegardes / f"seniors-2026{heures:04d}-013000.dump"
         fichier.write_bytes(b"x")
         instant = time.time() - heures * 3600
         os.utime(fichier, (instant, instant))
@@ -104,7 +104,8 @@ class EtatDeLaNuit(SimpleTestCase):
         code, ligne = self.controle()
         self.assertEqual(code, 0, ligne)
         self.assertTrue(ligne.startswith("OK - Activités Seniors"))
-        self.assertIn("| sauvegarde_age_heures=3h;26", ligne)
+        self.assertTrue(ligne.endswith("| sauvegarde_age_heures=3;;26 emails_en_attente=0;;0 place_libre="
+                                       + valeurs["place_libre_pourcent"] + "%;;10:"), ligne)
 
     def test_exp01_chaque_probleme_est_signale(self):
         for fichier in self.sauvegardes.glob("*.dump"):
@@ -137,6 +138,22 @@ class EtatDeLaNuit(SimpleTestCase):
         self.assertIn("Base de données : ne répond pas", anomalies[2])
         # Base muette : les adresses relevées la nuit précédente sont gardées.
         self.assertEqual((self.etat / "adresses-alertes").read_text(), "ancienne@exemple.fr\n")
+
+    def test_exp01_seules_les_sauvegardes_de_la_nuit_comptent(self):
+        for fichier in self.sauvegardes.glob("*.dump"):
+            fichier.unlink()
+        (self.sauvegardes / "seniors-avant-maj-20261221-100000.dump").write_bytes(b"x")
+        _valeurs, anomalies = self.lancer()
+        self.assertIn("Sauvegarde de la base : aucune dans", anomalies[0])
+        code, ligne = self.controle()
+        self.assertEqual(code, 2)
+        self.assertNotIn("sauvegarde_age_heures=", ligne)
+
+    def test_exp01_option_sans_valeur(self):
+        resultat = subprocess.run(  # noqa: S603
+            [BASH, str(CONTROLE), "--fichier"], capture_output=True, text=True, timeout=10, check=False,
+        )
+        self.assertEqual(resultat.returncode, 3)
 
     def test_exp01_copie_assuree_par_la_dsi(self):
         (self.sauvegardes / "derniere-copie-hors-serveur").write_text("dsi 2026-01-01\n")

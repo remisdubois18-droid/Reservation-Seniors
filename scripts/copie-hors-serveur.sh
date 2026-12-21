@@ -7,7 +7,8 @@
 # plus et chaque agent doit réactiver sa double authentification. Ce programme prépare donc deux fichiers CHIFFRÉS
 # (phrase de passe choisie à l'écran), à copier sur deux supports différents, rangés à deux endroits différents :
 #   seniors-cles-<date>.chiffre        les clés et réglages (dossier /etc/seniors) ;
-#   seniors-sauvegarde-<date>.chiffre  une sauvegarde de la base, faite à l'instant.
+#   seniors-sauvegarde-<date>.chiffre  une sauvegarde de la base, faite à l'instant, sans les sessions ouvertes ;
+#   seniors-empreintes-<date>.sha256   les empreintes SHA-256 des deux, pour repérer un fichier abîmé.
 # Les deux sont séparés exprès : une sauvegarde volée sans les clés ne permet pas de fabriquer les codes des agents.
 #
 # À lancer en root (installé dans /usr/local/bin) :
@@ -21,8 +22,8 @@
 #     seniors-copie-hors-serveur --ouvrir FICHIER    déchiffre une copie (reconstruction du serveur, exercice annuel)
 #     seniors-copie-hors-serveur --aide              cette aide
 #
-# La phrase de passe (12 caractères au moins) est demandée deux fois à l'écran ; pour un script, variable
-# SENIORS_COPIE_PHRASE. Notez-la sur papier, rangée à l'abri : sans elle, les copies sont illisibles. Elle n'est
+# La phrase de passe (12 caractères au moins) est demandée deux fois à l'écran (variable SENIORS_COPIE_PHRASE : pour
+# les essais automatiques seulement). Notez-la sur papier, rangée à l'abri : sans elle, les copies sont illisibles. Elle n'est
 # écrite nulle part sur le serveur. Chiffrement : openssl (AES-256, clé dérivée de la phrase par PBKDF2, 600 000
 # tours), déjà installé sur le serveur.
 #
@@ -49,23 +50,26 @@ usage() {
 # SENIORS_ESSAI_* : autres emplacements, pour les essais automatiques (core/tests/test_copie_hors_serveur.py).
 SAUVEGARDES="${SENIORS_ESSAI_SAUVEGARDES:-$SENIORS_SAUVEGARDES}"
 CONFIG="${SENIORS_ESSAI_CONFIG:-$SENIORS_CONFIG_DIR}"
-SAUVEGARDER="${SENIORS_ESSAI_BACKUP:-$SCRIPTS_DIR/backup.sh}"
 NOM_DOSSIER="seniors-a-copier"
 CHIFFRE=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
 EN_ATTENTE="$SAUVEGARDES/.copie-hors-serveur-en-attente"
+# Phrase des essais automatiques : retirée de l'environnement tout de suite, pour qu'aucun programme lancé ensuite
+# (pg_dump sous le compte postgres, tar, openssl…) ne la reçoive.
+PHRASE_ESSAI="${SENIORS_COPIE_PHRASE:-}"
+unset SENIORS_COPIE_PHRASE
 
 # phrase_de_passe CONFIRMER : la phrase (sortie standard), lue à l'écran (deux fois si CONFIRMER=1) ou dans
-# SENIORS_COPIE_PHRASE.
+# SENIORS_COPIE_PHRASE (essais automatiques).
 phrase_de_passe() {
     local confirmer="$1" phrase seconde essai
-    if [[ -n "${SENIORS_COPIE_PHRASE:-}" ]]; then
-        if [[ "$confirmer" == "1" && ${#SENIORS_COPIE_PHRASE} -lt 12 ]]; then
-            echec "Phrase de passe trop courte (${#SENIORS_COPIE_PHRASE} caractères) : 12 au moins."
+    if [[ -n "$PHRASE_ESSAI" ]]; then
+        if [[ "$confirmer" == "1" && ${#PHRASE_ESSAI} -lt 12 ]]; then
+            echec "Phrase de passe trop courte (${#PHRASE_ESSAI} caractères) : 12 au moins."
         fi
-        printf '%s' "$SENIORS_COPIE_PHRASE"
+        printf '%s' "$PHRASE_ESSAI"
         return 0
     fi
-    [[ -r /dev/tty ]] || echec "Aucun terminal pour taper la phrase de passe (ou variable SENIORS_COPIE_PHRASE)."
+    [[ -r /dev/tty ]] || echec "Aucun terminal pour taper la phrase de passe : lancez la commande dans une fenêtre de connexion au serveur."
     for essai in 1 2 3; do
         read -r -s -p "Phrase de passe des copies (12 caractères au moins, rien ne s'affiche) : " phrase </dev/tty || phrase=""
         printf '\n' >&2
@@ -98,6 +102,19 @@ dechiffrer() {
     openssl enc -d "${CHIFFRE[@]}" -pass fd:3 -in "$1" 3<<<"$2"
 }
 
+sauvegarder_sans_sessions() {
+    # sauvegarder_sans_sessions FICHIER : sauvegarde de la base faite à l'instant, réservée à cette copie. La table des
+    # sessions (django_session : connexions déjà passées par la double authentification) y est vide : une copie
+    # volée ne permet pas de reprendre une session, une restauration ne les fait pas revivre.
+    # SENIORS_ESSAI_PG_DUMP : faux pg_dump, pour les essais automatiques.
+    if [[ -n "${SENIORS_ESSAI_PG_DUMP:-}" ]]; then
+        "$SENIORS_ESSAI_PG_DUMP" --exclude-table-data=django_session >"$1"
+        return
+    fi
+    runuser -u postgres -- pg_dump --format=custom --no-owner --exclude-table-data=django_session \
+        --dbname="$SENIORS_BASE" >"$1" && pg_restore --list "$1" >/dev/null
+}
+
 mettre_a_jour_etat() {
     # L'état lu par la supervision reprend la nouvelle date (sans alerte) ; aux essais, seulement s'il est demandé.
     if [[ -z "${SENIORS_ESSAI_SAUVEGARDES:-}" || -n "${SENIORS_ESSAI_ETAT_DIR:-}" ]]; then
@@ -116,14 +133,6 @@ preparer() {
     gid="$(id -g "$compte")"
     phrase="$(phrase_de_passe 1)"
 
-    info "Sauvegarde de la base, à l'instant"
-    if ! sauvegarde="$("$SAUVEGARDER" --prefixe copie | tail -n 1)" || [[ ! -f "$sauvegarde" ]]; then
-        sauvegarde="$(find "$SAUVEGARDES" -maxdepth 1 -type f -name 'seniors-*.dump' -printf '%T@ %p\n' |
-            sort -n | tail -n 1 | cut -d' ' -f2-)"
-        [[ -n "$sauvegarde" ]] || echec "Aucune sauvegarde disponible et la sauvegarde de l'instant a échoué (message ci-dessus) : rien n'a été préparé."
-        attention "La sauvegarde de l'instant a échoué : la plus récente est copiée à la place ($(basename "$sauvegarde"))."
-    fi
-
     info "Chiffrement des deux fichiers"
     # Sécurité : le compte choisi est maître de son dossier personnel ; il pourrait y poser, pendant l'opération, un
     # lien symbolique vers un fichier de root (/etc/shadow…) que root suivrait en écrivant ou en changeant des droits.
@@ -140,8 +149,12 @@ preparer() {
         echec "Impossible de créer un dossier de travail dans ${SENIORS_COPIE_TMP:-/var/tmp} (disque plein ?) : rien n'a été préparé."
     trap 'rm -rf -- "$TRAVAIL"' EXIT
     date_copie="$(date +%Y%m%d-%H%M)"
+    install -d -m 0700 "$TRAVAIL/base" "$TRAVAIL/empreinte"
+    sauvegarde="$TRAVAIL/base/seniors-copie-$date_copie.dump"
+    if ! sauvegarder_sans_sessions "$sauvegarde" || [[ ! -s "$sauvegarde" ]]; then
+        echec "La sauvegarde de l'instant a échoué (message ci-dessus ; la base ne répond pas ?) : rien n'a été préparé. Relancez la commande ; si le refus revient : journalctl -u postgresql -n 50."
+    fi
     # Empreinte de la sauvegarde, vérifiée à l'ouverture.
-    install -d -m 0700 "$TRAVAIL/empreinte"
     (cd "$(dirname "$sauvegarde")" && sha256sum "$(basename "$sauvegarde")") >"$TRAVAIL/empreinte/$(basename "$sauvegarde").sha256"
     tar -C / -cf - "${CONFIG#/}" | chiffrer "$TRAVAIL/seniors-cles-$date_copie.chiffre" "$phrase"
     tar -C "$(dirname "$sauvegarde")" -cf - "$(basename "$sauvegarde")" \
@@ -152,8 +165,13 @@ preparer() {
         dechiffrer "$f" "$phrase" | tar -tf - >/dev/null ||
             echec "Relecture impossible de $(basename "$f") : rien n'a été préparé. Relancez la commande."
     done
-    chown "$compte:$groupe" "$TRAVAIL"/*.chiffre
-    chmod 0400 "$TRAVAIL"/*.chiffre
+    rm -f -- "$sauvegarde"
+    # Empreintes SHA-256 des deux fichiers chiffrés, copiées avec eux : un fichier abîmé pendant le transport ou sur
+    # son support est repéré avant de l'ouvrir (--ouvrir les vérifie), sans avoir besoin de la phrase de passe.
+    (cd "$TRAVAIL" && sha256sum "seniors-cles-$date_copie.chiffre" "seniors-sauvegarde-$date_copie.chiffre") \
+        >"$TRAVAIL/seniors-empreintes-$date_copie.sha256"
+    chown "$compte:$groupe" "$TRAVAIL"/*.chiffre "$TRAVAIL"/*.sha256
+    chmod 0400 "$TRAVAIL"/*.chiffre "$TRAVAIL"/*.sha256
 
     dossier="$maison/$NOM_DOSSIER"
     # Le dossier personnel lui-même ne peut pas être échangé par le compte (son dossier parent est à root).
@@ -175,7 +193,9 @@ preparer() {
         if command -v setfacl >/dev/null 2>&1; then setfacl -b . 2>/dev/null || true; fi
         chgrp -- "$gid" . && chmod 00750 . || exit 2
         [[ "$(stat -c '%u:%g:%a' .)" == "0:$gid:750" ]] || exit 2
-        mv -- "$TRAVAIL"/*.chiffre ./ || exit 3
+        mv -- "$TRAVAIL"/*.chiffre "$TRAVAIL"/*.sha256 ./ || exit 3
+        # Repère du dossier (périphérique:inode), vérifié par --fait avant de le retirer.
+        stat -c '%d:%i' . >"$TRAVAIL/repere" || exit 3
     ) || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         rm -rf -- "$dossier"
@@ -185,15 +205,16 @@ preparer() {
             *) echec "Le dossier $dossier a été modifié pendant la préparation : rien n'a été laissé. Relancez la commande." ;;
         esac
     fi
+    printf '%s\n%s\n' "$dossier" "$(cat "$TRAVAIL/repere")" >"$EN_ATTENTE"
     rm -rf -- "$TRAVAIL"
     trap - EXIT
-    printf '%s\n' "$dossier" >"$EN_ATTENTE"
 
     cat >&2 <<EOF
 
 Deux fichiers chiffrés sont prêts dans $dossier :
   seniors-cles-$date_copie.chiffre        → sur le support n° 1 (les clés)
   seniors-sauvegarde-$date_copie.chiffre  → sur le support n° 2 (les données)
+  seniors-empreintes-$date_copie.sha256   → sur les deux supports (empreintes, pour repérer un fichier abîmé)
 1. Avec WinSCP (connexion avec le compte « $compte »), ouvrez le dossier $NOM_DOSSIER et copiez chaque fichier sur
    son support (clé USB chiffrée ou dossier du stockage chiffré de la DSI). Sur chaque support, gardez les copies
    des 5 dernières semaines et supprimez les plus anciennes (comme sur le serveur : 35 jours).
@@ -204,11 +225,21 @@ EOF
 }
 
 fait() {
-    local dossier=""
-    if [[ -r "$EN_ATTENTE" ]]; then dossier="$(head -n 1 "$EN_ATTENTE")"; fi
-    if [[ -n "$dossier" && "$(basename "$dossier")" == "$NOM_DOSSIER" && -d "$dossier" && ! -L "$dossier" ]]; then
-        rm -rf -- "$dossier"
-        ok "Fichiers retirés du serveur : $dossier"
+    local dossier="" repere=""
+    if [[ -r "$EN_ATTENTE" ]]; then
+        dossier="$(sed -n 1p "$EN_ATTENTE")"
+        repere="$(sed -n 2p "$EN_ATTENTE")"
+    fi
+    if [[ -n "$dossier" ]]; then
+        # Seulement le dossier préparé par root (même inode, toujours à root) : le compte choisi a pu le renommer ou
+        # le remplacer.
+        if [[ "$(basename "$dossier")" == "$NOM_DOSSIER" && -d "$dossier" && ! -L "$dossier" && -n "$repere" &&
+            "$(stat -c '%d:%i:%u' -- "$dossier")" == "$repere:0" ]]; then
+            rm -rf -- "$dossier"
+            ok "Fichiers retirés du serveur : $dossier"
+        else
+            attention "Le dossier $dossier a été déplacé, renommé ou remplacé : rien n'a été retiré. Supprimez vous-même les fichiers seniors-*.chiffre restés dans le dossier personnel."
+        fi
     fi
     rm -f -- "$EN_ATTENTE"
     date -u +%F >"$(copie_hors_serveur_temoin)"
@@ -216,9 +247,28 @@ fait() {
     ok "Copie hors du serveur notée le $(date +%d/%m/%Y). Prochaine copie : dans une semaine, le $(date -d '+7 days' +%d/%m/%Y)."
 }
 
+verifier_empreinte() {
+    # verifier_empreinte FICHIER : compare FICHIER à son empreinte, notée dans le fichier seniors-empreintes-….sha256
+    # rangé à côté de lui ; arrêt si elle diffère.
+    local fichier="$1" nom ligne liste
+    nom="$(basename "$fichier")"
+    for liste in "$(dirname "$fichier")"/seniors-empreintes-*.sha256; do
+        [[ -r "$liste" ]] || continue
+        ligne="$(grep -F "  $nom" "$liste" | head -n 1)" || continue
+        [[ -n "$ligne" ]] || continue
+        if (cd "$(dirname "$fichier")" && printf '%s\n' "$ligne" | sha256sum --check --quiet --strict >/dev/null 2>&1); then
+            ok "Empreinte du fichier conforme ($(basename "$liste"))."
+            return 0
+        fi
+        echec "Empreinte différente de celle notée dans $(basename "$liste") : $nom est abîmé ou modifié. Prenez la copie de l'autre support ou celle d'une autre semaine."
+    done
+    attention "Pas de fichier seniors-empreintes-….sha256 à côté de $nom : empreinte non vérifiée."
+}
+
 ouvrir() {
     local fichier="$1" phrase dossier
     [[ -f "$fichier" && -r "$fichier" ]] || echec "Fichier introuvable : $fichier"
+    verifier_empreinte "$fichier"
     phrase="$(phrase_de_passe 0)"
     dossier="${SENIORS_COPIE_OUVERTURE:-/root}/seniors-copie-ouverte-$(date +%Y%m%d-%H%M%S)"
     install -d -m 0700 "$dossier"
@@ -229,7 +279,11 @@ ouvrir() {
     ok "Copie ouverte dans $dossier :"
     (cd "$dossier" && find . -type f | sed 's#^\./#  #' | sort) >&2
     if compgen -G "$dossier/seniors-*.dump" >/dev/null; then
-        (cd "$dossier" && sha256sum --check --quiet ./*.sha256) && ok "Empreinte de la sauvegarde conforme."
+        if ! (cd "$dossier" && sha256sum --check --quiet --strict ./*.sha256); then
+            rm -rf -- "$dossier"
+            echec "Empreinte de la sauvegarde différente de celle notée à la copie : copie abîmée, ne pas la restaurer. Prenez la copie d'une autre semaine."
+        fi
+        ok "Empreinte de la sauvegarde conforme."
         # Commande seule sur sa ligne, en retrait : copiée-collée telle quelle pendant une reconstruction.
         cat >&2 <<EOF
 Pour remettre ces données en service (application installée ; la base actuelle est remplacée), copiez-collez la

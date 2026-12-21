@@ -78,6 +78,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.ClientIpMiddleware",
+    # Paramètres du service lus une seule fois par requête : avant tout ce qui les consulte.
+    "core.middleware_parametres.ParametresEnMemoireMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -220,7 +222,9 @@ EMAIL_HOST_USER = env("SENIORS_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = env("SENIORS_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("SENIORS_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("SENIORS_SMTP_SSL", EMAIL_PORT == 465)
-EMAIL_TIMEOUT = 20
+# Court : une messagerie lente ne retient la minuterie d'envoi que 5 secondes par essai (aucun e-mail ne part
+# pendant une requête, voir core/services/emails_agents.py).
+EMAIL_TIMEOUT = 5
 if SENIORS_ENV == "dev" and not env("SENIORS_SMTP_HOST"):
     # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"

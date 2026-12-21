@@ -24,18 +24,19 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
-from accounts.mails import envoyer_lien_mot_de_passe
+from accounts.mails import enregistrer_demande
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
 from core.journal import C
 from core.middleware import SESSION_CODE_DEMANDE, SESSION_EXPIREE, est_connecte
-from core.models import Agent, ModeConnexion
+from core.models import Agent, ModeConnexion, TentativeConnexion
 from core.permissions import double_authentification_exigee
-from core.security import ip_bloquee
+from core.security import DEMANDES_MOT_DE_PASSE_PAR_IP, ip_bloquee, noter_echec_ip, reseau_de
 
 EMETTEUR = "Activités Seniors"
 SESSION_OIDC = "oidc_tentative"
 CONTEXTE_SECRET = b"session.totp_en_activation"
+MOT_DE_PASSE = TentativeConnexion.Objet.MOT_DE_PASSE
 
 MESSAGES = {
     services.REFUSE: "Adresse e-mail ou mot de passe incorrect.",
@@ -158,15 +159,16 @@ def deconnexion(request):
 
 @never_cache
 def mot_de_passe_oublie(request):
+    """Même réponse, avec le même travail donc dans le même temps, que l'adresse soit celle d'un compte ou non : la
+    page ne cherche pas le compte et rien ne part pendant la requête. Elle enregistre l'empreinte de l'adresse ; la
+    minuterie d'envoi fait le reste (accounts/mails.py). Toutes les demandes comptent dans la limite par adresse IP."""
     form = EmailForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        agent = Agent.objects.filter(
-            email__iexact=form.cleaned_data["email"], is_active=True, mode_connexion=ModeConnexion.LOCAL
-        ).first()
-        if agent is not None and not ip_bloquee(request.client_ip):
-            envoyer_lien_mot_de_passe(agent, invitation=False)
-            journal.noter(None, C.COMPTE, "mot_de_passe_oublie", "Lien de nouveau mot de passe envoyé",
-                          cible_agent=agent)
+        ip = reseau_de(request.client_ip)
+        bloquee = ip_bloquee(request.client_ip) or ip_bloquee(ip, MOT_DE_PASSE, DEMANDES_MOT_DE_PASSE_PAR_IP)
+        noter_echec_ip(ip, MOT_DE_PASSE)
+        if not bloquee:
+            enregistrer_demande(form.cleaned_data["email"])
         return render(request, "accounts/lien_envoye.html")
     return render(request, "accounts/mot_de_passe_oublie.html", {"form": form})
 
@@ -229,9 +231,16 @@ def oidc_depart(request):
 def oidc_retour(request):
     if not oidc.est_active():
         raise Http404
+    # La tentative ne sert qu'une fois : retirée de la session avant toute vérification.
     tentative = request.session.pop(SESSION_OIDC, None)
-    resultat = oidc.echanger(request.GET.get("code"), request.GET.get("state"), tentative)
     erreur = "La connexion avec le compte Microsoft n’a pas abouti. Réessayez."
+    if "iss" in request.GET and request.GET["iss"] != oidc.emetteur_configure():
+        # RFC 9207 : si le fournisseur indique son identité dans le retour, ce doit être la sienne.
+        resultat = oidc.Resultat(oidc.JETON_INVALIDE, detail="iss_retour")
+    elif "error" in request.GET:
+        resultat = oidc.Resultat(oidc.REFUSE, detail=oidc.erreur_fournisseur(request.GET["error"]))
+    else:
+        resultat = oidc.echanger(request.GET.get("code"), request.GET.get("state"), tentative)
     if resultat.statut == oidc.OK:
         agent = Agent.objects.filter(
             mode_connexion=ModeConnexion.OIDC, identifiant_externe=resultat.identifiant, is_active=True
@@ -240,9 +249,10 @@ def oidc_retour(request):
             services.demarrer_etape_code(request, agent, mfa_externe=resultat.mfa)
             if not double_authentification_exigee(agent):
                 return redirect(services.terminer_connexion(request, agent, sans_code=True) or "accueil:jour")
+            # Dispense du code : SENIORS_OIDC_TRUST_MFA réglé ET double authentification Microsoft faite pendant
+            # cette tentative (accounts/oidc.py, _preuve_mfa).
             if settings.SENIORS_OIDC_TRUST_MFA and resultat.mfa:
-                suite = services.terminer_connexion(request, agent)
-                return redirect(suite or "accueil:jour")
+                return redirect(services.terminer_connexion(request, agent) or "accueil:jour")
             return redirect("accounts:code" if agent.a_double_authentification else "accounts:activation")
         erreur = "Ce compte Microsoft n’a pas accès à l’application. Demandez à l’administrateur."
     journal.noter(None, C.CONNEXION, "connexion_microsoft_refusee", f"Connexion Microsoft refusée ({resultat.statut})",

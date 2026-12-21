@@ -78,7 +78,9 @@ chown root:root "$ETAT_DIR" && chmod 0755 "$ETAT_DIR" || exit 1
 # --- Sauvegarde de la nuit ---------------------------------------------------------------------------------------
 sauvegarde_derniere="aucune"
 sauvegarde_age=""
-derniere="$(find "$SAUVEGARDES" -maxdepth 1 -type f -name 'seniors-*.dump' -printf '%T@\n' 2>/dev/null \
+# Sauvegardes de la nuit seulement (seniors-AAAAMMJJ-…), pas celles faites avant une mise à jour ou une restauration :
+# elles masqueraient une sauvegarde de la nuit arrêtée.
+derniere="$(find "$SAUVEGARDES" -maxdepth 1 -type f -name 'seniors-[0-9]*.dump' -printf '%T@\n' 2>/dev/null \
     | sort -n | tail -n 1)"
 if [[ -n "$derniere" ]]; then
     derniere="${derniere%%.*}"

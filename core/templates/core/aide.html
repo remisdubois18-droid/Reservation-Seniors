@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if page %}{{ page.titre }}{% else %}Aide{% endif %}{% endblock %}
+{% block contenu %}
+<div class="aide">
+  <h1>{% if page %}{{ page.titre }}{% else %}Aide{% endif %}</h1>
+  {% if page %}<p class="lead">{{ page.pour }}</p>{% else %}<p class="lead">Choisissez le guide qui correspond à votre rôle.</p>{% endif %}
+  <nav class="aide-onglets no-print" aria-label="Guides">
+    <a href="{% url 'core:aide' %}"{% if not page %} aria-current="page"{% endif %}>Tous les guides</a>
+    {% for p in pages %}<a href="{% url 'core:aide_page' p.slug %}"{% if page and page.slug == p.slug %} aria-current="page"{% endif %}>{{ p.titre }}</a>{% endfor %}
+  </nav>
+  {% if page %}
+    {% if page.imprimable %}<div class="btns no-print mt16"><button class="btn btn-secondary" type="button" data-imprimer>{% ic 'note' %}Imprimer cette fiche</button></div>{% endif %}
+    {% if sommaire|length > 3 %}<nav class="aide-sommaire card pad" aria-label="Dans cette page"><b>Dans cette page</b>
+      <ul>{% for ancre, titre in sommaire %}<li><a href="#{{ ancre }}">{{ titre }}</a></li>{% endfor %}</ul></nav>{% endif %}
+    {{ contenu }}
+  {% else %}
+    <div class="aide-choix">{% for p in pages %}<a class="card" href="{% url 'core:aide_page' p.slug %}"><b>{{ p.titre }}</b><span class="muted">{{ p.pour }}</span></a>{% endfor %}</div>
+  {% endif %}
+</div>
+{% endblock %}

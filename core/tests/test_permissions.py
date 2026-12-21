@@ -20,16 +20,18 @@ class ProfilsPreregles(TestCase):
         self.num = creer_activite("Atelier numérique", ens=ensemble("Université du Temps de Vivre"))
         self.seance = creer_seance(self.gym)
 
-    def test_droit_01_agent_par_defaut_tout_comme_admin(self):
-        """Remarque métier : le profil Agent, utilisé par tout le service au départ, fait tout comme l'admin."""
+    def test_droit_01_agent_par_defaut_sans_comptes_parametres_ni_journal(self):
+        """Audit du 21/12/2026 (DRO-02, DRO-03) : le profil Agent livré fait le travail du service (séances, fiches,
+        statistiques, activités et listes), mais ne règle ni les comptes, ni les paramètres et textes des e-mails, ni
+        le journal ; l'administrateur peut les rendre."""
         d = Droits(creer_agent("agent"))
         self.assertTrue(d.peut_gerer_seance(self.seance))
         self.assertTrue(d.peut_pointer(self.seance))
         self.assertTrue(d.peut_voir_statistiques())
         self.assertTrue(d.peut_gerer_referentiels())
-        self.assertTrue(d.peut_gerer_parametres())
-        self.assertTrue(d.peut_voir_journal())
-        self.assertTrue(d.peut_gerer_comptes())
+        self.assertFalse(d.peut_gerer_parametres())
+        self.assertFalse(d.peut_voir_journal())
+        self.assertFalse(d.peut_gerer_comptes())
         self.assertTrue(d.peut_voir_coordonnees(creer_participant()))
         self.assertEqual([m[0] for m in d.menu()], ["accueil", "activites", "participants", "statistiques", "administration"])
 

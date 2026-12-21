@@ -2,6 +2,330 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.12.0] — 2026-12-21
+
+**Alertes de panne et copie hors du serveur chiffrée** (audit du 21 décembre 2026, constats EXP-01 et EXP-02).
+**Une migration de la base** (`core 0037`, un réglage ajouté avec sa valeur en base) ; l'ancienne version fonctionne
+avec. Le branchement sur l'outil de supervision et sur l'outil de sauvegarde de la DSI, et la durée de reprise, sont
+décidés et réglés par la collectivité et la DSI (`docs/exploitation/supervision.md`).
+
+- **Alertes de panne** : les unités `seniors`, `seniors-emails`, `seniors-quotidien` et `seniors-sauvegarde` lancent
+  `seniors-alerte@<unité>.service` quand elles échouent (`OnFailure=`). L'alerte est toujours écrite dans le journal
+  du système (`journalctl -t seniors-alerte`), puis envoyée par e-mail, directement par le relais (sans la file
+  d'envoi), aux **adresses réglées dans « Régler les paramètres »** par le Service Seniors ou un administrateur ;
+  si la base ne répond plus, les adresses relevées la nuit précédente servent ; si la messagerie est en panne, le
+  journal le dit. Une même alerte au plus une fois par heure ; aucune donnée de participant. Tant que l'adresse n'est
+  pas renseignée, « Je veux… » le rappelle à qui règle les paramètres. Le site est déclaré en panne après 10 échecs
+  de démarrage en 15 minutes (avant, il redémarrait sans fin sans prévenir personne).
+- **État de la nuit pour la supervision** : après les tâches de la nuit et après la sauvegarde,
+  `scripts/etat-supervision.sh` écrit `/var/lib/seniors/etat-supervision.txt` (âge de la dernière sauvegarde, copie
+  hors du serveur, e-mails en attente depuis plus d'une heure, place libre, fin du certificat) et alerte s'il trouve
+  un problème. `seniors-controle-supervision` le lit pour l'outil de la DSI (format des greffons Nagios : NRPE,
+  Zabbix, Centreon…), avec `/sante`. `verifier-installation.sh` contrôle les alertes et signale « à faire » la copie
+  hors du serveur et l'adresse des alertes.
+- **Copie hors du serveur** : `seniors-copie-hors-serveur`, repris de Rendevo. Deux fichiers chiffrés (AES-256, clé
+  dérivée par PBKDF2 d'une phrase de passe tapée à l'écran, jamais écrite sur le serveur ni dans le dépôt) : les clés
+  de `/etc/seniors` et une sauvegarde de la base faite à l'instant, **sans la table des sessions** ; empreintes SHA-256
+  déposées avec eux et vérifiées avant l'ouverture. Dépôt dans le dossier personnel d'un compte, sans qu'un lien
+  symbolique de ce compte puisse détourner une écriture de root. `--fait` note la date (alerte au-delà de 8 jours),
+  `--dsi` note que l'outil de sauvegarde de la DSI récupère chaque nuit `/var/backups/seniors` et `/etc/seniors`,
+  `--ouvrir` déchiffre une copie pour une reconstruction.
+- Documentation : `supervision.md` (alertes, état de la nuit, branchement de l'outil de la DSI ; un e-mail est
+  abandonné environ 16 h 20 après le premier essai), procédure d'exploitation partie F (copie chaque semaine, alertes)
+  et section 9, `sauvegarde-restauration.md` (copie hebdomadaire ou récupération nocturne par la DSI),
+  `docs/securite/mesures.md` et `socle-commun-rendevo.md` mis en accord avec ce qui est fait. Procédures au numéro
+  1.12.0.
+
+## [1.11.0] — 2026-12-21
+
+**Relais de la DSI plus sûr et liens personnels hors des journaux** (audit du 21 décembre 2026, constats SRV-02,
+SRV-03 et PUB-01). **Aucune migration de la base.** Le site nginx n'est pas récrit par la mise à jour : relancer
+`./deploy/regler-ouverture.sh` après elle (Entrée garde les réponses) ; la mise à jour le rappelle.
+
+- **Derrière le relais, le serveur ne sert que le relais** (et lui-même) : toute autre machine du réseau reçoit un
+  refus (403), même sans pare-feu. Le filtrage regarde l'adresse qui ouvre la connexion (`$realip_remote_addr`) :
+  un `allow`/`deny` aurait vu l'adresse du visiteur retrouvée grâce au relais et refusé tout le monde.
+- **Protocole du visiteur transmis, plus forcé** : `X-Forwarded-Proto` vient du relais (et du serveur lui-même),
+  « http » par défaut ; une visite que le relais laisserait passer en HTTP est renvoyée vers HTTPS par l'application.
+- **Liaison relais → serveur en HTTPS, proposée et recommandée** : nginx du serveur écoute en 443 avec un certificat
+  interne (délivré par la DSI, ou créé sur le serveur, que le relais accepte), avec les réglages TLS de `seniors.conf`.
+  Question « Liaison entre le relais et ce serveur » dans l'installation et `regler-ouverture.sh`, option
+  `--liaison https|http`, réponse `RELAIS_LIAISON` gardée. En HTTP : seulement sur un réseau dédié, isolé des postes,
+  écrit dans le dossier d'exploitation (rappelé par les scripts et `verifier-installation.sh`). Un fichier de réponses
+  d'une version précédente garde la liaison en HTTP (le relais est réglé ainsi).
+- **Liens personnels hors des journaux d'accès, même refusés** (refus 403, renvoi vers HTTPS, erreur 400) ; le port 80
+  sans relais écrit dans le journal du site, plus dans le journal général de nginx. Lignes à coller dans l'onglet
+  « Advanced » du relais (affichées par `seniors-infos-relais`) pour que ses journaux ne les gardent pas non plus.
+- **Pare-feu local facultatif** (nftables) proposé à la fin de `./deploy/regler-ouverture.sh`, jamais avec `--oui` :
+  refus par défaut ; site depuis le relais seulement (443 ou 80), ou 80 et 443 pour tous sans relais ; SSH et ports
+  indiqués depuis le réseau d'administration. Gardé seulement si une nouvelle connexion SSH marche (sinon retiré tout
+  seul au bout de 3 minutes, même si la session est coupée) ; rechargé au démarrage par `seniors-parefeu.service` ;
+  suit ensuite les changements d'ouverture avec le même accès SSH ; retiré par la désinstallation.
+- `verifier-installation.sh` contrôle le filtrage (refus d'une autre machine, renvoi vers HTTPS d'une visite annoncée
+  en HTTP), la liaison, le certificat interne et le pare-feu local ; essais avec un vrai nginx dans les tests.
+
+## [1.10.1] — 2026-12-21
+
+**Accessibilité de finition** (audit du 21 décembre 2026, constats ACC-09 à ACC-13). **Aucune migration** ; rien ne
+change dans la base.
+
+- **Petits écrans (ACC-09)** : à 320 px, plus de débordement sur les statistiques (les cartes et les chiffres passent
+  sur une colonne sous 480 px) ni sur la fiche d'un participant. `overflow-x:hidden` du corps de page remplacé par
+  `overflow-x:clip`.
+- **Boutons « Je ne pourrai pas venir » distincts (ACC-10)** sur la page publique d'annulation : chacun annonce
+  l'activité et la date pour le lecteur d'écran (texte masqué), sans rien changer à l'écran. Seul le bouton est touché.
+- **Structure lisible au lecteur d'écran (ACC-11)** : séances du jour, liste des participants et historique de la fiche
+  deviennent de vraies listes (rendu inchangé) ; les noms d'activités sont des titres de niveau 3 (séances du jour,
+  statistiques, page d'annulation) ; un seul titre de niveau 1 sur la fiche d'un participant.
+- **Fenêtre de confirmation (ACC-12)** : le récapitulatif (par exemple la liste des absents) est lu avec la fenêtre.
+- **Contrôle automatique (ACC-13)** : `e2e/accessibilite.js` passe axe-core sur 15 pages, à 1280 et à 800 px, et
+  échoue au moindre défaut grave ou critique (mode d'emploi en tête du fichier ; `e2e/session_demo.py` prépare la
+  session sur une copie locale). Premier passage : un seul défaut, répété sur toutes les pages — le lien « Mon compte »
+  de l'en-tête dont le nom ne reprenait pas le texte affiché ; corrigé (il annonce maintenant les initiales, le nom et
+  le profil, puis « mon compte »). Pas de contrôle dans l'intégration continue pour l'instant : il demande une copie
+  locale préparée.
+
+## [1.10.0] — 2026-12-21
+
+**Droits resserrés** (audit du 21 décembre 2026, constats DRO-01, DRO-02 et DRO-03). **Une migration de la base**
+(`core 0036` : un réglage ajouté avec sa valeur en base, profil « Responsable » ajouté, droits des comptes « Agent »
+resserrés) ; l'ancienne version fonctionne avec.
+
+- **Cloisonnement par site (DRO-01).** Être animateur d'une activité compte comme un droit (voir ses séances, les
+  pointer, lire la fiche de ses inscrits) dans « qui règle qui » et « Voir comme » : une personne limitée à un site
+  ne règle plus le compte d'un animateur d'un autre site et ne le voit plus comme lui. Les animateurs se choisissent
+  parmi les comptes que l'on peut régler, sur les activités dont on peut modifier les séances ; une activité ne
+  change de site que si on peut la modifier des deux côtés. Un lien de pointage ne s'ouvre que sur des activités que
+  la personne connectée peut modifier ; celui d'un intervenant qui pointe une autre activité ne se règle ni ne
+  s'envoie (il peut toujours être rendu inutilisable).
+- **Profil « Agent » restreint (DRO-02).** Il ne gère plus les comptes, ni les paramètres et textes des e-mails, ni
+  le journal. Nouveau profil **« Responsable »** (comme un agent, plus les comptes des collègues et le journal),
+  donné par l'administrateur seulement. Seul l'administrateur donne les droits « Comptes et droits »,
+  « Paramètres et textes des e-mails » et « Données personnelles », et change l'adresse e-mail, le mode de
+  connexion ou le compte de l'annuaire ou de Microsoft d'un compte. Un **avis de sécurité** sans lien part, par la
+  file d'envoi, à l'adresse du compte (l'ancienne si elle change) lors d'un changement d'adresse, de mode de
+  connexion ou d'une réinitialisation de la double authentification. À la mise à jour, les comptes au profil
+  « Agent » qui ne sont pas administrateurs perdent ces trois droits, s'il reste un administrateur ; chaque retrait
+  est noté au journal. L'administrateur peut rendre un droit s'il le décide.
+- **Liens autorisés (DRO-03).** Textes des e-mails, e-mails créés, texte « Vos données personnelles », coordonnées
+  du service, déclaration d'accessibilité, noms et adresses repris dans les e-mails, motif d'annulation : toute
+  adresse de site hors de cnil.fr, de l'adresse de l'application et des **domaines autorisés dans les liens**
+  (« Régler les paramètres », administrateur seulement) est refusée à l'enregistrement. Sur la page publique, une
+  adresse hors de la liste s'affiche sans lien. Les textes enregistrés avant la mise à jour sont vérifiés à leur
+  prochain enregistrement.
+- Guides de l'administrateur, mesures de sécurité, exigences, procédures et procédure d'exploitation : version
+  1.10.0.
+
+## [1.9.0] — 2026-12-21
+
+**Dépendances maintenues, mot de passe de démonstration, comptes partagés, signalement des failles, chaîne de
+construction** (audit du 21 décembre 2026, constats CHA-05 à CHA-10). **Deux migrations de la base** (`core 0034` :
+trois réglages ajoutés, avec leur valeur en base ; `core 0035` : sur une recette seulement, voir ci-dessous) ;
+l'ancienne version fonctionne avec.
+
+- **Bibliothèques à jour (CHA-05)** : gunicorn 27.0.1 (au lieu de 23) et psycopg 3.3.10 (au lieu de 3.2), toute la
+  suite de tests passée. `packaging` n'est plus livré (gunicorn 27 n'en dépend plus) : 12 roues.
+  `gunicorn.conf.py`, livré avec le code, coupe la prise de commande de gunicorn (apparue en version 25) : rien ne se
+  crée sur le serveur, et un retour à une version précédente reste possible. Dossier d'exploitation, section 11 :
+  passage à Django 6.2 (LTS) avant avril 2028, risque de ldap3 (plus de nouvelle version depuis 2021) et remplaçants
+  possibles, à décider par la collectivité.
+- **Comptes partagés avec le conservatoire (CHA-06)** : `scripts/exporter-annuaire-conservatoire.sh` ne recopie plus
+  le mot de passe du compte de service par défaut (il se tape sur le serveur d'Activités Seniors ;
+  `--avec-mot-de-passe` pour l'ancien comportement, à éviter). La reprise des réglages du conservatoire rappelle que
+  le compte est partagé. Dossier d'exploitation, section 11 : la DSI crée un compte de service d'annuaire (lecture
+  seule, non nominatif) et un compte sur le relais propres à Activités Seniors, et note la date de chaque changement
+  de leur mot de passe.
+- **Mot de passe de démonstration (CHA-07)** : `seed_demo` tire un mot de passe au hasard pour chaque compte de
+  démonstration, l'affiche une seule fois et remet leur double authentification à zéro. Refusé si l'adresse du site
+  (`SENIORS_SITE_URL`) n'est pas interne, sauf `--acces-filtre` (recette filtrée par adresse IP).
+  `--nouveaux-mots-de-passe` en donne de nouveaux sans recharger les données. Migration `core 0035` : sur une base où
+  les données de démonstration ont été chargées, les trois comptes de démonstration perdent leur ancien mot de passe
+  public (sessions fermées) ; en obtenir de nouveaux avec `seniors-manage seed_demo --nouveaux-mots-de-passe`.
+  Procédure d'installation : une recette n'est jamais ouverte sur Internet, ou alors filtrée par adresse IP.
+- **Signaler une faille (CHA-09)** : `SECURITY.md` renvoie au contact de sécurité de la mairie. Le contact (adresse du
+  RSSI), le délai de première réponse et la date de validité se renseignent dans « Régler les paramètres » ; ils sont
+  publiés à `/.well-known/security.txt` (RFC 9116). Tant que le contact ou la date manque, l'adresse répond 404 et
+  l'écran des paramètres le rappelle aux administrateurs ; une date passée est signalée.
+- **Chaîne de construction (CHA-10)** : intégration continue avec les actions GitHub et l'image PostgreSQL épinglées
+  par leur empreinte ; outils de développement avec leurs empreintes (`requirements-dev.in` → `requirements-dev.txt`,
+  installés avec `--require-hashes`). Le kit contient l'inventaire des bibliothèques au format CycloneDX
+  (`documentation/inventaire-logiciel-CycloneDX.json`, fait par `cyclonedx-py` depuis `requirements.txt`), et
+  `scripts/build_release.sh` écrit l'empreinte SHA-256 du kit dans `dist/kit-RESSE-<version>.zip.sha256`, à recopier
+  dans la documentation de livraison.
+- Procédures et procédure d'exploitation : version 1.9.0.
+
+## [1.8.1] — 2026-12-21
+
+**Règles sous concurrence et tâches de la nuit** (audit du 21 décembre 2026, constats COD-08, MET-05 à MET-10).
+**Aucune migration.**
+
+- **Même personne, même créneau, au même moment** (MET-05) : inscrire, confirmer, retirer, modifier ou annuler une
+  séance, faire avancer une liste d'attente verrouillent d'abord, en une fois et toujours dans le même ordre, les
+  fiches des personnes concernées, puis la séance. Deux inscriptions simultanées sur deux séances qui se chevauchent
+  ne sont plus acceptées toutes les deux, et deux actions simultanées ne s'attendent pas l'une l'autre.
+- **Correction de pointage depuis deux appareils** (MET-10) : la version de la feuille est vérifiée au moment
+  d'enregistrer ; si un autre appareil l'a corrigée ou validée entre-temps, rien n'est écrasé et l'écran « Pointage
+  déjà validé sur un autre appareil » montre l'écart.
+- **Tâches de la nuit** (COD-08, MET-08) : chaque étape est indépendante ; une erreur est écrite dans le journal
+  technique, les étapes suivantes sont faites, puis la tâche se termine en erreur (visible dans la supervision). Les
+  tâches de la nuit, l'envoi des e-mails et la bascule annuelle ne tournent jamais deux fois en même temps (verrou
+  consultatif de PostgreSQL) : plus de double compte au journal.
+- **Bascule du 1er janvier** (MET-09) : fiche par fiche, chacune dans sa propre transaction ; l'application n'est plus
+  bloquée pendant la bascule. Une fiche en erreur est notée au journal et reprise la nuit suivante ; l'année n'est
+  notée comme basculée qu'une fois toutes les fiches traitées. Résultat inchangé.
+- **Paramètres lus une seule fois par requête** (MET-06), relus dès qu'ils sont enregistrés ; passés en argument dans
+  les boucles des règles d'inscription et d'absences.
+- **Écarts de pointage hors connexion** (MET-07) : tri en base, sans charger l'historique ni les données envoyées.
+- Procédure de mise à jour : les deux réglages ajoutés le sont par la 1.7.0 (la phrase citait la 1.7.1).
+- Tests à deux fils sur PostgreSQL (`core/tests/test_concurrence.py`).
+
+## [1.8.0] — 2026-12-21
+
+**Aide en ligne et guides à jour** (audit du 21 décembre 2026, constat UTI-03). **Aucune migration** ; rien ne change
+dans la base.
+
+- **Lien « Aide » dans le menu**, pour toute personne connectée (aucun droit particulier : les guides ne contiennent
+  aucune donnée). Une page par rôle : agent, animateur, administrateur, DPO, plus une **fiche d'une page pour
+  l'intervenant extérieur** (bouton « Imprimer »). Les pages sont construites à partir des fichiers de
+  `docs/utilisateur/` : une seule source, rien n'est recopié. Sans connexion, ces pages renvoient vers la connexion
+  comme tout le reste.
+- **Guides remis d'accord avec les écrans** : tâche « Intervenants et liens de pointage » et bouton « Ajouter un
+  intervenant extérieur » (la case « Intervenant extérieur » n'existe plus) ; carte « Envoyer le lien » ; durée
+  d'inactivité réglable (60 minutes au départ) ; tâche « Voir qui a modifié quoi (journal) ». Nouveaux guides de
+  l'animateur et du DPO.
+- **Processus de version** : l'étape « relire les guides » est ajoutée à « Livrer une version »
+  (`docs/developpement.md`).
+
+## [1.7.1] — 2026-12-21
+
+**Contrôles de Rendevo repris et intégration continue à chaque envoi** (audit du 21 décembre 2026, constats COD-02
+et COD-03). **Aucune migration.**
+
+**Avant la mise à jour, si la connexion Microsoft est en service** : la DSI ajoute la revendication facultative `acct`
+(type ID) dans l'inscription de l'application chez Microsoft, et `auth_time` si `SENIORS_OIDC_TRUST_MFA=1`
+(`docs/exploitation/connexion-oidc.md`, étape 5). Sans `acct`, la connexion Microsoft est refusée (journal :
+« Connexion Microsoft refusée », détail `acct`) ; la connexion par mot de passe reste possible.
+
+- **Dispense du code de l'application** (`SENIORS_OIDC_TRUST_MFA=1`) : Microsoft redemande le mot de passe à chaque
+  connexion (`prompt=login`, `max_age`), et le code n'est épargné que si le jeton prouve une double authentification
+  faite pendant cette connexion (`amr`, `auth_time`). Avant, une session Microsoft déjà ouverte suffisait. Sans le
+  réglage, Microsoft demande quel compte utiliser (poste partagé).
+- **Jeton Microsoft** : en-têtes qui désigneraient une autre clé refusés, `azp`, version 2.0, comptes invités et
+  personnels refusés (`acct`, `idp`), `oid` de la forme d'un GUID, dates et nonce du bon type, base64 strict.
+- **Fournisseur** : points d'accès sur l'hôte de l'émetteur, PKCE S256, clés de signature filtrées et rechargées au
+  plus une fois par minute, TLS 1.2 au moins ; réglages vérifiés (émetteur propre au locataire, jamais les comptes
+  personnels) ; paramètre `iss` du retour (RFC 9207) et erreur du fournisseur vérifiés.
+- **Annuaire** : rien n'est envoyé si le journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune
+  référence ni aucun alias suivis ; nom du serveur annoncé (SNI) ; nom affiché nettoyé ; DN et filtre vérifiés.
+- **Intégration continue** (`.github/workflows/ci.yml`) lancée à chaque envoi et sur chaque demande de fusion, plus
+  à la demande ; premier passage réussi sur GitHub.
+- **Socle commun avec Rendevo** : `docs/securite/socle-commun-rendevo.md` (ce qui a été repris, ce qui reste à reprendre
+  et par quel chantier, ce qui est à reporter dans Rendevo, plan d'un paquet partagé et versionné). Socle commun : à
+  reporter dans Rendevo (dispense du code : `auth_time` de la tentative).
+- Procédures et guides d'exploitation : version 1.7.1 ; section 1 de la procédure : « Nouveau en 1.7.0 » corrigé.
+
+## [1.7.0] — 2026-12-21
+
+**Maintenance possible sans l'auteur** (audit du 21 décembre 2026, constat EXP-03). La DSI ou un prestataire peut
+corriger et livrer le logiciel seul, sans clé ni compte personnel de l'auteur (le kit n'est pas signé). **Une migration
+de la base** (`core 0033`, deux réglages ajoutés avec leur valeur en base) ; l'ancienne version fonctionne avec.
+
+- **Contact technique et suppléant**, renseignés par le Service Seniors dans « Régler les paramètres » → « Le
+  service » (aucun nom écrit dans les documents). Ils s'affichent en haut de « Je veux… » ; tant que le contact n'est
+  pas renseigné, un rappel s'y affiche pour les administrateurs seulement.
+- **Fiche « correctif urgent de Django sans l'auteur »** (`docs/exploitation/correctif-urgent-django.md`, annexe 3 de la
+  procédure d'exploitation) : borne dans `requirements.in`, `pip-compile` avec `--upgrade-package`, tests, `ruff`,
+  `pip-audit`, `build_release.sh`, partie A. Déroulée sur une copie jetable (recalcul des empreintes, 687 tests, style et
+  construction du kit réussis ; rien envoyé, version de Django du dépôt inchangée).
+- **Procédure d'exploitation, section 9** : une colonne « Décision par défaut (la DSI, seule) » pour chaque cas, par
+  exemple `rollback.sh --restaurer-base` ; le contact technique remplace « l'auteur » dans les consignes.
+- **Convention de mise à disposition** : article 7 bis, délai de réaction pour les failles de sécurité, durée « fixée
+  par les signataires ».
+- Messages de `mise-a-jour-automatique.sh` et `verifier-installation.sh` : « contact technique » à la place de
+  « l'auteur » (texte seul).
+
+## [1.6.0] — 2026-12-21
+
+**Déclaration d'accessibilité, coordonnées du service, menu nommé sur tablette** (audit du 21 décembre 2026,
+constats ACC-01, ACC-02 et DES-02). **Une migration de la base** (`core 0032`, réglages ajoutés avec leur valeur en
+base) ; l'ancienne version fonctionne avec.
+
+- **Page publique « Accessibilité »** (`/accessibilite/`, sans compte), en lien en bas de toutes les pages, publiques
+  et agents : « Accessibilité : non conforme ». Déclaration selon le modèle du RGAA : état de conformité, résultats et
+  contenus non accessibles, date, technologies, schéma pluriannuel et plan d'action, contact, voies de recours vers
+  le Défenseur des droits. Tant qu'aucun audit n'est fait, l'état est « non conforme » ; l'administrateur le change
+  après l'audit dans **« Régler les paramètres » → Déclaration d'accessibilité**, avec la date, les résultats,
+  l'adresse du contact accessibilité et les adresses du schéma pluriannuel et du plan d'action. Un élément non
+  renseigné n'est pas affiché.
+- **Pour joindre le service** : téléphone, horaires et adresse postale, réglés dans « Régler les paramètres » → Le
+  service. Ils s'affichent en gros sur les pages publiques (lien personnel d'annulation, « Vos données
+  personnelles », « Accessibilité », lien de pointage), le téléphone en lien direct pour appeler, et en bas de tous
+  les e-mails aux participants. Nouveau repère `{telephone_service}` dans les textes des e-mails. Rien n'est affiché
+  tant que ce n'est pas renseigné.
+- **Menu sur tablette en hauteur ou avec un zoom fort** : les libellés du menu et de « Quitter » sont cachés à
+  l'écran mais restent lus par le lecteur d'écran ; chaque lien a aussi une infobulle. Le lien du compte s'appelle
+  « Mon compte (Prénom Nom) ». Contrôle de bout en bout avec axe à 800 px : `e2e/menu_tablette.js`.
+- Guide de l'administrateur : coordonnées du service et déclaration d'accessibilité. Procédures et procédure
+  d'exploitation : version 1.6.0.
+
+## [1.5.2] — 2026-12-21
+
+**E-mails aux collègues par la file d'envoi, limites par adresse** (audit du 21 décembre 2026, constats SRV-01,
+COD-01, PUB-03 et SRV-08). Une messagerie lente pouvait bloquer le site, et la durée de réponse de « Mot de passe
+oublié » révélait si une adresse avait un compte. **Une petite migration de la base** (`core 0031` : une colonne
+facultative, une petite table, un choix ajouté) ; l'ancienne version fonctionne avec (`rollback.sh` retire alors de
+la file les e-mails aux collègues qu'elle ne saurait pas envoyer).
+
+- **Aucun e-mail ne part plus pendant une requête.** « Mot de passe oublié », l'invitation d'un collègue, « Renvoyer
+  le lien d'accès », l'accès par l'annuaire ou Microsoft et l'avis aux comptes « Données personnelles » d'une demande
+  d'une personne sur ses données passent par la file d'envoi, comme les e-mails aux participants : ils partent dans la
+  minute (minuterie `seniors-emails`), avec les nouvelles tentatives, et apparaissent dans « Suivre les e-mails
+  envoyés », seulement pour qui règle les comptes (avis RGPD : pour qui a « Données personnelles ») ; ils ne s'y
+  renvoient pas (« Renvoyer le lien d'accès » sur la fiche du collègue). Un échec définitif est noté au journal.
+- **Le lien pour choisir son mot de passe n'est jamais enregistré** : la file garde le texte avec « [lien personnel,
+  masqué] », le lien est fabriqué au moment de l'envoi, et l'e-mail ne part pas si le compte a changé entre-temps
+  (désactivé, autre adresse, autre mode de connexion). Rien du lien en base, à l'écran de suivi ou au journal ; il
+  n'est plus écrit non plus dans les journaux de nginx (emplacement `/connexion/mot-de-passe/` sans journal) ni dans
+  ceux de l'application (masqué, comme les liens d'annulation).
+- **« Mot de passe oublié »** : la page ne cherche plus le compte ; elle enregistre l'empreinte de l'adresse tapée, et
+  la minuterie d'envoi fait le reste : même page, mêmes requêtes en base, donc même temps de réponse, que l'adresse
+  soit celle d'un compte ou non. Au plus un lien par compte toutes les 15 minutes et trois par heure ; dix demandes
+  par adresse IP en 15 minutes (toutes comptées ; réseau /64 en IPv6). La page le dit : « Un nouvel e-mail ne peut être demandé qu'un quart d'heure plus tard ».
+- Délai d'attente de la messagerie : 5 secondes par essai (20 auparavant).
+- Création d'un compte et « Renvoyer le lien d'accès » : l'écran dit que l'e-mail part dans la minute, et prévient si la
+  messagerie ne répond pas en ce moment.
+- **nginx limite chaque adresse IP sur tout le site** : 10 pages par seconde (rafale de 20) et 20 connexions
+  simultanées, réponse « 429 Trop de requêtes » au-delà ; les limites plus strictes de `/connexion/`, `/annuler/` et
+  `/pointage/` ne changent pas. Valeurs réglables dans `/etc/seniors/seniors.env` (`SENIORS_NGINX_REQUETES`,
+  `SENIORS_NGINX_CONNEXIONS`). **La mise à jour (`upgrade.sh`) les ajoute au site nginx en place** (seules ces lignes
+  changent, avec l'emplacement du lien de mot de passe hors journal ; ancien site gardé à côté, remis si nginx le
+  refuse ; un site modifié à la main où une protection ne trouve pas sa place reste tel quel, avec un avertissement) ;
+  l'installation et `regler-ouverture.sh` les écrivent aussi. `verifier-installation.sh` le contrôle.
+- Pour les prochains e-mails aux collègues : `core/services/emails_agents.py` (déclarer le genre d'e-mail, puis
+  `mettre_en_file`).
+- Procédures et procédure d'exploitation : version 1.5.2.
+
+## [1.5.1] — 2026-12-21
+
+**Motifs en texte libre et texte « Vos données personnelles »** (audit du 21 décembre 2026, constats RGP-01 et
+DES-03). **Une migration de données** (`core 0030`, sans retour : les motifs effacés ne reviennent pas) ; l'ancienne
+version fonctionne avec.
+
+- **Motif d'un retrait** : montré sur la fiche seulement aux comptes qui voient le téléphone et l'e-mail de la
+  personne. Un animateur sans accès aux coordonnées voit « Retiré(e) », sans le motif. Toujours effacé à
+  l'anonymisation de la fiche.
+- **Rappel sous les champs « Motif »** (retrait d'une inscription, annulation d'une séance) : « Ne notez jamais de
+  raison médicale ». Le champ reste un texte libre. Le rappel est lu par les lecteurs d'écran avec le champ (toutes
+  les aides sous les champs le sont maintenant).
+- **Motif d'annulation d'une séance** : effacé quand la séance perd les noms des personnes (durée de conservation).
+  La migration l'efface aussi des séances déjà traitées.
+- **Texte « Vos données personnelles »** : réglé par le délégué à la protection des données lui-même (profil DPO,
+  droit « Données personnelles ») ou par l'administrateur, « Je veux… » → « Modifier le texte « Vos données
+  personnelles » ». Il n'est plus dans « Régler les paramètres », qui n'enregistre plus que ses propres réglages.
+  L'écran rappelle ce que la page « Mes données personnelles » annonce à chaque personne, pour que les deux pages
+  disent la même chose. Le texte lui-même n'est pas changé. Chaque modification est notée au journal.
+- Guides de l'agent et de l'administrateur, procédures et procédure d'exploitation : version 1.5.1.
+
 ## [1.5.0] — 2026-12-21
 
 **Rappel du renouvellement de fin d'année** (audit du 21 décembre 2026, constat UTI-01). Un oubli désactivait toutes

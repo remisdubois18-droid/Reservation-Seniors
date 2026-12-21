@@ -1,6 +1,10 @@
 """Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
 
+import contextlib
+import contextvars
+import copy
 import re
+import unicodedata
 import uuid
 
 from django.core.exceptions import ValidationError
@@ -31,6 +35,32 @@ données de la collectivité : dpo@mairie-montlucon.fr
 Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
 ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
 respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
+
+# Paramètres gardés en mémoire le temps d'une requête (ou d'une étape des tâches planifiées), au lieu d'être relus en
+# base à chaque règle appliquée. Rien n'est gardé d'une requête à l'autre : un réglage enregistré par un autre agent
+# (autre processus du serveur) vaut dès la requête suivante.
+_en_memoire = contextvars.ContextVar("parametres_en_memoire", default=None)
+
+
+@contextlib.contextmanager
+def parametres_en_memoire():
+    """Pendant ce bloc, Parametres.charger() ne lit la base qu'une fois (vidé à chaque enregistrement des
+    paramètres). Sans effet si un bloc englobant est déjà ouvert."""
+    if _en_memoire.get() is not None:
+        yield
+        return
+    jeton = _en_memoire.set({})
+    try:
+        yield
+    finally:
+        _en_memoire.reset(jeton)
+
+
+def valider_une_ligne(valeur):
+    """Une seule ligne : ni caractère de contrôle, ni séparateur de ligne (U+0085, U+2028, U+2029)."""
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valeur):
+        raise ValidationError("Une seule ligne, sans caractère spécial.")
 
 
 _SEPARATEURS = re.compile(r"[\s,;]+")
@@ -69,6 +99,11 @@ class Parametres(models.Model):
         JUSTIFIEE = "justifiee", "Justifiée d’office"
         NON_JUSTIFIEE = "non_justifiee", "Non justifiée d’office (compte comme une absence)"
 
+    class EtatAccessibilite(models.TextChoices):
+        NON = "non", "non conforme"
+        PARTIEL = "partiel", "partiellement conforme"
+        TOTAL = "total", "totalement conforme"
+
     class DestinatairesRappel(models.TextChoices):
         COMPTES = "comptes", "Les collègues qui peuvent préparer le renouvellement"
         SERVICE = "service", "L’adresse générique du service"
@@ -86,6 +121,33 @@ class Parametres(models.Model):
         "période de calcul des absences", max_length=12, choices=Periode.choices, default=Periode.ANNEE_CIVILE
     )
     adresse_service = models.EmailField("adresse générique du service (copie des e-mails)", blank=True)
+    # Coordonnées données aux participants (pages publiques, e-mails) : un élément vide n'est pas affiché.
+    telephone_service = models.CharField("téléphone du service", max_length=30, blank=True, db_default="")
+    horaires_service = models.CharField("horaires d'ouverture du service", max_length=200, blank=True, db_default="")
+    adresse_postale_service = models.TextField(
+        "adresse postale du service", max_length=300, blank=True, db_default=""
+    )
+    # Déclaration d'accessibilité (page publique « Accessibilité » et pied de chaque page). Sans audit, l'état est
+    # « non conforme » : l'administrateur le change après un audit, avec sa date et ses résultats.
+    accessibilite_etat = models.CharField(
+        "état de conformité au référentiel d'accessibilité (RGAA)", max_length=8,
+        choices=EtatAccessibilite.choices, default=EtatAccessibilite.NON, db_default=EtatAccessibilite.NON,
+    )
+    accessibilite_date = models.DateField("date de la déclaration d'accessibilité", null=True, blank=True)
+    accessibilite_resultats = models.TextField(
+        "résultats de l'audit et contenus non accessibles", max_length=20000, blank=True, db_default=""
+    )
+    accessibilite_contact = models.EmailField("adresse e-mail du contact accessibilité", blank=True, db_default="")
+    accessibilite_schema_url = models.URLField(
+        "adresse du schéma pluriannuel de mise en accessibilité", max_length=500, blank=True, db_default=""
+    )
+    accessibilite_plan_url = models.URLField(
+        "adresse du plan d'action de l'année", max_length=500, blank=True, db_default=""
+    )
+    contact_technique = models.CharField("contact technique", max_length=200, blank=True, db_default="")
+    suppleant_technique = models.CharField(
+        "suppléant du contact technique", max_length=200, blank=True, db_default=""
+    )
     # EXP-01 : alerte par e-mail quand le site, la copie de la nuit, les e-mails ou les tâches de la nuit tombent en
     # panne (unité systemd seniors-alerte@, commande alerter_panne). Vide : l'alerte n'est écrite que dans le journal
     # du système. db_default : une version antérieure remise en service écrit sans ce champ.
@@ -155,6 +217,22 @@ class Parametres(models.Model):
         "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
         db_default=MENTION_INFORMATION,
     )
+    # Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt n'est publié que si le contact et la
+    # date de fin de validité sont renseignés (sinon 404, rien d'inventé). Valeurs fixées par le RSSI de la
+    # collectivité, saisies par le service. db_default : une version antérieure remise en service écrit sans ces champs.
+    securite_contact = models.EmailField(
+        "contact de sécurité (adresse e-mail du RSSI)", blank=True, default="", db_default=""
+    )
+    securite_delai_reponse = models.CharField(
+        "délai de première réponse annoncé", max_length=120, blank=True, default="", db_default="",
+        validators=[valider_une_ligne],
+    )
+    securite_expiration = models.DateField("informations de sécurité valables jusqu’au", null=True, blank=True)
+    # Audit du 21 décembre 2026 (DRO-03) : domaines des sites que l'on peut citer dans les e-mails aux participants et
+    # dans la page « Vos données personnelles » (un par ligne, sous-domaines compris), en plus de cnil.fr et de
+    # l'adresse de l'application (core/liens.py). Réglé par l'administrateur seulement. db_default : une version
+    # antérieure remise en service écrit sans ce champ.
+    domaines_autorises = models.TextField("domaines autorisés dans les liens", blank=True, default="", db_default="")
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)
@@ -162,10 +240,38 @@ class Parametres(models.Model):
     class Meta:
         verbose_name = "paramètres"
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        Parametres.oublier()
+
     @classmethod
     def charger(cls):
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        """Les paramètres. Dans un bloc parametres_en_memoire() (chaque requête), lus en base une seule fois ; chaque
+        appel renvoie une copie, qu'on peut modifier et enregistrer sans toucher à celle gardée en mémoire. Tous les
+        champs sont gardés, quels qu'ils soient."""
+        memoire = _en_memoire.get()
+        if memoire is None:
+            return cls.objects.get_or_create(pk=1)[0]
+        if "parametres" not in memoire:
+            memoire["parametres"] = cls.objects.get_or_create(pk=1)[0]
+        return copy.copy(memoire["parametres"])
+
+    @staticmethod
+    def oublier():
+        """Vide la copie en mémoire : la prochaine lecture repasse par la base."""
+        memoire = _en_memoire.get()
+        if memoire is not None:
+            memoire.pop("parametres", None)
+
+    @property
+    def telephone_lien(self):
+        """Numéro pour un lien « tel: » : chiffres seulement, avec le « + » international s'il y en a un."""
+        numero = re.sub(r"[^\d+]", "", self.telephone_service)
+        return numero[:1] + numero[1:].replace("+", "")
+
+    @property
+    def a_des_coordonnees(self):
+        return bool(self.telephone_service or self.horaires_service or self.adresse_postale_service)
 
 
 class ModeleEmail(models.Model):
@@ -299,6 +405,9 @@ class EmailEnFile(models.Model):
     # Copie envoyée à part à l'adresse du service (texte sans le lien personnel) : ni comptée comme un envoi au
     # participant, ni signalée comme « prévenir la personne » si elle échoue.
     est_copie = models.BooleanField(default=False)
+    # E-mail à un collègue (core/services/emails_agents.py) : le compte destinataire. Un lien personnel (choisir son
+    # mot de passe) n'est jamais gardé ici : il est fabriqué au moment de l'envoi.
+    agent = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
     tentatives = models.PositiveSmallIntegerField(default=0)
     prochaine_tentative = models.DateTimeField(db_index=True)

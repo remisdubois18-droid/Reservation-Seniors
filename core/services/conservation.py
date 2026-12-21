@@ -7,7 +7,8 @@ paramètres. La limite est la date du jour moins cette durée. Chaque nuit (comm
 1. Séances dont la date est avant la limite : la séance garde seulement ses nombres d'inscrits, de présents et
    d'absents (statistiques). Tout ce qui relie une personne à la séance est supprimé : inscriptions, lignes et
    corrections du pointage, pointages envoyés hors connexion, e-mails, « À contacter », e-mails automatiques déjà
-   traités. Les lignes du journal sur la séance ne désignent plus personne et perdent leurs détails.
+   traités. Le motif d'annulation de la séance est effacé. Les lignes du journal sur la séance ne désignent plus
+   personne et perdent leurs détails.
 2. Séries « chaque semaine » terminées avant la limite ; adhésions des années terminées avant la limite.
 3. E-mails, « À contacter » et demandes sur les données créés avant la limite ; lignes du journal sur une
    personne, plus anciennes que la limite : la personne et les détails sont retirés, la ligne reste.
@@ -111,8 +112,11 @@ def anonymiser_seance(seance, maintenant=None):
     EmailEnFile.objects.filter(seance=seance).delete()
     seance.inscriptions.all().delete()
     Evenement.objects.filter(seance=seance).update(participant=None, details={})
+    # Motif d'annulation : texte libre (souvent la maladie de l'intervenant), effacé lui aussi (RGP-01).
+    seance.motif_annulation = ""
     seance.anonymisee_le = maintenant or timeutils.now()
-    seance.save(update_fields=["anonymisee_le", "inscrits_anonymes", "presents_anonymes", "absents_anonymes"])
+    seance.save(update_fields=["anonymisee_le", "inscrits_anonymes", "presents_anonymes", "absents_anonymes",
+                               "motif_annulation"])
     return compte
 
 

@@ -27,6 +27,7 @@ from administration.forms import (
     NouveauCompteForm,
     ParametresForm,
     ProfilForm,
+    TexteInformationForm,
 )
 from core import journal, timeutils
 from core import voir_comme as apercu
@@ -50,6 +51,7 @@ from core.models.participants import nouveau_jeton
 from core.permissions import (
     acces_pointage_seul,
     double_authentification_exigee,
+    est_administrateur,
     peut_donner_droits,
     peut_gerer_compte,
     peut_modifier_profil,
@@ -116,6 +118,9 @@ def accueil(request):
                              reverse("administration:rgpd_recherche"),
                              f"{nb} demande{'s' if nb > 1 else ''} reçue{'s' if nb > 1 else ''} à traiter" if nb
                              else "Demandes reçues, exporter ou anonymiser une fiche"))
+        participants.append(("note", "Modifier le texte « Vos données personnelles »",
+                             reverse("administration:texte_information"),
+                             "Page d’information des participants, en lien en bas des e-mails"))
     if d.peut_voir_a_contacter():
         etat = services_emails.etat_envoi()
         echecs = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC).count()
@@ -155,7 +160,12 @@ def accueil(request):
         ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),
     ]
     themes = [theme for theme in themes if theme[5]]
-    return render(request, "administration/accueil.html", {"themes": themes, "a_renouveler": annee.bandeau(d)})
+    reglages = Parametres.charger()
+    return render(request, "administration/accueil.html", {
+        "themes": themes, "a_renouveler": annee.bandeau(d),
+        "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
+        "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
+    })
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------
@@ -194,8 +204,9 @@ def ajouter_collegue(request):
         except comptes.ErreurCompte as erreur:
             form.add_error(None, erreur.message)
         else:
-            envoye = comptes.envoyer_acces(agent)
-            return render(request, "administration/collegue_cree.html", {"agent": agent, "envoye": envoye})
+            comptes.envoyer_acces(agent)
+            return render(request, "administration/collegue_cree.html",
+                          {"agent": agent, "messagerie_en_panne": services_emails.messagerie_en_panne()})
     return render(request, "administration/collegue_form.html", {"form": form})
 
 
@@ -276,7 +287,8 @@ def compte_identite(request, uuid):
     _section(request)
     agent = _agent_gerable(request, uuid)
     initial = {"nom_complet": agent.nom_complet, "email": agent.email, "mode_connexion": agent.mode_connexion}
-    form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion)
+    form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion,
+                        email_modifiable=comptes.peut_changer_email(request.user))
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         meme_mode = d["mode_connexion"] == agent.mode_connexion
@@ -317,12 +329,13 @@ def compte_action(request, uuid, action):
     if request.method == "POST":
         try:
             if action == "renvoyer":
-                if comptes.envoyer_acces(agent):
-                    journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
-                    messages.success(request, "E-mail envoyé.")
+                comptes.envoyer_acces(agent)
+                journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+                if services_emails.messagerie_en_panne():
+                    messages.warning(request, "E-mail mis en file, mais la messagerie de l’application ne répond pas "
+                                     "en ce moment : il partira dès qu’elle sera réparée.")
                 else:
-                    messages.error(request, "L’e-mail n’a pas pu partir : la messagerie de l’application ne "
-                                   "fonctionne pas (voir « Suivre les e-mails envoyés »). Réessayez plus tard.")
+                    messages.success(request, "E-mail mis en file : il part dans la minute.")
             elif action == "reinitialiser":
                 reinitialiser_double_authentification(agent, par=request)
                 messages.success(request, "Double authentification réinitialisée.")
@@ -488,10 +501,13 @@ def _uuid_ou_none(valeur):
 def parametres(request):
     _section(request)
     instance = Parametres.charger()
-    form = ParametresForm(request.POST or None, instance=instance)
+    form = ParametresForm(request.POST or None, instance=instance, administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
         changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
-        form.save()
+        # Seulement les réglages de ce formulaire : le texte « Vos données personnelles », réglé à part par le DPO,
+        # n'est jamais réécrit avec une copie lue au début de la requête.
+        form.save(commit=False)
+        instance.save(update_fields=[*ParametresForm.Meta.fields, "modifie_le"])
         if changes:
             journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés", details=changes)
         messages.success(request, "Paramètres enregistrés.")
@@ -505,7 +521,35 @@ def parametres(request):
                     "C’est définitif.",
                 )
         return redirect("administration:parametres")
-    return render(request, "administration/parametres.html", {"form": form, "bilan": conservation.bilan()})
+    securite = {
+        "publie": bool(instance.securite_contact and instance.securite_expiration),
+        "expire": bool(instance.securite_expiration and instance.securite_expiration < timeutils.today()),
+    }
+    return render(request, "administration/parametres.html",
+                  {"form": form, "bilan": conservation.bilan(), "securite": securite})
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
+def texte_information(request):
+    """Texte de la page publique « Vos données personnelles », corrigé par le délégué à la protection des données
+    lui-même (profil DPO, droit « Données personnelles ») ou par l'administrateur."""
+    _section(request)
+    instance = Parametres.charger()
+    avant = instance.mention_information
+    form = TexteInformationForm(request.POST or None, instance=instance,
+                                administrateur=est_administrateur(request.user))
+    if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["mention_information"] != avant:
+            form.save(commit=False)
+            instance.save(update_fields=["mention_information", "modifie_le"])  # sans toucher aux autres réglages
+            journal.noter(request, C.RGPD, "texte_information_modifie", "Texte « Vos données personnelles » modifié",
+                          details={"mention_information": instance.mention_information})
+        messages.success(request, "Texte enregistré.")
+        return redirect("administration:texte_information")
+    return render(request, "administration/texte_information.html", {
+        "form": form, "conservation_mois": instance.conservation_participants_mois,
+        "service": instance.nom_service,
+    })
 
 
 @exige(lambda d: d.peut_gerer_parametres())
@@ -547,7 +591,8 @@ def email(request, code):
     parametres = Parametres.charger()
     avant = {champ: getattr(instance, champ) for champ in (*REGLAGES_EMAIL, "sujet", "corps")}
     form = ModeleEmailForm(request.POST or None, instance=instance,
-                           information=code in services_emails.INFORMATION, adresse_service=parametres.adresse_service)
+                           information=code in services_emails.INFORMATION, adresse_service=parametres.adresse_service,
+                           administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
         objet = form.save(commit=False)
         reglages = {champ: [avant[champ], getattr(objet, champ)] for champ in REGLAGES_EMAIL

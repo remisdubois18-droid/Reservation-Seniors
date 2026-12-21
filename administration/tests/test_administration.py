@@ -5,7 +5,7 @@ from django.test import Client
 
 from core.models import Agent, DroitSecteur, Evenement, ModeleDroits, ModeleEmail, Parametres
 from core.permissions import Droits
-from core.services import comptes
+from core.services import comptes, emails
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
@@ -84,7 +84,10 @@ class Collegues(TestAvecHeure):
         self.assertContains(reponse, "Le compte est créé")
         agent = Agent.objects.get(email="ines@exemple.fr")
         self.assertEqual(agent.profil.code, "agent")
-        self.assertTrue(agent.comptes)  # profil Agent : tout comme l'administrateur, par défaut
+        self.assertFalse(agent.comptes)  # profil Agent : ne gère pas les comptes (audit du 21/12/2026, DRO-02)
+        self.assertContains(reponse, "va recevoir dans la minute un e-mail")
+        self.assertEqual(len(mail.outbox), 0)  # mis en file : il part avec la minuterie d'envoi
+        emails.envoyer_file()
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/connexion/mot-de-passe/", mail.outbox[0].body)
         self.assertTrue(Evenement.objects.filter(action="compte_cree", cible_agent=agent).exists())
@@ -193,6 +196,27 @@ class ParametresEtJournal(TestAvecHeure):
         self.assertTrue(p.creation_rapide_pointage)
         self.assertEqual((p.renouvellement_jour, p.renouvellement_mois), (10, 12))
         self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
+
+    def test_contact_technique_et_suppleant_regles_par_le_service(self):
+        # Vide : un rappel aux administrateurs seulement, rien d'inventé.
+        page = self.client.get("/administration/")
+        self.assertContains(page, "Le contact technique n’est pas renseigné")
+        self.assertNotContains(page, "[à compléter]")
+        self.client.post("/administration/parametres/", {
+            "nom_service": "Service Seniors", "contact_technique": "Prestataire Exemple, 01 00 00 00 00",
+            "suppleant_technique": "Suppléant Exemple, suppleant@exemple.fr", "delai_retrait_heures": "24",
+            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "90",
+            "attente_valable_apres_seuil": "on", "renouvellement_jour": "15", "renouvellement_mois": "12",
+            "rappel_renouvellement_jour": "20", "rappel_renouvellement_mois": "12",
+            "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "24",
+            "mention_information": "Qui est responsable de vos données ?\nLa Ville.",
+        })
+        p = Parametres.charger()
+        self.assertEqual(p.contact_technique, "Prestataire Exemple, 01 00 00 00 00")
+        page = self.client.get("/administration/")
+        self.assertContains(page, "Prestataire Exemple, 01 00 00 00 00")
+        self.assertContains(page, "Suppléant Exemple")
+        self.assertNotContains(page, "n’est pas renseigné")
 
     def test_textes_des_emails_modifiables(self):
         self.client.post("/administration/e-mails/seance_annulee/", {

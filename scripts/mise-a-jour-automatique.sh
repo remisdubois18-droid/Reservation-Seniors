@@ -248,7 +248,7 @@ info "    Journal                : $JOURNAL"
 case "$CODE" in
     0) if [[ "$PARTIE" == "application" ]]; then info "Mise à jour de l'application terminée."; else info "Mise à jour du système terminée."; fi ;;
     1) info "La mise à jour n'a pas pu se faire, sans dommage : voir le bilan ci-dessus." ;;
-    *) info "INTERVENTION nécessaire : voir le bilan ci-dessus, puis envoyer le journal à l'auteur." ;;
+    *) info "INTERVENTION nécessaire : voir le bilan ci-dessus, puis envoyer le journal au contact technique." ;;
 esac
 if [[ "$A_REDEMARRER" == "1" && "$REDEMARRAGE" == "1" && "$CODE" -eq 0 ]]; then
     info "Redémarrage du serveur maintenant."

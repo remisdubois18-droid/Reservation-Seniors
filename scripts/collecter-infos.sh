@@ -178,9 +178,10 @@ collecte() {
     nom="$(valeur "$SENIORS_ENV" SENIORS_ALLOWED_HOSTS | cut -d, -f1 | tr -d '[:space:]')"
     ligne "Nom du site" "${nom:-inconnu}"
     if [[ -n "$nom" ]]; then
+        # Avec le protocole du visiteur, comme le relais de la DSI l'envoie (sans relais, nginx le remplace).
         ligne "Résolution du nom (DNS de ce serveur)" "$(getent hosts "$nom" | awk '{print $1}' | paste -sd' ' - || true)"
-        ligne "Page /sante en local (HTTPS)" "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$nom:443:127.0.0.1" "https://$nom/sante" 2>/dev/null || echo 'pas de réponse')"
-        ligne "Page /sante en local (HTTP)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $nom" http://127.0.0.1/sante 2>/dev/null || echo 'pas de réponse')"
+        ligne "Page /sante en local (HTTPS)" "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$nom:443:127.0.0.1" -H "X-Forwarded-Proto: https" "https://$nom/sante" 2>/dev/null || echo 'pas de réponse')"
+        ligne "Page /sante en local (HTTP)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $nom" -H "X-Forwarded-Proto: https" http://127.0.0.1/sante 2>/dev/null || echo 'pas de réponse')"
     fi
     echo "  Ports en écoute (TCP) :"
     ss -ltnH 2>/dev/null | awk '{print $4}' | sort -u | sed 's/^/    /'

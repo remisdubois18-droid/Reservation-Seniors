@@ -1,9 +1,12 @@
 """Formulaires de l'administration (comptes, droits, paramètres, e-mails, journal)."""
 
+import datetime as dt
+
 from django import forms
 from django.db.models import Q
 
 from accounts import directory, oidc
+from core import liens, timeutils
 from core.models import (
     Activite,
     Agent,
@@ -42,18 +45,27 @@ class IdentiteForm(forms.Form):
         help_text="Visible dans le portail Entra ID (fiche de l’utilisateur). Seulement pour le compte Microsoft.",
     )
 
-    def __init__(self, *args, actuel=None, **kwargs):
+    def __init__(self, *args, actuel=None, email_modifiable=True, **kwargs):
         super().__init__(*args, **kwargs)
+        self.email_modifiable = email_modifiable
         self.fields["mode_connexion"].choices = modes_disponibles(actuel)
         self.fields["mode_connexion"].initial = ModeConnexion.LOCAL
         if len(self.fields["mode_connexion"].choices) == 1:
             self.fields["mode_connexion"].widget = forms.HiddenInput()
         if not oidc.est_active() and actuel != ModeConnexion.OIDC:
             del self.fields["identifiant_microsoft"]
+        if not email_modifiable:  # audit du 21 décembre 2026 (DRO-02) : le nom seulement
+            for champ in ("email", "mode_connexion", "identifiant_microsoft"):
+                if champ in self.fields:
+                    self.fields[champ].disabled = True
+            self.fields["email"].help_text = ("Seul l’administrateur change l’adresse e-mail, le mode de connexion et "
+                                              "le compte rattaché.")
         self.identifiant_externe = ""
 
     def clean(self):
         donnees = super().clean()
+        if not self.email_modifiable:
+            return donnees  # adresse, mode et compte rattaché inchangés : rien à revérifier
         mode = donnees.get("mode_connexion")
         if mode == ModeConnexion.LDAP and donnees.get("email"):
             resultat = directory.rechercher(donnees["email"])
@@ -195,22 +207,66 @@ class DroitsForm(forms.Form):
         return [(a, self[f"act_{a.id}"]) for a in self.activites]
 
 
+def verifier_liens(form, champs, domaines=None, administrateur=False):
+    """Refuse les adresses de sites hors des domaines autorisés (audit du 21 décembre 2026, DRO-03) dans les champs
+    de texte nommés, avec un message sous chaque champ concerné."""
+    liens.verifier_champs(form, champs, domaines, administrateur)
+
+
 class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "adresses_alertes", "delai_retrait_heures", "seuil_absences",
+            "nom_service", "adresse_service", "adresses_alertes", "contact_technique", "suppleant_technique",
+            "telephone_service", "horaires_service", "adresse_postale_service",
+            "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
+            "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_participants_mois", "conservation_journal_mois", "mention_information",
+            "conservation_participants_mois", "conservation_journal_mois",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
+            "securite_contact", "securite_delai_reponse", "securite_expiration", "domaines_autorises",
         ]
         widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
-                   "mention_information": forms.Textarea(attrs={"rows": 16})}
+                   "telephone_service": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off"}),
+                   "adresse_postale_service": forms.Textarea(attrs={"rows": 3}),
+                   "accessibilite_etat": forms.RadioSelect,
+                   "accessibilite_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "accessibilite_resultats": forms.Textarea(attrs={"rows": 6}),
+                   "securite_expiration": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "domaines_autorises": forms.Textarea(attrs={"rows": 4})}
         help_texts = {
+            "contact_technique": (
+                "La personne à appeler quand l’application ne marche plus ou qu’une mise à jour de sécurité est "
+                "urgente (nom, téléphone, adresse e-mail)."
+            ),
+            "suppleant_technique": "La personne qui la remplace en son absence (nom, téléphone, adresse e-mail).",
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
+            "telephone_service": (
+                "Affiché en gros sur les pages ouvertes aux participants et en bas de leurs e-mails (repère "
+                "{telephone_service}). Vide : rien n’est affiché."
+            ),
+            "horaires_service": "Par exemple : du lundi au vendredi, de 9 h à 12 h et de 14 h à 17 h.",
+            "adresse_postale_service": "Adresse où recevoir les personnes. Vide : rien n’est affiché.",
+            "accessibilite_etat": (
+                "Tant qu’aucun audit d’accessibilité n’a été fait, l’état est « non conforme ». Changez-le après "
+                "l’audit, avec sa date et ses résultats."
+            ),
+            "accessibilite_date": "Date de la déclaration (en général, celle de l’audit). Vide : non affichée.",
+            "accessibilite_resultats": (
+                "Après un audit : taux de conformité, contenus non accessibles et dérogations. Vide : la page dit "
+                "que les résultats seront publiés après l’audit."
+            ),
+            "accessibilite_contact": (
+                "Adresse à laquelle une personne signale un défaut d’accessibilité. Vide : la page renvoie au "
+                "téléphone du service."
+            ),
+            "accessibilite_schema_url": (
+                "Page du site de la collectivité où est publié son schéma pluriannuel de mise en accessibilité."
+            ),
+            "accessibilite_plan_url": "Page du plan d’action de l’année, s’il est publié à part.",
             "adresses_alertes": (
                 "Reçoivent un e-mail quand le site, la sauvegarde de la nuit, l’envoi des e-mails ou les tâches de la "
                 "nuit tombent en panne, ou quand un contrôle de la nuit trouve un problème (sauvegarde trop "
@@ -230,15 +286,12 @@ class ParametresForm(forms.ModelForm):
             "conservation_participants_mois": (
                 "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
                 "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
-                "adhésion depuis cette durée est supprimée."
+                "adhésion depuis cette durée est supprimée. Si elle change, le délégué doit la changer aussi dans le "
+                "texte « Vos données personnelles »."
             ),
             "conservation_journal_mois": (
                 "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
                 "plus après la durée ci-dessus."
-            ),
-            "mention_information": (
-                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
-                "finit par « ? » devient un titre. Si la durée de conservation change, la changer aussi ici."
             ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
@@ -253,13 +306,61 @@ class ParametresForm(forms.ModelForm):
             ),
             "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
             "créer une nouvelle fiche).",
+            "securite_contact": (
+                "Adresse donnée par le RSSI de la collectivité, publiée pour qui veut signaler une faille de sécurité."
+            ),
+            "securite_delai_reponse": "Tel que le RSSI l’a fixé. Vide : non indiqué.",
+            "securite_expiration": (
+                "Date fixée avec le RSSI, dans moins d’un an : à repousser chaque année, après avoir vérifié que "
+                "l’adresse est toujours la bonne."
+            ),
+            "domaines_autorises": (
+                "Un domaine par ligne, par exemple celui de la mairie. Seuls les sites de ces domaines (et de leurs "
+                "sous-domaines) peuvent être cités dans les e-mails aux participants et dans la page « Vos données "
+                "personnelles ». Toujours acceptés : cnil.fr et l’adresse de l’application. Réglage réservé à "
+                "l’administrateur."
+            ),
         }
 
+    # Textes repris dans les e-mails aux participants ou sur les pages publiques : seules les adresses de sites des
+    # domaines autorisés y sont acceptées (audit du 21 décembre 2026, DRO-03).
+    CHAMPS_PUBLICS = ("nom_service", "telephone_service", "horaires_service", "adresse_postale_service",
+                      "securite_delai_reponse",
+                      "accessibilite_resultats", "accessibilite_contact", "accessibilite_schema_url",
+                      "accessibilite_plan_url")
+
+    def __init__(self, *args, administrateur=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Sans choix envoyé, l'état reste celui sans audit : « non conforme ».
+        self.fields["accessibilite_etat"].required = False
+        self.administrateur = administrateur
+        if not administrateur:  # audit du 21 décembre 2026 (DRO-03) : liste réglée par l'administrateur seulement
+            del self.fields["domaines_autorises"]
+
+    def clean_accessibilite_etat(self):
+        return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
     def clean_adresses_alertes(self):
-        return ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
+        texte = ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
+        if len(texte) > Parametres._meta.get_field("adresses_alertes").max_length:
+            raise forms.ValidationError("Trop long : 500 caractères au plus, virgules comprises.")
+        return texte
+
+    def clean_domaines_autorises(self):
+        lignes = [ligne.strip() for ligne in self.cleaned_data["domaines_autorises"].splitlines() if ligne.strip()]
+        invalides = [ligne for ligne in lignes if not liens.normaliser_domaine(ligne)]
+        if invalides:
+            raise forms.ValidationError(
+                f"Ce n’est pas un nom de domaine : {', '.join(invalides[:3])}. Écrivez par exemple « mairie.fr », "
+                "un par ligne (sans « * » ni adresse IP)."
+            )
+        return "\n".join(liens.domaines_regles("\n".join(lignes)))
 
     def clean(self):
         donnees = super().clean()
+        verifier_liens(self, [champ for champ in self.CHAMPS_PUBLICS if champ in self.fields],
+                       liens.domaines_autorises(regles=donnees.get("domaines_autorises",
+                                                                   self.instance.domaines_autorises)),
+                       administrateur=self.administrateur)
         ouverture = (donnees.get("renouvellement_mois"), donnees.get("renouvellement_jour"))
         rappel = (donnees.get("rappel_renouvellement_mois"), donnees.get("rappel_renouvellement_jour"))
         if None not in ouverture and None not in rappel and rappel < ouverture:
@@ -269,6 +370,47 @@ class ParametresForm(forms.ModelForm):
         if choix == Parametres.DestinatairesRappel.SERVICE and not donnees.get("adresse_service"):
             self.add_error("rappel_renouvellement_destinataires",
                            "Renseignez d’abord l’adresse générique du service, ou choisissez les collègues.")
+        expiration = donnees.get("securite_expiration")
+        if expiration and "securite_expiration" in self.changed_data:
+            aujourd_hui = timeutils.today()
+            if expiration <= aujourd_hui:
+                self.add_error("securite_expiration", "Choisissez une date à venir.")
+            elif expiration > aujourd_hui + dt.timedelta(days=365):
+                self.add_error("securite_expiration", "Choisissez une date dans moins d’un an (règle de la norme).")
+        if donnees.get("securite_contact") and not expiration:
+            self.add_error("securite_expiration",
+                           "Indiquez jusqu’à quand ce contact est valable : sans cette date, il n’est pas publié.")
+        return donnees
+
+
+class TexteInformationForm(forms.ModelForm):
+    """Texte de la page publique « Vos données personnelles » : réglé par le délégué à la protection des données
+    (droit « Données personnelles »), pas dans « Régler les paramètres »."""
+
+    class Meta:
+        model = Parametres
+        fields = ["mention_information"]
+        labels = {"mention_information": "Texte de la page"}
+        widgets = {"mention_information": forms.Textarea(attrs={"rows": 20})}
+        help_texts = {
+            "mention_information": (
+                "Une ligne qui finit par « ? » devient un titre. Si la durée de conservation change, la changer "
+                "aussi ici."
+            ),
+        }
+
+    def __init__(self, *args, administrateur=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
+
+    def clean_mention_information(self):
+        # Les navigateurs envoient les fins de ligne en « \r\n » : le texte est gardé avec des « \n » seulement.
+        return self.cleaned_data["mention_information"].replace("\r\n", "\n")
+
+    def clean(self):
+        donnees = super().clean()
+        # Page publique : seuls les sites des domaines autorisés (audit du 21 décembre 2026, DRO-03).
+        verifier_liens(self, ["mention_information"], administrateur=self.administrateur)
         return donnees
 
 
@@ -280,8 +422,9 @@ class ModeleEmailForm(forms.ModelForm):
         fields = ["actif", "copie_service", "delai_heures", "sujet", "corps"]
         widgets = {"corps": forms.Textarea(attrs={"rows": 12})}
 
-    def __init__(self, *args, information=False, adresse_service="", **kwargs):
+    def __init__(self, *args, information=False, adresse_service="", administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
         if self.instance.code == ModeleEmail.Code.RAPPEL_SEANCE:
             champ = self.fields["delai_heures"]
             champ.required = True
@@ -301,6 +444,11 @@ class ModeleEmailForm(forms.ModelForm):
             f"Adresse du service : {adresse_service}." if adresse_service
             else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
         )
+
+    def clean(self):
+        donnees = super().clean()
+        verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
+        return donnees
 
 
 class ActivitesChoix(forms.ModelMultipleChoiceField):
@@ -347,8 +495,9 @@ class EmailAutomatiqueForm(forms.ModelForm):
             "actif": "Décochez pour suspendre l’envoi sans perdre le texte.",
         }
 
-    def __init__(self, *args, adresse_service="", **kwargs):
+    def __init__(self, *args, adresse_service="", administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
         deja = self.instance.activites.all() if self.instance.pk else Activite.objects.none()
         self.fields["activites"].queryset = (
             Activite.objects.filter(Q(actif=True) | Q(pk__in=deja))
@@ -413,6 +562,7 @@ class EmailAutomatiqueForm(forms.ModelForm):
                 if inconnus:
                     liste = ", ".join("{" + r + "}" for r in inconnus)
                     self.add_error(champ, f"Repère inconnu : {liste}. Vérifiez l’orthographe (liste ci-dessus).")
+        verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
         return donnees
 
 

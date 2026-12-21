@@ -99,6 +99,12 @@ def changements(seance, debut, fin, lieu, intervenant, capacite):
 @transaction.atomic
 def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
     """Modifie la séance ; renvoie (changements, nombre de personnes prévenues)."""
+    # La liste d'attente peut avancer, et celles des inscrits ailleurs si l'horaire change : les fiches d'abord, puis
+    # la séance (ordre de core/services/inscriptions.py).
+    regles.verrouiller_personnes(
+        seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).values_list("participant", flat=True),
+        [seance], attentes=True,
+    )
     seance = (
         Seance.objects.select_for_update(of=("self",))
         .select_related("activite", "lieu", "intervenant")
@@ -146,6 +152,11 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
 @transaction.atomic
 def annuler(agent, seance, motif=""):
     """Annule la séance, retire toutes les inscriptions (sans absence) et prévient les inscrits."""
+    # Les fiches des personnes de la séance d'abord, puis la séance (ordre de core/services/inscriptions.py).
+    regles.verrouiller_personnes(
+        seance.inscriptions.exclude(statut=Inscription.Statut.RETIRE).values_list("participant", flat=True),
+        attentes=True,
+    )
     seance = Seance.objects.select_for_update(of=("self",)).select_related("activite", "lieu").get(pk=seance.pk)
     if seance.annulee:
         raise ErreurSeance("Cette séance est déjà annulée.")

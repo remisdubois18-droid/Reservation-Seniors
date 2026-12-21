@@ -80,7 +80,7 @@ scripts/              backup.sh, restore.sh, build_release.sh (kit-RESSE-<versio
                       mise-a-jour-automatique.sh, fabriquer-procedure-word.sh (procédure d'exploitation en Word, dossier/),
                       check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh,
                       seniors-fiche-infos.sh (fiche des valeurs propres à Montluçon, dans serveur/ du kit)
-e2e/                  test de bout en bout du pointage hors connexion (Playwright)
+e2e/                  tests de bout en bout : pointage hors connexion, menu sur tablette, contrôle axe de 15 pages (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
 docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
 ```
@@ -90,7 +90,7 @@ docs/                 exigences, architecture, exploitation, utilisateurs, sécu
 | Pour qui | Documents |
 |---|---|
 | Métier et projet | [Exigences, droits et fonctionnement retenu](docs/exigences.md) |
-| Utilisateurs | [Guide de l'agent](docs/utilisateur/guide-agent.md) · [Guide de l'administrateur](docs/utilisateur/guide-administrateur.md) |
+| Utilisateurs | [Guide de l'agent](docs/utilisateur/guide-agent.md) · [Guide de l'animateur](docs/utilisateur/guide-animateur.md) · [Guide de l'administrateur](docs/utilisateur/guide-administrateur.md) · [Guide du DPO](docs/utilisateur/guide-dpo.md) · [Fiche de l'intervenant extérieur](docs/utilisateur/fiche-intervenant.md) (aussi dans l'application, menu Aide) |
 | DSI | [Installation](docs/exploitation/installation.md) · [Mise à jour et retour arrière](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Désinstallation](docs/exploitation/desinstallation.md) · [Tout effacer et réinstaller](docs/exploitation/repartir-de-zero.md) · [Configuration](docs/exploitation/configuration.md) · [Supervision](docs/exploitation/supervision.md) · [Annuaire LDAP](docs/exploitation/annuaire-ldap.md) · [Compte Microsoft](docs/exploitation/connexion-oidc.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
 | Développeurs | [Architecture](docs/architecture.md) · [Guide du développeur](docs/developpement.md) |
@@ -109,7 +109,8 @@ jour) ou `deploy/desinstaller.sh` (tout effacer). Réglages séparés, mêmes no
 
 ## Signaler une faille de sécurité
 
-N'ouvrez pas de ticket public : écrivez à l'auteur et au RSSI de la collectivité.
+N'ouvrez pas de ticket public : voir [SECURITY.md](SECURITY.md). Le contact de sécurité de la mairie est publié par le
+site à l'adresse `/.well-known/security.txt`, une fois renseigné dans « Régler les paramètres ».
 
 ---
 Usage interne.

@@ -1,19 +1,23 @@
-"""Pages transverses : erreurs, santé du service, refus CSRF, page publique « Vos données personnelles »."""
+"""Pages transverses : erreurs, santé du service, refus CSRF, page publique « Vos données personnelles »,
+/.well-known/security.txt."""
 
+import datetime as dt
 import json
 import re
+import unicodedata
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import connection
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
-from core import voir_comme
+from core import aide as aide_pages
+from core import liens, timeutils, voir_comme
 
 
 def sante(request):
@@ -33,17 +37,27 @@ _LIEN = re.compile(
 )
 
 
-def avec_liens(texte):
-    """Texte échappé, avec les adresses e-mail et les sites cliquables."""
+def _site_autorise(site, domaines):
+    trouvees = liens.adresses(site)
+    return len(trouvees) == 1 and trouvees[0][1] is not None and liens.hote_autorise(trouvees[0][1], domaines)
+
+
+def avec_liens(texte, domaines=None):
+    """Texte échappé, avec les adresses e-mail et les sites cliquables. Seuls les sites des domaines autorisés
+    deviennent des liens (audit du 21 décembre 2026, DRO-03) : une autre adresse reste du simple texte."""
+    if domaines is None:
+        domaines = liens.domaines_autorises()
     morceaux, position = [], 0
     for trouve in _LIEN.finditer(texte):
         morceaux.append(escape(texte[position:trouve.start()]))
         if trouve["email"]:
             morceaux.append(format_html('<a href="mailto:{}">{}</a>', trouve["email"], trouve["email"]))
-        else:
+        elif _site_autorise(trouve["site"], domaines):
             site = trouve["site"]
-            adresse = site if site.startswith("http") else f"https://{site}"
+            adresse = site if site.lower().startswith("http") else f"https://{site}"
             morceaux.append(format_html('<a href="{}" rel="noopener">{}</a>', adresse, site))
+        else:
+            morceaux.append(escape(trouve["site"]))
         position = trouve.end()
     morceaux.append(escape(texte[position:]))
     return mark_safe("".join(morceaux))  # noqa: S308 — chaque morceau est échappé ci-dessus
@@ -51,8 +65,9 @@ def avec_liens(texte):
 
 def blocs_mention(texte):
     """Texte de la mention d'information → titres (lignes finissant par « ? ») et paragraphes."""
+    domaines = liens.domaines_autorises()
     return [
-        {"titre": ligne.endswith("?"), "texte": ligne, "html": avec_liens(ligne)}
+        {"titre": ligne.endswith("?"), "texte": ligne, "html": avec_liens(ligne, domaines)}
         for ligne in (brute.strip() for brute in texte.splitlines())
         if ligne
     ]
@@ -60,7 +75,8 @@ def blocs_mention(texte):
 
 def confidentialite(request):
     """Mention d'information des participants (RGPD), sans compte : lien en bas des e-mails et de la page
-    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé dans les paramètres."""
+    d'annulation ; à imprimer pour la remettre à l'adhésion. Texte réglé par le
+    délégué à la protection des données (administration/views.py, texte_information)."""
     from core.models import Parametres
 
     parametres = Parametres.charger()
@@ -68,6 +84,71 @@ def confidentialite(request):
         "service": parametres.nom_service, "blocs": blocs_mention(parametres.mention_information),
         "page_publique": True,
     })
+
+
+def accessibilite(request):
+    """Déclaration d'accessibilité, sans compte : lien en pied de chaque page. État, date, résultats de l'audit,
+    contact et schéma pluriannuel réglés dans les paramètres ; sans audit, l'état est « non conforme »."""
+    from core.models import Parametres
+
+    parametres = Parametres.charger()
+    return render(request, "core/accessibilite.html", {"service": parametres.nom_service, "page_publique": True})
+
+
+def aide(request):
+    """Aide en ligne : un choix de guides, un par profil. Réservée aux agents connectés (l'intergiciel renvoie les
+    autres vers la connexion) ; aucun droit particulier n'est nécessaire : les guides ne contiennent aucune donnée."""
+    request.section = "aide"
+    return render(request, "core/aide.html", {"pages": aide_pages.PAGES, "page": None})
+
+
+def aide_page(request, slug):
+    """Un guide, assemblé à partir des fichiers Markdown du dépôt (core/aide.py)."""
+    page = aide_pages.PAR_SLUG.get(slug)
+    if page is None:
+        raise Http404
+    request.section = "aide"
+    try:
+        contenu, sommaire = aide_pages.rendre(aide_pages.markdown_de_la_page(page))
+    except (OSError, aide_pages.SectionIntrouvable):
+        raise Http404 from None
+    return render(request, "core/aide.html", {"pages": aide_pages.PAGES, "page": page, "contenu": contenu,
+                                              "sommaire": sommaire})
+
+
+def _une_ligne(texte):
+    """Texte sur une seule ligne : tout caractère de contrôle ou séparateur de ligne (y compris U+0085, U+2028,
+    U+2029) devient une espace. Aucun réglage ne peut ainsi ajouter un champ au fichier security.txt."""
+    return "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in texte).strip()
+
+
+def contenu_security_txt(parametres):
+    """Texte de /.well-known/security.txt (RFC 9116), ou None tant que le contact de sécurité ou la date de fin de
+    validité ne sont pas renseignés dans « Régler les paramètres » (rien n'est inventé)."""
+    if not parametres.securite_contact or not parametres.securite_expiration:
+        return None
+    # Fin de validité : le dernier jour réglé à 23 h 59 min 59 s, heure de Paris, écrite en temps universel.
+    fin = timeutils.aware(dt.datetime.combine(parametres.securite_expiration, dt.time(23, 59, 59)))
+    lignes = [
+        f"# Signaler une faille de sécurité de l’application {_une_ligne(parametres.nom_service)}.",
+        f"Contact: mailto:{_une_ligne(parametres.securite_contact)}",
+        f"Expires: {fin.astimezone(dt.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        "Preferred-Languages: fr",
+        f"Canonical: {settings.SENIORS_SITE_URL}/.well-known/security.txt",
+    ]
+    if parametres.securite_delai_reponse:
+        lignes.insert(1, f"# Délai de première réponse : {_une_ligne(parametres.securite_delai_reponse)}")
+    return "\n".join(lignes) + "\n"
+
+
+def security_txt(request):
+    """Contact pour signaler une faille de sécurité (RFC 9116), sans compte. 404 tant qu'il n'est pas renseigné."""
+    from core.models import Parametres
+
+    contenu = contenu_security_txt(Parametres.charger())
+    if contenu is None:
+        raise Http404
+    return HttpResponse(contenu, content_type="text/plain; charset=utf-8")
 
 
 def _page_publique(request, status, **cas):

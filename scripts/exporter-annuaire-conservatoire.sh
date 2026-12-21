@@ -6,27 +6,34 @@
 # 1. Sur le serveur du CONSERVATOIRE, en root (sans sudo : « su - » d'abord) :
 #        bash exporter-annuaire-conservatoire.sh
 #    Écrit, lisibles par root seul :
-#        /root/annuaire-conservatoire.conf      les réglages RESCO_LDAP_* de /etc/resco/resco.env, mot de passe du
-#                                               compte de service compris (sauf --sans-mot-de-passe), et l'adresse IP
-#                                               du contrôleur inscrite dans /etc/hosts (ANNUAIRE_IP)
+#        /root/annuaire-conservatoire.conf      les réglages RESCO_LDAP_* de /etc/resco/resco.env, SANS le mot de
+#                                               passe du compte de service (il se tape sur le serveur d'Activités
+#                                               Seniors), et l'adresse IP du contrôleur inscrite dans /etc/hosts
+#                                               (ANNUAIRE_IP)
 #        /root/annuaire-conservatoire-ca.pem    le certificat de l'autorité de la DSI (s'il y en a un)
 # 2. Copier ces fichiers dans /root/ du serveur d'Activités Seniors (WinSCP, ou scp), puis, là-bas :
 #        ./deploy/regler-annuaire.sh --depuis-conservatoire /root/annuaire-conservatoire.conf
-# 3. EFFACER les fichiers des deux serveurs une fois l'annuaire réglé (ils contiennent le mot de passe) :
+# 3. EFFACER les fichiers des deux serveurs une fois l'annuaire réglé :
 #        rm -f /root/annuaire-conservatoire.conf /root/annuaire-conservatoire-ca.pem
 #
+# Le compte de service repris est celui du conservatoire : la DSI doit créer un compte propre à Activités Seniors
+# (lecture seule, non nominatif), à taper ensuite à la question « Compte de service » (docs/exploitation/
+# annuaire-ldap.md). Aucun mot de passe n'est recopié dans un fichier, sauf demande expresse.
+#
 # Rendevo installé sur le MÊME serveur : inutile, lancer directement ./deploy/regler-annuaire.sh --depuis-conservatoire.
-# Options : --sans-mot-de-passe (le mot de passe sera tapé sur le serveur d'Activités Seniors), --aide.
+# Options : --avec-mot-de-passe (recopie aussi le mot de passe du compte de service dans le fichier : à éviter ; le
+# fichier est alors à effacer sans attendre), --sans-mot-de-passe (le choix par défaut), --aide.
 # =============================================================================
 set -Eeuo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 RESCO_ENV="${RESCO_ENV_FILE:-/etc/resco/resco.env}"
 DOSSIER="${EXPORT_DOSSIER:-/root}"
-AVEC_MOT_DE_PASSE=1
+AVEC_MOT_DE_PASSE=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --sans-mot-de-passe) AVEC_MOT_DE_PASSE=0; shift ;;
+        --avec-mot-de-passe) AVEC_MOT_DE_PASSE=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --aide)" >&2; exit 1 ;;
     esac
@@ -60,7 +67,11 @@ ca_source="$(valeur RESCO_LDAP_CA_FILE)"
 {
     echo "# Réglages de l'annuaire de Rendevo (conservatoire), exportés le $(date '+%d/%m/%Y à %H:%M') depuis $(hostname -f 2>/dev/null || hostname)."
     echo "# À utiliser sur le serveur d'Activités Seniors : ./deploy/regler-annuaire.sh --depuis-conservatoire $CONF"
-    echo "# CONTIENT UN MOT DE PASSE (sauf --sans-mot-de-passe) : à effacer une fois l'annuaire réglé."
+    if [[ "$AVEC_MOT_DE_PASSE" == "1" ]]; then
+        echo "# CONTIENT LE MOT DE PASSE DU COMPTE DE SERVICE (--avec-mot-de-passe) : à effacer dès l'annuaire réglé."
+    else
+        echo "# Sans mot de passe : celui du compte de service se tape sur le serveur d'Activités Seniors."
+    fi
     for nom in RESCO_LDAP_URI RESCO_LDAP_TLS RESCO_LDAP_BIND_DN RESCO_LDAP_BASE_DN \
         RESCO_LDAP_LOGIN_ATTRIBUTE; do
         premiere "$nom"
@@ -78,7 +89,8 @@ echo "Écrit : $CONF$([[ -f "$CA" ]] && echo " et $CA")"
 echo "  Annuaire        : $uri$([[ "$(valeur RESCO_LDAP_TLS)" == non ]] && echo ' (SANS chiffrement, décision de la DSI)')"
 echo "  Adresse IP      : ${ip:-non inscrite dans /etc/hosts (le DNS trouve le contrôleur)}"
 [[ -z "$ip_secours" ]] || echo "  IP du secours   : $ip_secours"
-echo "  Compte service  : $(valeur RESCO_LDAP_BIND_DN), mot de passe $([[ "$AVEC_MOT_DE_PASSE" == "1" ]] && echo 'compris (non affiché)' || echo 'NON compris')"
+echo "  Compte service  : $(valeur RESCO_LDAP_BIND_DN), mot de passe $([[ "$AVEC_MOT_DE_PASSE" == "1" ]] && echo 'compris (non affiché)' || echo 'non compris (à taper sur le serveur d'"'"'Activités Seniors)')"
+echo "  Ce compte est celui du conservatoire : demander à la DSI un compte propre à Activités Seniors."
 echo
 echo "Ensuite : copier ces fichiers dans /root/ du serveur d'Activités Seniors, y lancer"
 echo "  ./deploy/regler-annuaire.sh --depuis-conservatoire $CONF"

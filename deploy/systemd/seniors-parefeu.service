@@ -1,0 +1,29 @@
+# =============================================================================
+# Activités Seniors — pare-feu local de ce serveur (facultatif)
+# Posé, changé ou retiré par ./deploy/regler-ouverture.sh, qui active ce service seulement après confirmation que
+# l'accès d'administration (SSH) marche encore. Règles : /etc/seniors/parefeu.nft (table « inet seniors_parefeu »,
+# à part de celles de la DSI). Voir docs/exploitation/installation.md, « Pare-feu local ».
+# =============================================================================
+[Unit]
+Description=Activités Seniors — pare-feu local
+Documentation=file:///opt/seniors/current/docs/exploitation/installation.md
+ConditionPathExists=/etc/seniors/parefeu.nft
+DefaultDependencies=no
+# Après les règles générales de nftables (/etc/nftables.conf commence souvent par « flush ruleset ») ; rechargé
+# avec elles.
+After=nftables.service local-fs.target
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/seniors/parefeu.nft
+ExecReload=/usr/sbin/nft -f /etc/seniors/parefeu.nft
+ExecStop=-/usr/sbin/nft delete table inet seniors_parefeu
+
+[Install]
+WantedBy=sysinit.target

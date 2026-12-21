@@ -13,6 +13,7 @@ from core import journal, timeutils
 from core.decorators import exige
 from core.journal import C
 from core.models import EmailAutomatique, EnvoiAutomatique, Parametres
+from core.permissions import est_administrateur
 from core.services import emails_automatiques
 
 REGLAGES = ("nom", "moment", "delai", "unite", "destinataires", "portee", "actif", "copie_service")
@@ -40,7 +41,8 @@ def email_automatique(request, uuid=None):
     avant = _etat(instance) if instance else None
     moment_avant, actif_avant = (instance.moment, instance.actif) if instance else (None, False)
     parametres = Parametres.charger()
-    form = EmailAutomatiqueForm(request.POST or None, instance=instance, adresse_service=parametres.adresse_service)
+    form = EmailAutomatiqueForm(request.POST or None, instance=instance, adresse_service=parametres.adresse_service,
+                                administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             email = form.save(commit=False)

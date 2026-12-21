@@ -43,8 +43,13 @@
 #                                                        GUIDE-ADMINISTRATEUR.md), le dossier de projet en Word
 #                                                        (docs/projet/PRJ-RESSE_*_v1.0.docx : conception fonctionnelle,
 #                                                        DAT, guide développeur, guide utilisateur, RGPD, sauvegarde et
-#                                                        restauration) et code-source/ (le code source complet, à
+#                                                        restauration), inventaire-logiciel-CycloneDX.json
+#                                                        (l'inventaire des bibliothèques de l'archive d'installation,
+#                                                        lisible par machine, produit par cyclonedx-py depuis
+#                                                        requirements.txt) et code-source/ (le code source complet, à
 #                                                        conserver).
+#   kit-RESSE-<version>.zip.sha256    l'empreinte SHA-256 du kit, à recopier dans la documentation de livraison (le kit
+#                                     n'est pas signé : c'est cette empreinte, transmise à part, qui l'authentifie).
 #
 # Refuse de construire si l'arbre git a des modifications non validées. La version vient du fichier VERSION. Une même
 # version reconstruite donne les mêmes archives et le même kit (dates figées à celle du dernier commit).
@@ -68,6 +73,9 @@ DOSSIER_PROJET=(
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
 # « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier, et chacun des deux scripts de mise à
 # jour vérifie l'archive avec l'empreinte écrite en lui.
+#
+# Outils du poste (requirements-dev.txt) : cyclonedx-py (inventaire CycloneDX), cherché dans .venv/bin, sinon
+# indiqué par la variable CYCLONEDX_PY.
 # =============================================================================
 set -Eeuo pipefail
 umask 022
@@ -104,6 +112,8 @@ PYEOF
 else
     echo " /!\\ --sans-procedure : le kit n'aura PAS la procédure d'exploitation. Ne le remettez pas à la DSI." >&2
 fi
+CYCLONEDX_PY="${CYCLONEDX_PY:-.venv/bin/cyclonedx-py}"
+[[ -x "$CYCLONEDX_PY" ]] || { echo "cyclonedx-py introuvable ($CYCLONEDX_PY) : .venv/bin/pip install --require-hashes -r requirements-dev.txt" >&2; exit 1; }
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
 export SOURCE_DATE_EPOCH
 
@@ -197,6 +207,31 @@ for doc in "${DOSSIER_PROJET[@]}"; do
     [[ -f "$doc" ]] || { echo "Document du dossier de projet absent : $doc." >&2; exit 1; }
     cp "$doc" "$KIT_DOC/"
 done
+# Inventaire des bibliothèques (CycloneDX, JSON) : exactement celles de requirements.txt, donc des roues de l'archive
+# d'installation, avec leurs empreintes. Reproductible (date du dernier commit, sans numéro tiré au hasard) ; la
+# version validée de requirements.txt (git show), jamais une copie de travail.
+INVENTAIRE="$KIT_DOC/inventaire-logiciel-CycloneDX.json"
+git show HEAD:requirements.txt > "$TRAVAIL/requirements.txt"
+"$CYCLONEDX_PY" requirements --output-reproducible --mc-type application --of JSON -o "$INVENTAIRE.brut" \
+    "$TRAVAIL/requirements.txt"
+python3 -I - "$INVENTAIRE.brut" "$INVENTAIRE" "$VERSION" <<'PYEOF'
+import json
+import sys
+
+source, destination, version = sys.argv[1:4]
+with open(source, encoding="utf-8") as fichier:
+    bom = json.load(fichier)
+# L'application elle-même, sujet de l'inventaire.
+bom.setdefault("metadata", {})["component"] = {
+    "type": "application", "bom-ref": f"activites-seniors@{version}", "name": "Activités Seniors", "version": version,
+}
+if not bom.get("components"):
+    sys.exit("Inventaire CycloneDX vide.")
+with open(destination, "w", encoding="utf-8") as fichier:
+    json.dump(bom, fichier, ensure_ascii=False, indent=2, sort_keys=True)
+    fichier.write("\n")
+PYEOF
+rm -f "$INVENTAIRE.brut"
 cat > "$KIT_DOSSIER/LISEZMOI.txt" <<EOF
 Activités Seniors $VERSION : le kit complet
 ==========================================
@@ -247,6 +282,9 @@ Le kit est rangé en deux parties :
                     la fiche du registre RGPD et les éléments pour le DPO
     PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx
                     la sauvegarde, la restauration et la reprise après incident
+    inventaire-logiciel-CycloneDX.json
+                    l'inventaire des bibliothèques de l'application (format CycloneDX, lisible par machine), avec
+                    leurs versions et empreintes
     code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
@@ -305,4 +343,5 @@ echo "Code source complet    : dist/$SOURCE_NOM.tar.gz ($(du -h "dist/$SOURCE_NO
 echo "Kit à remettre         : dist/$KIT ($(du -h "dist/$KIT" | cut -f1)) — il contient tout, rien d'autre à envoyer."
 echo "Contenu du kit         : $(python3 -I -c 'import sys, zipfile; print(", ".join(n.split("/", 1)[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if not n.endswith("/")))' "dist/$KIT")"
 cat dist/SHA256SUMS
-echo "Empreinte du kit, pour mémoire : $(sha256sum "dist/$KIT" | cut -c1-64)"
+(cd dist && sha256sum "$KIT" > "$KIT.sha256")
+echo "Empreinte du kit (dist/$KIT.sha256), à recopier dans la documentation de livraison : $(cut -c1-64 "dist/$KIT.sha256")"

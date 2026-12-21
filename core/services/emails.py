@@ -8,7 +8,8 @@
 - E-mails de service (confirmation d'inscription, rappel avant la séance) : envoyés seulement s'ils sont activés et
   si la personne a une adresse ; ils contiennent son lien personnel d'annulation (`core/services/annulation.py`).
 - L'envoi réel est fait par la commande `envoyer_emails` (timer systemd chaque minute), qui prépare aussi les
-  rappels dus.
+  rappels dus. Les e-mails aux collègues (mot de passe, invitation, avis au DPO) passent par la même file :
+  `core/services/emails_agents.py`.
 """
 
 import datetime as dt
@@ -26,14 +27,15 @@ from django.urls import reverse
 from core import journal, timeutils
 from core.journal import C
 from core.models import AContacter, EmailEnFile, Inscription, ModeleEmail, Parametres, Participant, Seance
+from core.services import emails_agents
 
 logger = logging.getLogger("seniors.emails")
 
 Code = ModeleEmail.Code
 
 REPERES = (
-    "prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "changements", "motif", "seances",
-    "annulation",
+    "prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "telephone_service", "changements",
+    "motif", "seances", "annulation",
 )
 AIDE_REPERES = {
     "prenom": "prénom de la personne",
@@ -44,6 +46,7 @@ AIDE_REPERES = {
     "heure_fin": "heure de fin",
     "lieu": "lieu de la séance, avec son site et l’adresse du site",
     "service": "nom du service",
+    "telephone_service": "téléphone du service (Régler les paramètres ; vide s’il n’est pas renseigné)",
     "changements": "ce qui a changé (modification de séance)",
     "motif": "motif de l’annulation",
     "seances": "liste des séances de l’inscription (une ligne par séance)",
@@ -124,9 +127,26 @@ def phrase_annulation(participant, parametres):
     return f"Vous ne pourrez pas venir ? Merci de prévenir le {parametres.nom_service} au plus vite."
 
 
+def coordonnees_service(parametres):
+    """Lignes « pour nous joindre » des e-mails : seulement ce qui est renseigné dans les paramètres."""
+    lignes = []
+    if parametres.telephone_service:
+        lignes.append(f"Téléphone : {parametres.telephone_service}")
+    if parametres.horaires_service:
+        lignes.append(f"Horaires : {parametres.horaires_service}")
+    if parametres.adresse_postale_service:
+        lignes.append("Adresse : " + ", ".join(
+            ligne.strip() for ligne in parametres.adresse_postale_service.splitlines() if ligne.strip()
+        ))
+    return f"Pour joindre le {parametres.nom_service} :\n" + "\n".join(lignes) if lignes else ""
+
+
 def pied_donnees():
-    """Fin de chaque e-mail aux participants : lien vers la mention d'information (RGPD), page sans compte."""
-    return f"\n\n—\nVos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}"
+    """Fin de chaque e-mail aux participants : coordonnées du service (si elles sont renseignées) et lien vers la
+    mention d'information (RGPD), page sans compte."""
+    contact = coordonnees_service(Parametres.charger())
+    return (f"\n\n—\n{contact + chr(10) if contact else ''}"
+            f"Vos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}")
 
 
 # La copie au service ne reproduit pas le lien personnel : quiconque lit la boîte du service pourrait sinon annuler
@@ -158,6 +178,7 @@ def valeurs(participant, seance, modele=None, **extra):
         "heure_fin": timeutils.heure_courte(seance.heure_fin),
         "lieu": seance.lieu_complet,
         "service": parametres.nom_service,
+        "telephone_service": parametres.telephone_service,
         "changements": "",
         "motif": "",
         "seances": ligne_seance(seance),
@@ -360,6 +381,8 @@ def _libelle(code):
 def _encore_utile(message):
     from core.services import emails_automatiques
 
+    if emails_agents.est_pour_agent(message.code):
+        return emails_agents.encore_utile(message)
     if message.code == Code.RAPPEL_SEANCE:
         return rappel_encore_utile(message)
     if emails_automatiques.est_automatique(message.code):
@@ -387,7 +410,8 @@ def envoyer_file(limite=100):
                 continue
             courriel = EmailMessage(
                 subject=message.sujet,
-                body=message.corps,
+                # E-mail à un collègue : lien personnel fabriqué à l'instant, jamais enregistré.
+                body=emails_agents.corps_a_envoyer(message),
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 to=[message.destinataire],
                 cc=[message.copie] if message.copie else [],
@@ -412,6 +436,12 @@ def envoyer_file(limite=100):
                                       f"({_libelle(message.code)}) : vérifier l’adresse du service"
                                       + (" (la personne a reçu son e-mail)" if recu else ""),
                                       participant=message.participant)
+                    elif emails_agents.est_pour_agent(message.code):
+                        journal.noter(None, C.EMAIL, "email_agent_non_envoye",
+                                      f"E-mail « {message.sujet} » non remis après {message.tentatives} tentatives "
+                                      f"({_libelle(message.code)}) : "
+                                      f"{explication_erreur(message.derniere_erreur)[1]}",
+                                      cible_agent=message.agent)
                     elif message.code == "rappel_renouvellement":
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "
@@ -453,8 +483,8 @@ _EXPLICATIONS = (
     (("SMTPDataError",), AUTRE, "message refusé par la messagerie"),
 )
 LIBELLES_CODE = {**dict(Code.choices), "lien_pointage": "Lien de pointage (intervenant extérieur)",
-                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)"}
-_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage)/\S*")
+                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)", **emails_agents.LIBELLES}
+_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage|connexion/mot-de-passe)/\S*")
 
 
 def resume_erreur(erreur):
@@ -510,6 +540,7 @@ def peut_etre_renvoye(message):
 
         if not emails_automatiques.apres_la_seance(message.code):
             return False
+    # E-mails aux collègues : jamais renvoyés d'ici (« Renvoyer le lien d'accès » sur la fiche du collègue).
     return message.participant_id is not None or message.est_copie or message.code == "lien_pointage"
 
 
@@ -556,6 +587,11 @@ def signaler_non_recu(par, message):
         journal.noter(par, C.EMAIL, "email_non_recu", f"E-mail signalé non reçu : « {message.sujet} »",
                       participant=message.participant, seance=message.seance)
     return ligne
+
+
+def messagerie_en_panne():
+    """Vrai si des e-mails attendent une nouvelle tentative : la messagerie a refusé ou n'a pas répondu."""
+    return EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER, tentatives__gte=1).exists()
 
 
 def etat_envoi():

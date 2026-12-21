@@ -37,13 +37,14 @@ _NOM = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 UNITES = {
     "seniors": (
         "le site ne fonctionne plus",
-        "Le site Activités Seniors s’est arrêté et n’a pas pu redémarrer seul (plusieurs essais de suite).",
-        "systemctl restart seniors, puis journalctl -u seniors -n 100 --no-pager",
+        "Le site Activités Seniors s’est arrêté et n’a pas pu redémarrer seul (10 essais de suite) : il reste arrêté.",
+        "systemctl reset-failed seniors && systemctl restart seniors, puis journalctl -u seniors -n 100 --no-pager",
     ),
     "seniors-emails": (
         "des e-mails ne partent pas",
         "L’envoi des e-mails a échoué : un e-mail a été abandonné après toutes ses tentatives (la personne est dans "
-        "« Voir les personnes à contacter »), ou les rappels n’ont pas pu être préparés.",
+        "« Voir les personnes à contacter »), ou les rappels n’ont pas pu être préparés, ou la base de données ne "
+        "répond pas (alors le site ne marche pas non plus).",
         "journalctl -u seniors-emails -n 50 --no-pager, puis le diagnostic de la messagerie : "
         "bash scripts/tester-email.sh <une adresse de test>",
     ),
