@@ -34,10 +34,13 @@ Statut = Inscription.Statut
 class Refus(Exception):
     """Inscription ou retrait impossible ; `message` est affiché tel quel à l'agent."""
 
-    def __init__(self, code, message):
+    def __init__(self, code, message, activite_id=None, message_ailleurs=None):
         super().__init__(message)
         self.code = code
         self.message = message
+        # Conflit d'horaire : l'activité en conflit, et le message qui ne la nomme pas (message_pour).
+        self.activite_id = activite_id
+        self.message_ailleurs = message_ailleurs
 
 
 MESSAGES = {
@@ -51,10 +54,19 @@ MESSAGES = {
     "deja_inscrit": "Cette personne est déjà {statut} pour cette séance.",
     "conflit": "Cette personne est déjà inscrite à « {activite} » sur le même créneau ({horaire}).",
 }
+CONFLIT_AILLEURS = "Cette personne est déjà inscrite à une autre activité sur le même créneau ({horaire})."
 
 
 def refus(code, **valeurs):
     return Refus(code, MESSAGES[code].format(**valeurs))
+
+
+def message_pour(erreur, droits):
+    """Message du refus pour cet agent : un conflit d'horaire avec une activité qu'il ne peut pas lire ne la nomme
+    pas (audit du 21 décembre 2026, DRO-05)."""
+    if erreur.activite_id is not None and erreur.activite_id not in droits.activites_lisibles:
+        return erreur.message_ailleurs
+    return erreur.message
 
 
 # --- Comptes de places ------------------------------------------------------------------------------
@@ -179,7 +191,8 @@ def motif_inegibilite(participant, seance):
     autre = conflit_horaire(participant, seance)
     if autre is not None:
         horaire = f"{autre.date:%d/%m} {timeutils.heure_courte(autre.heure_debut)}"
-        return refus("conflit", activite=autre.activite.nom, horaire=horaire)
+        return Refus("conflit", MESSAGES["conflit"].format(activite=autre.activite.nom, horaire=horaire),
+                     activite_id=autre.activite_id, message_ailleurs=CONFLIT_AILLEURS.format(horaire=horaire))
     return None
 
 
@@ -260,6 +273,7 @@ class LignePrevision:
     seance: Seance
     issue: str  # inscrit, en_attente, a_confirmer, conflit, impossible, deja
     message: str = ""
+    refus: object = None  # le Refus, pour message_pour
 
     @property
     def possible(self):
@@ -295,7 +309,7 @@ def prevoir_serie(participant, seance, date_fin):
             verifier_inscription_possible(participant, s)
         except Refus as erreur:
             issue = {"conflit": "conflit", "deja_inscrit": "deja"}.get(erreur.code, "impossible")
-            lignes.append(LignePrevision(s, issue, erreur.message))
+            lignes.append(LignePrevision(s, issue, erreur.message, erreur))
             continue
         if a_confirmer:
             lignes.append(LignePrevision(s, Statut.A_CONFIRMER))
@@ -320,7 +334,7 @@ def inscrire_serie(agent, participant, seance, date_fin):
             inscription = inscrire(agent, participant, s, serie=serie, confirmation=False)
         except Refus as erreur:
             issue = {"conflit": "conflit", "deja_inscrit": "deja"}.get(erreur.code, "impossible")
-            lignes.append(LignePrevision(s, issue, erreur.message))
+            lignes.append(LignePrevision(s, issue, erreur.message, erreur))
         else:
             creees.append(inscription)
             lignes.append(LignePrevision(s, inscription.statut))

@@ -163,22 +163,6 @@ def _activites_lisibles(droits):
     return droits.activites_lisibles if droits.actif else set()
 
 
-def dans_ses_secteurs(participant, droits, reference=None):
-    """La personne a, sur la période, une absence comptée ou une inscription « à confirmer » sur une activité que
-    l'agent peut lire (c'est-à-dire qu'elle figure dans sa liste des absences répétées)."""
-    debut, fin = periode(reference)
-    lisibles = _activites_lisibles(droits)
-    return (
-        _pointages_absents(debut, fin).filter(participant=participant, feuille__seance__activite_id__in=lisibles)
-        .exists()
-        or _retraits_non_justifies(debut, fin).filter(participant=participant, seance__activite_id__in=lisibles)
-        .exists()
-        or Inscription.objects.filter(
-            participant=participant, statut=Inscription.Statut.A_CONFIRMER, seance__activite_id__in=lisibles
-        ).exists()
-    )
-
-
 def detail(participant, reference=None, droits=None, activites=None):
     """Dates et activités des absences comptées (bouton « Voir le détail »). Avec `droits`, seulement celles des
     activités que l'agent peut lire (DRO-05) ; `activites` limite aussi aux activités de l'animateur (RGP-10)."""

@@ -102,3 +102,24 @@ class Dro05EcranInscription(TestAvecHeure):
         page = client.get(f"/activites/seance/{seance.uuid}/inscrire/{personne.uuid}/").content.decode()
         self.assertIn("Gym du site A", page)
         self.assertNotIn("Chorale du site B", page)
+
+    def test_dro05_conflit_d_horaire_ne_nomme_pas_une_activite_d_un_autre_site(self):
+        gym_a = creer_activite("Gym du site A", ens=ensemble(SITE_A))
+        chant_b = creer_activite("Chorale du site B", ens=ensemble(SITE_B))
+        personne = creer_participant(nom="Durand")
+        inscrire_direct(personne, creer_seance(chant_b, date=dt.date(2026, 11, 24)))
+        seance = creer_seance(gym_a, date=dt.date(2026, 11, 24))
+        adresse = f"/activites/seance/{seance.uuid}/inscrire/{personne.uuid}/"
+        limite = limite_au_site(creer_agent("gestionnaire"), SITE_A)
+        client = Client()
+        connecter(client, limite)
+        page = client.get(adresse).content.decode()
+        self.assertIn("déjà inscrite à une autre activité sur le même créneau", page)
+        self.assertNotIn("Chorale du site B", page)
+        # Récapitulatif « chaque semaine » : même message.
+        recap = client.post(adresse, {"chaque_semaine": "on", "jusqu_au": "2026-12-01"}).content.decode()
+        self.assertNotIn("Chorale du site B", recap)
+        # Qui voit les deux sites lit toujours le nom de l'activité.
+        tout = Client()
+        connecter(tout, creer_agent("gestionnaire"))
+        self.assertIn("Chorale du site B", tout.get(adresse).content.decode())

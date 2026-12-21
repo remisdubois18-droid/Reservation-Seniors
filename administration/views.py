@@ -607,7 +607,8 @@ def texte_information(request):
                     # L'ancienne adresse est prévenue aussi : un changement qu'elle n'attendait pas se voit.
                     textes_emails.prevenir(
                         request, "Adresse e-mail du délégué à la protection des données modifiée",
-                        sujet_avant=adresse_avant or "(aucune)", sujet_apres=instance.adresse_dpo or "(aucune)",
+                        lignes=[f"Adresse avant : {adresse_avant or '(aucune)'}",
+                                f"Adresse maintenant : {instance.adresse_dpo or '(aucune)'}"],
                         ou="Administration, Texte « Vos données personnelles »", en_plus=[adresse_avant],
                     )
         messages.success(request, "Texte enregistré.")
@@ -666,13 +667,14 @@ def email(request, code):
         texte_change = (avant["sujet"], avant["corps"]) != (objet.sujet, objet.corps)
         if texte_change:
             objet.modifie_par = request.user
-        objet.save()
         nom = instance.get_code_display()
-        if reglages:
-            journal.noter(request, C.PARAMETRES, "reglage_email_modifie", f"Réglages de l’e-mail « {nom} » modifiés",
-                          details=reglages)
-        if texte_change:
-            _noter_texte_email(request, nom, avant["sujet"], avant["corps"], objet.sujet, objet.corps)
+        with transaction.atomic():
+            objet.save()
+            if reglages:
+                journal.noter(request, C.PARAMETRES, "reglage_email_modifie",
+                              f"Réglages de l’e-mail « {nom} » modifiés", details=reglages)
+            if texte_change:
+                _noter_texte_email(request, nom, avant["sujet"], avant["corps"], objet.sujet, objet.corps)
         messages.success(request, f"E-mail « {nom} » enregistré.")
         return redirect("administration:emails")
     return render(request, "administration/email.html", {

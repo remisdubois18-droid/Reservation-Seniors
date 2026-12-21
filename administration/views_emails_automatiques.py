@@ -114,6 +114,8 @@ def email_automatique_supprimer(request, uuid):
                       details={"quand": emails_automatiques.quand(email),
                                "activites": emails_automatiques.activites_concernees(email),
                                **textes_emails.details_texte(email.sujet, email.corps, None, None)})
+        textes_emails.prevenir(request, f"E-mail « {nom} » supprimé", sujet_avant=email.sujet,
+                               texte_avant=email.corps, ou="Administration, Régler les e-mails")
         email.delete()
     messages.success(request, f"E-mail « {nom} » supprimé. Ceux déjà partis restent visibles dans le suivi des "
                               "e-mails.")
