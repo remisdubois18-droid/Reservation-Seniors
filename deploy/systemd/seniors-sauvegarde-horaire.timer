@@ -1,0 +1,13 @@
+# Activités Seniors — copie de sécurité de la base toutes les heures, pendant les heures d'ouverture.
+# Désactivée par défaut. Activation, heures et jours : ./deploy/regler-sauvegarde.sh (réglage gardé dans
+# /etc/systemd/system/seniors-sauvegarde-horaire.timer.d/plage.conf).
+[Unit]
+Description=Activités Seniors — copie de la base toutes les heures (journée)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08..18:05:00
+RandomizedDelaySec=2min
+Unit=seniors-sauvegarde-horaire.service
+
+[Install]
+WantedBy=timers.target
