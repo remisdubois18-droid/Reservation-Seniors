@@ -13,6 +13,7 @@
 # SENIORS_NGINX_CONNEXIONS dans seniors.env), l'emplacement du lien de mot de passe hors journal, les délais de
 # réception courts, l'en-tête HSTS des réponses de nginx et la version cachée sur le port 80 y sont ajoutés ou réglés ;
 # ancien site gardé à côté. Visites sans le nom du site refusées (deploy/nginx/seniors-noms-inconnus.conf).
+# Connexion par l'annuaire sans chiffrement réglée sans date de fin : date fixée à 90 jours et annoncée (AUT-07).
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -22,6 +23,8 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 # shellcheck source=scripts/lib/commun.sh
 . "$SOURCE/scripts/lib/commun.sh"
+# shellcheck source=scripts/lib/reponses.sh
+. "$SOURCE/scripts/lib/reponses.sh"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -109,6 +112,7 @@ ETAPE="mise en service de la version $NOUVELLE_VERSION"
 UNITES_NOUVELLES=1
 installer_unites_et_commandes "$SOURCE"
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
+borner_annuaire_en_clair "$SENIORS_ENV_FICHIER"
 activer_version "$CIBLE"
 # Une version qui ne démarre pas (restart en échec) suit le même retour automatique qu'une version qui ne répond pas.
 if systemctl restart seniors.service && controle_sante; then

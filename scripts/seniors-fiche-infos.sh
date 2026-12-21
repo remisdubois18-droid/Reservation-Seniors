@@ -124,13 +124,17 @@ base_val() { sed -n "s/^$1=//p" <<<"$BASE_INFOS" | head -n 1; }
         hote="${hote%%[:/ ,]*}"
         ligne "Adresse IPv4 fixe de ce contrôleur" \
             "$(awk -v n="${hote,,}" '$1 !~ /^#/ && tolower($2) == n { print $1; exit }' /etc/hosts)"
-        if [[ "$(env_val SENIORS_LDAP_TLS)" == "non" || "$adresse" == ldap://* ]]; then
-            ligne "Connexion sans chiffrement décidée par la DSI" "oui (date et nom de la personne : à compléter)"
-            ligne "Fichier de l'autorité de certification" "sans objet (connexion sans chiffrement)"
-        else
-            ligne "Connexion sans chiffrement décidée par la DSI" "non"
-            ligne "Fichier de l'autorité de certification" "$(env_val SENIORS_LDAP_CA_FILE)"
-        fi
+        case "$(env_val SENIORS_LDAP_TLS | tr '[:upper:]' '[:lower:]')" in
+            non)
+                ligne "Connexion sans chiffrement décidée par la DSI, jusqu'au" "$(env_val SENIORS_LDAP_EN_CLAIR_JUSQUAU)"
+                ligne "Fichier de l'autorité de certification" "sans objet (connexion sans chiffrement)" ;;
+            starttls)
+                ligne "Chiffrement de la connexion" "StartTLS (certificat vérifié)"
+                ligne "Fichier de l'autorité de certification" "$(env_val SENIORS_LDAP_CA_FILE)" ;;
+            *)
+                ligne "Chiffrement de la connexion" "LDAPS (certificat vérifié)"
+                ligne "Fichier de l'autorité de certification" "$(env_val SENIORS_LDAP_CA_FILE)" ;;
+        esac
         ligne "Compte de service en lecture seule" "$(env_val SENIORS_LDAP_BIND_DN)"
         ligne "Unité d'organisation (base de recherche) des agents" "$(env_val SENIORS_LDAP_BASE_DN)"
         ligne "Filtre de recherche des agents (groupe d'admission compris)" "$(env_val SENIORS_LDAP_USER_FILTER)"

@@ -22,11 +22,14 @@ SENIORS_REPONSES="/root/seniors-installation.conf"
 # LDAP_… : annuaire de la collectivité (vide = pas de connexion par l'annuaire). LDAP_SECOURS : second serveur,
 # essayé quand le premier ne répond pas (« nom:port » s'il écoute sur un autre port). LDAP_GROUPE : nom complet du groupe
 # des agents autorisés ; LDAP_FILTRE : filtre écrit à la main par la DSI, gardé tel quel (vide en général) ;
-# LDAP_TEST : adresse d'un agent cherchée lors de l'essai de connexion. LDAP_SANS_CHIFFREMENT=oui : liaison en clair
-# (ldap://, SENIORS_LDAP_TLS=non), seulement sur décision de la DSI. LDAP_IP, LDAP_SECOURS_IP : adresses IPv4 des
-# serveurs, inscrites dans /etc/hosts (vide = le DNS les trouve).
+# LDAP_TEST : adresse d'un agent cherchée lors de l'essai de connexion. LDAP_STARTTLS=oui : liaison chiffrée par
+# StartTLS (ldap://, port 389, SENIORS_LDAP_TLS=starttls, certificat vérifié). LDAP_SANS_CHIFFREMENT=oui : liaison en
+# clair (ldap://, SENIORS_LDAP_TLS=non), seulement sur décision de la DSI et jusqu'à LDAP_EN_CLAIR_JUSQUAU (AAAA-MM-JJ,
+# trois mois au plus). LDAP_IP, LDAP_SECOURS_IP : adresses IPv4 des serveurs, inscrites dans /etc/hosts (vide = le DNS
+# les trouve).
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
-    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_SANS_CHIFFREMENT LDAP_IP LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
+    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_STARTTLS LDAP_SANS_CHIFFREMENT LDAP_EN_CLAIR_JUSQUAU LDAP_IP
+    LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
     LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
     ADMIN_EMAIL ADMIN_NOM RELAIS RELAIS_LIAISON CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
 # Réponses qui désignent une personne : lues (fichier modèle rempli pour --oui) mais jamais écrites dans le fichier
@@ -35,7 +38,7 @@ REPONSES_PERSONNELLES=(ADMIN_EMAIL ADMIN_NOM LDAP_TEST)
 # Réglages de seniors.env repris par les questions (jamais recopiés comme « supplémentaires »).
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
 SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_TLS \
-SENIORS_LDAP_BIND_DN SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
+SENIORS_LDAP_EN_CLAIR_JUSQUAU SENIORS_LDAP_BIND_DN SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
 
 est_secret() {
     # est_secret NOM : vrai pour une clé ou un mot de passe (jamais écrit dans le fichier des réponses).
@@ -94,6 +97,22 @@ regler() {
     rm -f "$fichier.tmp"
 }
 
+borner_annuaire_en_clair() {
+    # borner_annuaire_en_clair FICHIER : mise à jour d'une installation dont la connexion par l'annuaire passe sans
+    # chiffrement, réglée par une version d'avant (audit du 21 décembre 2026, AUT-07). La date de fin, désormais
+    # obligatoire, manque : elle est fixée à 90 jours, pour que les agents puissent encore se connecter après la mise
+    # à jour, et annoncée. Rien ne change si une date est déjà là ou si la liaison est chiffrée.
+    local fichier="$1" fin
+    [[ -f "$fichier" && -n "$(valeur_dans "$fichier" SENIORS_LDAP_URI)" ]] || return 0
+    [[ "$(valeur_dans "$fichier" SENIORS_LDAP_TLS | tr '[:upper:]' '[:lower:]')" == non ]] || return 0
+    [[ -z "$(valeur_dans "$fichier" SENIORS_LDAP_EN_CLAIR_JUSQUAU)" ]] || return 0
+    fin="$(date -d '+90 days' +%F)"
+    regler "$fichier" SENIORS_LDAP_EN_CLAIR_JUSQUAU "$fin"
+    attention "Connexion par l'annuaire SANS chiffrement : elle est désormais limitée dans le temps. Date de fin fixée" \
+        "au $(jour_francais "$fin") ; ce jour-là au soir, elle sera coupée. D'ici là, passez en StartTLS (port 389," \
+        "certificat vérifié) ou en LDAPS avec la DSI : ./deploy/regler-annuaire.sh (docs/exploitation/annuaire-ldap.md)."
+}
+
 lire_reponses() {
     # lire_reponses FICHIER : charge les réponses dans les variables R_<CLÉ> et les réglages supplémentaires
     # dans le tableau R_SUPPLEMENTAIRES (« SENIORS_…=valeur »).
@@ -140,13 +159,17 @@ reponses_annuaire() {
     local -a uris=()
     R_LDAP_SERVEUR="" R_LDAP_SECOURS="" R_LDAP_PORT="" R_LDAP_CERTIFICAT="" R_LDAP_COMPTE="" R_LDAP_BASE=""
     R_LDAP_GROUPE="" R_LDAP_FILTRE="" R_LDAP_ATTRIBUT="" R_LDAP_SANS_CHIFFREMENT="" R_LDAP_IP="" R_LDAP_SECOURS_IP=""
+    R_LDAP_STARTTLS="" R_LDAP_EN_CLAIR_JUSQUAU=""
     uri="$(valeur_dans "$fichier" SENIORS_LDAP_URI)"
     read -r -a uris <<< "${uri//,/ }"
     [[ ${#uris[@]} -gt 0 ]] || return 0
-    if [[ "$(valeur_dans "$fichier" SENIORS_LDAP_TLS | tr '[:upper:]' '[:lower:]')" == non ]]; then
-        R_LDAP_SANS_CHIFFREMENT=oui
-        defaut=389
-    fi
+    case "$(valeur_dans "$fichier" SENIORS_LDAP_TLS | tr '[:upper:]' '[:lower:]')" in
+        non)
+            R_LDAP_SANS_CHIFFREMENT=oui
+            R_LDAP_EN_CLAIR_JUSQUAU="$(valeur_dans "$fichier" SENIORS_LDAP_EN_CLAIR_JUSQUAU)"
+            defaut=389 ;;
+        starttls) R_LDAP_STARTTLS=oui; defaut=389 ;;
+    esac
     if hote_port="$(decouper_serveur_annuaire "${uris[0]}")"; then
         R_LDAP_SERVEUR="${hote_port% *}"
         R_LDAP_PORT="${hote_port#* }"
@@ -271,19 +294,17 @@ reponses_depuis_conservatoire() {
     if (( ${#uris[@]} > 2 )); then
         attention "Rendevo déclare ${#uris[@]} serveurs d'annuaire : seuls les deux premiers sont repris."
     fi
-    R_LDAP_SANS_CHIFFREMENT=""
+    R_LDAP_SANS_CHIFFREMENT="" R_LDAP_STARTTLS="" R_LDAP_EN_CLAIR_JUSQUAU=""
     if [[ "$(valeur_dans "$fichier" RESCO_LDAP_TLS | tr '[:upper:]' '[:lower:]')" == non ]]; then
+        # Date de fin de la liaison en clair (AUT-07) : propre à cette application, demandée à l'installation.
         R_LDAP_SANS_CHIFFREMENT=oui
+    elif [[ "$(schema_annuaire "$uri")" == ldap ]]; then
+        # Rendevo en ldap:// avec chiffrement = StartTLS, repris tel quel (certificat vérifié de la même façon).
+        R_LDAP_STARTTLS=oui
     fi
     R_LDAP_PORT="${hote_port#* }"
     if [[ -z "$R_LDAP_PORT" ]]; then
         if [[ "$(schema_annuaire "$uri")" == ldap ]]; then R_LDAP_PORT=389; else R_LDAP_PORT=636; fi
-    fi
-    if [[ "$(schema_annuaire "$uri")" == ldap && -z "$R_LDAP_SANS_CHIFFREMENT" ]]; then
-        # Rendevo en ldap:// avec chiffrement = StartTLS, que cette application ne fait pas : LDAPS (636) proposé.
-        attention "Rendevo se connecte en ldap:// avec StartTLS ; ici, la liaison chiffrée passe par LDAPS : port 636" \
-            "proposé (à confirmer avec la DSI)."
-        R_LDAP_PORT=636
     fi
     R_LDAP_CERTIFICAT=""
     [[ -n "$R_LDAP_SANS_CHIFFREMENT" ]] || R_LDAP_CERTIFICAT="$(valeur_dans "$fichier" RESCO_LDAP_CA_FILE)"

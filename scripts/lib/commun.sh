@@ -791,10 +791,11 @@ schema_annuaire() {
 }
 
 uri_annuaire() {
-    # uri_annuaire SERVEUR PORT [SECOURS] [SANS_CHIFFREMENT] : valeur de SENIORS_LDAP_URI, une adresse par serveur,
+    # uri_annuaire SERVEUR PORT [SECOURS] [LDAP] : valeur de SENIORS_LDAP_URI, une adresse par serveur,
     # séparées par une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de
-    # secours, suivi de « :port » s'il n'écoute pas sur le même port que le premier. SANS_CHIFFREMENT=oui (décision
-    # de la DSI, SENIORS_LDAP_TLS=non) : adresses ldap://, port 389 par défaut.
+    # secours, suivi de « :port » s'il n'écoute pas sur le même port que le premier. LDAP=oui (StartTLS,
+    # SENIORS_LDAP_TLS=starttls, ou liaison en clair décidée par la DSI, SENIORS_LDAP_TLS=non) : adresses ldap://, port
+    # 389 par défaut.
     local schema=ldaps defaut=636 port uri hote_port
     if [[ "${4:-}" == oui ]]; then schema=ldap; defaut=389; fi
     port="${2:-$defaut}"
@@ -804,6 +805,20 @@ uri_annuaire() {
         if [[ -n "${hote_port#* }" ]]; then uri+="${hote_port#* }"; else uri+="$port"; fi
     fi
     printf '%s\n' "$uri"
+}
+
+date_fin_en_clair_valide() {
+    # date_fin_en_clair_valide TEXTE : date AAAA-MM-JJ entre aujourd'hui et 92 jours plus tard (fin de la liaison en
+    # clair avec l'annuaire, AUT-07 ; même règle que accounts/directory.py).
+    local fin
+    [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+    fin="$(date -d "$1" +%F 2>/dev/null)" && [[ "$fin" == "$1" ]] || return 1
+    [[ ! "$fin" < "$(date +%F)" && ! "$fin" > "$(date -d '+92 days' +%F)" ]]
+}
+
+jour_francais() {
+    # jour_francais AAAA-MM-JJ : JJ/MM/AAAA.
+    printf '%s\n' "${1:8:2}/${1:5:2}/${1:0:4}"
 }
 
 est_adresse_ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }

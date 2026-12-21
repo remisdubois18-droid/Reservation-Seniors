@@ -251,9 +251,12 @@ else:
 # ou plusieurs séparés par des espaces (les suivants servent de secours, dans l'ordre).
 SENIORS_LDAP_URI = env("SENIORS_LDAP_URI", "")
 SENIORS_LDAP_CA_FILE = env("SENIORS_LDAP_CA_FILE", "")
-# Vide (ou « oui ») : liaison chiffrée obligatoire (ldaps://). « non » : liaison EN CLAIR vers des adresses ldap://,
-# seulement sur décision de la DSI (mots de passe en clair sur le réseau) : docs/exploitation/annuaire-ldap.md.
+# Vide (ou « oui ») : LDAPS (adresses ldaps://). « starttls » : StartTLS (adresses ldap://, port 389), certificat
+# vérifié aussi. « non » : liaison EN CLAIR vers des adresses ldap://, seulement sur décision de la DSI (mots de passe
+# en clair sur le réseau) et jusqu'à SENIORS_LDAP_EN_CLAIR_JUSQUAU (AAAA-MM-JJ, trois mois au plus ; obligatoire) :
+# docs/exploitation/annuaire-ldap.md.
 SENIORS_LDAP_TLS = env("SENIORS_LDAP_TLS", "")
+SENIORS_LDAP_EN_CLAIR_JUSQUAU = env("SENIORS_LDAP_EN_CLAIR_JUSQUAU", "")
 SENIORS_LDAP_BIND_DN = env("SENIORS_LDAP_BIND_DN", "")
 SENIORS_LDAP_BIND_PASSWORD = env("SENIORS_LDAP_BIND_PASSWORD", "")
 SENIORS_LDAP_BASE_DN = env("SENIORS_LDAP_BASE_DN", "")

@@ -46,13 +46,13 @@ class Connexion(TestCase):
 
     def test_mauvais_mot_de_passe(self):
         reponse = self._mot_de_passe("faux")
-        self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect")
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
         self.agent.refresh_from_db()
         self.assertEqual(self.agent.echecs_connexion, 1)
 
     def test_compte_inconnu_meme_message(self):
         reponse = self._mot_de_passe(email="inconnu@exemple.fr")
-        self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect")
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
 
     def test_verrouillage_progressif_apres_5_echecs(self):
         for _ in range(5):
@@ -60,7 +60,9 @@ class Connexion(TestCase):
         self.agent.refresh_from_db()
         self.assertIsNotNone(self.agent.verrouille_jusqua)
         reponse = self._mot_de_passe()  # même le bon mot de passe est refusé pendant la suspension
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        # Même message qu'un mauvais mot de passe : la page ne dit pas que ce compte existe (AUT-05).
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
+        self.assertNotContains(reponse, "Trop d’essais pour ce compte")
 
     def test_limite_par_adresse_ip(self):
         TentativeConnexion.objects.bulk_create([TentativeConnexion(ip="127.0.0.1") for _ in range(20)])

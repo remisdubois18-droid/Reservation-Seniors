@@ -23,6 +23,13 @@ Appareil reconnu (AUT-02, accounts/appareils.py) : sur l'appareil où l'agent s'
 suspension de son compte, ni la limite par adresse IP, ni le frein global ne s'appliquent ; l'appareil a son propre
 plafond d'essais. Exception : un compte de l'annuaire reste suspendu après 3 échecs, même sur un appareil reconnu,
 pour ne jamais faire verrouiller son compte dans l'annuaire. « Débloquer » (fiche du collègue) lève la suspension.
+
+La page de connexion ne dit pas si un compte existe (audit du 21 décembre 2026, AUT-05) : adresse inconnue, compte
+désactivé, compte suspendu, compte qui se connecte avec Microsoft, compte de l'annuaire (annuaire injoignable
+compris) et mauvais mot de passe donnent la même réponse (REFUSE ou ANNUAIRE_INDISPONIBLE, même message), après le
+même travail (un mot de passe vérifié contre une empreinte, l'essai compté pour l'adresse IP, sauf sur l'appareil
+reconnu du compte où il l'est pour l'appareil). Le mot de passe d'un compte suspendu n'est pas vérifié pour de vrai
+(compte de l'annuaire : jamais envoyé à l'annuaire), et sa suspension ne s'allonge pas.
 """
 
 import datetime as dt
@@ -57,12 +64,12 @@ SUSPENSION_ANNUAIRE_MINUTES = 30
 
 _HASH_FACTICE = make_password("mot-de-passe-factice-pour-egaliser-les-durees")
 
-# Issues d'une tentative avec mot de passe
+# Issues d'une tentative avec mot de passe. SUSPENDU ne sort plus de verifier_mot_de_passe (AUT-05) : il sert aux
+# pages où l'agent est déjà identifié (code, changement de mot de passe).
 OK = "ok"
 REFUSE = "refuse"
 SUSPENDU = "suspendu"
 ANNUAIRE_INDISPONIBLE = "annuaire_indisponible"
-UTILISER_MICROSOFT = "utiliser_microsoft"
 
 
 def suite_sure(request, valeur):
@@ -111,27 +118,35 @@ def noter_echec(agent, request, motif):
     return agent
 
 
-def verifier_mot_de_passe(request, email, mot_de_passe):
-    """(issue, agent). L'agent n'est renvoyé qu'en cas de succès."""
-    agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
-    if agent is None:
-        check_password(mot_de_passe or "", _HASH_FACTICE)  # durée comparable à un vrai essai
+def _refus_sans_compte(request, mot_de_passe, compter_ip=True):
+    """Refus sans essai réel : même travail qu'un vrai essai (empreinte vérifiée, essai compté pour l'adresse IP)."""
+    check_password(mot_de_passe or "", _HASH_FACTICE)
+    if compter_ip:
         noter_echec_ip(reseau_de(request.client_ip))
-        return REFUSE, None
-    if agent.mode_connexion == ModeConnexion.OIDC:
-        noter_echec_ip(reseau_de(request.client_ip))  # essai gratuit sinon (frein global, limite par adresse)
-        return UTILISER_MICROSOFT, None
+    return REFUSE, None
+
+
+def verifier_mot_de_passe(request, email, mot_de_passe):
+    """(issue, agent). L'agent n'est renvoyé qu'en cas de succès. Issue REFUSE pour tout refus, quel que soit le compte
+    (AUT-05) ; ANNUAIRE_INDISPONIBLE seulement quand l'annuaire ne répond pas."""
+    agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
+    if agent is None or agent.mode_connexion == ModeConnexion.OIDC:
+        return _refus_sans_compte(request, mot_de_passe)
     if suspendu_pour(request, agent):
-        if not appareils.reconnu(request, agent):
-            noter_echec_ip(reseau_de(request.client_ip))
-        return SUSPENDU, None
+        # Appareil reconnu pour ce compte : l'essai y est déjà compté pour l'appareil (AUT-02).
+        return _refus_sans_compte(request, mot_de_passe, compter_ip=not appareils.reconnu(request, agent))
     if agent.mode_connexion == ModeConnexion.LDAP:
         resultat = directory.authentifier(agent.email, mot_de_passe, agent.identifiant_externe)
         if resultat.statut == directory.OK:
             return OK, agent
+        # Refus d'un compte de l'annuaire : même travail que tout autre refus (empreinte vérifiée, essai compté pour
+        # l'adresse IP), y compris quand l'annuaire ne répond pas ou que sa connexion est fermée (AUT-05).
+        check_password(mot_de_passe or "", _HASH_FACTICE)
         if resultat.statut in (directory.INDISPONIBLE, directory.MAL_CONFIGURE):
             journal.noter(None, C.CONNEXION, "annuaire_indisponible", f"Annuaire : {resultat.statut}",
                           cible_agent=agent)
+            if not appareils.reconnu(request, agent):
+                noter_echec_ip(reseau_de(request.client_ip))
             return ANNUAIRE_INDISPONIBLE, None
         noter_echec(agent, request, "mot_de_passe")
         return REFUSE, None

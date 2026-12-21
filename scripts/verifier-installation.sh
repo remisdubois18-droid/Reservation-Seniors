@@ -142,7 +142,8 @@ verifie "Fichier de configuration protégé (640)" test "$(stat -c %a "$ENV" 2>/
 verifie "Adresse du site = https://$NOM" test "$(valeur SENIORS_SITE_URL)" = "https://$NOM"
 verifie "Clés générées présentes" cles_presentes
 if [[ -n "$(valeur SENIORS_LDAP_URI)" ]]; then
-    echo "SENIORS_LDAP_URI=$(valeur SENIORS_LDAP_URI)   SENIORS_LDAP_TLS=$(valeur SENIORS_LDAP_TLS)"
+    echo "SENIORS_LDAP_URI=$(valeur SENIORS_LDAP_URI)   SENIORS_LDAP_TLS=$(valeur SENIORS_LDAP_TLS)$(
+        [[ -z "$(valeur SENIORS_LDAP_EN_CLAIR_JUSQUAU)" ]] || echo "   SENIORS_LDAP_EN_CLAIR_JUSQUAU=$(valeur SENIORS_LDAP_EN_CLAIR_JUSQUAU)")"
     echo "SENIORS_LDAP_BIND_DN=$(valeur SENIORS_LDAP_BIND_DN)   SENIORS_LDAP_BIND_PASSWORD : $(secret SENIORS_LDAP_BIND_PASSWORD)"
     echo "SENIORS_LDAP_BASE_DN=$(valeur SENIORS_LDAP_BASE_DN)"
     # Contrôle pas à pas (connexion chiffrée, compte de service, endroit, groupe), sans aucun mot de passe affiché.
