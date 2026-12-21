@@ -62,8 +62,19 @@ if [[ "$RESTAURER" == "1" ]]; then
     [[ -f "$SAUVEGARDE" ]] || echec "Copie d'avant la mise à jour introuvable : $SAUVEGARDE"
     attention "La base va être remise à l'état du $(stat -c %y "$SAUVEGARDE" | cut -d. -f1) : les saisies faites depuis seront perdues."
     confirmer "Restaurer la base ?" || exit 0
+    OPTIONS_RESTAURATION=(--sans-redemarrage)
+    if [[ ! -f "$SAUVEGARDE.sha256" ]]; then
+        # Copie faite par une mise à jour d'avant la 1.18.1 : pas d'empreinte. Copie notée par upgrade.sh lui-même.
+        attention "Copie d'avant la mise à jour sans empreinte (version d'avant la 1.18.1) : restaurée sans vérification."
+        OPTIONS_RESTAURATION+=(--sans-empreinte)
+    fi
     systemctl stop seniors.service
-    OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" --sans-redemarrage
+    if ! OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" "${OPTIONS_RESTAURATION[@]}"; then
+        # restore.sh ne touche la base en service que si tout a réussi : la version actuelle repart, sur sa base.
+        systemctl start seniors.service
+        relancer_taches_de_fond
+        echec "Base non restaurée (message plus haut) : rien n'a été changé, la version actuelle est remise en route."
+    fi
     rm -f "$REPERE_BASE"
 fi
 if [[ "$RESTAURER" == "0" && ! -f "$VERSION_CIBLE/core/services/emails_agents.py" ]]; then
@@ -79,6 +90,9 @@ installer_unites_et_commandes "$VERSION_CIBLE"
 if [[ "$RESTAURER" == "1" ]]; then
     # Base remise à l'état d'avant la mise à jour : les anonymisations faites depuis sont refaites.
     reappliquer_effacements
+    if [[ -f "$VERSION_CIBLE/core/management/commands/verifier_cle.py" ]]; then
+        gerer verifier_cle || attention "Clé du serveur différente de celle de la base restaurée (message plus haut)."
+    fi
 fi
 systemctl restart seniors.service
 relancer_taches_de_fond

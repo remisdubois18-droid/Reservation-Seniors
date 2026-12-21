@@ -23,6 +23,7 @@ FAUSSE_BASE = """#!/usr/bin/env bash
 case "$1" in
     *core_emailenfile*) cat "{dossier}/emails" ;;
     *adresses_alertes*) cat "{dossier}/adresses" ;;
+    *pg_database*) cat "{dossier}/bases" 2>/dev/null ;;
 esac
 """
 
@@ -106,6 +107,16 @@ class EtatDeLaNuit(SimpleTestCase):
         self.assertTrue(ligne.startswith("OK - Activités Seniors"))
         self.assertTrue(ligne.endswith("| sauvegarde_age_heures=3;;26 emails_en_attente=0;;0 place_libre="
                                        + valeurs["place_libre_pourcent"] + "%;;10:"), ligne)
+
+    def test_exp04_ancienne_base_gardee_trop_longtemps_signalee(self):
+        (self.base / "bases").write_text("2\n")
+        valeurs, anomalies = self.lancer()
+        self.assertEqual(valeurs["etat"], "ALERTE")
+        self.assertEqual(len(anomalies), 1, anomalies)
+        self.assertIn("2 ancienne(s) base(s) gardée(s) depuis plus de 7 jours", anomalies[0])
+        self.assertIn("restore.sh --nettoyer", anomalies[0])
+        (self.base / "bases").write_text("0\n")
+        self.assertEqual(self.lancer()[1], [])
 
     def test_exp01_chaque_probleme_est_signale(self):
         for fichier in self.sauvegardes.glob("*.dump"):

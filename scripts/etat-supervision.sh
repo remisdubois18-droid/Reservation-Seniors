@@ -13,7 +13,8 @@
 #   place_libre_pourcent, place_libre_go         place libre du disque le plus rempli (/, sauvegardes, base)
 #   certificat_fin, certificat_jours_restants    fin du certificat HTTPS de ce serveur (« gere-ailleurs » derrière
 #                                                le relais de la DSI, qui le surveille)
-#   etat=OK ou etat=ALERTE, puis une ligne « anomalie=… » par problème trouvé.
+#   etat=OK ou etat=ALERTE, puis une ligne « anomalie=… » par problème trouvé (dont une ancienne base gardée par
+#   une restauration depuis plus de 7 jours).
 # Seuils : sauvegarde de plus de 26 heures, copie hors du serveur de plus de 8 jours (ou jamais faite), un e-mail
 # en attente depuis plus d'une heure, moins de 10 % de place libre, certificat qui expire dans moins de 21 jours.
 # Le contrôle « seniors-controle-supervision » lit ce fichier pour l'outil de supervision
@@ -115,6 +116,16 @@ if adresses="$(sql "SELECT adresses_alertes FROM core_parametres WHERE id = 1")"
             rm -f "$tmp"
         fi
     fi
+fi
+
+# --- Anciennes bases gardées par une restauration (données personnelles) -----------------------------------------
+# scripts/restore.sh garde l'ancienne base quelques jours (seniors_avant_restauration_AAAAMMJJHHMMSS) : au-delà de
+# 7 jours, elle doit être supprimée (restore.sh --nettoyer). Base injoignable : déjà signalée plus haut.
+bases_gardees="$(sql "SELECT count(*) FROM pg_database WHERE datname ~ '^${SENIORS_BASE}_(avant_)?restauration_[0-9]{14}\$'
+    AND to_timestamp(right(datname, 14), 'YYYYMMDDHH24MISS') < now() - interval '7 days'")"
+if [[ "$bases_gardees" =~ ^[0-9]+$ ]] && (( bases_gardees > 0 )); then
+    anomalie "Restauration : $bases_gardees ancienne(s) base(s) gardée(s) depuis plus de 7 jours (données personnelles) :" \
+        "à supprimer avec $SENIORS_COURANTE/scripts/restore.sh --nettoyer"
 fi
 
 # --- Place libre : le disque le plus rempli -----------------------------------------------------------------------

@@ -3,57 +3,236 @@
 # Activités Seniors — restauration de la base à partir d'une copie de sécurité.
 #
 #     sudo /opt/seniors/current/scripts/restore.sh /var/backups/seniors/seniors-20261110-013000.dump
+#     sudo /opt/seniors/current/scripts/restore.sh --nettoyer      (anciennes bases gardées par les restaurations)
 #
-# ATTENTION : la base actuelle est REMPLACÉE par la copie ; tout ce qui a été saisi depuis est perdu.
-# Une copie de l'état actuel est faite juste avant (préfixe « avant-restauration »).
-# Les fiches anonymisées à la demande des personnes depuis la copie sont anonymisées de nouveau avant le redémarrage
-# (liste gardée hors de la base : /var/lib/seniors-effacements/effacements.txt ; docs/exploitation/sauvegarde-restauration.md).
-# L'application est arrêtée pendant la restauration, puis redémarrée et contrôlée.
-# Options : --sans-redemarrage (utilisée par rollback.sh), --oui, --aide.
+# ATTENTION : tout ce qui a été saisi après la copie est perdu.
+# Déroulé :
+#   1. l'empreinte SHA-256 de la copie (seniors-….dump.sha256, écrite avec chaque sauvegarde) est vérifiée ;
+#   2. l'application est arrêtée et l'état actuel est copié par précaution (préfixe « avant-restauration ») : si
+#      cette copie échoue, RIEN n'est changé et l'application est relancée (sauf option --sans-copie-prealable) ;
+#   3. la copie est restaurée dans une base temporaire, avec le compte de l'application (jamais « postgres »), en
+#      une seule transaction, arrêt à la première erreur : la base en service n'est pas touchée ;
+#   4. seulement si tout a réussi, les noms sont échangés : la base restaurée prend la place de la base en service,
+#      qui est GARDÉE sous le nom seniors_avant_restauration_<date> (à supprimer après quelques jours :
+#      --nettoyer ; la supervision le rappelle au-delà de 7 jours) ;
+#   5. migrations, fiches anonymisées à la demande des personnes depuis la copie anonymisées de nouveau (liste gardée
+#      hors de la base : /var/lib/seniors-effacements/effacements.txt), contrôle de la clé du serveur
+#      (SENIORS_TOTP_KEY) sur les secrets restaurés ; si une étape échoue, l'ancienne base est remise en service ;
+#   6. redémarrage et contrôle de l'application.
+# Les bases créées ici sont fermées à tout autre rôle que leur propriétaire (REVOKE CONNECT … FROM PUBLIC).
+# Options :
+#   --sans-copie-prealable  continuer même si la copie de précaution échoue (disque plein, par exemple ; l'ancienne
+#                           base reste gardée sous un autre nom)
+#   --sans-empreinte        restaurer une copie qui n'a pas de fichier .sha256 à côté d'elle (copie d'avant la 1.18.1)
+#   --sans-redemarrage      ne pas redémarrer (utilisée par deploy/rollback.sh, qui fait la suite lui-même)
+#   --nettoyer              lister les bases gardées par les restaurations et proposer de supprimer chacune
+#   --oui                   ne pas poser de question
+#   --aide
+# Procédure et essai de restauration : docs/exploitation/sauvegarde-restauration.md.
 # =============================================================================
 set -Eeuo pipefail
+umask 077
 
-SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=scripts/lib/commun.sh
 . "$SCRIPTS_DIR/lib/commun.sh"
 
 FICHIER=""
 REDEMARRER=1
+SANS_COPIE=0
+SANS_EMPREINTE=0
+NETTOYER=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --sans-redemarrage) REDEMARRER=0; shift ;;
+        --sans-copie-prealable) SANS_COPIE=1; shift ;;
+        --sans-empreinte) SANS_EMPREINTE=1; shift ;;
+        --nettoyer) NETTOYER=1; shift ;;
         --oui) OUI=1; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) FICHIER="$1"; shift ;;
+        -*) echec "Option inconnue : $1 (voir --aide)." ;;
+        *)
+            [[ -z "$FICHIER" ]] || echec "Une seule copie peut être indiquée (voir --aide)."
+            FICHIER="$1"; shift ;;
     esac
 done
 exiger_root
-[[ -f "$FICHIER" ]] || echec "Copie introuvable : $FICHIER"
-pg_restore --list "$FICHIER" >/dev/null || echec "Copie illisible : $FICHIER"
-attention "La base « $SENIORS_BASE » va être remplacée par $FICHIER."
+if ! nom_de_base_valide "$SENIORS_BASE" || ! nom_de_base_valide "$SENIORS_UTILISATEUR"; then
+    echec "Nom de base ou de compte invalide : rien n'a été changé."
+fi
+
+# =============================================================================
+# Nettoyage des anciennes bases gardées par les restaurations
+# =============================================================================
+if [[ "$NETTOYER" == "1" ]]; then
+    [[ -z "$FICHIER" ]] || echec "--nettoyer ne prend pas de copie (voir --aide)."
+    LISTE="$(bases_mises_de_cote)" || echec "PostgreSQL ne répond pas : rien n'a été supprimé."
+    if [[ -z "$LISTE" ]]; then
+        ok "Aucune base gardée par une restauration : rien à supprimer."
+        exit 0
+    fi
+    SUPPRIMEES=0
+    # Liste lue par le descripteur 4 : l'entrée standard reste au clavier pour les questions.
+    while IFS='|' read -r -u 4 nom note taille; do
+        nom_de_base_mise_de_cote "$nom" || continue
+        note="${note#"$SENIORS_PREFIXE_MISE_DE_COTE"}"
+        info "Base « $nom » ($taille) : ${note:-gardée par une restauration}."
+        if confirmer "Supprimer la base « $nom » (elle contient des données personnelles) ?"; then
+            pg_admin -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$nom'" >/dev/null
+            pg_admin -c "DROP DATABASE \"$nom\"" >/dev/null
+            ok "Base « $nom » supprimée."
+            SUPPRIMEES=$((SUPPRIMEES + 1))
+        else
+            info "Base « $nom » gardée."
+        fi
+    done 4<<<"$LISTE"
+    ok "$SUPPRIMEES base(s) supprimée(s). La base en service « $SENIORS_BASE » n'a pas été touchée."
+    exit 0
+fi
+
+# =============================================================================
+# Contrôles de la copie (rien n'est encore changé)
+# =============================================================================
+[[ -n "$FICHIER" ]] || echec "Indiquez la copie à restaurer (voir --aide)."
+[[ -f "$FICHIER" && -r "$FICHIER" ]] || echec "Copie introuvable : $FICHIER"
+FICHIER="$(readlink -f "$FICHIER")"
+if [[ -f "$FICHIER.sha256" ]]; then
+    empreinte_copie_conforme "$FICHIER" \
+        || echec "Empreinte SHA-256 différente de celle notée à la sauvegarde : copie abîmée ou modifiée, ne pas la \
+restaurer. Prenez une autre copie. Rien n'a été changé."
+    ok "Empreinte SHA-256 de la copie conforme."
+elif [[ "$SANS_EMPREINTE" == "1" ]]; then
+    attention "Aucune empreinte à côté de la copie ($FICHIER.sha256) : restauration sans vérification (--sans-empreinte)."
+else
+    echec "Aucune empreinte à côté de la copie ($FICHIER.sha256) : son intégrité ne peut pas être vérifiée. Prenez une \
+copie qui a la sienne, ou relancez avec --sans-empreinte si vous êtes sûr de son origine. Rien n'a été changé."
+fi
+pg_restore --list "$FICHIER" >/dev/null 2>&1 || echec "Copie illisible par pg_restore : $FICHIER. Rien n'a été changé."
+
+DATE_REPERE="$(date +%Y%m%d%H%M%S)"
+BASE_TEMPORAIRE="${SENIORS_BASE}_restauration_${DATE_REPERE}"
+ANCIENNE_BASE="${SENIORS_BASE}_avant_restauration_${DATE_REPERE}"
+if ! nom_de_base_valide "$BASE_TEMPORAIRE" || ! nom_de_base_valide "$ANCIENNE_BASE"; then
+    echec "Nom de base invalide : rien n'a été changé."
+fi
+
+attention "La base « $SENIORS_BASE » va être remplacée par $FICHIER : ce qui a été saisi depuis sera perdu."
+attention "L'ancienne base sera gardée sous le nom « $ANCIENNE_BASE » (à supprimer après quelques jours : --nettoyer)."
 confirmer "Confirmez-vous la restauration ?" || exit 0
+
+relancer_si_demande() {
+    # Remet l'application en route quand rien n'a été changé (sauf --sans-redemarrage : l'appelant s'en charge).
+    if [[ "$REDEMARRER" == "1" ]]; then
+        systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer 2>/dev/null || true
+    fi
+}
 
 systemctl stop seniors.service seniors-emails.timer seniors-quotidien.timer \
     seniors-emails.service seniors-quotidien.service 2>/dev/null || true
-info "Copie de l'état actuel, au cas où"
-"$SCRIPTS_DIR/backup.sh" --prefixe avant-restauration >/dev/null || attention "Copie préalable impossible."
-info "Restauration"
-runuser -u postgres -- dropdb --if-exists --force "$SENIORS_BASE"
-runuser -u postgres -- createdb -O "$SENIORS_UTILISATEUR" -E UTF8 "$SENIORS_BASE"
-runuser -u postgres -- pg_restore --no-owner --role="$SENIORS_UTILISATEUR" --dbname="$SENIORS_BASE" < "$FICHIER"
-ok "Base restaurée."
-if [[ "$REDEMARRER" == "1" ]]; then
-    gerer migrate --noinput -v 0
-    reappliquer_effacements
-    systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer
-    if controle_sante; then
-        ok "L'application répond."
+
+# =============================================================================
+# Copie de précaution de l'état actuel
+# =============================================================================
+info "Copie de l'état actuel, par précaution"
+if ! "$SCRIPTS_DIR/backup.sh" --prefixe avant-restauration >/dev/null; then
+    if [[ "$SANS_COPIE" == "1" ]]; then
+        attention "Copie de précaution impossible : restauration poursuivie (--sans-copie-prealable). L'ancienne base \
+reste gardée sous le nom « $ANCIENNE_BASE »."
     else
-        echec "L'application ne répond pas : journalctl -u seniors -n 50"
+        relancer_si_demande
+        echec "Copie de précaution impossible (message plus haut : place libre ?) : rien n'a été changé. Corrigez la \
+cause, ou relancez avec --sans-copie-prealable (l'ancienne base reste de toute façon gardée sous un autre nom)."
     fi
 fi
+
+# =============================================================================
+# Restauration dans une base temporaire (la base en service n'est pas touchée)
+# =============================================================================
+info "Restauration dans la base temporaire « $BASE_TEMPORAIRE »"
+if ! creer_base_fermee "$BASE_TEMPORAIRE" "base temporaire d'une restauration du $(date +%d/%m/%Y)"; then
+    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
+    relancer_si_demande
+    echec "Base temporaire impossible à créer : rien n'a été changé."
+fi
+# Compte de l'application (jamais « postgres ») : une copie fabriquée ne peut rien faire de plus que l'application.
+# Une seule transaction, arrêt à la première erreur : une copie abîmée ne laisse pas une base à moitié remplie.
+if ! runuser -u "$SENIORS_UTILISATEUR" -- pg_restore --no-owner --no-acl --single-transaction --exit-on-error \
+    --dbname="$BASE_TEMPORAIRE" < "$FICHIER"; then
+    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
+    relancer_si_demande
+    echec "Restauration impossible (message plus haut) : la base en service « $SENIORS_BASE » n'a pas été touchée, \
+la base temporaire est supprimée. Prenez une autre copie."
+fi
+ok "Copie restaurée dans la base temporaire."
+
+# =============================================================================
+# Échange des noms
+# =============================================================================
+info "Mise en service de la base restaurée"
+if ! echanger_bases "$BASE_TEMPORAIRE" "$ANCIENNE_BASE"; then
+    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
+    relancer_si_demande
+    echec "Échange des bases impossible (base encore utilisée ?) : la base en service « $SENIORS_BASE » n'a pas été \
+touchée."
+fi
+ok "Base restaurée. Ancienne base gardée sous le nom « $ANCIENNE_BASE »."
+
 if [[ "$REDEMARRER" == "0" ]]; then
     # Retour arrière : deploy/rollback.sh réapplique les effacements avec la version remise en service.
     attention "Effacements pas encore réappliqués : avant de redémarrer l'application, lancez « seniors-manage \
 reappliquer_effacements » (deploy/rollback.sh le fait lui-même)."
+    exit 0
 fi
+
+# =============================================================================
+# Suite : migrations, effacements, clé du serveur. Un échec remet l'ancienne base en service.
+# =============================================================================
+ETAPES_FINIES=0
+PID_PRINCIPAL=$BASHPID
+revenir_a_l_ancienne_base() {
+    # Sortie avant la fin des étapes (echec, erreur) : l'ancienne base reprend sa place, la base restaurée (qui peut
+    # contenir des personnes à anonymiser de nouveau) est supprimée ; la copie reste dans /var/backups/seniors.
+    local code=$?
+    [[ "$BASHPID" == "$PID_PRINCIPAL" && "$ETAPES_FINIES" == "0" ]] || return 0
+    trap - EXIT
+    attention "Restauration interrompue : retour à la base d'avant."
+    systemctl stop seniors.service 2>/dev/null || true
+    if remettre_ancienne_base "$ANCIENNE_BASE" "$BASE_TEMPORAIRE"; then
+        relancer_si_demande
+        attention "L'ancienne base est de nouveau en service : rien n'a été changé. Corrigez la cause (message plus \
+haut), puis relancez la restauration."
+    else
+        attention "Retour impossible : vérifiez à la main les bases « $SENIORS_BASE » et « $ANCIENNE_BASE » \
+(runuser -u postgres -- psql -l). L'application reste arrêtée."
+    fi
+    exit "$((code == 0 ? 1 : code))"
+}
+trap revenir_a_l_ancienne_base EXIT
+
+gerer migrate --noinput -v 0 || echec "Migrations impossibles (message plus haut)."
+info "Effacements demandés par les personnes : réapplication"
+gerer reappliquer_effacements || echec "Effacements non réappliqués (message plus haut) : la base restaurée n'est pas \
+mise en service."
+CLE_ILLISIBLE=0
+if [[ -f "$SENIORS_COURANTE/core/management/commands/verifier_cle.py" ]]; then
+    info "Contrôle de la clé du serveur sur les secrets restaurés"
+    # Ne bloque pas : la base restaurée reste utilisable, la bonne clé peut être remise ensuite.
+    gerer verifier_cle || CLE_ILLISIBLE=1
+fi
+ETAPES_FINIES=1
+trap - EXIT
+
+systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer
+if controle_sante; then
+    ok "L'application répond."
+else
+    echec "L'application ne répond pas : journalctl -u seniors -n 50. L'ancienne base est gardée sous le nom \
+« $ANCIENNE_BASE »."
+fi
+if [[ "$CLE_ILLISIBLE" == "1" ]]; then
+    attention "Clé du serveur différente de celle de la base restaurée (message plus haut) : remettez la clé d'origine \
+(SENIORS_TOTP_KEY) dans $SENIORS_ENV_FICHIER, puis « systemctl restart seniors ». Sinon les agents ne peuvent plus \
+entrer leur code."
+fi
+info "Quand tout est vérifié (sous quelques jours : elle contient des données personnelles), supprimez l'ancienne \
+base : $SENIORS_COURANTE/scripts/restore.sh --nettoyer"
