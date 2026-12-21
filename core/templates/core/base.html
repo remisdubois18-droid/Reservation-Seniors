@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{% block titre %}Activités Seniors{% endblock %} · Activités Seniors</title>
+<title>{% if form.errors or form_lien.errors or erreur %}Erreur : {% endif %}{% block titre %}Activités Seniors{% endblock %} · Activités Seniors</title>
 <meta name="theme-color" content="#542d45">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -15,7 +15,7 @@
 {% if user.is_authenticated and session_limite %}<script src="{% static 'core/fin-de-session.js' %}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </head>
-<body{% if voir_comme %} data-agent="{{ voir_comme.agent_reel.uuid }}" data-apercu="1"{% elif user.is_authenticated %} data-agent="{{ user.uuid }}" data-agent-nom="{{ user.nom_complet }}" data-sw="/sw.js"{% endif %}{% if user.is_authenticated and session_limite %} data-limite="{{ session_limite }}"{% endif %}>
+<body{% if voir_comme %} data-agent="{{ voir_comme.agent_reel.uuid }}" data-apercu="1"{% elif user.is_authenticated %} data-agent="{{ user.uuid }}" data-agent-nom="{{ user.nom_complet }}" data-sw="/sw.js"{% endif %}{% if user.is_authenticated and session_limite %} data-limite="{{ session_limite }}"{% if session_restant is not None %} data-restant="{{ session_restant }}" data-maintien="{% url 'core:maintien_session' %}"{% endif %}{% endif %}>
 <a class="sr" href="#contenu">Aller au contenu</a>
 {% if voir_comme %}<div class="voir-comme-strip" role="status">{% ic 'eye' %}<span>Aperçu : vous voyez l’outil comme <b>{{ voir_comme.nom }}</b> ({{ voir_comme.profil }}). Lecture seule : rien ne peut être modifié.</span>
   <form method="post" action="{% url 'administration:voir_comme_fin' %}" class="inline">{% csrf_token %}<button class="btn btn-sm" type="submit">{% ic 'arrowL' %}Revenir à mon compte</button></form>

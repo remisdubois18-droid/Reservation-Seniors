@@ -8,6 +8,7 @@
     <p class="lead mb20">Ouvrez l’application d’authentification de votre téléphone et tapez le code affiché pour « Activités Seniors ».</p>
     {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
     <form method="post" novalidate>{% csrf_token %}
+      {% include "core/_erreurs_form.html" %}
       {% include "core/_champ.html" with champ=form.code %}
       <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'check' %}Valider</button>
     </form>

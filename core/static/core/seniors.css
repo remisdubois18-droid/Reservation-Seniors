@@ -6,7 +6,9 @@
    Aucun style en ligne (politique de sécurité du contenu) : tout passe par des classes.
    ===================================================================== */
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:88px}
+/* Pointage : un élément qui reçoit le focus ne passe pas sous la barre « Valider le pointage » (ACC-04). */
+html:has(.pt-bar){scroll-padding-bottom:120px}
 body{margin:0}
 :root{
   --ink:#28262a; --muted:#5d5962; --faint:#6f6974;
@@ -15,7 +17,7 @@ body{margin:0}
   --red:#a52f3d; --red-dark:#86232f; --red-wash:#fbecee; --red-line:#ecc0c6;
   --amber:#7a520f; --amber-wash:#fbf2e1; --amber-line:#e5c88f;
   --blue:#355882; --blue-wash:#eaf0f8;
-  --paper:#f7f5f0; --white:#fff; --line:#e4dfe3; --line-strong:#cdc6cd;
+  --paper:#f7f5f0; --white:#fff; --line:#e4dfe3; --line-strong:#8a838b;
   --radius:18px; --radius-sm:12px;
   --shadow:0 1px 2px rgba(40,28,40,.05),0 8px 26px rgba(48,33,51,.06);
   --shadow-lg:0 2px 6px rgba(40,28,40,.06),0 18px 48px rgba(48,33,51,.12);
@@ -33,6 +35,8 @@ p{margin:0}
 [hidden]{display:none!important}
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block;vertical-align:middle}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+/* Lien d’évitement « Aller au contenu » : visible dès qu’il reçoit le focus (ACC-04). */
+.sr:focus,.sr:focus-visible{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;display:block;margin:8px;padding:12px 18px;background:var(--plum);color:#fff;font-weight:700;border-radius:var(--radius-sm);outline:3px solid var(--focus);outline-offset:3px;text-align:center}
 form.inline{display:inline}
 
 /* ---------------------------------------------------------------------
@@ -150,7 +154,10 @@ form.inline{display:inline}
 .btn-xl{min-height:84px;font-size:24px;padding:0 36px;border-radius:20px}
 .btn-block{width:100%}
 .btn-sm{min-height:48px;font-size:16px;padding:0 16px;border-radius:12px}
-.btn[disabled],.btn.is-disabled{opacity:.55;cursor:not-allowed}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+/* Mention d’information présentée comme un bouton (« Pointage à 14 h », « Séance annulée ») : texte lisible, sans
+   transparence ; le cadre en pointillés montre qu’on ne peut pas la toucher (ACC-07). */
+.btn.is-disabled{cursor:default;color:var(--muted);border-style:dashed;border-color:var(--line-strong);background:transparent}
 .back{display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 10px;margin:0 0 12px -10px;border:0;background:transparent;color:var(--plum);font-size:18px;font-weight:650;border-radius:12px;text-decoration:none}
 .back:hover{background:var(--plum-wash)}
 .btns{display:flex;gap:12px;flex-wrap:wrap}
@@ -195,7 +202,7 @@ form.inline{display:inline}
 .seg .on,.seg input:checked+span{background:#fff;color:var(--plum);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .seg small{font-weight:500;color:var(--faint);margin-left:6px;font-size:15px}
 .choix{display:flex;flex-wrap:wrap;gap:10px}
-.choix label{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 20px;border-radius:14px;border:2px solid var(--line);background:#fff;font-size:18px;font-weight:650;cursor:pointer}
+.choix label{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 20px;border-radius:14px;border:2px solid var(--line-strong);background:#fff;font-size:18px;font-weight:650;cursor:pointer}
 .choix input{position:absolute;opacity:0;width:1px;height:1px}
 .choix label:has(input:checked){border-color:var(--plum);background:var(--plum-wash);color:var(--plum)}
 .choix label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
@@ -272,6 +279,14 @@ button.lrow{width:100%;text-align:left}
 .toast.error{background:var(--red-dark)}
 .toast.warning,.toast.info{background:#3a2a36}
 .toast.fin{opacity:0;transition:opacity .4s}
+.toast-fermer{margin-left:6px;flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:2px solid rgba(255,255,255,.7);background:transparent;color:#fff;font-size:16px;font-weight:700}
+.toast-fermer:hover{background:rgba(255,255,255,.14)}
+.toast-fermer:focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* Écran de pointage : les messages s’affichent en haut, pour ne pas cacher la barre « Valider le pointage ». */
+html:has(.pt-bar) #toasts{bottom:auto;top:90px}
+.resume-erreurs ul{margin:8px 0 0;padding-left:22px}
+.resume-erreurs li+li{margin-top:4px}
+.resume-erreurs:focus{outline:3px solid var(--focus);outline-offset:3px}
 .noaccess{max-width:640px;margin:40px auto;text-align:center}
 .noaccess .big{width:96px;height:96px;border-radius:50%;background:#efecef;color:#6c6371;display:grid;place-items:center;margin:0 auto 22px}
 .noaccess .big .ic{width:46px;height:46px}
@@ -465,6 +480,9 @@ dialog.modal::backdrop{background:rgba(34,24,38,.48)}
 .codes{padding:0}
 
 @media print{.app-header,.pied,.pt-bar,.no-print{display:none!important}body{background:#fff}}
+/* Écran peu haut (téléphone ou tablette à l’horizontale, zoom) : en-tête et barre du pointage ne restent plus
+   collés, pour laisser la place au contenu (ACC-04). */
+@media (max-height:500px){.app-header,.pt-bar{position:static}html,html:has(.pt-bar){scroll-padding-top:0;scroll-padding-bottom:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .center{text-align:center}
 fieldset.field{border:0;padding:0;margin:0 0 18px;min-width:0}

@@ -6,5 +6,5 @@
   {{ champ }}
   {% endif %}
   {% if champ.help_text %}<span class="aide" id="{{ champ.auto_id }}_helptext">{{ champ.help_text }}</span>{% endif %}
-  {% for e in champ.errors %}<span class="erreur">{{ e }}</span>{% endfor %}
+  {% if champ.errors %}<span class="erreur" id="{{ champ.auto_id }}_error">{% for e in champ.errors %}{{ e }}{% if not forloop.last %} {% endif %}{% endfor %}</span>{% endif %}
 </div>

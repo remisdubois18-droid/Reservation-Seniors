@@ -17,9 +17,11 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_safe
 
 from core import aide as aide_pages
 from core import liens, timeutils, voir_comme
+from core.middleware import secondes_restantes
 
 
 def sante(request):
@@ -117,6 +119,15 @@ def avec_duree(texte, mois):
     if dans_la_partie and not phrase_trouvee:
         lignes.append(phrase_duree(mois))
     return "\n".join(lignes), partie_trouvee
+
+
+@require_safe
+def maintien_session(request):
+    """Temps restant avant la fermeture de la session (ACC-08). Une requête marquée automatique
+    (en-tête X-Seniors-Automatique) le lit sans rien prolonger ; une requête sans cette marque (bouton « Rester
+    connecté ») compte comme une activité de l'agent, comme toute page ouverte (core/middleware.py). Les règles
+    d'inactivité et de durée maximale ne changent pas."""
+    return JsonResponse({"restant": secondes_restantes(request)}, headers={"Cache-Control": "no-store"})
 
 
 def confidentialite(request):

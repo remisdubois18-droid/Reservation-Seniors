@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
+from core.middleware import est_connecte, secondes_restantes
 from core.models import Parametres
 
 
@@ -42,6 +43,8 @@ def site(request):
                 "voir_comme": getattr(request, "voir_comme", None),
                 # Fin de session vue de la page (core/static/core/fin-de-session.js, DRO-12).
                 "session_limite": parametres.inactivite_minutes * 60,
+                # Avertissement avant la fermeture de la session par le serveur (ACC-08).
+                "session_restant": secondes_restantes(request) if est_connecte(request) else None,
             }
         )
     return contexte

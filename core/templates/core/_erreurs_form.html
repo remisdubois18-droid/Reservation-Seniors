@@ -1,1 +1,2 @@
-{% if form.non_field_errors %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>{% endif %}
+{% with erreurs=form|erreurs_du_formulaire %}{% if erreurs %}<div class="notice r mb20 resume-erreurs" role="alert">{% ic 'alert' %}<div class="grow"><p><b>{% if erreurs|length == 1 %}Le formulaire contient une erreur :{% else %}Le formulaire contient {{ erreurs|length }} erreurs :{% endif %}</b></p>
+  <ul>{% for e in erreurs %}<li>{% if e.cible %}<a href="#{{ e.cible }}">{{ e.libelle }} : {{ e.message }}</a>{% elif e.libelle %}{{ e.libelle }} : {{ e.message }}{% else %}{{ e.message }}{% endif %}</li>{% endfor %}</ul></div></div>{% endif %}{% endwith %}

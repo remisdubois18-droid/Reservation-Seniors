@@ -5,6 +5,7 @@
 <a class="back" href="{% url 'accounts:mon_compte' %}">{% ic 'arrowL' %}Mon compte</a>
 <div class="card pad-lg"><h1 class="mb20">Changer mon mot de passe</h1>
 <form method="post" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
   {% include "core/_champ.html" with champ=form.actuel %}
   {% include "core/_champ.html" with champ=form.mot_de_passe %}
   {% include "core/_champ.html" with champ=form.confirmation %}
