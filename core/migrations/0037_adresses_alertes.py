@@ -11,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0035_comptes_demo_sans_mot_de_passe_connu"),
+        ("core", "0036_droits_resserres"),
     ]
 
     operations = [
