@@ -38,8 +38,8 @@ Tests de bout en bout dans Chromium (Playwright et axe-core, versions fixées da
 `e2e/package-lock.json`) : pointage hors connexion (`e2e/hors_connexion.js`), menu sur tablette à 800 px
 (`e2e/menu_tablette.js`), contrôle axe de 15 pages à 1280 et 800 px (`e2e/accessibilite.js`). Ils préparent
 eux-mêmes leurs données et leurs sessions : `manage.py preparer_e2e` (copie locale ou intégration continue
-seulement) crée deux séances du jour commencées et ouvre les sessions par une vraie connexion (mot de passe, puis
-code). Mode d'emploi en tête de chaque fichier.
+seulement, sur une base locale dédiée `seniors_e2e`) crée deux séances du jour commencées et ouvre les sessions par
+une vraie connexion (mot de passe, puis code). Mode d'emploi en tête de chaque fichier.
 
 Essai de charge (poste de développement seulement, base locale dédiée `seniors_charge`) : `loadtest/charge.py`
 reprend les mesures de l'audit sur 3 000 personnes, 3 439 séances et 59 000 inscriptions (temps et nombre de

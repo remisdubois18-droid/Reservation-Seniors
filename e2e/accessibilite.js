@@ -3,9 +3,9 @@
 
    Lancé par l'intégration continue (travail « e2e »). Sur une copie locale seulement (jamais sur le vrai site) :
      (cd e2e && npm ci --ignore-scripts)
-     SENIORS_ENV=dev .venv/bin/python manage.py seed_demo
-     SENIORS_ENV=dev .venv/bin/python manage.py preparer_e2e --env-fichier /tmp/e2e.env   # session administrateur
-     SENIORS_ENV=dev .venv/bin/python manage.py runserver 8000
+     SENIORS_ENV=dev SENIORS_DB_NAME=seniors_e2e .venv/bin/python manage.py seed_demo
+     SENIORS_ENV=dev SENIORS_DB_NAME=seniors_e2e .venv/bin/python manage.py preparer_e2e --env-fichier /tmp/e2e.env   # session administrateur
+     SENIORS_ENV=dev SENIORS_DB_NAME=seniors_e2e .venv/bin/python manage.py runserver 8000
      set -a; . /tmp/e2e.env; set +a; SENIORS_URL=http://localhost:8000 node e2e/accessibilite.js
 
    Le compte de la session doit être administrateur pour voir toutes les pages. Les deux pages de la liste qui portent

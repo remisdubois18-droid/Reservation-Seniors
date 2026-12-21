@@ -354,12 +354,29 @@ def _nom_affiche(texte):
     return " ".join(propre.split())[:100]
 
 
+def _nom_serveur(serveur):
+    return str(getattr(serveur, "host", "") or "?")[:100]
+
+
+def _noter_refus(serveur, operation, connexion):
+    """Liaison refusée par l'annuaire : code et description de sa réponse dans le journal du serveur (jamais de mot
+    de passe : la réponse de l'annuaire n'en contient pas)."""
+    reponse = connexion.result if isinstance(connexion.result, dict) else {}
+    noter_panne(
+        "annuaire", f"{operation}, serveur {_nom_serveur(serveur)}",
+        detail=f"liaison refusée, code {reponse.get('result')!r} ({str(reponse.get('description', ''))[:60]})",
+    )
+
+
 def _chercher(serveur, login):
     """(Resultat, dn) — recherche par le compte de service. Les alias ne sont jamais suivis."""
     import ldap3
 
     service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD)
     if not _lier(service):
+        # Mot de passe du compte de service expiré ou changé (code 49), compte désactivé… : la page dit seulement
+        # « annuaire indisponible ».
+        _noter_refus(serveur, "compte de service", service)
         return Resultat(MAL_CONFIGURE), None
     try:
         attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
@@ -383,6 +400,8 @@ def _chercher(serveur, login):
     entree = entrees[0]
     identifiant = _identifiant(entree)
     if not identifiant:
+        noter_panne("annuaire", f"recherche, serveur {_nom_serveur(serveur)}", etat="mal configuré",
+                    detail="entrée sans identifiant objectGUID ni entryUUID")
         return Resultat(MAL_CONFIGURE), None
     nom = ""
     for attribut in ("displayName", "cn"):
@@ -429,11 +448,7 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
             return Resultat(OK, trouve.identifiant, trouve.nom)
         if (agent.result or {}).get("result") == 49:
             return Resultat(MAUVAIS_MOT_DE_PASSE)
-        reponse = agent.result or {}
-        noter_panne(
-            "annuaire", f"vérification du mot de passe, serveur {str(getattr(serveur, 'host', '') or '?')[:100]}",
-            detail=f"liaison refusée, code {reponse.get('result')!r} ({str(reponse.get('description', ''))[:60]})",
-        )
+        _noter_refus(serveur, "vérification du mot de passe", agent)
         return Resultat(INDISPONIBLE)
 
     try:

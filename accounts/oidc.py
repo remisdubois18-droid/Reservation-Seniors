@@ -538,8 +538,10 @@ def _preuve_mfa(charge, tentative, maintenant=None):
 
 @sensitive_variables("secrets")
 def _panne(operation, erreur, *secrets):
-    """Cause d'un passage en « indisponible » dans le journal du serveur, secret client et code masqués."""
-    noter_panne("microsoft", operation, erreur, secrets=(_texte("SENIORS_OIDC_CLIENT_SECRET"), *secrets))
+    """Cause d'un passage en « indisponible » (ou « mal configuré » : fournisseur incohérent avec les réglages) dans le
+    journal du serveur, secret client et code masqués."""
+    etat = "mal configuré" if isinstance(erreur, FournisseurIncoherent) else "indisponible"
+    noter_panne("microsoft", operation, erreur, secrets=(_texte("SENIORS_OIDC_CLIENT_SECRET"), *secrets), etat=etat)
 
 
 @sensitive_variables("code", "reponse", "tentative")
@@ -563,6 +565,7 @@ def echanger(code, state, tentative):
         config = _config_utilisable()
         doc = _decouverte(config)
     except FournisseurIncoherent as erreur:
+        _panne("découverte", erreur)
         return Resultat(MAL_CONFIGURE, detail=str(erreur)[:20])
     except Exception as erreur:  # noqa: BLE001
         _panne("découverte", erreur)
@@ -594,6 +597,7 @@ def echanger(code, state, tentative):
     except JetonInvalide as erreur:
         return Resultat(JETON_INVALIDE, detail=str(erreur)[:20])
     except FournisseurIncoherent as erreur:
+        _panne("clés de signature", erreur)
         return Resultat(MAL_CONFIGURE, detail=str(erreur)[:20])
     except Exception as erreur:  # noqa: BLE001
         _panne("clés de signature", erreur)

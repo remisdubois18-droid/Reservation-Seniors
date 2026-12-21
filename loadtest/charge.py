@@ -16,7 +16,8 @@ connexion à PostgreSQL :
 Le script s'arrête en erreur (code 1) si une règle n'est pas tenue ou si une page répond autre chose que 200.
 
 Garde-fous : il refuse de tourner ailleurs qu'en développement (SENIORS_ENV=dev), sur une base PostgreSQL locale
-(localhost ou 127.0.0.1) dont le nom finit par « _charge » : il y crée des milliers de fiches fictives. Il ne parle à
+(localhost ou 127.0.0.1, jamais par le socket du serveur) dont le nom finit par « _charge » : il y crée des milliers de
+fiches fictives. Seule exception : la base « test_… » que crée la suite de tests. Il ne parle à
 aucun serveur extérieur ; les e-mails restent dans la file, sans relais réglé.
 
     export SENIORS_ENV=dev SENIORS_DB_HOST=localhost SENIORS_DB_USER=postgres SENIORS_DB_PASSWORD=postgres
@@ -53,7 +54,7 @@ AUDIT_MS = {
     "statistiques sur 2 ans": "1 185",
 }
 VOLUME = {"personnes": 3000, "seances": 3439, "inscriptions": 59198}
-HOTES_LOCAUX = ("localhost", "127.0.0.1", "::1", "")
+HOTES_LOCAUX = ("localhost", "127.0.0.1", "::1")
 
 
 class Refus(Exception):
@@ -61,15 +62,16 @@ class Refus(Exception):
 
 
 def verifier_environnement(settings):
-    """Refuse tout sauf une base locale dédiée, en développement (ou la base de test de la suite de tests)."""
+    """Refuse tout sauf une base locale dédiée, en développement, ou la base de test que crée la suite de tests (son
+    nom commence par « test_ ») ; jamais la base habituelle, même avec SENIORS_ENV=test."""
     base = settings.DATABASES["default"]
-    if settings.SENIORS_ENV == "test":
+    if settings.SENIORS_ENV == "test" and str(base["NAME"]).startswith("test_"):
         return
-    if settings.SENIORS_ENV != "dev":
+    if settings.SENIORS_ENV not in ("dev", "test"):
         raise Refus(f"SENIORS_ENV={settings.SENIORS_ENV} : l'essai de charge ne tourne qu'en développement (dev).")
     if base["HOST"] not in HOTES_LOCAUX:
         raise Refus(f"Base sur {base['HOST']} : l'essai de charge ne tourne que sur une base locale.")
-    if not str(base["NAME"]).endswith("_charge"):
+    if not str(base["NAME"]).endswith("_charge") or settings.SENIORS_ENV != "dev":
         raise Refus(f"Base « {base['NAME']} » : utilisez une base dédiée dont le nom finit par _charge.")
 
 

@@ -11,8 +11,9 @@
   sert qu'une fois).
 
 Écrit SENIORS_SESSION, SENIORS_SESSION_2… (valeur du cookie « seniors_session ») sur la sortie, ou dans le fichier
---env-fichier (droits 0600, ajouté à la fin : $GITHUB_ENV dans l'intégration continue). Refuse ailleurs qu'en
-développement ou en test, sur une base qui n'est pas locale.
+--env-fichier (droits 0600, ajouté à la fin : $GITHUB_ENV dans l'intégration continue, où les valeurs sont aussi
+masquées dans le journal). Refuse tout sauf une base locale dédiée dont le nom finit par « _e2e »
+(SENIORS_DB_NAME=seniors_e2e), en développement.
 """
 
 import datetime as dt
@@ -31,14 +32,22 @@ from core.tests import fabriques
 
 EMAIL = "e2e-admin@exemple.invalid"
 PREFIXE = "E2E "
-HOTES_LOCAUX = ("localhost", "127.0.0.1", "::1", "")
+HOTES_LOCAUX = ("localhost", "127.0.0.1", "::1")
 
 
 def verifier_environnement():
-    if settings.SENIORS_ENV not in ("dev", "test"):
-        raise CommandError("Réservé à une copie locale ou à l'intégration continue (SENIORS_ENV=dev ou test).")
-    if settings.DATABASES["default"]["HOST"] not in HOTES_LOCAUX:
-        raise CommandError("Réservé à une base locale (localhost).")
+    """Base locale dédiée (nom finissant par « _e2e »), en développement ; ou la base « test_… » de la suite de tests.
+    Jamais la base habituelle, ni le socket du serveur (réglage de production), même avec SENIORS_ENV=dev ou test."""
+    base = settings.DATABASES["default"]
+    nom = str(base["NAME"])
+    if settings.SENIORS_ENV == "test" and nom.startswith("test_"):
+        return
+    if settings.SENIORS_ENV != "dev":
+        raise CommandError("Réservé à une copie locale ou à l'intégration continue (SENIORS_ENV=dev).")
+    if base["HOST"] not in HOTES_LOCAUX:
+        raise CommandError("Réservé à une base locale (localhost ou 127.0.0.1).")
+    if not nom.endswith("_e2e"):
+        raise CommandError(f"Base « {nom} » : utilisez une base dédiée dont le nom finit par _e2e.")
 
 
 @transaction.atomic
@@ -113,6 +122,10 @@ class Command(BaseCommand):
             code = totp.current_code(agent.totp_secret) if rang == 0 else codes[rang]
             nom = "SENIORS_SESSION" if rang == 0 else f"SENIORS_SESSION_{rang + 1}"
             valeurs.append(f"{nom}={ouvrir_session(agent, mot_de_passe, code)}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            # Intégration continue : les valeurs n'apparaissent pas dans le journal des étapes suivantes.
+            for ligne in valeurs:
+                self.stdout.write(f"::add-mask::{ligne.split('=', 1)[1]}")
         if options["env_fichier"]:
             descripteur = os.open(options["env_fichier"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             with os.fdopen(descripteur, "a", encoding="utf-8") as fichier:

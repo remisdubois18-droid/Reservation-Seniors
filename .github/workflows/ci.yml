@@ -59,8 +59,10 @@ jobs:
 
   # Tests de bout en bout (constat COD-05) : application lancée sur le poste de l'intégration continue avec des données
   # de démonstration, Chromium piloté par Playwright. Le test prépare lui-même ses données et ses sessions
-  # (manage.py preparer_e2e : vraie connexion, mot de passe puis code). Outils JavaScript à versions et empreintes
-  # fixées (e2e/package-lock.json). Rien ne sort vers un serveur extérieur.
+  # (manage.py preparer_e2e : vraie connexion, mot de passe puis code, sur la base dédiée seniors_e2e). Outils
+  # JavaScript à versions et empreintes fixées (e2e/package-lock.json) ; Chromium est celui que Playwright 1.63.0
+  # télécharge depuis son propre serveur pour cette version (sans empreinte tenue par le dépôt). Les cookies de session
+  # sont masqués dans le journal. L'application testée ne parle à aucun serveur extérieur.
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -69,7 +71,7 @@ jobs:
         image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: seniors
+          POSTGRES_DB: seniors_e2e
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
@@ -78,6 +80,7 @@ jobs:
       SENIORS_DB_HOST: localhost
       SENIORS_DB_USER: postgres
       SENIORS_DB_PASSWORD: postgres
+      SENIORS_DB_NAME: seniors_e2e
       SENIORS_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
