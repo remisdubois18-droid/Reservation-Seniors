@@ -844,8 +844,15 @@ installer_site_nginx() {
                     "l'ancien est gardé : $ANCIEN_SITE"
             fi
         else
-            install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
-            attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+            # Site gardé : seules les protections de cette version y sont ajoutées (contrôle « nginx -t », site
+            # d'avant remis en cas de refus).
+            mettre_a_jour_site_nginx || true
+            if cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
+                rm -f /etc/nginx/sites-available/seniors.nouveau
+            else
+                install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors.nouveau
+                attention "Configuration nginx existante gardée ; modèle de cette version : /etc/nginx/sites-available/seniors.nouveau"
+            fi
         fi
     else
         install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors

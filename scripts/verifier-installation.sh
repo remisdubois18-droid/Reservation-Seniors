@@ -125,6 +125,9 @@ if ! systemctl is-active --quiet nginx; then
     journalctl -u nginx -n 8 --no-pager 2>/dev/null | tail -8
 fi
 grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
+grep -q 'limit_conn seniors_simultanees' /etc/nginx/sites-available/seniors 2>/dev/null \
+    && grep -q 'limit_req zone=seniors_site ' /etc/nginx/sites-available/seniors; resultat "nginx limite le débit et les connexions simultanées par adresse" $?
+grep -q 'location ^~ /connexion/mot-de-passe/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (lien de mot de passe hors journal)" $?
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
 if [[ -n "$RELAIS" ]]; then

@@ -9,7 +9,7 @@ from django.test import Client, TestCase
 from core import timeutils
 from core.models import Agent, DemandeDonnees, Evenement, ModeleDroits, Niveau, Parametres
 from core.permissions import Droits, est_administrateur, peut_donner_droits, peut_gerer_compte
-from core.services import conservation, demandes_donnees, rgpd
+from core.services import conservation, demandes_donnees, emails, rgpd
 from core.tests.fabriques import TestAvecHeure, connecter, creer_agent, creer_participant
 
 T = DemandeDonnees.Type
@@ -222,6 +222,8 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         demande = DemandeDonnees.objects.get()
         self.assertEqual((demande.participant, demande.type), (self.rose, T.COPIE))
         self.assertContains(self.client.get(reponse["Location"]), "Votre demande est envoyée")
+        self.assertEqual(len(mail.outbox), 0)  # mis en file : rien ne part pendant la requête de la personne
+        emails.envoyer_file()
         destinataires = sorted(m.to[0] for m in mail.outbox)
         self.assertEqual(destinataires, ["alice@exemple.fr", "dpo@exemple.fr"])  # pas le gestionnaire
         for message in mail.outbox:

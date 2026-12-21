@@ -120,7 +120,7 @@ class ModeleNginxRelais(SimpleTestCase):
         self.assertNotIn("proxy_set_header", emplacements)
 
     def test_memes_emplacements_limitations_et_journaux(self):
-        directives = ("location", "limit_req", "log_format", "access_log", "error_log", "alias", "expires",
+        directives = ("location", "limit_req", "limit_conn", "log_format", "access_log", "error_log", "alias", "expires",
                       "add_header", "client_max_body_size", "server_tokens", "proxy_pass", "proxy_read_timeout",
                       "proxy_headers_hash")
 

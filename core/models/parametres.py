@@ -266,6 +266,9 @@ class EmailEnFile(models.Model):
     # Copie envoyée à part à l'adresse du service (texte sans le lien personnel) : ni comptée comme un envoi au
     # participant, ni signalée comme « prévenir la personne » si elle échoue.
     est_copie = models.BooleanField(default=False)
+    # E-mail à un collègue (core/services/emails_agents.py) : le compte destinataire. Un lien personnel (choisir son
+    # mot de passe) n'est jamais gardé ici : il est fabriqué au moment de l'envoi.
+    agent = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
     tentatives = models.PositiveSmallIntegerField(default=0)
     prochaine_tentative = models.DateTimeField(db_index=True)

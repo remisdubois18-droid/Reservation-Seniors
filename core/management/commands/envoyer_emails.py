@@ -1,5 +1,5 @@
-"""Prépare les rappels dus et les e-mails créés par l'administration (avant ou après les séances), puis envoie les
-e-mails en file (timer systemd seniors-emails, chaque minute).
+"""Prépare les rappels dus, les e-mails créés par l'administration (avant ou après les séances) et les liens
+« mot de passe oublié » demandés, puis envoie les e-mails en file (timer systemd seniors-emails, chaque minute).
 
 Un e-mail abandonné après toutes ses tentatives est inscrit au journal (Administration → journal, type « E-mails
 et contacts ») et la commande se termine en erreur : l'unité seniors-emails.service apparaît « failed » dans la
@@ -10,6 +10,7 @@ import logging
 
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts.mails import traiter_demandes
 from core.services import emails_automatiques
 from core.services.emails import envoyer_file, preparer_rappels
 
@@ -38,11 +39,22 @@ class Command(BaseCommand):
             erreur_automatiques, automatiques = erreur, 0
         if automatiques:
             self.stdout.write(f"{automatiques} e-mail(s) avant ou après séance préparé(s).")
+        # « Mot de passe oublié » : demandes de la page traitées ici (compte, limites, mise en file).
+        erreur_liens = None
+        try:
+            liens = traiter_demandes()
+        except Exception as erreur:  # noqa: BLE001
+            logger.exception("Demandes « mot de passe oublié » non traitées")
+            erreur_liens, liens = erreur, 0
+        if liens:
+            self.stdout.write(f"{liens} lien(s) « mot de passe oublié » mis en file.")
         envoyes, echecs, abandons = envoyer_file()
         if envoyes or echecs:
             self.stdout.write(f"{envoyes} e-mail(s) envoyé(s), {echecs} échec(s).")
         if abandons:
             raise CommandError(f"{abandons} e-mail(s) abandonné(s) après toutes les tentatives (voir le journal).")
+        if erreur_liens is not None:
+            raise CommandError(f"Demandes « mot de passe oublié » non traitées : {type(erreur_liens).__name__}.")
         if erreur_rappels is not None:
             raise CommandError(f"Rappels avant séance non préparés : {type(erreur_rappels).__name__}.")
         if erreur_automatiques is not None:

@@ -94,7 +94,7 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 
 | Timer | Commande | Rôle |
 |---|---|---|
-| `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails, nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
+| `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails (participants, intervenants extérieurs et collègues : aucun e-mail ne part pendant une requête), nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
 | `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut). |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 

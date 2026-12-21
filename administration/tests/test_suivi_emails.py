@@ -168,11 +168,30 @@ class EmailsAuxCollegues(TestAvecHeure):
         connecter(client, creer_agent("administrateur"))
         donnees = {"nom_complet": "Inès Morin", "email": "ines@exemple.fr", "mode_connexion": "local",
                    "profil": ModeleDroits.objects.get(code="agent").pk, "confirme": "1"}
-        with mock.patch("accounts.mails.send_mail", side_effect=ConnectionError):
+        with mock.patch("core.services.emails.EmailMessage.send", side_effect=TimeoutError) as envoi:
+            deja_en_reessai = EmailEnFile.objects.create(
+                code="agent_invitation", destinataire="autre@exemple.fr", sujet="x", corps="x", tentatives=1,
+                prochaine_tentative=timeutils.now() + dt.timedelta(hours=1))
             page = client.post("/administration/collegues/ajouter/", donnees)
-        self.assertContains(page, "L’e-mail d’accès n’a pas pu partir")
-        agent = Agent.objects.get(email="ines@exemple.fr")
+            # La page répond sans attendre la messagerie, et prévient qu'elle est en panne.
+            self.assertEqual(envoi.call_count, 0)
+            self.assertContains(page, "Le compte est créé")
+            self.assertContains(page, "La messagerie de l’application ne répond pas en ce moment")
+            deja_en_reessai.delete()
+            agent = Agent.objects.get(email="ines@exemple.fr")
+            message = EmailEnFile.objects.get(agent=agent)
+            for _ in range(len(emails.DELAIS_MINUTES) + 1):
+                emails.envoyer_file()
+                self.maintenant += dt.timedelta(hours=13)
+        message.refresh_from_db()
+        self.assertEqual(message.statut, EmailEnFile.Statut.ECHEC)
         evenement = Evenement.objects.get(action="email_agent_non_envoye")
         self.assertEqual(evenement.cible_agent, agent)
+        self.assertIn("serveur de messagerie injoignable", evenement.resume)
         self.assertNotIn("/connexion/mot-de-passe/", evenement.resume)
+        self.assertNotIn("/connexion/mot-de-passe/", message.corps)
         self.assertEqual(len(mail.outbox), 0)
+        # Le collègue en échec n'est pas une personne « à contacter » ; pas de renvoi depuis le suivi (« Renvoyer le
+        # lien d'accès » sur sa fiche).
+        self.assertFalse(AContacter.objects.exists())
+        self.assertFalse(emails.peut_etre_renvoye(message))

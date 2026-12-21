@@ -24,18 +24,19 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
-from accounts.mails import envoyer_lien_mot_de_passe
+from accounts.mails import enregistrer_demande
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
 from core.journal import C
 from core.middleware import SESSION_CODE_DEMANDE, SESSION_EXPIREE, est_connecte
-from core.models import Agent, ModeConnexion
+from core.models import Agent, ModeConnexion, TentativeConnexion
 from core.permissions import double_authentification_exigee
-from core.security import ip_bloquee
+from core.security import DEMANDES_MOT_DE_PASSE_PAR_IP, ip_bloquee, noter_echec_ip, reseau_de
 
 EMETTEUR = "Activités Seniors"
 SESSION_OIDC = "oidc_tentative"
 CONTEXTE_SECRET = b"session.totp_en_activation"
+MOT_DE_PASSE = TentativeConnexion.Objet.MOT_DE_PASSE
 
 MESSAGES = {
     services.REFUSE: "Adresse e-mail ou mot de passe incorrect.",
@@ -158,15 +159,16 @@ def deconnexion(request):
 
 @never_cache
 def mot_de_passe_oublie(request):
+    """Même réponse, avec le même travail donc dans le même temps, que l'adresse soit celle d'un compte ou non : la
+    page ne cherche pas le compte et rien ne part pendant la requête. Elle enregistre l'empreinte de l'adresse ; la
+    minuterie d'envoi fait le reste (accounts/mails.py). Toutes les demandes comptent dans la limite par adresse IP."""
     form = EmailForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        agent = Agent.objects.filter(
-            email__iexact=form.cleaned_data["email"], is_active=True, mode_connexion=ModeConnexion.LOCAL
-        ).first()
-        if agent is not None and not ip_bloquee(request.client_ip):
-            envoyer_lien_mot_de_passe(agent, invitation=False)
-            journal.noter(None, C.COMPTE, "mot_de_passe_oublie", "Lien de nouveau mot de passe envoyé",
-                          cible_agent=agent)
+        ip = reseau_de(request.client_ip)
+        bloquee = ip_bloquee(request.client_ip) or ip_bloquee(ip, MOT_DE_PASSE, DEMANDES_MOT_DE_PASSE_PAR_IP)
+        noter_echec_ip(ip, MOT_DE_PASSE)
+        if not bloquee:
+            enregistrer_demande(form.cleaned_data["email"])
         return render(request, "accounts/lien_envoye.html")
     return render(request, "accounts/mot_de_passe_oublie.html", {"form": form})
 

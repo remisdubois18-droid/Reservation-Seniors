@@ -7,6 +7,9 @@
 # Déroulé : sauvegarde de la base, installation de la nouvelle version à côté de l'ancienne, migrations,
 # bascule du lien « current », redémarrage, contrôle /sante. Si le contrôle échoue, retour automatique à la
 # version précédente (la base sauvegardée juste avant peut être restaurée avec deploy/rollback.sh).
+# Site nginx : seules les limites par adresse (débit des pages, connexions simultanées ; SENIORS_NGINX_REQUETES,
+# SENIORS_NGINX_CONNEXIONS dans seniors.env) et l'emplacement du lien de mot de passe hors journal y sont ajoutés ou
+# réglés ; ancien site gardé à côté.
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -64,6 +67,8 @@ if controle_sante; then
         printf '    %s\n' "$bilan" >&2
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
+    # Site nginx : seules les protections de 1.5.2 sont ajoutées, les limites réglées (le reste est gardé tel quel).
+    mettre_a_jour_site_nginx || true
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
 else
     attention "La nouvelle version ne répond pas : retour à la version précédente."

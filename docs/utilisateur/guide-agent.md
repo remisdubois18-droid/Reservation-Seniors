@@ -159,4 +159,6 @@ un agent corrige le pointage. Le lien ne marche pas sans réseau.
 - **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
   authentification.
 - **« Trop d'essais »** : attendez quelques minutes.
-- **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion.
+- **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion. L'e-mail arrive dans les
+  minutes qui suivent (regardez aussi les courriers indésirables) ; une nouvelle demande n'est possible qu'un
+  quart d'heure plus tard.

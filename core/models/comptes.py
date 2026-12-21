@@ -234,13 +234,14 @@ class CodeSecours(models.Model):
 
 
 class TentativeConnexion(models.Model):
-    """Échecs par adresse IP, pour limiter les essais : connexion des agents (en plus du verrouillage du compte) et
-    liens d'annulation faux, comptés séparément."""
+    """Essais par adresse IP, pour les limiter : échecs de connexion des agents (en plus du verrouillage du compte),
+    liens d'annulation ou de pointage faux, demandes « mot de passe oublié » (toutes), comptés séparément."""
 
     class Objet(models.TextChoices):
         CONNEXION = "connexion", "Connexion"
         ANNULATION = "annulation", "Lien d'annulation"
         POINTAGE = "pointage", "Lien de pointage"
+        MOT_DE_PASSE = "mot_de_passe", "Mot de passe oublié"
 
     ip = models.GenericIPAddressField()
     objet = models.CharField(max_length=12, choices=Objet.choices, default=Objet.CONNEXION)
@@ -248,3 +249,15 @@ class TentativeConnexion(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["ip", "le"])]
+
+
+class DemandeMotDePasse(models.Model):
+    """« Mot de passe oublié » en attente : seulement l'empreinte (HMAC) de l'adresse tapée, jamais l'adresse. La page
+    enregistre une ligne pour toute demande, que l'adresse soit celle d'un compte ou non ; la minuterie d'envoi cherche
+    le compte, applique les limites, met l'e-mail en file et efface la ligne (accounts/mails.py)."""
+
+    empreinte = models.CharField(max_length=64)
+    demandee_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]

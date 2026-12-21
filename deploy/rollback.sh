@@ -45,6 +45,14 @@ if [[ "$RESTAURER" == "1" ]]; then
     systemctl stop seniors.service
     OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" --sans-redemarrage
 fi
+if [[ "$RESTAURER" == "0" && ! -f "$VERSION_CIBLE/core/services/emails_agents.py" ]]; then
+    # Version d'avant 1.5.2 : elle ne saurait pas envoyer les e-mails aux collègues restés en file (lien fabriqué au
+    # moment de l'envoi) ; ils sont retirés de la file avant le retour.
+    # Rien ne doit plus mettre d'e-mail en file pendant le retour : minuterie, envoi en cours et application
+    # arrêtés (l'application redémarre juste après, dans l'ancienne version).
+    systemctl stop seniors-emails.timer seniors-emails.service seniors.service
+    gerer retirer_emails_agents || attention "E-mails aux collègues non retirés de la file : voir le suivi des e-mails."
+fi
 activer_version "$VERSION_CIBLE"
 systemctl restart seniors.service
 systemctl start seniors-emails.timer seniors-quotidien.timer

@@ -10,6 +10,7 @@ from core.models.comptes import (
     AccesCoordonnees,
     Agent,
     CodeSecours,
+    DemandeMotDePasse,
     DroitSecteur,
     ModeConnexion,
     ModeleDroits,
@@ -71,4 +72,5 @@ __all__ = [
     "Seance",
     "SerieInscriptions",
     "TentativeConnexion",
+    "DemandeMotDePasse",
 ]

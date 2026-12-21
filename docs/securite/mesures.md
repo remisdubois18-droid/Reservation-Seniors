@@ -14,7 +14,7 @@
 | Double authentification obligatoire | Code TOTP (application d'authentification) ou code de secours, à chaque connexion ; activée à la première connexion. Seule exception réglable : un profil limité au pointage (ni fiches, ni coordonnées, ni modification des séances, ni administration), pour lequel l'administration décoche la case ; vérifiée à chaque page avec les droits réels du compte (session fermée si les droits s'élargissent), connexion sans code notée au journal. Aucun autre profil ni compte ne peut s'en passer. | `accounts/`, `core/permissions.py` (`double_authentification_exigee`) |
 | Secret TOTP chiffré | Chiffré en base avec `SENIORS_TOTP_KEY` (hors base) ; codes de secours stockés en empreinte HMAC ; anti-rejeu des codes. | `core/chiffrement.py`, `accounts/codes_secours.py` |
 | Mots de passe | Argon2 ; 12 caractères et trois sortes au moins ; comparaison à durée constante pour un compte inconnu. | `seniors/settings.py` |
-| Limitation des essais | Compte : suspension 1, 5, 15 puis 60 min tous les 5 échecs (annuaire : 30 min après 3) ; adresse IP : 20 échecs en 15 min (connexion, liens d'annulation et liens de pointage comptés séparément) ; nginx : 10 requêtes/min sur `/connexion/`, 30 sur `/annuler/` et `/pointage/`. | `accounts/services.py`, `core/security.py`, `deploy/nginx/` |
+| Limitation des essais | Compte : suspension 1, 5, 15 puis 60 min tous les 5 échecs (annuaire : 30 min après 3) ; adresse IP : 20 échecs en 15 min (connexion, liens d'annulation et liens de pointage comptés séparément), 10 demandes « mot de passe oublié » en 15 min ; « mot de passe oublié » : un lien par compte toutes les 15 min, 3 par heure ; nginx : 10 requêtes/min sur `/connexion/`, 30 sur `/annuler/` et `/pointage/`, et pour tout le site 10 pages par seconde (rafale de 20) et 20 connexions simultanées par adresse (réponse 429 au-delà ; réglables : `SENIORS_NGINX_REQUETES`, `SENIORS_NGINX_CONNEXIONS`). | `accounts/services.py`, `core/security.py`, `deploy/nginx/` |
 | Sessions limitées | 10 heures au plus ; déconnexion après inactivité (60 min, réglable de 5 à 480) ; cookies `HttpOnly`, `Secure`, `SameSite=Lax` ; nouvelle clé de session à la connexion. | `core/middleware.py` |
 | Droits | Module unique ; menu limité ; refus propre (403) d'une adresse directe ; intervenants extérieurs sans compte, limités par leur lien aux séances du jour de leurs activités. | `core/permissions.py` |
 | « Voir comme » (aperçu des droits) | Réservé au droit « comptes et droits » ; cible : un compte actif autre que soi, ou un profil (agent transitoire jamais enregistré), jamais un compte ou un profil qui gère lui-même les comptes. Lancé et terminé par un formulaire protégé ; gardé dans la session ; fin au bout de 30 minutes, à la déconnexion, ou dès que la cible ou l'agent réel ne remplit plus les conditions. **Lecture seule stricte** : toute requête autre que GET, HEAD, OPTIONS refusée (sauf fin de l'aperçu et déconnexion), ainsi que les exports et téléchargements, le mode hors connexion et « Mon compte » ; toute écriture en base pendant la requête est en plus refusée (garde-fou de la base, sauf le journal). Coordonnées des participants : seulement si la cible **et** l'agent réel peuvent les voir. Début et fin notés au journal, au nom de l'agent réel ; toute écriture du journal pendant l'aperçu lui est attribuée, avec la mention de l'aperçu. | `core/voir_comme.py` |
@@ -57,6 +57,19 @@ consultable dans l'administration (droit séparé). Le texte du journal ne conti
 
 ## 6. Limites connues
 
+- E-mails aux collègues (mot de passe oublié, invitation, lien d'accès, avis au DPO d'une demande sur les données) :
+  jamais envoyés pendant la requête, mais mis dans la file d'envoi (minuterie `seniors-emails`, délai de la messagerie
+  5 s par essai). La page « Mot de passe oublié » répond pareil, dans le même temps, que l'adresse soit celle d'un compte
+  ou non ; au plus un lien par compte toutes les 15 minutes et trois par heure ; dix demandes par adresse IP en
+  15 minutes (toutes comptées ; réseau /64 en IPv6). La page ne cherche même pas le compte : elle enregistre
+  l'empreinte (HMAC) de l'adresse tapée, la minuterie d'envoi fait le reste ; mêmes requêtes en base pour toute
+  adresse. Le lien pour choisir son mot de passe n'est jamais enregistré : la file garde le texte avec « [lien
+  personnel, masqué] », le lien est fabriqué au moment de l'envoi (`core/services/emails_agents.py`). Il n'est écrit
+  ni dans les journaux de nginx (emplacement `/connexion/mot-de-passe/` sans journal) ni dans ceux de l'application
+  (masqué). Le suivi des e-mails ne montre les e-mails aux collègues qu'à qui règle les comptes (avis RGPD : à qui a
+  « Données personnelles ») et ne les renvoie pas. Les agents qui passent tous par une même adresse IP publique partagent ces limites
+  par adresse (et celles de nginx : `SENIORS_NGINX_REQUETES`, `SENIORS_NGINX_CONNEXIONS` se relèvent dans
+  `seniors.env`).
 - Le lien personnel d'annulation est valable tant que la fiche est active : un e-mail transféré permet à son
   destinataire de voir le prénom et les activités à venir de la personne et d'annuler sa venue. En cas de doute :
   Administration → données personnelles de la personne → « Rendre inutilisable son lien d'annulation » (un nouveau

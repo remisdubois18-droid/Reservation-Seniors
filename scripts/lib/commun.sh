@@ -196,7 +196,133 @@ site_nginx() {
     done
     sed "s/seniors.exemple.fr/$nom/g" "$modele" | LIGNES="$lignes" awk '
         /^[[:space:]]*# @FRONTAUX@[[:space:]]*$/ { printf "%s", ENVIRON["LIGNES"]; next }
-        { print }'
+        { print }' | limites_nginx
+}
+
+limite_nginx() {
+    # limite_nginx NOM DÉFAUT MIN MAX : valeur entière du réglage NOM (variable d'environnement, sinon
+    # /etc/seniors/seniors.env, guillemets permis), ou DÉFAUT s'il est absent ou hors de MIN à MAX (avec un
+    # avertissement).
+    local nom="$1" defaut="$2" valeur
+    valeur="${!nom:-}"
+    if [[ -z "$valeur" && -r "$SENIORS_ENV_FICHIER" ]]; then
+        valeur="$(sed -n "s/^$nom=[[:space:]]*\\([^[:space:]]*\\)[[:space:]]*\$/\\1/p" "$SENIORS_ENV_FICHIER" | head -n 1)"
+    fi
+    if [[ "$valeur" =~ ^\"(.*)\"$ || "$valeur" =~ ^\'(.*)\'$ ]]; then
+        valeur="${BASH_REMATCH[1]}"
+    fi
+    if [[ -z "$valeur" ]]; then
+        echo "$defaut"
+    elif [[ "$valeur" =~ ^[0-9]{1,6}$ ]] && (( 10#$valeur >= $3 && 10#$valeur <= $4 )); then
+        echo "$((10#$valeur))"
+    else
+        attention "$nom=$valeur ignoré (nombre entier de $3 à $4 attendu) : $defaut utilisé."
+        echo "$defaut"
+    fi
+}
+
+limites_nginx() {
+    # limites_nginx : recopie le site nginx lu sur l'entrée, en y ajoutant ce qui lui manque des protections de la
+    # version 1.5.2, chacune à part :
+    #   - limites générales par adresse : débit des pages (emplacement « / ») et connexions simultanées, réglées aux
+    #     valeurs de SENIORS_NGINX_REQUETES (pages par seconde, 10 par défaut ; rafale permise : le double) et
+    #     SENIORS_NGINX_CONNEXIONS (20 par défaut) ;
+    #   - emplacement du lien pour choisir son mot de passe, hors des journaux (copie de l'emplacement /connexion/).
+    # Rien d'autre ne change. Si un ajout n'a pas trouvé sa place (site modifié à la main), le site est recopié tel
+    # quel, avec un avertissement, et le code de retour est 1.
+    local contenu resultat requetes connexions zones serveur commentaire manque=()
+    contenu="$(cat)"
+    requetes="$(limite_nginx SENIORS_NGINX_REQUETES 10 1 1000)"
+    connexions="$(limite_nginx SENIORS_NGINX_CONNEXIONS 20 1 10000)"
+    zones="$(cat <<'FIN'
+# Limite générale par adresse, en plus des deux limites ci-dessus : débit des pages (emplacement « / ») et
+# connexions simultanées (tout le site). Valeurs réglables dans /etc/seniors/seniors.env (SENIORS_NGINX_REQUETES,
+# SENIORS_NGINX_CONNEXIONS), appliquées par deploy/install.sh, deploy/regler-ouverture.sh et deploy/upgrade.sh.
+limit_req_zone $binary_remote_addr zone=seniors_site:10m rate=10r/s;
+limit_conn_zone $binary_remote_addr zone=seniors_simultanees:10m;
+FIN
+)"
+    serveur="$(cat <<'FIN'
+    # Connexions simultanées par adresse (une page en ouvre quelques-unes). Au-delà, comme au-delà d'un débit permis,
+    # réponse immédiate « 429 Trop de requêtes » : une adresse ne peut pas occuper l'application à elle seule.
+    limit_conn seniors_simultanees 20;
+    limit_conn_status 429;
+    limit_req_status 429;
+FIN
+)"
+    commentaire="$(cat <<'FIN'
+    # Lien reçu par e-mail pour choisir son mot de passe : le jeton de l'adresse ouvre le compte, il n'est donc écrit
+    # ni dans le journal d'accès ni dans celui des erreurs (les refus de limitation citeraient l'adresse).
+FIN
+)"
+    resultat="$(printf '%s\n' "$contenu" | ZONES="$zones" SERVEUR="$serveur" COMMENTAIRE="$commentaire" \
+        AJ_ZONES="$(grep -q 'zone=seniors_site:' <<< "$contenu" || echo 1)" \
+        AJ_SERVEUR="$(grep -q 'limit_conn seniors_simultanees' <<< "$contenu" || echo 1)" \
+        AJ_PAGES="$(grep -q 'limit_req zone=seniors_site ' <<< "$contenu" || echo 1)" \
+        AJ_MDP="$(grep -q 'location ^~ /connexion/mot-de-passe/' <<< "$contenu" || echo 1)" awk '
+        BEGIN { z = ENVIRON["AJ_ZONES"]; sv = ENVIRON["AJ_SERVEUR"]; pg = ENVIRON["AJ_PAGES"]; md = ENVIRON["AJ_MDP"] }
+        cnx {
+            tampon = tampon $0 "\n"
+            if ($0 ~ /^    \}$/) {
+                printf "%s\n    location ^~ /connexion/mot-de-passe/ {\n        access_log off;\n", ENVIRON["COMMENTAIRE"]
+                printf "        error_log /var/log/nginx/seniors-error.log crit;\n%s    }\n\n%s", corps, tampon
+                cnx = 0; md = 0
+            } else {
+                corps = corps $0 "\n"
+            }
+            next
+        }
+        z && /^server \{$/ { print ENVIRON["ZONES"]; print ""; z = 0 }
+        md && /^    location \/connexion\/ \{$/ { cnx = 1; tampon = $0 "\n"; corps = ""; next }
+        { print }
+        sv && /^    server_tokens off;$/ { print ENVIRON["SERVEUR"]; sv = 0 }
+        pg && /^    location \/ \{$/ { print "        limit_req zone=seniors_site burst=20 nodelay;" }
+        END { if (cnx) printf "%s", tampon }' | sed -E \
+        -e "s/(zone=seniors_site:10m rate=)[0-9]+r\/s;/\1${requetes}r\/s;/" \
+        -e "s/(limit_req zone=seniors_site burst=)[0-9]+ /\1$((requetes * 2)) /" \
+        -e "s/(limit_conn seniors_simultanees )[0-9]+;/\1${connexions};/")"
+    grep -q 'zone=seniors_site:' <<< "$resultat" || manque+=("zone de débit")
+    grep -q 'limit_req zone=seniors_site ' <<< "$resultat" || manque+=("débit des pages")
+    grep -q 'limit_conn seniors_simultanees ' <<< "$resultat" || manque+=("connexions simultanées")
+    grep -q 'location ^~ /connexion/mot-de-passe/' <<< "$resultat" || manque+=("lien de mot de passe hors journal")
+    if [[ ${#manque[@]} -gt 0 ]]; then
+        attention "Site nginx modifié à la main : protections non ajoutées (${manque[*]}). Les ajouter d'après" \
+            "le modèle deploy/nginx/ de cette version."
+        printf '%s\n' "$contenu"
+        return 1
+    fi
+    printf '%s\n' "$resultat"
+}
+
+mettre_a_jour_site_nginx() {
+    # mettre_a_jour_site_nginx : protections de limites_nginx ajoutées au site nginx en place (installé par une
+    # version d'avant 1.5.2), limites réglées aux valeurs de seniors.env ; le reste du site ne change pas (relais de
+    # la DSI, nom, réglages faits à la main). Ancien site gardé à côté ; remis si nginx refuse le nouveau.
+    local site=/etc/nginx/sites-available/seniors provisoire ancien
+    [[ -f "$site" ]] || return 0
+    provisoire="$(mktemp)"
+    if ! limites_nginx < "$site" > "$provisoire"; then
+        rm -f "$provisoire"
+        return 1
+    fi
+    if cmp -s "$provisoire" "$site"; then
+        rm -f "$provisoire"
+        return 0
+    fi
+    ancien="$site.ancien-$(date +%Y%m%d-%H%M%S)"
+    cp -p "$site" "$ancien"
+    install -m 644 "$provisoire" "$site"
+    rm -f "$provisoire"
+    if nginx -t >/dev/null 2>&1; then
+        if systemctl is-active --quiet nginx; then
+            systemctl reload nginx
+        fi
+        ok "Site nginx à jour (limites par adresse, lien de mot de passe hors journal) ; ancien site : $ancien"
+        return 0
+    fi
+    install -m 644 "$ancien" "$site"
+    attention "nginx refuse le site mis à jour : site d'avant remis. Voir « nginx -t »."
+    return 1
 }
 
 relais_du_site() {

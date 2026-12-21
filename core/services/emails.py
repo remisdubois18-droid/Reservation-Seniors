@@ -8,7 +8,8 @@
 - E-mails de service (confirmation d'inscription, rappel avant la séance) : envoyés seulement s'ils sont activés et
   si la personne a une adresse ; ils contiennent son lien personnel d'annulation (`core/services/annulation.py`).
 - L'envoi réel est fait par la commande `envoyer_emails` (timer systemd chaque minute), qui prépare aussi les
-  rappels dus.
+  rappels dus. Les e-mails aux collègues (mot de passe, invitation, avis au DPO) passent par la même file :
+  `core/services/emails_agents.py`.
 """
 
 import datetime as dt
@@ -26,6 +27,7 @@ from django.urls import reverse
 from core import journal, timeutils
 from core.journal import C
 from core.models import AContacter, EmailEnFile, Inscription, ModeleEmail, Parametres, Participant, Seance
+from core.services import emails_agents
 
 logger = logging.getLogger("seniors.emails")
 
@@ -360,6 +362,8 @@ def _libelle(code):
 def _encore_utile(message):
     from core.services import emails_automatiques
 
+    if emails_agents.est_pour_agent(message.code):
+        return emails_agents.encore_utile(message)
     if message.code == Code.RAPPEL_SEANCE:
         return rappel_encore_utile(message)
     if emails_automatiques.est_automatique(message.code):
@@ -387,7 +391,8 @@ def envoyer_file(limite=100):
                 continue
             courriel = EmailMessage(
                 subject=message.sujet,
-                body=message.corps,
+                # E-mail à un collègue : lien personnel fabriqué à l'instant, jamais enregistré.
+                body=emails_agents.corps_a_envoyer(message),
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 to=[message.destinataire],
                 cc=[message.copie] if message.copie else [],
@@ -412,6 +417,12 @@ def envoyer_file(limite=100):
                                       f"({_libelle(message.code)}) : vérifier l’adresse du service"
                                       + (" (la personne a reçu son e-mail)" if recu else ""),
                                       participant=message.participant)
+                    elif emails_agents.est_pour_agent(message.code):
+                        journal.noter(None, C.EMAIL, "email_agent_non_envoye",
+                                      f"E-mail « {message.sujet} » non remis après {message.tentatives} tentatives "
+                                      f"({_libelle(message.code)}) : "
+                                      f"{explication_erreur(message.derniere_erreur)[1]}",
+                                      cible_agent=message.agent)
                     elif message.code == "rappel_renouvellement":
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "
@@ -453,8 +464,8 @@ _EXPLICATIONS = (
     (("SMTPDataError",), AUTRE, "message refusé par la messagerie"),
 )
 LIBELLES_CODE = {**dict(Code.choices), "lien_pointage": "Lien de pointage (intervenant extérieur)",
-                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)"}
-_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage)/\S*")
+                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)", **emails_agents.LIBELLES}
+_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage|connexion/mot-de-passe)/\S*")
 
 
 def resume_erreur(erreur):
@@ -510,6 +521,7 @@ def peut_etre_renvoye(message):
 
         if not emails_automatiques.apres_la_seance(message.code):
             return False
+    # E-mails aux collègues : jamais renvoyés d'ici (« Renvoyer le lien d'accès » sur la fiche du collègue).
     return message.participant_id is not None or message.est_copie or message.code == "lien_pointage"
 
 
@@ -556,6 +568,11 @@ def signaler_non_recu(par, message):
         journal.noter(par, C.EMAIL, "email_non_recu", f"E-mail signalé non reçu : « {message.sujet} »",
                       participant=message.participant, seance=message.seance)
     return ligne
+
+
+def messagerie_en_panne():
+    """Vrai si des e-mails attendent une nouvelle tentative : la messagerie a refusé ou n'a pas répondu."""
+    return EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER, tentatives__gte=1).exists()
 
 
 def etat_envoi():

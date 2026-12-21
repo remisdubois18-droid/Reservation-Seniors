@@ -98,7 +98,7 @@ def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant
 
 
 def envoyer_acces(agent):
-    """Renvoie True si la messagerie a accepté l'e-mail d'accès."""
+    """Met en file l'e-mail d'accès (il part dans la minute) ; renvoie l'EmailEnFile."""
     if agent.mode_connexion == ModeConnexion.LOCAL:
         return envoyer_lien_mot_de_passe(agent, invitation=True)
     return envoyer_bienvenue_externe(agent)

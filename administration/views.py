@@ -195,8 +195,9 @@ def ajouter_collegue(request):
         except comptes.ErreurCompte as erreur:
             form.add_error(None, erreur.message)
         else:
-            envoye = comptes.envoyer_acces(agent)
-            return render(request, "administration/collegue_cree.html", {"agent": agent, "envoye": envoye})
+            comptes.envoyer_acces(agent)
+            return render(request, "administration/collegue_cree.html",
+                          {"agent": agent, "messagerie_en_panne": services_emails.messagerie_en_panne()})
     return render(request, "administration/collegue_form.html", {"form": form})
 
 
@@ -318,12 +319,13 @@ def compte_action(request, uuid, action):
     if request.method == "POST":
         try:
             if action == "renvoyer":
-                if comptes.envoyer_acces(agent):
-                    journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
-                    messages.success(request, "E-mail envoyé.")
+                comptes.envoyer_acces(agent)
+                journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+                if services_emails.messagerie_en_panne():
+                    messages.warning(request, "E-mail mis en file, mais la messagerie de l’application ne répond pas "
+                                     "en ce moment : il partira dès qu’elle sera réparée.")
                 else:
-                    messages.error(request, "L’e-mail n’a pas pu partir : la messagerie de l’application ne "
-                                   "fonctionne pas (voir « Suivre les e-mails envoyés »). Réessayez plus tard.")
+                    messages.success(request, "E-mail mis en file : il part dans la minute.")
             elif action == "reinitialiser":
                 reinitialiser_double_authentification(agent, par=request)
                 messages.success(request, "Double authentification réinitialisée.")

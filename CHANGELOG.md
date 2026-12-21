@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.5.2] — 2026-12-21
+
+**E-mails aux collègues par la file d'envoi, limites par adresse** (audit du 21 décembre 2026, constats SRV-01,
+COD-01, PUB-03 et SRV-08). Une messagerie lente pouvait bloquer le site, et la durée de réponse de « Mot de passe
+oublié » révélait si une adresse avait un compte. **Une petite migration de la base** (`core 0031` : une colonne
+facultative, une petite table, un choix ajouté) ; l'ancienne version fonctionne avec (`rollback.sh` retire alors de
+la file les e-mails aux collègues qu'elle ne saurait pas envoyer).
+
+- **Aucun e-mail ne part plus pendant une requête.** « Mot de passe oublié », l'invitation d'un collègue, « Renvoyer
+  le lien d'accès », l'accès par l'annuaire ou Microsoft et l'avis aux comptes « Données personnelles » d'une demande
+  d'une personne sur ses données passent par la file d'envoi, comme les e-mails aux participants : ils partent dans la
+  minute (minuterie `seniors-emails`), avec les nouvelles tentatives, et apparaissent dans « Suivre les e-mails
+  envoyés », seulement pour qui règle les comptes (avis RGPD : pour qui a « Données personnelles ») ; ils ne s'y
+  renvoient pas (« Renvoyer le lien d'accès » sur la fiche du collègue). Un échec définitif est noté au journal.
+- **Le lien pour choisir son mot de passe n'est jamais enregistré** : la file garde le texte avec « [lien personnel,
+  masqué] », le lien est fabriqué au moment de l'envoi, et l'e-mail ne part pas si le compte a changé entre-temps
+  (désactivé, autre adresse, autre mode de connexion). Rien du lien en base, à l'écran de suivi ou au journal ; il
+  n'est plus écrit non plus dans les journaux de nginx (emplacement `/connexion/mot-de-passe/` sans journal) ni dans
+  ceux de l'application (masqué, comme les liens d'annulation).
+- **« Mot de passe oublié »** : la page ne cherche plus le compte ; elle enregistre l'empreinte de l'adresse tapée, et
+  la minuterie d'envoi fait le reste : même page, mêmes requêtes en base, donc même temps de réponse, que l'adresse
+  soit celle d'un compte ou non. Au plus un lien par compte toutes les 15 minutes et trois par heure ; dix demandes
+  par adresse IP en 15 minutes (toutes comptées ; réseau /64 en IPv6). La page le dit : « Un nouvel e-mail ne peut être demandé qu'un quart d'heure plus tard ».
+- Délai d'attente de la messagerie : 5 secondes par essai (20 auparavant).
+- Création d'un compte et « Renvoyer le lien d'accès » : l'écran dit que l'e-mail part dans la minute, et prévient si la
+  messagerie ne répond pas en ce moment.
+- **nginx limite chaque adresse IP sur tout le site** : 10 pages par seconde (rafale de 20) et 20 connexions
+  simultanées, réponse « 429 Trop de requêtes » au-delà ; les limites plus strictes de `/connexion/`, `/annuler/` et
+  `/pointage/` ne changent pas. Valeurs réglables dans `/etc/seniors/seniors.env` (`SENIORS_NGINX_REQUETES`,
+  `SENIORS_NGINX_CONNEXIONS`). **La mise à jour (`upgrade.sh`) les ajoute au site nginx en place** (seules ces lignes
+  changent, avec l'emplacement du lien de mot de passe hors journal ; ancien site gardé à côté, remis si nginx le
+  refuse ; un site modifié à la main où une protection ne trouve pas sa place reste tel quel, avec un avertissement) ;
+  l'installation et `regler-ouverture.sh` les écrivent aussi. `verifier-installation.sh` le contrôle.
+- Pour les prochains e-mails aux collègues : `core/services/emails_agents.py` (déclarer le genre d'e-mail, puis
+  `mettre_en_file`).
+- Procédures et procédure d'exploitation : version 1.5.2.
+
 ## [1.5.1] — 2026-12-21
 
 **Motifs en texte libre et texte « Vos données personnelles »** (audit du 21 décembre 2026, constats RGP-01 et

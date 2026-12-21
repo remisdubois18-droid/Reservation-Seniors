@@ -5,7 +5,7 @@ from django.test import Client
 
 from core.models import Agent, DroitSecteur, Evenement, ModeleDroits, ModeleEmail, Parametres
 from core.permissions import Droits
-from core.services import comptes
+from core.services import comptes, emails
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
@@ -85,6 +85,9 @@ class Collegues(TestAvecHeure):
         agent = Agent.objects.get(email="ines@exemple.fr")
         self.assertEqual(agent.profil.code, "agent")
         self.assertTrue(agent.comptes)  # profil Agent : tout comme l'administrateur, par défaut
+        self.assertContains(reponse, "va recevoir dans la minute un e-mail")
+        self.assertEqual(len(mail.outbox), 0)  # mis en file : il part avec la minuterie d'envoi
+        emails.envoyer_file()
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/connexion/mot-de-passe/", mail.outbox[0].body)
         self.assertTrue(Evenement.objects.filter(action="compte_cree", cible_agent=agent).exists())

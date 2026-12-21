@@ -233,21 +233,26 @@ réglages, texte et suppression sont notés au journal.
 ## Suivre les e-mails envoyés
 
 « Je veux… » → **Suivre les e-mails envoyés** (thème « E-mails et réglages » ; accessible à qui voit les fiches) :
-chaque e-mail envoyé aux participants et aux intervenants extérieurs, du plus récent au plus ancien, avec son état.
+chaque e-mail envoyé aux participants, aux intervenants extérieurs et aux collègues, du plus récent au plus ancien,
+avec son état.
 
 | État | Ce que cela veut dire | Que faire |
 |---|---|---|
 | **Parti** | La messagerie de la collectivité l'a accepté. | Rien. Si la personne dit ne pas l'avoir reçu : ouvrez-le → « Elle ne l'a pas reçu » : elle passe dans « À contacter ». |
 | **En attente** | Il part dans la minute ; ou un essai a raté et l'application réessaie seule (5 min, 15 min, 1 h, 3 h, 12 h). | Rien, sauf si le bandeau rouge « Des e-mails ne partent pas » reste affiché : prévenir la personne qui gère le serveur. |
 | **Échec** | Non remis après 6 essais. La personne est **ajoutée d'office à « À contacter »**. L'écran dit si le problème vient de **son adresse** (erronée, n'existe plus) ou de **la messagerie**. | Adresse : la vérifier avec la personne, corriger la fiche, la prévenir par téléphone. Messagerie : une fois réparée, « Renvoyer cet e-mail » ou « Les renvoyer » (échecs des 7 derniers jours dont la séance n'a pas commencé). |
-| **Plus utile** | Pas envoyé : séance commencée ou annulée, venue annulée, fiche désactivée. | Rien. |
+| **Plus utile** | Pas envoyé : séance commencée ou annulée, venue annulée, fiche désactivée ; pour un collègue, compte désactivé ou adresse changée entre-temps. | Rien. |
 
 - Onglets par état, recherche par nom, objet ou adresse exacte ; bouton **E-mails envoyés** sur chaque fiche.
 - L'adresse n'est montrée qu'à qui voit les coordonnées de la personne ; le lien personnel (annulation, pointage)
   n'est jamais affiché.
 - Quand un e-mail finit par partir après un renvoi, la ligne « À contacter » correspondante se ferme seule.
-- Les e-mails aux collègues (accès, mot de passe) partent tout de suite et n'apparaissent pas ici : un échec est
-  affiché à l'écran (« L'e-mail d'accès n'a pas pu partir ») et noté au journal.
+- Les e-mails aux collègues (lien d'accès, invitation, « mot de passe oublié », avis d'une demande sur les données
+  personnelles) passent par la même file : ils partent dans la minute, avec les mêmes nouvelles tentatives. Ils ne
+  sont montrés qu'à qui règle les comptes (l'avis d'une demande sur les données : à qui a « Données personnelles ») ;
+  le lien pour choisir un mot de passe n'est jamais gardé ni affiché. Un échec définitif est noté au journal ; ils ne
+  se renvoient pas d'ici : une fois la messagerie réparée, ouvrir la fiche du collègue puis « Renvoyer le lien
+  d'accès », ou la personne refait « Mot de passe oublié ».
 
 ## Fin d'année : le renouvellement
 
