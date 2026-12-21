@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.22.1] — 2026-12-21
+
+**Aide aux débutants** (audit du 21 décembre 2026, constats UTI-05 à UTI-08). **Aucune migration.** La logique de
+sécurité de la connexion (frein global, appareil reconnu, message de refus unique) n'est pas touchée : seuls des
+textes et des champs changent.
+
+- **Connexion (UTI-05)** : le code de sécurité s'ouvre au pavé numérique, avec un lien « Utiliser un code de secours »
+  qui ouvre le clavier complet ; bouton « Afficher / Masquer » sur les champs de mot de passe (`aria-pressed`, nom
+  accessible) ; lien « Revenir à la connexion » sur la page d'activation ; la durée du blocage est dite en général
+  (« jusqu'à une heure ; en cas de doute, appelez l'administrateur »), sans heure exacte, dans le même message pour tous.
+- **Fiche d'une personne (UTI-06)** : téléphone contrôlé (10 chiffres, ou format international) avec un message clair ;
+  l'avertissement de doublon donne le nom, la formule et un lien « Ouvrir cette fiche » seulement si l'agent peut voir
+  cette fiche.
+- **Démonstration (UTI-07)** : les deux collègues sont animateurs de leur activité, plus intervenants extérieurs ; la
+  liste des intervenants n'écrit « Intervenant extérieur » que si c'est vrai.
+- **Mots expliqués (UTI-08)** : phrases d'explication sous les termes de spécialiste (droits, participants,
+  statistiques), « secteur » devient « site ou activité », « Université du Temps de Vivre » en toutes lettres, petit
+  glossaire dans l'aide.
+
 ## [1.22.0] — 2026-12-21
 
 **Liens personnels : durée, stockage, blocages** (audit du 21 décembre 2026, constats PUB-04 à PUB-07). **Une
