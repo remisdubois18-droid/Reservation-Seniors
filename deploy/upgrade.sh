@@ -53,6 +53,8 @@ install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.tim
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+install -m 755 "$SOURCE/scripts/copie-hors-serveur.sh" /usr/local/bin/seniors-copie-hors-serveur
+install -m 755 "$SOURCE/scripts/controle-supervision.sh" /usr/local/bin/seniors-controle-supervision
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 activer_version "$CIBLE"
@@ -64,6 +66,8 @@ if controle_sante; then
         printf '    %s\n' "$bilan" >&2
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
+    # État lu par la supervision, tout de suite (ensuite : chaque nuit).
+    "$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
 else
     attention "La nouvelle version ne répond pas : retour à la version précédente."

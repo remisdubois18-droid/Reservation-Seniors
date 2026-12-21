@@ -1389,6 +1389,8 @@ install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.tim
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+install -m 755 "$SOURCE/scripts/copie-hors-serveur.sh" /usr/local/bin/seniors-copie-hors-serveur
+install -m 755 "$SOURCE/scripts/controle-supervision.sh" /usr/local/bin/seniors-controle-supervision
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 systemctl enable "${SENIORS_UNITES[@]}" >/dev/null 2>&1
@@ -1396,6 +1398,8 @@ systemctl restart seniors.service
 systemctl start "${SENIORS_UNITES[@]}"
 controle_sante || echec "L'application ne répond pas : voir « journalctl -u seniors -n 50 »."
 ok "Application démarrée."
+# État lu par la supervision, tout de suite (ensuite : chaque nuit).
+"$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
 HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
     installer_site_nginx
@@ -1484,8 +1488,10 @@ grep -E '^Rapport écrit dans' "$TRAVAIL/verification.txt" | sed 's/^/  /' >&2 |
 # =============================================================================
 printf '\n\033[1;32m  Installation terminée : https://%s\033[0m\n\n' "$NOM" >&2
 echo "  À faire maintenant :" >&2
-echo "    1. Copier $SENIORS_ENV_FICHIER dans le coffre de la DSI : il contient les clés (sans elles, chaque" >&2
-echo "       agent devrait réactiver sa double authentification)." >&2
+echo "    1. Copier les clés et une sauvegarde hors du serveur, chiffrées (sans les clés, chaque agent devrait" >&2
+echo "       réactiver sa double authentification) : seniors-copie-hors-serveur --pour <votre identifiant>, ou" >&2
+echo "       seniors-copie-hors-serveur --dsi si l'outil de sauvegarde de la DSI récupère chaque nuit" >&2
+echo "       $SENIORS_SAUVEGARDES et $SENIORS_CONFIG_DIR. Au-delà de 8 jours sans copie, une alerte part." >&2
 echo "    2. Appliquer les correctifs de sécurité de Debian et les rendre automatiques :" \
     "seniors-mise-a-jour-systeme" >&2
 if [[ "$ADMIN_A_CREER" == "1" ]]; then
@@ -1506,6 +1512,9 @@ elif [[ "$AVEC_NGINX" == "1" && "$HTTPS_OK" == "0" ]]; then
     echo "    - HTTPS ne répond pas encore (voir ci-dessus)." >&2
 fi
 echo "    - Premiers réglages dans l'application : docs/exploitation/procedure-installation.md, § 8." >&2
+echo "    - Alertes de panne : renseigner l'adresse qui les reçoit (Administration → « Régler les paramètres »)," >&2
+echo "      et brancher seniors-controle-supervision sur l'outil de supervision de la DSI" \
+    "(docs/exploitation/supervision.md)." >&2
 echo >&2
 if [[ "$AVEC_NGINX" == "1" ]]; then
     # Aussi à tout moment, sans rien modifier : seniors-infos-relais

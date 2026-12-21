@@ -44,6 +44,7 @@ verifie() {  # verifie <libellé> <commande…> : OK si la commande réussit.
     if "$@"; then resultat "$libelle" 0; else resultat "$libelle" 1; fi
 }
 pas() { ! "$@"; }
+nombre_positif() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 cles_presentes() { [[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_TOTP_KEY)" ]]; }
 
 exec > >(tee "$RAPPORT") 2>&1
@@ -77,6 +78,18 @@ for unite in seniors postgresql nginx seniors-emails.timer seniors-quotidien.tim
 done
 verifie "Dernier envoi d'e-mails sans erreur (seniors-emails.service)" pas systemctl is-failed --quiet seniors-emails.service
 systemctl list-timers 'seniors-*' --no-pager 2>/dev/null | head -6
+# Alertes de panne et état de la nuit lu par la supervision (docs/exploitation/supervision.md).
+for unite in seniors seniors-emails seniors-quotidien seniors-sauvegarde; do
+    systemctl show -p OnFailure --value "$unite.service" 2>/dev/null | grep -q 'seniors-alerte@'
+    resultat "Alerte en cas de panne de $unite.service (seniors-alerte@)" $?
+done
+if command -v seniors-controle-supervision >/dev/null; then
+    CONTROLE=$(seniors-controle-supervision 2>&1)
+    echo "Supervision : ${CONTROLE%% | *}"
+    verifie "État de la nuit sans problème (seniors-controle-supervision)" test "${CONTROLE:0:2}" = OK
+else
+    resultat "Commande seniors-controle-supervision installée" 1
+fi
 
 titre "3. Application"
 # Directement sur gunicorn : il faut le nom du site (sinon refus 400 « Host ») et l'en-tête HTTPS du frontal.
@@ -91,6 +104,8 @@ print('Comptes actifs :', Agent.objects.filter(is_active=True).count(), '| dont 
 print('Sites :', Ensemble.objects.count(), '| Activités :', Activite.objects.count(), '| Fiches :', Participant.objects.count())
 print('E-mails : envoyés', EmailEnFile.objects.filter(statut='envoye').count(), '| en attente', EmailEnFile.objects.filter(statut='a_envoyer').count(), '| en échec', EmailEnFile.objects.filter(statut='echec').count())
 " 2>&1 | tail -3
+ALERTES=$(seniors-manage shell -c "from core.models import Parametres; print(len(Parametres.charger().adresses_alertes))" 2>/dev/null | tail -n 1)
+verifie "Adresse des alertes de panne renseignée (Administration → « Régler les paramètres »)" nombre_positif "$ALERTES"
 
 titre "4. Configuration (sans aucun secret)"
 echo "SENIORS_ENV=$(valeur SENIORS_ENV)"
