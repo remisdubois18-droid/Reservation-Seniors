@@ -111,7 +111,8 @@ jobs:
           while IFS= read -r ligne; do echo "::add-mask::${ligne#*=}"; done < "$RUNNER_TEMP/tablette.env"
           set -a; . "$RUNNER_TEMP/tablette.env"; set +a
           SENIORS_URL=http://127.0.0.1:8000 SORTIE="$RUNNER_TEMP" node e2e/tablette_partagee.js
-      - run: .venv/bin/python manage.py seed_demo > /dev/null
+      # Données de démonstration à la place de celles de la tablette (scénario terminé).
+      - run: .venv/bin/python manage.py seed_demo --vider > /dev/null
       - run: .venv/bin/python manage.py preparer_e2e --env-fichier "$GITHUB_ENV"
       - name: Accessibilité de 15 pages (axe-core, 1280 et 800 px)
         run: node e2e/accessibilite.js
