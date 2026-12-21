@@ -95,7 +95,9 @@ appliquer_parefeu() {
         install -m 600 "$nouveau" "$SENIORS_PAREFEU_FICHIER"
         install -m 644 "$SOURCE/deploy/systemd/seniors-parefeu.service" "$SENIORS_DOSSIER_UNITES/seniors-parefeu.service"
         systemctl daemon-reload
-        systemctl enable seniors-parefeu.service >/dev/null 2>&1 || true
+        # Démarré tout de suite (et pas seulement au prochain démarrage du serveur) : sinon un rechargement de
+        # nftables par la DSI (« flush ruleset ») effacerait les règles sans les remettre.
+        systemctl enable --now seniors-parefeu.service >/dev/null 2>&1 || true
         ok "Pare-feu local gardé ; rechargé à chaque démarrage (seniors-parefeu.service)."
     else
         echo >&2

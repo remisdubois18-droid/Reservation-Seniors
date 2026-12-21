@@ -369,6 +369,9 @@ question_certificat() {
         if controler_certificat "$SSL_DIR/fullchain.pem" "$SSL_DIR/privkey.pem" "$NOM"; then
             CERT_RESUME="déjà en place : $(resume_certificat "$SSL_DIR/fullchain.pem")"
             explication "Certificat trouvé dans $SSL_DIR : $(resume_certificat "$SSL_DIR/fullchain.pem")."
+            if [[ "$CERT_POUR_RELAIS" != "1" ]] && est_autosigne "$SSL_DIR/fullchain.pem"; then
+                explication "(Autosigné : les tablettes le refusent. À garder seulement en attendant celui de la DSI.)"
+            fi
             if [[ "$SEULEMENT_CERTIFICAT" == "0" ]] && oui_non "Le garder ?" o; then
                 CERT_CHOIX=garder; return 0
             fi
@@ -497,6 +500,12 @@ controle_http_local() {
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $1" -H "X-Forwarded-Proto: https" \
         "http://127.0.0.1/connexion/" 2>/dev/null || true)"
     [[ "$code" == "200" ]]
+}
+
+certificat_de_test_face_au_public() {
+    # Vrai si, sans relais, le certificat en place est autosigné (certificat de test, ou certificat interne créé pour
+    # la liaison avec un relais retiré depuis) : les visiteurs le voient et les tablettes le refusent.
+    [[ "$AVEC_NGINX" == "1" && -z "$RELAIS" && -f "$SSL_DIR/fullchain.pem" ]] && est_autosigne "$SSL_DIR/fullchain.pem"
 }
 
 controle_relais_local() {
@@ -926,10 +935,11 @@ installer_site_nginx() {
     fi
     if [[ -f /etc/nginx/sites-available/seniors ]] && ! cmp -s "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors; then
         if [[ "${FORCER_SITE:-0}" == "1" || "$(relais_du_site "$en_place")" != "$RELAIS" ]] \
-            || { [[ -n "$RELAIS" ]] && { [[ "$(liaison_du_site "$en_place")" != "$LIAISON" ]] \
-                || ! site_filtre_le_relais "$en_place"; }; }; then
-            # Relais ajouté, changé ou retiré, liaison changée, nom changé, ou site qui servait toute machine du
-            # réseau : le site en place ne convient plus, il est remplacé (copie gardée).
+            || { [[ -n "$RELAIS" ]] && [[ "$(liaison_du_site "$en_place")" != "$LIAISON" ]]; } \
+            || ! site_a_jour "$en_place"; then
+            # Relais ajouté, changé ou retiré, liaison changée, nom changé, ou site d'une version plus ancienne (liens
+            # personnels écrits dans le journal quand ils sont refusés, ou, derrière le relais, toute machine du
+            # réseau servie) : le site en place ne convient plus, il est remplacé (copie gardée).
             ANCIEN_SITE="/etc/nginx/sites-available/seniors.ancien-$(date +%Y%m%d-%H%M%S)"
             mv -f /etc/nginx/sites-available/seniors "$ANCIEN_SITE"
             install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
@@ -1183,7 +1193,7 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
     RELAIS="$R_RELAIS"
     LIAISON="$R_RELAIS_LIAISON"
     if [[ "$NOM" == "$NOM_AVANT" && "$RELAIS" == "$RELAIS_AVANT" && "$CERT_CHOIX" =~ ^(garder|relais|plus_tard)$ ]] \
-        && { [[ -z "$RELAIS" ]] || { [[ "$LIAISON" == "$LIAISON_AVANT" ]] && site_filtre_le_relais "$SENIORS_SITE_NGINX"; }; }; then
+        && { [[ -z "$RELAIS" ]] || [[ "$LIAISON" == "$LIAISON_AVANT" ]]; } && site_a_jour "$SENIORS_SITE_NGINX"; then
         info "Rien à changer : le site est déjà ouvert ainsi."
         afficher_infos_relais "$NOM" "$RELAIS" "$LIAISON" | sed 's/^/  /' >&2
         proposer_parefeu
@@ -1258,6 +1268,10 @@ if [[ "$SEULEMENT_OUVERTURE" == "1" ]]; then
             echo "      dossier d'exploitation (ou passer en HTTPS : relancer ./deploy/regler-ouverture.sh)." >&2
         fi
     fi
+    if certificat_de_test_face_au_public; then
+        echo "    - Certificat de test (autosigné) : les tablettes le refusent ; le remplacer par celui de la DSI :" >&2
+        echo "      ./deploy/regler-ouverture.sh" >&2
+    fi
     echo "    - Contrôle depuis l'extérieur (tablette en 4G, Wi-Fi coupé) : https://$NOM/ affiche le cadenas." >&2
     echo >&2
     afficher_infos_relais "$NOM" "$RELAIS" "$LIAISON" | sed 's/^/  /' >&2
@@ -1292,6 +1306,13 @@ EXISTANTE=0
 SMTP_MDP="${SENIORS_SMTP_PASSWORD:-}"
 LDAP_MDP="${SENIORS_LDAP_BIND_PASSWORD:-}"
 [[ -n "$OPTION_NOM" ]] && R_NOM_DU_SITE="$OPTION_NOM"
+# Fichier de réponses écrit par une version plus ancienne : un relais sans liaison indiquée était joint en HTTP, et le
+# relais est réglé ainsi. On le garde (passer en HTTPS sans régler le relais couperait le site) ; la question propose
+# toujours la liaison chiffrée.
+if [[ -n "${R_RELAIS:-}" && -z "${R_RELAIS_LIAISON:-}" ]]; then
+    R_RELAIS_LIAISON=http
+    LIAISON_D_AVANT=1
+fi
 # Relais proposé : celui du site nginx en place (installation existante), sinon celui du fichier ; --frontal l'emporte.
 if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then
     R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
@@ -1299,6 +1320,10 @@ if [[ "$EXISTANTE" == "1" && -e "$SENIORS_SITE_NGINX" ]]; then
 fi
 [[ -n "$OPTION_RELAIS" ]] && R_RELAIS="$OPTION_RELAIS"
 [[ -n "$OPTION_LIAISON" ]] && R_RELAIS_LIAISON="$OPTION_LIAISON"
+if [[ "${LIAISON_D_AVANT:-0}" == "1" && "$R_RELAIS_LIAISON" == http ]]; then
+    attention "Réponses d'une version précédente : liaison avec le relais en HTTP (en clair) gardée, comme le relais" \
+        "est réglé. Recommandé : la liaison chiffrée (réponse 1, ou --liaison https), en réglant le relais en même temps."
+fi
 if [[ "$OUI" == "1" && "$EXISTANTE" == "0" && -z "${R_NOM_DU_SITE:-}" ]]; then
     echec "Indiquez le nom du site : --server-name seniors.ville.fr (ou NOM_DU_SITE dans $FICHIER_REPONSES)."
 fi
@@ -1623,7 +1648,7 @@ if [[ "$ADMIN_A_CREER" == "1" ]]; then
 fi
 [[ "$EMAIL_OK" == "1" ]] || echo "    - Messagerie à vérifier : bash $SOURCE/scripts/tester-email.sh adresse@…" >&2
 [[ "$ANNUAIRE_OK" == "1" ]] || echo "    - Annuaire à corriger : ./deploy/regler-annuaire.sh" >&2
-if [[ "$CERT_CHOIX" == "autosigne" && -z "$RELAIS" ]]; then
+if certificat_de_test_face_au_public; then
     echo "    - Certificat de test : le remplacer par celui de la DSI dès que possible : ./deploy/regler-ouverture.sh" >&2
 fi
 if [[ -n "$RELAIS" ]]; then

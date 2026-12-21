@@ -262,9 +262,20 @@ class NginxReel(SimpleTestCase):
             code, recu = self.demander("80", lien, en_tetes={"X-Forwarded-For": VISITEUR})
             self.assertEqual((code, recu["chemin"]), (200, lien))
         self.demander("80", "/connexion/", en_tetes={"X-Forwarded-For": VISITEUR})
+        # Refusés avant d'atteindre leur emplacement (autre machine que le relais) : pas écrits non plus.
+        for lien in self.LIENS:
+            self.assertEqual(self.demander("80", lien, source=AUTRE), (403, None))
+        self.demander("80", "/activites/", source=AUTRE)
         journaux = self.journaux()
         self.assertIn('"GET /connexion/ HTTP/1.1"', journaux)
+        self.assertIn('"GET /activites/ HTTP/1.1" 403', journaux)
         self.assertNotIn("JETON", journaux)
+
+    def test_pub01_relais_https_lien_refuse_hors_journal(self):
+        self.demarrer(self.site_relais("https"))
+        for lien in self.LIENS:
+            self.assertEqual(self.demander("443", lien, source=AUTRE, tls=True), (403, None))
+        self.assertNotIn("JETON", self.journaux())
 
     def test_pub01_sans_relais_liens_personnels_hors_journal(self):
         site = sortie('site_nginx deploy/nginx/seniors.conf "$1"', NOM)
@@ -438,7 +449,8 @@ class PareFeuLocal(SimpleTestCase):
             entree="o\n")
         self.assertEqual(code, 0, erreurs)
         self.assertIn("systemctl stop seniors-parefeu-secours.timer", journal)
-        self.assertIn("systemctl enable seniors-parefeu.service", journal)
+        # Démarré tout de suite : sinon un rechargement de nftables (« flush ruleset ») effacerait les règles.
+        self.assertIn("systemctl enable --now seniors-parefeu.service", journal)
         self.assertNotIn("delete table", journal.split(f"nft -f {dossier}/nouveau.nft", 1)[1])
         self.assertEqual((dossier / "parefeu.nft").read_text(), (dossier / "nouveau.nft").read_text())
         self.assertTrue((dossier / "unites" / "seniors-parefeu.service").exists())
@@ -504,7 +516,7 @@ class JournauxSansLiensPersonnels(SimpleTestCase):
         for modele in ("seniors.conf", "seniors-frontal.conf"):
             with self.subTest(modele=modele):
                 texte = (NGINX / modele).read_text(encoding="utf-8")
-                bloc = texte[texte.index("    location /connexion/mot-de-passe/ {"):]
+                bloc = texte[texte.index("    location ^~ /connexion/mot-de-passe/ {"):]
                 bloc = bloc[:bloc.index("    }")]
                 self.assertIn("access_log off;", bloc)
                 self.assertIn("error_log /var/log/nginx/seniors-error.log crit;", bloc)
@@ -513,7 +525,7 @@ class JournauxSansLiensPersonnels(SimpleTestCase):
     def test_pub01_port_80_sans_relais(self):
         texte = (NGINX / "seniors.conf").read_text(encoding="utf-8")
         bloc_80 = texte[texte.index("server {"):texte.index("server {", texte.index("server {") + 1)]
-        self.assertIn("access_log /var/log/nginx/seniors-access.log seniors;", bloc_80)
+        self.assertIn("access_log /var/log/nginx/seniors-access.log seniors if=$seniors_journal;", bloc_80)
         self.assertIn("location ~ ^/(annuler|pointage|connexion/mot-de-passe)/ {\n        access_log off;", bloc_80)
 
     def test_pub01_reglage_du_relais_documente(self):
@@ -526,5 +538,5 @@ class JournauxSansLiensPersonnels(SimpleTestCase):
         script = (RACINE / "scripts" / "verifier-installation.sh").read_text(encoding="utf-8")
         for attendu in ("nginx ne sert que le relais", "Visite venant d'une autre machine que le relais refusée",
                         "renvoyée vers HTTPS par l'application", "Pare-feu local actif", "Liaison EN CLAIR",
-                        "/connexion/mot-de-passe/ hors journal", "Pare-feu local réglé pour l'ouverture en place"):
+                        "lien de mot de passe hors journal", "liens personnels hors journal même refusés", "Pare-feu local réglé pour l'ouverture en place"):
             self.assertIn(attendu, script)

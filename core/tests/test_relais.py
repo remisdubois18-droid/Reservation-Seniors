@@ -225,6 +225,18 @@ class ScriptsRelais(SimpleTestCase):
         self.assertEqual(self._lire_site(ancien, 'site_filtre_le_relais "$1" || echo non'), "non\n")
         self.assertEqual(self._lire_site(ancien, "relais_du_site"), "192.0.2.10\n")
         self.assertEqual(self._lire_site(ancien, "liaison_du_site"), "http\n")
+        self.assertEqual(self._lire_site(ancien, 'site_a_jour "$1" || echo non'), "non\n")
+
+    def test_sites_de_cette_version_a_jour(self):
+        for script in ('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr 192.0.2.10 https',
+                       'site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr 192.0.2.10 http',
+                       'site_nginx deploy/nginx/seniors.conf seniors.ville.fr'):
+            with self.subTest(script=script):
+                self.assertEqual(self._lire_site(bash(script), 'site_a_jour "$1" && echo oui'), "oui\n")
+        # Sans relais, un site d'avant (port 80 et refus sans « if=$seniors_journal ») est aussi à récrire.
+        ancien = (bash("site_nginx deploy/nginx/seniors.conf seniors.ville.fr")
+                  .replace(" if=$seniors_journal;", ";"))
+        self.assertEqual(self._lire_site(ancien, 'site_a_jour "$1" || echo non'), "non\n")
 
     def test_site_sans_relais_inchange(self):
         # Sans relais, le site installé est exactement celui d'avant (seniors.conf, nom du site remplacé).

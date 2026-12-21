@@ -368,6 +368,16 @@ site_filtre_le_relais() {
     [[ -r "$1" ]] && grep -qE '^[[:space:]]*if \(\$seniors_depuis_relais = 0\)' "$1"
 }
 
+site_a_jour() {
+    # site_a_jour FICHIER : vrai si le site nginx en place a les protections de cette version qu'une mise à jour
+    # n'ajoute pas d'elle-même : liens personnels jamais écrits dans le journal d'accès (même refusés) ; derrière le
+    # relais, seuls le relais et ce serveur servis. Sinon, il est à récrire (./deploy/regler-ouverture.sh).
+    [[ -r "$1" ]] || return 1
+    # shellcheck disable=SC2016  # « $seniors_journal » : texte cherché dans le site, pas une variable du script
+    grep -qF 'if=$seniors_journal;' "$1" || return 1
+    [[ -z "$(relais_du_site "$1")" ]] || site_filtre_le_relais "$1"
+}
+
 liaison_valide() { [[ "$1" == https || "$1" == http ]]; }
 
 filtrer_adresses_ipv4() {
@@ -435,6 +445,7 @@ bloc_journal_relais() {
     cat <<'BLOC'
 location ~ ^/(annuler|pointage|connexion/mot-de-passe)/ {
     access_log off;
+    error_log /data/logs/fallback_error.log crit;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

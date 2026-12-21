@@ -70,11 +70,12 @@ if controle_sante; then
     # Site nginx : seules les protections de 1.5.2 sont ajoutées, les limites réglées (le reste est gardé tel quel).
     mettre_a_jour_site_nginx || true
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
-    # Le site nginx n'est pas récrit par la mise à jour : derrière le relais, un site d'une version plus ancienne sert
-    # encore toute machine du réseau et force « HTTPS » pour l'application.
-    if [[ -n "$(relais_du_site "$SENIORS_SITE_NGINX")" ]] && ! site_filtre_le_relais "$SENIORS_SITE_NGINX"; then
-        attention "Site nginx d'une version précédente (derrière le relais) : il répond encore à toute machine du" \
-            "réseau. Le récrire : ./deploy/regler-ouverture.sh (Entrée garde les réponses ; liaison HTTPS proposée)."
+    # Le site nginx n'est pas récrit par la mise à jour : un site d'une version plus ancienne peut écrire un lien
+    # personnel refusé dans le journal d'accès, et, derrière le relais, sert encore toute machine du réseau.
+    if [[ -e "$SENIORS_SITE_NGINX" ]] && ! site_a_jour "$SENIORS_SITE_NGINX"; then
+        attention "Site nginx d'une version précédente$([[ -n "$(relais_du_site "$SENIORS_SITE_NGINX")" ]] \
+            && echo " (derrière le relais : il répond encore à toute machine du réseau)")." \
+            "Le récrire : ./deploy/regler-ouverture.sh (Entrée garde les réponses)."
     fi
 else
     attention "La nouvelle version ne répond pas : retour à la version précédente."
