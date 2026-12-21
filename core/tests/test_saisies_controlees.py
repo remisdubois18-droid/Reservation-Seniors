@@ -166,7 +166,7 @@ class NomDuServiceSurUneLigne(Base):
     def _parametres(self, nom_service):
         return {
             "nom_service": nom_service, "adresse_service": "", "delai_retrait_heures": "48",
-            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "60",
+            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "60", "marge_hors_reseau_heures": "2",
             "renouvellement_jour": "15", "renouvellement_mois": "12", "rappel_renouvellement_jour": "20",
             "rappel_renouvellement_mois": "12", "rappel_renouvellement_destinataires": "comptes",
             "conservation_participants_mois": "24", "mention_information": "Qui ?\nLa Ville.",

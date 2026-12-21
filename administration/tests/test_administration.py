@@ -185,7 +185,7 @@ class ParametresEtJournal(TestAvecHeure):
         self.assertContains(page, "rien ne sera effacé cette nuit")
         self.client.post("/administration/parametres/", {
             "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
-            "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",
+            "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90", "marge_hors_reseau_heures": "2",
             "creation_rapide_pointage": "on", "attente_valable_apres_seuil": "on",
             "renouvellement_jour": "10", "renouvellement_mois": "12", "rappel_renouvellement_jour": "20",
             "rappel_renouvellement_mois": "12", "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "24",
@@ -205,7 +205,7 @@ class ParametresEtJournal(TestAvecHeure):
         self.client.post("/administration/parametres/", {
             "nom_service": "Service Seniors", "contact_technique": "Prestataire Exemple, 01 00 00 00 00",
             "suppleant_technique": "Suppléant Exemple, suppleant@exemple.fr", "delai_retrait_heures": "24",
-            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "90",
+            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "90", "marge_hors_reseau_heures": "2",
             "attente_valable_apres_seuil": "on", "renouvellement_jour": "15", "renouvellement_mois": "12",
             "rappel_renouvellement_jour": "20", "rappel_renouvellement_mois": "12",
             "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "24",

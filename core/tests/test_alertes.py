@@ -157,7 +157,7 @@ class Alerter(TestAvecHeure):
 class ReglageDesAdresses(TestAvecHeure):
     DONNEES = {
         "nom_service": "Service Seniors", "delai_retrait_heures": "24", "seuil_absences": "3",
-        "periode_absences": "annee_civile", "inactivite_minutes": "60", "attente_valable_apres_seuil": "on",
+        "periode_absences": "annee_civile", "inactivite_minutes": "60", "marge_hors_reseau_heures": "2", "attente_valable_apres_seuil": "on",
         "renouvellement_jour": "15", "renouvellement_mois": "12", "rappel_renouvellement_jour": "20",
         "rappel_renouvellement_mois": "12", "rappel_renouvellement_destinataires": "comptes",
         "conservation_participants_mois": "24", "mention_information": "Qui ?\nLa Ville.",
