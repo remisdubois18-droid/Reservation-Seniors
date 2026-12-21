@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:88px}
 /* Pointage : un élément qui reçoit le focus ne passe pas sous la barre « Valider le pointage » (ACC-04). */
-html:has(.pt-bar){scroll-padding-bottom:120px}
+html:has(.pt-bar){scroll-padding-bottom:130px}
 body{margin:0}
 :root{
   --ink:#28262a; --muted:#5d5962; --faint:#6f6974;
@@ -338,7 +338,7 @@ dialog.modal::backdrop{background:rgba(34,24,38,.48)}
 .pt-name small{display:block;font-size:15px;font-weight:500;color:var(--muted);margin-top:2px}
 .pt-btns{display:flex;gap:10px;flex:none}
 .pt-btn{position:relative;min-width:158px;height:58px;border-radius:14px;border:2px solid var(--line-strong);background:#fff;font-size:19px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);cursor:pointer}
-.pt-btn input{position:absolute;opacity:0;width:1px;height:1px}
+.pt-btn input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .pt-btn .ic{width:24px;height:24px;stroke-width:2.6}
 .pt-btn.p:has(input:checked){background:var(--green);border-color:var(--green);color:#fff}
 .pt-btn.a:has(input:checked){background:var(--red);border-color:var(--red);color:#fff}

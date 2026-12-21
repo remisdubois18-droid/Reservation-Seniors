@@ -12,7 +12,9 @@
    - qu'un geste sur l'écran repousse la fin ;
    - qu'au-delà de la limite sans geste, le contenu est masqué derrière « Session terminée » (noms absents de
      l'écran et du lecteur d'écran) ;
-   - que l'avertissement réutilisable (SeniorsSession.avant) est appelé avant la fin. */
+   - que l'avertissement réutilisable (SeniorsSession.avant) est appelé avant la fin ;
+   - deux minutes avant la fermeture par le serveur, la fenêtre « Votre session va se fermer » (ACC-08) : temps
+     restant relu sans prolonger, focus sur « Rester connecté », qui envoie une requête ordinaire. */
 'use strict';
 
 const { chromium } = require('playwright');
@@ -56,6 +58,38 @@ async function controler(contexte, adresse) {
   console.log(`${adresse} : correct (limite ${limite} s)`);
 }
 
+// Avertissement avant la fermeture par le serveur (ACC-08). Les réponses de l'adresse de maintien sont simulées :
+// lecture automatique (sans prolonger) → 100 s restantes ; « Rester connecté » (requête ordinaire) → 3600 s.
+async function controlerAvertissement(contexte, adresse) {
+  const page = await contexte.newPage();
+  await page.clock.install();
+  const demandes = [];
+  await page.route((url) => url.pathname === '/session/maintien/', (route) => {
+    const automatique = route.request().headers()['x-seniors-automatique'] === '1';
+    demandes.push(automatique ? 'automatique' : 'activite');
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ restant: automatique ? 100 : 3600 }) });
+  });
+  await page.goto(BASE + adresse);
+  const restant = Number(await page.locator('body').getAttribute('data-restant'));
+  verifier(restant > 120, `${adresse} : pas de temps restant donné par le serveur`);
+  await page.clock.runFor((restant - 130) * 1000);
+  verifier(await page.locator('#session-bientot-finie').count() === 0, `${adresse} : avertie trop tôt`);
+  await page.clock.runFor(20 * 1000);
+  const fenetre = page.getByRole('dialog', { name: 'Votre session va se fermer' });
+  await fenetre.waitFor({ timeout: 5000 }).catch(() => { throw new Error(`${adresse} : pas de fenêtre d'avertissement`); });
+  verifier(demandes[0] === 'automatique', `${adresse} : le temps restant devait d'abord être relu sans prolonger`);
+  verifier(await page.evaluate(() => document.activeElement && document.activeElement.textContent === 'Rester connecté'),
+    `${adresse} : focus absent du bouton « Rester connecté »`);
+  await page.keyboard.press('Enter');
+  await fenetre.waitFor({ state: 'detached', timeout: 5000 });
+  verifier(demandes.includes('activite'), `${adresse} : « Rester connecté » n'a rien envoyé au serveur`);
+  await page.clock.runFor(1000);
+  verifier((await page.locator('#toasts').textContent()).includes('Vous restez connecté'), `${adresse} : pas de message`);
+  verifier(await page.locator('#contenu').isVisible(), `${adresse} : contenu masqué alors que la session continue`);
+  await page.close();
+  console.log(`${adresse} : avertissement avant la fin correct`);
+}
+
 (async () => {
   verifier(process.env.SENIORS_SESSION, 'SENIORS_SESSION manquant');
   const navigateur = await chromium.launch();
@@ -65,6 +99,7 @@ async function controler(contexte, adresse) {
     path: '/' }]);
   try {
     await controler(contexte, '/accueil/');
+    await controlerAvertissement(contexte, '/accueil/');
     if (process.env.SENIORS_SEANCE) await controler(contexte, `/accueil/pointage/${process.env.SENIORS_SEANCE}/`);
   } finally {
     await navigateur.close();
