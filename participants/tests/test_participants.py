@@ -98,13 +98,13 @@ class CreationModification(TestAvecHeure):
         self.assertEqual(Participant.objects.filter(nom="Martin").count(), 2)
 
     def test_modifier_journalise_sans_le_contenu(self):
-        p = creer_participant(telephone="01")
+        p = creer_participant(telephone="0102030405")
         f2 = Formule.objects.get(nom="Formule 2")
         self.client.post(f"/participants/fiche/{p.uuid}/modifier/", {
-            "prenom": p.prenom, "nom": p.nom, "telephone": "02", "email": "", "note": "", "formules": [f2.pk],
+            "prenom": p.prenom, "nom": p.nom, "telephone": "0203040506", "email": "", "note": "", "formules": [f2.pk],
         })
         p.refresh_from_db()
-        self.assertEqual(p.telephone, "02")
+        self.assertEqual(p.telephone, "0203040506")
         evenement = Evenement.objects.get(action="fiche_modifiee")
         self.assertEqual(evenement.details["telephone"], "modifié")
         self.assertEqual(evenement.details["formules"]["apres"], ["Formule 2"])

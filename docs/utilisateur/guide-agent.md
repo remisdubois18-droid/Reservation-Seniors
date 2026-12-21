@@ -185,7 +185,7 @@ Une fiche d'une page, à lui remettre, l'explique : [fiche de l'intervenant ext�
 
 - **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
   authentification.
-- **« Trop d'essais »** : attendez quelques minutes, ou demandez à l'administrateur de « Débloquer » votre compte. Sur
+- **« Trop d'essais »** : le blocage peut durer jusqu'à une heure ; en cas de doute, appelez l'administrateur, qui peut « Débloquer » votre compte. Sur
   votre appareil habituel (celui où vous vous êtes déjà connecté avec votre code), les essais faux de quelqu'un
   d'autre ne vous bloquent pas.
 - **« Beaucoup d'essais de connexion en ce moment »** : l'application ralentit les essais d'un appareil qu'elle ne

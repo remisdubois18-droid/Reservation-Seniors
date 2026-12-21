@@ -33,6 +33,8 @@
   <div class="qa"><div class="q">{% ic 'help' %}<span>Combien de personnes attendent une place ?</span></div><div class="a">{{ stats.en_attente }}</div><div class="x">sur les listes d’attente des séances à venir</div></div>
 </div>
 
+<p class="muted small mt12">Taux de présence : parmi les personnes pointées, la part de celles qui sont venues. Remplissage : la part des places occupées.</p>
+
 <h2 class="h2 mt32">Chaque activité</h2>
 <div class="grid g3">
   {% for a in stats.activites %}

@@ -1,4 +1,7 @@
+import re
+
 from django import forms
+from django.urls import reverse
 
 from core.models import DemandeDonnees, Formule, Participant
 
@@ -12,6 +15,21 @@ class FormulesField(forms.ModelMultipleChoiceField):
             error_messages={"required": "Cochez au moins une formule."},
             **kwargs,
         )
+
+
+def controler_telephone(valeur):
+    """Téléphone : 10 chiffres (espaces, points et tirets permis), ou format international (+33 6 12 34 56 78).
+    Vide permis. Renvoie la valeur nettoyée."""
+    valeur = (valeur or "").strip()
+    if not valeur:
+        return ""
+    chiffres = re.sub(r"[ .\-()]", "", valeur)
+    if re.fullmatch(r"\d{10}", chiffres) or re.fullmatch(r"\+\d{8,15}", chiffres):
+        return valeur
+    raise forms.ValidationError(
+        "Ce numéro n’est pas valide : tapez 10 chiffres (par exemple 04 70 00 00 00) ou un numéro international "
+        "qui commence par + (par exemple +33 4 70 00 00 00)."
+    )
 
 
 class FicheForm(forms.ModelForm):
@@ -30,9 +48,12 @@ class FicheForm(forms.ModelForm):
         }
         help_texts = {"note": "Visible des seuls agents. N’y notez aucune information de santé."}
 
-    def __init__(self, *args, annee=None, homonymes=None, avec_coordonnees=True, **kwargs):
+    def __init__(self, *args, annee=None, homonymes=None, avec_coordonnees=True, peut_voir_fiche=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.homonymes = homonymes
+        self.annee = annee
+        self.peut_voir_fiche = peut_voir_fiche
+        self.doublons = []  # fiches déjà existantes, pour l'avertissement (nom, formules, lien si l'agent peut la voir)
         if not avec_coordonnees:
             # Profil sans accès aux coordonnées de cette personne (section 9) : ni affichées, ni modifiables.
             for champ in ("email", "telephone", "note"):
@@ -48,10 +69,31 @@ class FicheForm(forms.ModelForm):
     def clean_prenom(self):
         return self.cleaned_data["prenom"].strip()
 
+    def clean_telephone(self):
+        return controler_telephone(self.cleaned_data.get("telephone", ""))
+
+    def _decrire_doublons(self, fiches):
+        self.doublons = []
+        for fiche in fiches:
+            formules = ""
+            visible = self.peut_voir_fiche is not None and self.peut_voir_fiche(fiche)
+            if visible and self.annee:
+                adhesion = fiche.adhesions.filter(annee=self.annee).first()
+                if adhesion:
+                    formules = ", ".join(f.nom for f in adhesion.formules.all())
+            self.doublons.append({
+                "nom": f"{fiche.prenom} {fiche.nom}",
+                "formules": formules,
+                "url": reverse("participants:fiche", args=[fiche.uuid]) if visible else "",
+            })
+
     def clean(self):
         donnees = super().clean()
         if self.homonymes is not None and donnees.get("nom") and donnees.get("prenom"):
-            if self.homonymes(donnees["nom"], donnees["prenom"]).exists() and not donnees.get("homonyme_confirme"):
+            fiches = list(self.homonymes(donnees["nom"], donnees["prenom"])[:5])
+            if fiches:
+                self._decrire_doublons(fiches)
+            if fiches and not donnees.get("homonyme_confirme"):
                 self.add_error(
                     "homonyme_confirme",
                     "Une fiche existe déjà avec ce nom et ce prénom. Vérifiez qu’il ne s’agit pas de la même "

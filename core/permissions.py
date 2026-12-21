@@ -298,7 +298,8 @@ def resume_reglages(r, exceptions=0):
     """
     niveaux = {Niveau.MODIFICATION: ("Voir et modifier", OUI), Niveau.LECTURE: ("Voir seulement", PARTIEL),
                Niveau.AUCUN: ("Non", NON)}
-    coordonnees = {AccesCoordonnees.TOUTES: ("Toutes", OUI), AccesCoordonnees.SECTEURS: ("De ses secteurs", PARTIEL),
+    coordonnees = {AccesCoordonnees.TOUTES: ("Toutes", OUI),
+                   AccesCoordonnees.SECTEURS: ("De ses sites ou activités", PARTIEL),
                    AccesCoordonnees.AUCUNE: ("Non", NON)}
 
     def oui_non(valeur):

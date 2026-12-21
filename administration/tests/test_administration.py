@@ -105,7 +105,7 @@ class Collegues(TestAvecHeure):
         gym = creer_activite("Gym douce", ens=mda)
         num = creer_activite("Atelier numérique", ens=ensemble("Université du Temps de Vivre"))
         page = self.client.get(f"/administration/collegues/{agent.uuid}/droits/")
-        self.assertContains(page, "Exceptions par secteur")
+        self.assertContains(page, "Exceptions par site ou activité")
         self.assertContains(page, "Gym douce")
         self.client.post(f"/administration/collegues/{agent.uuid}/droits/", {
             "niveau_general": "aucun", "acces_coordonnees": "secteurs", "participants": "lecture",

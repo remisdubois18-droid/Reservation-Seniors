@@ -51,6 +51,11 @@ PAGES = (
         (("guide-dpo.md", None), ("guide-administrateur.md", ("Données personnelles",))),
     ),
     PageAide(
+        "glossaire", "Petit glossaire",
+        "Les mots employés dans l’application, expliqués simplement.",
+        (("glossaire.md", None),),
+    ),
+    PageAide(
         "intervenant", "Fiche de l’intervenant extérieur",
         "Une page à remettre à un intervenant extérieur (sans compte) : faire le pointage avec son lien.",
         (("fiche-intervenant.md", None),),

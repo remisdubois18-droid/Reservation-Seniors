@@ -192,6 +192,7 @@ def creer(request):
     _section(request)
     annee = services.annee_courante()
     form = FicheForm(request.POST or None, annee=annee, homonymes=services.homonymes,
+                     peut_voir_fiche=request.droits.peut_voir_fiche,
                      avec_coordonnees=request.droits.peut_saisir_coordonnees_nouvelle_fiche())
     if request.method == "POST" and form.is_valid():
         participant = services.creer(request.user, form.cleaned_data, form.cleaned_data["formules"])
@@ -221,6 +222,7 @@ def modifier(request, uuid):
         homonymes=lambda nom, prenom: services.homonymes(nom, prenom, sauf=participant),
         initial={"formules": list(adh.formules.all()) if adh else []},
         avec_coordonnees=coordonnees,
+        peut_voir_fiche=request.droits.peut_voir_fiche,
     )
     if request.method == "POST" and form.is_valid():
         donnees = {c: form.cleaned_data[c] for c in services.CHAMPS_FICHE if c in form.cleaned_data}

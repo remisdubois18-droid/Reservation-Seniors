@@ -63,7 +63,8 @@ ADRESSES_SITES = {
     "Maison des Aînés": "12 rue des Tilleuls",
     "Université du Temps de Vivre": "3 place de la Mairie",
 }
-# nom, ensemble, lieu, intervenant (extérieur ?), capacité, pictogramme, couleur, description, formules,
+# nom, ensemble, lieu, animation (nom, extérieur ?) : un collègue (False) est animateur de l'activité, un
+# extérieur (True) est un intervenant sans compte, capacité, pictogramme, couleur, description, formules,
 # créneaux (jour de semaine 0 = lundi, début, fin)
 ACTIVITES = [
     ("Gym douce", "Maison des Aînés", "Salle des Tilleuls", ("Sophie Lambert", True), 20, "a_gym", "vert",
@@ -243,12 +244,17 @@ class Command(BaseCommand):
         for nom, ens, lieu, (interv, ext), cap, picto, couleur, desc, formules, creneaux in ACTIVITES:
             lieux.setdefault(lieu, Lieu.objects.get_or_create(nom=lieu)[0])
             lieux[lieu].sites.add(Ensemble.objects.get(nom=ens))
-            if interv not in intervenants:
-                intervenants[interv] = Intervenant.objects.create(nom=interv, exterieur=ext)
+            if ext and interv not in intervenants:
+                intervenants[interv] = Intervenant.objects.create(nom=interv, exterieur=True)
             activite = Activite.objects.create(
                 nom=nom, ensemble=Ensemble.objects.get(nom=ens), description=desc, lieu_defaut=lieux[lieu],
-                intervenant_defaut=intervenants[interv], capacite_defaut=cap, pictogramme=picto, couleur=couleur,
+                intervenant_defaut=intervenants[interv] if ext else None, capacite_defaut=cap, pictogramme=picto,
+                couleur=couleur,
             )
+            if not ext:  # collègue : animateur de l'activité (il a un compte), pas intervenant
+                collegue = Agent.objects.filter(nom_complet=interv, is_active=True).first()
+                if collegue is not None:
+                    activite.animateurs.add(collegue)
             activite.formules.set(Formule.objects.filter(nom__in=formules))
             activites.append((activite, creneaux))
             if ext:  # intervenant extérieur : lien de pointage pour ses activités, durée proposée

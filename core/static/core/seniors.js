@@ -143,7 +143,48 @@
     });
   }
 
+  // Champs de mot de passe : bouton « œil » pour voir ce qu'on tape (ajouté seulement si JavaScript marche).
+  function oeilsMotDePasse() {
+    document.querySelectorAll('input[type=password]').forEach(function (champ) {
+      var boite = document.createElement('div');
+      boite.className = 'champ-mdp';
+      champ.parentNode.insertBefore(boite, champ);
+      boite.appendChild(champ);
+      var bouton = document.createElement('button');
+      bouton.type = 'button';
+      bouton.className = 'oeil';
+      bouton.setAttribute('aria-pressed', 'false');
+      bouton.setAttribute('aria-label', 'Afficher le mot de passe');
+      bouton.textContent = 'Afficher';
+      bouton.addEventListener('click', function () {
+        var visible = champ.type === 'password';
+        champ.type = visible ? 'text' : 'password';
+        bouton.setAttribute('aria-pressed', visible ? 'true' : 'false');
+        bouton.setAttribute('aria-label', visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+        bouton.textContent = visible ? 'Masquer' : 'Afficher';
+      });
+      boite.appendChild(bouton);
+    });
+  }
+
+  // Page du code de sécurité : pavé numérique par défaut, clavier complet sur demande (code de secours).
+  function codeDeSecours() {
+    document.querySelectorAll('[data-code-secours]').forEach(function (lien) {
+      var champ = document.getElementById(lien.getAttribute('aria-controls'));
+      if (!champ) return;
+      lien.hidden = false;
+      lien.addEventListener('click', function (e) {
+        e.preventDefault();
+        champ.setAttribute('inputmode', 'text');
+        champ.focus();
+        lien.hidden = true;
+      });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    oeilsMotDePasse();
+    codeDeSecours();
     fondreMessages();
     confirmations();
     filtres();

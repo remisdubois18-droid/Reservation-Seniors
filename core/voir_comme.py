@@ -150,7 +150,7 @@ def droits_en_plus(agent_reel, cible):
     en_plus = []
     if max(_niveaux_secteurs(cible)) > min(_niveaux_secteurs(agent_reel)) \
             or animation_hors_de_portee(cible, agent_reel):
-        en_plus.append("les activités de certains secteurs")
+        en_plus.append("les activités de certains sites")
     anime = anime_des_activites(cible)
     for champ, texte in DROITS_COMPARES:
         valeur, reel = getattr(cible, champ), getattr(agent_reel, champ)
