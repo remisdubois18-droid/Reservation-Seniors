@@ -13,12 +13,39 @@ OnFailure=seniors-alerte@%N.service
 
 [Service]
 Type=oneshot
-# Lancé en root : pg_dump sous l'utilisateur postgres, copie dans /var/backups/seniors (root seul).
+# Lancé en root : pg_dump sous l'utilisateur postgres (runuser), copie dans /var/backups/seniors (root seul).
+# Le dossier est créé d'abord sans restriction : c'est le seul endroit où le script écrit ensuite.
+ExecStartPre=+/usr/bin/install -d -m 700 /var/backups/seniors
 ExecStart=/opt/seniors/current/scripts/backup.sh
 # Puis, réussite ou échec, l'état lu par la supervision (EXP-01) ; son échec ne change pas le résultat de la sauvegarde.
 ExecStopPost=-/opt/seniors/current/scripts/etat-supervision.sh
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-sauvegarde
+# --- Durcissement : root, mais seulement ce qu'il faut pour passer à l'utilisateur postgres ----------------------
+# runuser a besoin de changer d'utilisateur et de groupe (CAP_SETUID, CAP_SETGID) ; CAP_DAC_OVERRIDE pour lire et
+# écrire le dossier des copies quels que soient ses droits. Tout le reste du disque est en lecture seule, la base
+# n'est jointe que par sa socket locale (AF_UNIX), aucune adresse réseau n'est permise.
 NoNewPrivileges=yes
-PrivateTmp=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/backups/seniors
 ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
