@@ -795,6 +795,13 @@ recapitulatif_annuaire() {
     printf '  Adresse e-mail : %s\n' "champ $R_LDAP_ATTRIBUT${R_LDAP_TEST:+ ; essai avec $R_LDAP_TEST}" >&2
 }
 
+filtrage_apres_reglage() {
+    # Filtrage des adresses jointes par l'application (s'il est actif) remis à jour après un changement de la
+    # messagerie ou de l'annuaire : sinon les e-mails ou la connexion par l'annuaire resteraient bloqués.
+    rafraichir_filtrage_sorties "deploy/install.sh" \
+        || attention "Filtrage des adresses jointes par l'application à revoir : ./deploy/regler-systeme.sh"
+}
+
 ecrire_annuaire() {
     # Réglages de l'annuaire dans seniors.env (le mot de passe du compte de service ne va QUE là) ; certificat de
     # l'autorité recopié en PEM dans $SENIORS_ANNUAIRE_CA ; serveurs inscrits dans /etc/hosts si leur adresse est
@@ -816,6 +823,7 @@ ecrire_annuaire() {
             regler "$SENIORS_ENV_FICHIER" "SENIORS_LDAP_$nom" ""
         done
         regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE mail
+        filtrage_apres_reglage
         return 0
     fi
     if [[ -n "${R_LDAP_IP:-}" ]]; then
@@ -851,6 +859,7 @@ ecrire_annuaire() {
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE "$R_LDAP_ATTRIBUT"
     # L'adresse, qui ouvre la fonction, en dernier.
     regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_URI "$(uri_des_reponses)"
+    filtrage_apres_reglage
 }
 
 essayer_annuaire() {
@@ -917,6 +926,7 @@ ecrire_messagerie() {
     regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PORT "$R_SMTP_PORT"
     regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_USER "$R_SMTP_IDENTIFIANT"
     regler "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD "$SMTP_MDP"
+    filtrage_apres_reglage
 }
 
 installer_site_nginx() {
@@ -1071,8 +1081,6 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     [[ -f "$SENIORS_ANNUAIRE_CA" ]] && cp -p "$SENIORS_ANNUAIRE_CA" "$TRAVAIL/annuaire-ca.avant"
     [[ -f "$SENIORS_HOSTS" ]] && cp -p "$SENIORS_HOSTS" "$TRAVAIL/hosts.avant"
     ecrire_annuaire
-    rafraichir_filtrage_sorties "deploy/install.sh --annuaire" \
-        || attention "Filtrage des adresses jointes par l'application à revoir : ./deploy/regler-systeme.sh"
     systemctl restart seniors.service
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
     RESULTAT=0
@@ -1085,7 +1093,7 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
             cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
             if [[ -f "$TRAVAIL/annuaire-ca.avant" ]]; then cat "$TRAVAIL/annuaire-ca.avant" > "$SENIORS_ANNUAIRE_CA"; fi
             if [[ -f "$TRAVAIL/hosts.avant" ]]; then cat "$TRAVAIL/hosts.avant" > "$SENIORS_HOSTS"; fi
-            rafraichir_filtrage_sorties "deploy/install.sh --annuaire" || true
+            filtrage_apres_reglage
             systemctl restart seniors.service
             controle_sante || true
             ok "Réglages d'avant remis : rien n'a changé."
@@ -1127,8 +1135,6 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
     done
     cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
     ecrire_messagerie
-    rafraichir_filtrage_sorties "deploy/install.sh --messagerie" \
-        || attention "Filtrage des adresses jointes par l'application à revoir : ./deploy/regler-systeme.sh"
     systemctl restart seniors.service
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
     RESULTAT=0
@@ -1141,7 +1147,7 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
         grep -E '^\[ÉCHEC\]|^ +→' "$TRAVAIL/email.txt" | sed 's/^/      /' >&2 || true
         if [[ "$OUI" != "1" ]] && oui_non "Remettre les réglages de la messagerie d'avant ?" o; then
             cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
-            rafraichir_filtrage_sorties "deploy/install.sh --messagerie" || true
+            filtrage_apres_reglage
             systemctl restart seniors.service
             controle_sante || true
             ok "Réglages d'avant remis : rien n'a changé."

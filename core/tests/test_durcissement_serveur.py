@@ -104,6 +104,16 @@ class FiltrageDesSorties(SimpleTestCase):
             bash(prefixe + "retirer_filtrage_sorties")
             self.assertFalse((Path(dossier) / "systemd" / "seniors.service.d").exists())
 
+    def test_serveurs_de_l_annuaire_separes_par_des_virgules_et_zone_ipv6(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            env, prefixe = self._env(dossier, SENIORS_LDAP_URI="ldaps://192.0.2.10:636,ldaps://192.0.2.11:636")
+            Path(dossier, "resolv.conf").write_text("nameserver fe80::1%eth0\n", encoding="utf-8")
+            bash(prefixe + f'ecrire_filtrage_sorties "{env}" essai')
+            texte = (Path(dossier) / "systemd" / "seniors.service.d" / "seniors-sorties.conf").read_text()
+            for adresse in ("192.0.2.10", "192.0.2.11", "fe80::1"):
+                self.assertIn(f"IPAddressAllow={adresse}\n", texte)
+            self.assertNotIn("%", texte)
+
     def test_nom_introuvable_rien_n_est_ecrit(self):
         with tempfile.TemporaryDirectory() as dossier:
             env, prefixe = self._env(dossier, SENIORS_SMTP_HOST="relais.invalid")
@@ -133,5 +143,11 @@ class FiltrageDesSorties(SimpleTestCase):
         self.assertIn("--filtrer-sorties", aide)
         self.assertIn("--sans-filtrer-sorties", aide)
         installation = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8")
-        self.assertEqual(installation.count('rafraichir_filtrage_sorties "deploy/install.sh --messagerie"'), 2)
-        self.assertEqual(installation.count('rafraichir_filtrage_sorties "deploy/install.sh --annuaire"'), 2)
+        # À chaque écriture de la messagerie ou de l'annuaire (installation complète, nouvel essai, --messagerie,
+        # --annuaire), et quand les réglages d'avant sont remis.
+        for fonction in ("ecrire_messagerie() {", "ecrire_annuaire() {"):
+            with self.subTest(fonction=fonction):
+                corps = installation[installation.index(fonction):]
+                corps = corps[:corps.index("\n}\n")]
+                self.assertIn("filtrage_apres_reglage", corps)
+        self.assertEqual(installation.count("filtrage_apres_reglage\n"), 5)

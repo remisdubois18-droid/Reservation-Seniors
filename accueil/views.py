@@ -255,7 +255,8 @@ def ajouter(request, uuid):
                     if not nom or not prenom:
                         raise services.ErreurPointage("vide", "Le nom et le prénom sont obligatoires.")
                     choix = request.POST.get("formule", "")
-                    formule = seance.activite.formules.filter(pk=choix).first() if choix.isdigit() else None
+                    valable = choix.isascii() and choix.isdigit()  # « ² » est un chiffre pour isdigit()
+                    formule = seance.activite.formules.filter(pk=choix).first() if valable else None
                     participant = services.creer_fiche_rapide(request.user, nom, prenom, seance, formule)
                 else:
                     choisi = saisie.identifiant(request.POST.get("participant"))
