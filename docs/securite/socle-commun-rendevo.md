@@ -95,16 +95,24 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 - Place libre vérifiée avant de commencer, restes d'une copie interrompue retirés, une seule copie à la fois, copie
   gardée seulement si `pg_restore` la relit et qu'elle contient des données.
 
+**Restauration** (`scripts/restore.sh`, chantier 22, tests `core/tests/test_restauration.py`), reprise de `restore.sh`
+de Rendevo :
+
+- Restauration avec le compte de l'application (`runuser -u seniors -- pg_restore`, jamais le rôle « postgres » : une
+  copie fabriquée ne peut rien faire de plus que l'application), en une seule transaction (`--single-transaction`),
+  arrêt à la première erreur (`--exit-on-error`).
+- Empreinte SHA-256 de la copie vérifiée avant tout changement (`seniors-….dump.sha256`) ; copie sans empreinte
+  refusée, sauf option explicite.
+- Après la restauration, `seniors-manage verifier_cle` vérifie que la clé du serveur lit encore les secrets de double
+  authentification restaurés ; avertissement répété à la fin sinon.
+- Bases créées fermées aux autres rôles (`REVOKE CONNECT … FROM PUBLIC`), comme la base de l'installation (aussi
+  appliqué à la base d'une installation existante par la mise à jour) ; noms de base, options et fichier vérifiés
+  avant usage ; `umask 077`.
+- Ancienne base gardée sous un autre nom (jamais supprimée par la restauration), commentée, listée et supprimée sur
+  demande (`--nettoyer`), signalée par le contrôle de la nuit au-delà de 7 jours ; retour à l'ancienne base si une
+  étape qui suit l'échange échoue.
+
 ## Reste à reprendre
-
-### Avec le chantier des sauvegardes et de la restauration
-
-| Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
-| --- | --- |
-| Restauration avec le rôle de l'application, en une seule transaction, arrêt à la première erreur | Une copie fabriquée pourrait exécuter des commandes avec le rôle « postgres ». |
-| Empreinte SHA-256 vérifiée à la restauration (`restore.sh` ; elle est déjà écrite avec chaque sauvegarde de la nuit, et la copie hors du serveur a les siennes) | Copie abîmée détectée avant la restauration. |
-| Vérification, après une restauration, que la clé du serveur lit encore les secrets restaurés | Agents qui ne peuvent plus se connecter sans que personne le sache. |
-| Connexion à la base fermée aux autres rôles (`REVOKE CONNECT … FROM PUBLIC`) ; valeurs des scripts vérifiées (version, dossier de retour arrière, durées) ; `umask 077` | Précautions supplémentaires. |
 
 ### Dans le socle commun (voir plus bas)
 
@@ -135,6 +143,9 @@ Contrôles de Seniors absents de Rendevo, à reprendre là-bas par son propriét
 - Tests de chaque refus de la vérification du jeton Microsoft et du document de découverte, jeu de signatures RSA
   connu (Wycheproof) et valeurs connues du chiffrement (`accounts/tests/test_oidc_refus.py`,
   `core/tests/test_chiffrement.py`, voir `cryptographie.md`) : les fonctions sont les mêmes dans Rendevo.
+- Restauration : copie restaurée dans une base temporaire, puis échange des noms seulement si tout a réussi (Rendevo
+  met d'abord l'ancienne base de côté, puis restaure) ; copie de précaution de l'état actuel obligatoire avant toute
+  restauration.
 
 ## Éviter une nouvelle divergence
 

@@ -8,7 +8,10 @@
 - les deux scripts de mise à jour sans question (modèle scripts/mise-a-jour-automatique.sh) : le modèle refuse de
   servir ; une fois rempli, le script de l'application refuse une archive abîmée, ne réinstalle pas la version en
   service, met à jour sinon, et ne touche jamais à Debian ; celui du système met à jour Debian sans jamais toucher à
-  l'application (essais en root seulement : le script l'exige).
+  l'application (essais en root seulement : le script l'exige) ;
+- les valeurs communes à tous les documents d'exploitation (audit du 21 décembre 2026, EXP-06) : expéditeur des
+  e-mails, fréquence des copies, migrations de chaque version (liste des versions qui ne changent pas la base), statut
+  de la procédure ; documents Word sans compte de service nominatif (EXP-07) ni renvoi abîmé.
 """
 
 import hashlib
@@ -130,6 +133,15 @@ MESSAGES = [
     "La même phrase, une seconde fois :",
     "Dernière copie chiffrée :",
     "Place insuffisante dans",
+    "Empreinte de la sauvegarde conforme.",
+    "Empreinte SHA-256 de la copie conforme.",
+    "Copie restaurée dans la base temporaire.",
+    "anonymisée(s) de nouveau.",
+    "secret(s) de double authentification lisible(s).",
+    "L'application répond.",
+    "Clé du serveur différente",
+    "Journaux techniques : durée",
+    "ancienne(s) base(s) gardée(s)",
 ]
 
 
@@ -595,3 +607,205 @@ class ChangementDeVersionDeLaProcedureWord(SimpleTestCase):
         with zipfile.ZipFile(RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx") as word:
             texte = word.read("word/document.xml").decode("utf-8")
         self.assertEqual(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){2}\.0\d+\b|\b\d{1,3}\.0\d+\.\d{1,3}\.\d{1,3}\b", texte), [])
+
+
+# Migrations de la base apportées par chaque version stable (core/migrations ; celles d'avant la 1.0.0 : 0001 à 0026).
+# À compléter à chaque version, même sans migration (tuple vide) : la liste des versions qui ne changent pas la base
+# (docs/exploitation/procedure-mise-a-jour.md) et les migrations citées par la procédure d'exploitation en découlent.
+MIGRATIONS_PAR_VERSION = {
+    "1.0.0": (),
+    "1.2.0": (),
+    "1.3.0": (),
+    "1.4.2": ("0027",),
+    "1.4.3": ("0028",),
+    "1.5.0": ("0029",),
+    "1.5.1": ("0030",),
+    "1.5.2": ("0031",),
+    "1.6.0": ("0032",),
+    "1.7.0": ("0033",),
+    "1.7.1": (),
+    "1.8.0": (),
+    "1.8.1": (),
+    "1.9.0": ("0034", "0035"),
+    "1.10.0": ("0036",),
+    "1.10.1": (),
+    "1.11.0": (),
+    "1.12.0": ("0037",),
+    "1.13.0": ("0038",),
+    "1.13.1": (),
+    "1.14.0": ("0039",),
+    "1.15.0": (),
+    "1.16.0": ("0040",),
+    "1.17.0": (),
+    "1.18.0": ("0041",),
+    "1.18.1": (),
+    "1.19.0": ("0042", "0043"),
+}
+DERNIERE_AVANT_1_0_0 = 26
+PROCEDURE_MAJ = RACINE / "docs" / "exploitation" / "procedure-mise-a-jour.md"
+PROCEDURE_WORD = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
+FICHE_SAUVEGARDE = RACINE / "docs" / "projet" / "PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx"
+DAT = RACINE / "docs" / "projet" / "PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.0.docx"
+
+
+def texte_word(chemin):
+    """Texte d'un document Word, un paragraphe par ligne (tableaux, en-têtes et pieds de page compris)."""
+    with zipfile.ZipFile(chemin) as word:
+        xml = "".join(word.read(n).decode("utf-8") for n in word.namelist()
+                      if re.fullmatch(r"word/(document|header\d*|footer\d*)\.xml", n))
+    xml = re.sub(r"</w:p>", "\n", xml)
+    return re.sub(r"<[^>]+>", "", xml).replace("&apos;", "'").replace("&amp;", "&")
+
+
+def version_cle(version):
+    return tuple(int(n) for n in version.split("."))
+
+
+class VersionsEtMigrations(SimpleTestCase):
+    """La liste des versions « sans changement de base » ne peut plus se tromper : elle est comparée aux migrations."""
+
+    def test_chaque_migration_rattachee_a_sa_version(self):
+        reelles = {f.name[:4] for f in (RACINE / "core" / "migrations").glob("[0-9][0-9][0-9][0-9]_*.py")}
+        rattachees = [m for migrations in MIGRATIONS_PAR_VERSION.values() for m in migrations]
+        self.assertEqual(len(rattachees), len(set(rattachees)), "une migration rattachée à deux versions")
+        self.assertEqual({m for m in reelles if int(m) > DERNIERE_AVANT_1_0_0}, set(rattachees),
+                         "migration sans version dans MIGRATIONS_PAR_VERSION (core/tests/test_kit.py)")
+        version = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(version, MIGRATIONS_PAR_VERSION, "version en cours absente de MIGRATIONS_PAR_VERSION")
+        self.assertEqual(max(MIGRATIONS_PAR_VERSION, key=version_cle), version)
+
+    def test_liste_des_versions_sans_changement_de_base(self):
+        texte = re.sub(r"\s+", " ", PROCEDURE_MAJ.read_text(encoding="utf-8"))
+        liste = re.search(r"\(les versions ([0-9., et]+) ne changent pas la base ;", texte)
+        self.assertIsNotNone(liste, "liste des versions qui ne changent pas la base introuvable")
+        citees = re.findall(r"\d+\.\d+\.\d+", liste.group(1))
+        attendues = sorted((v for v, m in MIGRATIONS_PAR_VERSION.items() if not m), key=version_cle)
+        self.assertEqual(citees, attendues)
+
+    def test_nouveautes_disent_si_la_base_change(self):
+        texte = PROCEDURE_MAJ.read_text(encoding="utf-8")
+        for version, corps in re.findall(r"\*\*Nouveauté de la (\d+\.\d+\.\d+) :\*\*(.*?)(?=\n\n)", texte, re.S):
+            if version not in MIGRATIONS_PAR_VERSION:
+                continue
+            corps = re.sub(r"\s+", " ", corps)
+            with self.subTest(version=version):
+                if MIGRATIONS_PAR_VERSION[version]:
+                    self.assertNotRegex(corps, r"[Ll]a base ne change pas|[Aa]ucun changement de la base")
+                else:
+                    self.assertNotRegex(corps, r"[Ll]a base change")
+
+    def test_migrations_citees_par_la_procedure_d_exploitation(self):
+        texte = DOSSIER.read_text(encoding="utf-8")
+        historique = texte.split("::: {.tableau .historique}", 1)[1].split("\n:::", 1)[0]
+        for ligne in historique.splitlines():
+            version = re.search(r"\| Version (\d+\.\d+\.\d+) :", ligne)
+            if not version or version[1] not in MIGRATIONS_PAR_VERSION:
+                continue
+            with self.subTest(version=version[1]):
+                attendues = MIGRATIONS_PAR_VERSION[version[1]]
+                self.assertEqual(tuple(re.findall(r"`core (\d{4})`", ligne)), attendues)
+        actuelle = (RACINE / "VERSION").read_text(encoding="utf-8").strip()
+        nouveau = re.search(rf"- \*\*Nouveau en {re.escape(actuelle)}\b(.*?)(?=\n- \*\*|\n## )", texte, re.S)
+        self.assertIsNotNone(nouveau, f"section 1 : aucun « Nouveau en {actuelle} »")
+        corps = re.sub(r"\s+", " ", nouveau[1])
+        attendues = MIGRATIONS_PAR_VERSION[actuelle]
+        self.assertEqual(tuple(re.findall(r"`core (\d{4})`", corps)), attendues)
+        if not attendues:
+            self.assertRegex(corps, r"[Aa]ucune migration")
+
+
+class ValeursCommunesDesDocuments(SimpleTestCase):
+    """Audit du 21 décembre 2026, EXP-06 : un seul document de référence, et les mêmes valeurs partout."""
+
+    def test_exp06_expediteur_le_meme_partout(self):
+        modele = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8")
+        expediteur = re.search(r"^EXPEDITEUR_ADRESSE=(\S+)$", modele, re.M)[1]
+        self.assertIn(f"| Expéditeur des e-mails | `{expediteur}`",
+                      re.sub(r" {2,}", " ", DOSSIER.read_text(encoding="utf-8")))
+        documents = {
+            chemin.name: chemin.read_text(encoding="utf-8")
+            for chemin in (RACINE / "docs" / "exploitation").glob("*.md")
+        }
+        documents[PROCEDURE_WORD.name] = texte_word(PROCEDURE_WORD)
+        for nom, texte in documents.items():
+            with self.subTest(document=nom):
+                adresses = set(re.findall(r"[\w.+-]+@mairie-montlucon\.fr", texte))
+                adresses_d_envoi = {a for a in adresses if a.startswith("rendevo")}
+                self.assertLessEqual(adresses_d_envoi, {expediteur})
+        mots = texte_word(PROCEDURE_WORD).splitlines()
+        valeurs = [mots[i + 1].strip() for i, mot in enumerate(mots) if mot.strip() == "Adresse d'expédition"]
+        self.assertTrue(valeurs)
+        self.assertEqual(set(valeurs), {expediteur})
+
+    def test_exp06_frequence_des_copies_la_meme_partout(self):
+        commun = COMMUN.read_text(encoding="utf-8")
+        jours = re.search(r"^SENIORS_COPIE_MAX_JOURS=(\d+)", commun, re.M)[1]
+        minuterie = (RACINE / "deploy" / "systemd" / "seniors-sauvegarde.timer").read_text(encoding="utf-8")
+        self.assertRegex(minuterie, r"OnCalendar=\*-\*-\* 01:30")
+        for chemin in (DOSSIER, RACINE / "docs" / "exploitation" / "sauvegarde-restauration.md",
+                       RACINE / "docs" / "exploitation" / "supervision.md", RACINE / "docs" / "securite" / "mesures.md"):
+            texte = re.sub(r"\s+", " ", chemin.read_text(encoding="utf-8"))
+            with self.subTest(document=chemin.name):
+                self.assertIn(f"au-delà de {jours} jours", texte)
+        for chemin in (DOSSIER, RACINE / "docs" / "exploitation" / "sauvegarde-restauration.md"):
+            texte = re.sub(r"\s+", " ", chemin.read_text(encoding="utf-8"))
+            self.assertIn("1 h 30", texte)
+            self.assertIn("chaque semaine", texte.lower())
+        fiche = re.sub(r"\s+", " ", texte_word(FICHE_SAUVEGARDE))
+        self.assertNotIn("Au moins chaque jour", fiche)
+        self.assertIn("Chaque semaine", fiche)
+        self.assertIn("1 h 30", fiche)
+        self.assertIn(f"{jours} jours", fiche)
+
+    def test_exp06_statut_a_valider_tant_que_des_champs_manquent(self):
+        texte = DOSSIER.read_text(encoding="utf-8")
+        synthese = texte.split("::: {.tableau .synthese}", 1)[1].split("\n:::", 1)[0]
+        statut = re.search(r"^\| Statut +\| (.*?) *\|$", synthese, re.M)[1]
+        if "[À compléter]" in synthese:
+            self.assertEqual(statut, "[À valider]{.pastille .orange}")
+
+    def test_exp06_guides_renvoient_a_la_procedure_sans_passage_perime(self):
+        guide = re.sub(r"\s+", " ", (RACINE / "docs" / "exploitation" / "guide-installation-simple.md")
+                       .read_text(encoding="utf-8"))
+        self.assertNotIn("Une seule commande fait tout", guide)
+        sauvegarde = (RACINE / "docs" / "exploitation" / "sauvegarde-restauration.md").read_text(encoding="utf-8")
+        self.assertNotIn("une fois par an", sauvegarde)
+        self.assertIn("dossier-exploitation.md", sauvegarde)
+        procedure = DOSSIER.read_text(encoding="utf-8")
+        for etape in ("[F4]{.num} Avant l'ouverture, puis tous les 6 mois : essai de restauration",
+                      "[F5]{.num} Une fois : plan de reprise", "[F6]{.num} Une fois : durée des journaux techniques"):
+            self.assertIn(etape, procedure)
+
+    def test_exp05_plan_de_reprise_sans_valeur_inventee(self):
+        # Criticité, durée de reprise et perte acceptées : fixées par la DSI et le Service Seniors, jamais par le kit ;
+        # aucun essai déclaré fait.
+        procedure = DOSSIER.read_text(encoding="utf-8")
+        plan = procedure.split("[F5]{.num}", 1)[1].split("### ", 1)[0]
+        for ligne in ("| Criticité du service ", "| Durée de reprise acceptée ", "| Perte de données acceptée "):
+            rangee = next(r for r in plan.splitlines() if r.startswith(ligne))
+            self.assertEqual(rangee.count("[À compléter]{.vide}"), 2, rangee)
+        essai = procedure.split("[F4]{.num}", 1)[1].split("### ", 1)[0]
+        fiche = essai.split("::: {.tableau .fiche}", 1)[1].split("\n:::", 1)[0]
+        rangees = [r for r in fiche.splitlines() if r.startswith("| [")]
+        self.assertEqual(len(rangees), 2)
+        for rangee in rangees:
+            self.assertEqual(set(re.findall(r"\| ([^|]*?) +(?=\|)", rangee)), {"[À compléter]{.vide}"})
+        mots = re.sub(r"\s+", " ", texte_word(FICHE_SAUVEGARDE))
+        self.assertIn("tous les 6 mois", mots)
+        self.assertNotIn("Une journée (sauvegarde chaque nuit)", mots)
+
+    def test_exp07_aucun_compte_nominatif_dans_la_procedure_word(self):
+        mots = texte_word(PROCEDURE_WORD).splitlines()
+        self.assertNotIn("lcruch", "\n".join(mots))
+        valeurs = [mots[i + 1].strip() for i, mot in enumerate(mots) if mot.strip() == "Compte de service"]
+        self.assertEqual(len(valeurs), 3)
+        for valeur in valeurs:
+            self.assertNotRegex(valeur, r"@", "un compte de service n'est pas l'adresse d'une personne")
+            self.assertIn("compte de service dédié", valeur)
+
+    def test_renvois_intacts_dans_les_documents_word(self):
+        # La 1.13.1 avait remplacé « § » par « . » dans des documents Markdown : les documents Word n'ont pas de renvoi
+        # abîmé de cette façon (« (. 7) », « md, . 7 »).
+        for chemin in (PROCEDURE_WORD, FICHE_SAUVEGARDE, DAT):
+            with self.subTest(document=chemin.name):
+                self.assertEqual(re.findall(r"(?:\(|,|md|section|partie) ?\. ?\d", texte_word(chemin)), [])
