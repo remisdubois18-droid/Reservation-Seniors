@@ -77,7 +77,7 @@ derniere_copie_chiffree() {
         attention "Copie de la base impossible (message ci-dessus)."
         return 1
     fi
-    if ! dechiffrer "$copie.partiel" "$phrase" | pg_restore --list >/dev/null 2>&1; then
+    if ! copie_chiffree_lisible "$copie.partiel" "$phrase"; then
         rm -f -- "$copie.partiel"
         attention "La copie chiffrée ne se relit pas."
         return 1
@@ -169,7 +169,11 @@ main() {
 
     # --- Dernière copie chiffrée de la base, AVANT toute suppression ---------------------------------------------
     if [[ "$base" == "1" && "$derniere_copie" == "1" ]]; then
+        # Application et tâches arrêtées d'abord (rien n'est supprimé) : aucune saisie ne peut manquer à la copie.
+        local en_route=(seniors.service seniors-emails.timer seniors-quotidien.timer)
+        systemctl stop "${en_route[@]}" seniors-emails.service seniors-quotidien.service >/dev/null 2>&1 || true
         derniere_copie_chiffree || {
+            systemctl start "${en_route[@]}" >/dev/null 2>&1 || true
             info "Annulé : rien n'a été supprimé."
             exit 1
         }

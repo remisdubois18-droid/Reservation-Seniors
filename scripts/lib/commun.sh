@@ -1263,14 +1263,14 @@ demander_phrase_de_passe() {
     fi
     [[ -r /dev/tty ]] || { attention "Aucun écran pour taper la phrase de passe."; return 1; }
     for essai in 1 2 3; do
-        read -r -s -p "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) : " phrase \
+        IFS= read -r -s -p "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) : " phrase \
             </dev/tty || phrase=""
         printf '\n' >&2
         if [[ ${#phrase} -lt 12 ]]; then
             attention "Trop courte (${#phrase} caractères) : 12 au moins, par exemple quatre mots. Recommencez ($essai sur 3)."
             continue
         fi
-        read -r -s -p "La même phrase, une seconde fois : " seconde </dev/tty || seconde=""
+        IFS= read -r -s -p "La même phrase, une seconde fois : " seconde </dev/tty || seconde=""
         printf '\n' >&2
         if [[ "$phrase" == "$seconde" ]]; then
             printf '%s' "$phrase"
@@ -1290,6 +1290,17 @@ chiffrer_vers() {
 dechiffrer() {
     # dechiffrer FICHIER PHRASE : écrit le contenu déchiffré de FICHIER sur la sortie standard.
     openssl enc -d "${SENIORS_CHIFFREMENT[@]}" -pass fd:3 -in "$1" 3<<<"$2"
+}
+
+copie_chiffree_lisible() {
+    # copie_chiffree_lisible FICHIER PHRASE : vrai si FICHIER se déchiffre EN ENTIER avec PHRASE et contient une copie
+    # lisible par pg_restore. pg_restore ne lit que la table des matières, au début : la suite est lue jusqu'au bout,
+    # sinon openssl échouerait à écrire dans un tuyau fermé (et la fin du fichier ne serait pas contrôlée).
+    # Les deux côtés du tuyau doivent réussir, que l'appelant ait réglé « pipefail » ou non.
+    local etats
+    dechiffrer "$1" "$2" | { pg_restore --list >/dev/null 2>&1 && cat >/dev/null; }
+    etats=("${PIPESTATUS[@]}")
+    [[ "${etats[0]}" == 0 && "${etats[1]}" == 0 ]]
 }
 
 # =============================================================================
@@ -1349,6 +1360,12 @@ installer_unites_et_commandes() {
         install -m 755 "$dossier/scripts/controle-supervision.sh" "$commandes/seniors-controle-supervision"
     fi
     systemctl daemon-reload
+    # Copie toutes les heures réglée (deploy/regler-sauvegarde.sh) mais retirée par un retour à une version qui ne la
+    # connaissait pas : remise en route dès que le service revient.
+    if [[ -f "$systemd/seniors-sauvegarde-horaire.timer" && -f "$systemd/seniors-sauvegarde-horaire.timer.d/plage.conf" ]]
+    then
+        systemctl enable --now seniors-sauvegarde-horaire.timer >/dev/null 2>&1 || true
+    fi
 }
 
 nettoyer_versions() {
@@ -1359,7 +1376,9 @@ nettoyer_versions() {
     shift 2
     local -a proteges=() gardes=() liste=()
     for p in "$@"; do
-        [[ -n "$p" && -d "$p" ]] && proteges+=("$(readlink -f "$p")")
+        [[ -n "$p" && -d "$p" ]] || continue
+        p="$(readlink -f "$p")"
+        [[ " ${proteges[*]} " == *" $p "* ]] || proteges+=("$p")
     done
     gardes=("${proteges[@]}")
     mapfile -t liste < <(

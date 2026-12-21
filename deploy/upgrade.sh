@@ -42,6 +42,11 @@ confirmer "Continuer la mise à jour ?" || exit 0
 # Arrêt imprévu (migration ou contrôle en échec, disque plein…) : dire où en est le serveur et quoi faire.
 ETAPE=""
 TACHES_ARRETEES=0
+# Base peut-être modifiée PAR CE LANCEMENT (migrations commencées) ; le repère sur le disque, lui, peut venir d'une
+# mise à jour précédente.
+BASE_TOUCHEE=0
+UNITES_NOUVELLES=0
+CIBLE=""
 arret_imprevu() {
     local code=$? commande="$BASH_COMMAND" ligne="$1" en_service
     # Dans un sous-shell (installation de la version) : c'est le script principal qui fait le bilan.
@@ -49,20 +54,24 @@ arret_imprevu() {
     trap - ERR
     [[ -n "$ETAPE" ]] || exit "$code"
     en_service="$(readlink -f "$SENIORS_COURANTE" 2>/dev/null || echo "?")"
+    # Services de la nouvelle version déjà posés, mais l'ancienne toujours en service : on remet les siens.
+    if [[ "$UNITES_NOUVELLES" == "1" && "$en_service" == "$ANCIENNE" ]]; then
+        installer_unites_et_commandes "$ANCIENNE" || true
+    fi
     printf '\n' >&2
     attention "MISE À JOUR ARRÊTÉE pendant : $ETAPE (commande en échec : « $commande », ligne $ligne)."
     attention "Version en service : $(version_de "$en_service" 2>/dev/null || echo "?") ($en_service)."
-    if [[ -e "$REPERE_BASE" ]]; then
+    if [[ "$BASE_TOUCHEE" == "1" ]]; then
         attention "La base de données a peut-être déjà été modifiée par la $NOUVELLE_VERSION :" \
             "ne pas laisser le site ainsi. L'envoi des e-mails et les tâches de la nuit restent arrêtés."
-        attention "Commande à lancer (en root) : $SENIORS_COURANTE/deploy/rollback.sh --restaurer-base" \
-            "(remet la copie de la base faite au début : ${SAUVEGARDE:-voir /var/backups/seniors})."
+        attention "Commande à lancer (en root) : $CIBLE/deploy/rollback.sh --restaurer-base" \
+            "(remet la copie de la base faite au début : $SAUVEGARDE)."
     else
         [[ "$TACHES_ARRETEES" == "1" ]] && { relancer_taches_de_fond || true; }
         if [[ "$en_service" == "$ANCIENNE" ]]; then
             attention "La base de données n'a pas été modifiée : l'ancienne version reste en service, rien à faire."
         else
-            attention "Commande à lancer (en root) : $SENIORS_COURANTE/deploy/rollback.sh"
+            attention "Commande à lancer (en root) : ${CIBLE:-$SOURCE}/deploy/rollback.sh"
         fi
     fi
     attention "Envoyer ces lignes au contact technique avant de relancer la mise à jour."
@@ -90,17 +99,19 @@ ETAPE="arrêt de l'envoi des e-mails et des tâches de la nuit"
 TACHES_ARRETEES=1
 arreter_taches_de_fond
 ETAPE="migrations de la base"
+[[ -e "$REPERE_BASE" ]] && BASE_TOUCHEE=1
 info "Migrations"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --noinput -v 0
 ETAPE="contrôle de la configuration (check --deploy)"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/null
 
 ETAPE="mise en service de la version $NOUVELLE_VERSION"
+UNITES_NOUVELLES=1
 installer_unites_et_commandes "$SOURCE"
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 activer_version "$CIBLE"
-systemctl restart seniors.service
-if controle_sante; then
+# Une version qui ne démarre pas (restart en échec) suit le même retour automatique qu'une version qui ne répond pas.
+if systemctl restart seniors.service && controle_sante; then
     relancer_taches_de_fond
     TACHES_ARRETEES=0
     ETAPE=""
@@ -136,10 +147,10 @@ else
     activer_version "$ANCIENNE"
     installer_unites_et_commandes "$ANCIENNE" || attention "Services de la version précédente non remis."
     systemctl restart seniors.service || true
-    if [[ -e "$REPERE_BASE" ]]; then
+    if [[ "$BASE_TOUCHEE" == "1" ]]; then
         echec "Mise à jour annulée, mais la base a déjà été modifiée par la $NOUVELLE_VERSION : l'envoi des e-mails et" \
             "les tâches de la nuit restent arrêtés. Commande à lancer (en root) :" \
-            "$SENIORS_COURANTE/deploy/rollback.sh --restaurer-base"
+            "$CIBLE/deploy/rollback.sh --restaurer-base"
     fi
     relancer_taches_de_fond || true
     echec "Mise à jour annulée : la base n'a pas été modifiée, l'ancienne version est remise en service."
