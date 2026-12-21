@@ -122,8 +122,8 @@ if systemctl restart seniors.service && controle_sante; then
     # Durée de conservation (chaque nuit, 0 h 20) : annoncer ce qui sera effacé, sans rien modifier.
     if bilan="$(gerer purger_donnees --essai 2>/dev/null)" && [[ -n "$bilan" ]]; then
         info "Conservation des données des participants, cette nuit à 0 h 20 (définitif) :"
-        printf '    %s\n' "$bilan" >&2
-        printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
+        while IFS= read -r ligne; do printf '    %s\n' "$ligne" >&2; done <<<"$bilan"
+        printf '    %s\n' "Durées réglables : Administration → « Régler la conservation des données » (profil DPO ou administrateur)." >&2
     fi
     # Site nginx : seules les protections de 1.5.2 et 1.13.1 sont ajoutées, les limites réglées (le reste est gardé tel
     # quel) ; visites sans le nom du site refusées (sauf si un autre site du serveur le fait déjà).

@@ -40,6 +40,13 @@ fi
 [[ -d "$VERSION_CIBLE" ]] || echec "Version introuvable : $VERSION_CIBLE"
 
 REPERE_BASE="$SENIORS_RACINE/.base-modifiee-par-maj"
+if [[ "$RESTAURER" == "1" ]] && ! sait_reappliquer_effacements "$VERSION_CIBLE" && effacements_notes; then
+    # La base d'avant la mise à jour ferait revenir des personnes anonymisées depuis, et cette version ne sait pas
+    # refaire leur effacement : rien n'est changé.
+    echec "Retour avec la base impossible vers $(version_de "$VERSION_CIBLE") : des fiches ont été anonymisées à la \
+demande des personnes ($SENIORS_EFFACEMENTS) et cette version ne sait pas refaire ces effacements. Rien n'a été \
+changé. Faites le retour arrière sans --restaurer-base, ou demandez à l'auteur."
+fi
 info "Retour à $(version_de "$VERSION_CIBLE") ($VERSION_CIBLE)"
 if [[ "$RESTAURER" == "0" && -e "$REPERE_BASE" ]]; then
     attention "La mise à jour vers la $(tr -d '[:space:]' <"$REPERE_BASE") a modifié la base de données : revenir au" \
@@ -69,6 +76,10 @@ if [[ "$RESTAURER" == "0" && ! -f "$VERSION_CIBLE/core/services/emails_agents.py
 fi
 activer_version "$VERSION_CIBLE"
 installer_unites_et_commandes "$VERSION_CIBLE"
+if [[ "$RESTAURER" == "1" ]]; then
+    # Base remise à l'état d'avant la mise à jour : les anonymisations faites depuis sont refaites.
+    reappliquer_effacements
+fi
 systemctl restart seniors.service
 relancer_taches_de_fond
 if controle_sante; then

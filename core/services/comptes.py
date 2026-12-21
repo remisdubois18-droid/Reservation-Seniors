@@ -13,7 +13,7 @@ from accounts.mails import (
     envoyer_lien_activation,
     envoyer_lien_mot_de_passe,
 )
-from core import journal
+from core import journal, timeutils
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
 from core.permissions import (
@@ -202,8 +202,11 @@ def activer(par, agent, actif):
             raise ErreurCompte("Il doit rester au moins une personne qui peut gérer les comptes et les droits.")
         if est_administrateur(agent) and not _administrateurs_restants(agent):
             raise ErreurCompte(DERNIER_ADMINISTRATEUR)
+    if agent.is_active != actif:
+        # Point de départ de la durée de conservation des comptes désactivés (core/services/conservation.py).
+        agent.desactive_le = None if actif else timeutils.now()
     agent.is_active = actif
-    agent.save(update_fields=["is_active"])
+    agent.save(update_fields=["is_active", "desactive_le"])
     journal.noter(par, C.COMPTE, "compte_active" if actif else "compte_desactive",
                   "Compte réactivé" if actif else "Compte désactivé", cible_agent=agent)
     if not actif:

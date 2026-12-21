@@ -159,8 +159,13 @@ preparer() {
     # Empreinte de la sauvegarde, vérifiée à l'ouverture.
     (cd "$(dirname "$sauvegarde")" && sha256sum "$(basename "$sauvegarde")") >"$TRAVAIL/empreinte/$(basename "$sauvegarde").sha256"
     tar -C / -cf - "${CONFIG#/}" | chiffrer "$TRAVAIL/seniors-cles-$date_copie.chiffre" "$phrase"
+    # Avec la sauvegarde : la liste des fiches anonymisées gardée hors de la base (identifiants seuls), pour qu'une
+    # base remise depuis cette copie ne fasse pas revenir ces personnes (scripts/restore.sh la réapplique).
+    effacements=()
+    liste_effacements="${SENIORS_ESSAI_EFFACEMENTS:-$SENIORS_EFFACEMENTS}"
+    [[ -s "$liste_effacements" ]] && effacements=(-C "$(dirname "$liste_effacements")" "$(basename "$liste_effacements")")
     tar -C "$(dirname "$sauvegarde")" -cf - "$(basename "$sauvegarde")" \
-        -C "$TRAVAIL/empreinte" "$(basename "$sauvegarde").sha256" |
+        -C "$TRAVAIL/empreinte" "$(basename "$sauvegarde").sha256" "${effacements[@]}" |
         chiffrer "$TRAVAIL/seniors-sauvegarde-$date_copie.chiffre" "$phrase"
     # Relecture : chaque fichier se déchiffre avec la phrase donnée (sinon rien n'est laissé).
     for f in "$TRAVAIL"/*.chiffre; do
@@ -287,6 +292,12 @@ ouvrir() {
         fi
         ok "Empreinte de la sauvegarde conforme."
         # Commande seule sur sa ligne, en retrait : copiée-collée telle quelle pendant une reconstruction.
+        if [[ -f "$dossier/effacements.txt" ]]; then
+            cat >&2 <<EOF
+Sur un serveur reconstruit, remettez d'abord la liste des fiches anonymisées (copiez-collez la ligne suivante) :
+    install -d -o seniors -g seniors -m 700 $SENIORS_EFFACEMENTS_DIR && cat $dossier/effacements.txt >> $SENIORS_EFFACEMENTS && chown seniors:seniors $SENIORS_EFFACEMENTS && chmod 600 $SENIORS_EFFACEMENTS
+EOF
+        fi
         cat >&2 <<EOF
 Pour remettre ces données en service (application installée ; la base actuelle est remplacée), copiez-collez la
 ligne suivante :

@@ -14,6 +14,7 @@
 # la fois : une copie demandée pendant une autre attend sa fin.
 # Garde les copies des 35 derniers jours (variable SENIORS_GARDER_JOURS) ; les copies faites dans la journée
 # (--horaire, quand la copie toutes les heures est activée : deploy/regler-sauvegarde.sh) sont gardées 48 heures.
+# Garde aussi la dernière copie de la liste des fiches anonymisées (/var/backups/seniors/effacements.txt).
 # La configuration du serveur (/etc/seniors/seniors.env, qui contient les clés) n'est PAS dans cette copie :
 # sauvegardez-la à part (docs/exploitation/sauvegarde-restauration.md).
 # Options : --prefixe TEXTE (ex. « avant-maj »), --horaire, --aide.
@@ -72,6 +73,11 @@ grep -q 'TABLE DATA' <<<"$TABLE_DES_MATIERES" || echec "Copie sans aucune donné
 EMPREINTE="$(sha256sum < "$PARTIEL" | cut -c1-64)"
 printf '%s  %s\n' "$EMPREINTE" "$(basename "$FICHIER")" > "$FICHIER.sha256"
 mv -- "$PARTIEL" "$FICHIER"
+# Liste des fiches anonymisées (identifiants seuls, hors de la base) : dernière copie à côté des sauvegardes, pour
+# un nouveau serveur (docs/exploitation/sauvegarde-restauration.md).
+if [[ -f "$SENIORS_EFFACEMENTS" ]]; then
+    install -m 600 "$SENIORS_EFFACEMENTS" "$SENIORS_SAUVEGARDES/effacements.txt"
+fi
 find "$SENIORS_SAUVEGARDES" -maxdepth 1 -name 'seniors-*.dump' -mtime +"$GARDER_JOURS" -delete
 purger_copies_horaires "$SENIORS_SAUVEGARDES" 48 >/dev/null
 retirer_empreintes_orphelines "$SENIORS_SAUVEGARDES"

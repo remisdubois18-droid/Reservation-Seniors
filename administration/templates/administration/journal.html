@@ -2,16 +2,16 @@
 {% block titre %}Journal{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
-<div class="page-head"><div><h1>Qui a modifié quoi</h1><div class="sub">{{ page.paginator.count }} événement(s)</div></div></div>
+<div class="page-head"><div><h1>{% if seulement_rgpd %}Journal des données personnelles{% else %}Qui a modifié quoi{% endif %}</h1><div class="sub">{{ page.paginator.count }} événement(s)</div></div></div>
 <form method="get" class="card pad mb20">
   <div class="row wrap">{% include "core/_champ.html" with champ=form.debut %}{% include "core/_champ.html" with champ=form.fin %}</div>
-  {% include "core/_choix.html" with champ=form.categorie %}
+  {% if not seulement_rgpd %}{% include "core/_choix.html" with champ=form.categorie %}{% endif %}
   {% include "core/_choix.html" with champ=form.agent %}
   <button class="btn btn-secondary" type="submit">{% ic 'search' %}Filtrer</button>
 </form>
 <div class="card pad"><div class="hist">
   {% for e in page %}
-  <div class="hist-item"><time>{{ e.le|date_heure }}</time><div class="grow"><b>{{ e.agent_libelle }}</b> — {{ e.resume }}{% if e.participant %} · <span class="muted">{% if e.participant.anonymise_le %}personne anonymisée{% else %}{{ e.participant.nom_affiche }}{% endif %}</span>{% endif %}{% if e.cible_agent %} · <span class="muted">compte : {{ e.cible_agent }}</span>{% endif %}{% if e.details.texte_avant is not None or e.details.texte_apres is not None %}
+  <div class="hist-item"><time>{{ e.le|date_heure }}</time><div class="grow"><b>{{ e.agent_libelle }}</b> — {{ e.resume }}{% if e.participant %} · <span class="muted">{% if e.participant.anonymise_le %}personne anonymisée{% else %}{{ e.participant.nom_affiche }}{% endif %}</span>{% endif %}{% if e.cible_agent %} · <span class="muted">compte : {{ e.cible_agent }}</span>{% elif e.cible_libelle %} · <span class="muted">compte : {{ e.cible_libelle }} (supprimé)</span>{% endif %}{% if e.intervenant_nom %} · <span class="muted">intervenant : {{ e.intervenant_nom }}</span>{% endif %}{% if e.details.texte_avant is not None or e.details.texte_apres is not None %}
     <details class="mt8"><summary class="lien">Voir {% if e.details.texte_avant is not None and e.details.texte_apres is not None %}l’ancien et le nouveau texte{% elif e.details.texte_apres is not None %}le texte{% else %}le texte supprimé{% endif %}</summary>
       {% if e.details.texte_avant is not None %}<div class="mt8"><b>Avant</b>{% if e.details.sujet_avant is not None %}<div class="small">Objet : {{ e.details.sujet_avant }}</div>{% endif %}<pre class="texte-journal">{{ e.details.texte_avant }}</pre></div>{% endif %}
       {% if e.details.texte_apres is not None %}<div class="mt8"><b>{% if e.details.texte_avant is not None %}Après{% else %}Texte{% endif %}</b>{% if e.details.sujet_apres is not None %}<div class="small">Objet : {{ e.details.sujet_apres }}</div>{% endif %}<pre class="texte-journal">{{ e.details.texte_apres }}</pre></div>{% endif %}

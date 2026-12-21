@@ -164,8 +164,10 @@ class DroitsForm(forms.Form):
         label="Gérer les comptes et les droits des collègues, et les liens de pointage des intervenants extérieurs",
         required=False,
     )
-    donnees_personnelles = forms.BooleanField(label="Exporter ou anonymiser une fiche (données personnelles)",
-                                              required=False)
+    donnees_personnelles = forms.BooleanField(
+        label="Données personnelles : exporter ou anonymiser une fiche, régler la conservation, voir les consultations",
+        required=False,
+    )
 
     def __init__(self, *args, avec_secteurs=False, agent=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -224,7 +226,6 @@ class ParametresForm(forms.ModelForm):
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_participants_mois", "conservation_journal_mois",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
@@ -284,16 +285,6 @@ class ParametresForm(forms.ModelForm):
                 "qu’à la confirmation. Par défaut : non."
             ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
-            "conservation_participants_mois": (
-                "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
-                "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
-                "adhésion depuis cette durée est supprimée. Si elle change, le délégué doit la changer aussi dans le "
-                "texte « Vos données personnelles »."
-            ),
-            "conservation_journal_mois": (
-                "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
-                "plus après la durée ci-dessus."
-            ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
             ),
@@ -402,8 +393,9 @@ class TexteInformationForm(forms.ModelForm):
         widgets = {"mention_information": forms.Textarea(attrs={"rows": 20})}
         help_texts = {
             "mention_information": (
-                "Une ligne qui finit par « ? » devient un titre. Si la durée de conservation change, la changer "
-                "aussi ici."
+                "Une ligne qui finit par « ? » devient un titre. Dans la partie « Combien de temps ? », la durée de "
+                "conservation des inscriptions écrite en chiffres (« conservées 24 mois ») suit d’elle-même la durée "
+                "réglée dans « Régler la conservation des données »."
             ),
             "adresse_dpo": (
                 "Reçoit, avec les administrateurs, un avis à chaque changement du texte d’un e-mail, à chaque e-mail "
@@ -449,6 +441,73 @@ class LienPersonnelForm(forms.ModelForm):
             ),
         }
 
+
+
+# Durées de conservation : réservées au droit « Données personnelles » (DPO et administrateur), sur leur propre écran
+# (RGP-07), comme le texte « Vos données personnelles » (TexteInformationForm). Aucune valeur par défaut pour les
+# durées que le délégué à la protection des données doit fixer : vide, rien n'est supprimé.
+DUREES_CONSERVATION = (
+    "conservation_participants_mois", "conservation_journal_mois", "conservation_consultations_mois",
+    "conservation_comptes_desactives_mois", "conservation_intervenants_inactifs_mois",
+)
+
+
+class ConservationForm(forms.ModelForm):
+    class Meta:
+        model = Parametres
+        fields = [
+            "conservation_participants_mois", "conservation_participants_minimum_mois", "conservation_journal_mois",
+            "conservation_consultations_mois", "conservation_comptes_desactives_mois",
+            "conservation_intervenants_inactifs_mois",
+        ]
+        labels = {
+            "conservation_participants_mois": "Données des participants (mois)",
+            "conservation_participants_minimum_mois": "Plus petite durée acceptée pour les participants (mois)",
+            "conservation_journal_mois": "Journal des actions (mois)",
+            "conservation_consultations_mois": "Journal des consultations des fiches (mois)",
+            "conservation_comptes_desactives_mois": "Comptes des collègues désactivés (mois)",
+            "conservation_intervenants_inactifs_mois": "Intervenants désactivés (mois)",
+        }
+        help_texts = {
+            "conservation_participants_mois": (
+                "Au-delà, chaque nuit, une séance ne garde que ses nombres d’inscrits, de présents et d’absents ; une "
+                "fiche sans inscription ni adhésion depuis cette durée est supprimée. Cette durée est reprise "
+                "d’elle-même dans la page « Vos données personnelles »."
+            ),
+            "conservation_participants_minimum_mois": (
+                "Garde-fou : une durée plus courte est refusée (une faute de frappe effacerait des noms dès la nuit "
+                "suivante). Vide : pas de minimum."
+            ),
+            "conservation_journal_mois": (
+                "Qui a fait quoi : actions des agents et tâches automatiques, adresses IP. Vide : rien n’est "
+                "supprimé. Une ligne qui concerne une personne ne la désigne plus après la durée des participants."
+            ),
+            "conservation_consultations_mois": "Qui a ouvert les fiches des participants. Vide : rien n’est supprimé.",
+            "conservation_comptes_desactives_mois": (
+                "Compté à partir de la désactivation. Le compte est ensuite supprimé ; son nom reste dans le "
+                "journal. Vide : rien n’est supprimé."
+            ),
+            "conservation_intervenants_inactifs_mois": (
+                "Compté à partir de la désactivation, si l’intervenant n’a plus de séance à venir. Vide : rien "
+                "n’est supprimé."
+            ),
+        }
+
+    def clean(self):
+        donnees = super().clean()
+        duree, minimum = donnees.get("conservation_participants_mois"), donnees.get(
+            "conservation_participants_minimum_mois")
+        ancienne_duree = self.initial.get("conservation_participants_mois")
+        ancien_minimum = self.initial.get("conservation_participants_minimum_mois")
+        if duree and minimum and duree < minimum:
+            self.add_error("conservation_participants_mois",
+                           f"La durée ne peut pas être plus courte que le minimum fixé ({minimum} mois).")
+        elif (duree and ancienne_duree and duree < ancienne_duree and ancien_minimum
+              and (not minimum or minimum < ancien_minimum)):
+            # Le garde-fou ne se retire pas dans le même enregistrement que la baisse qu'il doit empêcher.
+            self.add_error("conservation_participants_minimum_mois",
+                           "Baissez d’abord le minimum et enregistrez, puis baissez la durée.")
+        return donnees
 
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
@@ -622,19 +681,8 @@ class AnnulationParLienForm(forms.ModelForm):
 DATE = {"type": "date"}
 
 
-class JournalFiltreForm(forms.Form):
-    debut = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
-    fin = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
-    categorie = forms.ChoiceField(
-        label="Type", required=False, choices=[("", "Tout"), *Evenement.Categorie.choices], widget=forms.RadioSelect
-    )
-    agent = forms.ChoiceField(label="Agent", required=False, widget=forms.RadioSelect)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["agent"].choices = [("", "Tout le monde")] + [
-            (str(a.uuid), a.nom_complet) for a in Agent.objects.order_by("nom_complet")
-        ]
+class DatesBornees:
+    """Filtres « Du » et « Au » : dates entre 2000 et 2100 (une date extrême ne casse pas la page)."""
 
     def _jour_borne(self, nom):
         jour = self.cleaned_data.get(nom)
@@ -647,6 +695,38 @@ class JournalFiltreForm(forms.Form):
 
     def clean_fin(self):
         return self._jour_borne("fin")
+
+
+class JournalFiltreForm(DatesBornees, forms.Form):
+    debut = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    fin = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    categorie = forms.ChoiceField(
+        label="Type", required=False, choices=[("", "Tout"), *Evenement.Categorie.choices], widget=forms.RadioSelect
+    )
+    agent = forms.ChoiceField(label="Agent", required=False, widget=forms.RadioSelect)
+
+    def __init__(self, *args, seulement_rgpd=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["agent"].choices = [("", "Tout le monde")] + [
+            (str(a.uuid), a.nom_complet) for a in Agent.objects.order_by("nom_complet")
+        ]
+        if seulement_rgpd:  # droit « Données personnelles » sans le droit « Journal » : cette catégorie seulement
+            del self.fields["categorie"]
+
+
+class ConsultationsFiltreForm(DatesBornees, forms.Form):
+    debut = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    fin = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs=DATE, format="%Y-%m-%d"))
+    agent = forms.ChoiceField(label="Agent", required=False, widget=forms.RadioSelect)
+    # Fiche choisie depuis l'écran « Données personnelles » de la personne (identifiant, jamais le nom).
+    personne = forms.UUIDField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["agent"].choices = [("", "Tout le monde")] + [
+            (str(a.uuid), a.nom_complet) for a in Agent.objects.order_by("nom_complet")
+        ]
+
 
 class SecuriteConnexionsForm(forms.ModelForm):
     """Sécurité des connexions : réglée par l'administrateur seul (administration/views_securite.py)."""

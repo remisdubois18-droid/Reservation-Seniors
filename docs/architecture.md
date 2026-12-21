@@ -42,7 +42,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `pointage.py` | RG-12 à RG-16 |
 | `absences.py` | RG-21 à RG-23 |
 | `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-26, droits des personnes |
-| `conservation.py` | RG-27 : durée de conservation (séances sans les noms, fiches, adhésions, e-mails et journal) |
+| `conservation.py` | RG-27 : durées de conservation (séances sans les noms, fiches, adhésions, e-mails, journal des actions et des consultations, comptes et intervenants désactivés) |
+| `effacements.py` | liste des fiches anonymisées gardée hors de la base, réappliquée après une restauration |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
 | `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/` puis `/annuler/`), e-mail de confirmation |
 | `lien_personnel.py` | lien personnel des e-mails : seul module qui cherche ou remplace le jeton ; durée de validité (réglée par le DPO) ; échange du jeton contre une session, sans jeton dans l'adresse |
@@ -62,7 +63,7 @@ Ensemble (« site », adresse) ─< Activite >─< Formule   Agent (compte) ─<
                      ├─< Inscription (statut, position, série, retrait, justification) >── Participant
                      └── FeuillePointage ─< LignePointage ; ─< CorrectionPointage
 Participant ─< Adhesion (année, formules, statut) ; ─< AContacter ; ─< SerieInscriptions
-Evenement (journal) · Parametres (une ligne) · ModeleEmail · EmailEnFile · EnvoiHorsConnexion · OuverturePointage
+Evenement (journal) · Consultation (journal des consultations) · Parametres (une ligne) · ModeleEmail · EmailEnFile · EnvoiHorsConnexion · OuverturePointage
 ```
 
 Contraintes en base : une seule inscription en cours par personne et par séance, une adhésion par personne et par
@@ -97,7 +98,7 @@ aussi les noms des inscrits gardés sur l'appareil, sans toucher à la file des 
 | Timer | Commande | Rôle |
 |---|---|---|
 | `seniors-emails.timer` (chaque minute) | `envoyer_emails` | Rappels dus avant les séances, puis file d'e-mails (participants, intervenants extérieurs et collègues : aucun e-mail ne part pendant une requête), nouvelles tentatives (5, 15, 60, 180, 720 min) puis échec. |
-| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut). |
+| `seniors-quotidien.timer` (00 h 20) | `taches_quotidiennes` | RG-17 (listes d'attente des séances passées), RG-26 (bascule du 1er janvier, rattrapée), RG-27 (conservation : 24 mois par défaut pour les participants ; autres durées réglées par le DPO), sessions expirées, liste des effacements. |
 | `seniors-sauvegarde.timer` (01 h 30) | `scripts/backup.sh` | Copie de la base, gardée 35 jours. |
 
 Après les tâches de la nuit et après la sauvegarde, `scripts/etat-supervision.sh` (root) écrit l'état du serveur lu par

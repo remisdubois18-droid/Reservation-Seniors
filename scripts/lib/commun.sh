@@ -12,6 +12,11 @@ SENIORS_COURANTE="$SENIORS_RACINE/current"
 SENIORS_CONFIG_DIR="/etc/seniors"
 SENIORS_ENV_FICHIER="$SENIORS_CONFIG_DIR/seniors.env"
 SENIORS_SAUVEGARDES="/var/backups/seniors"
+# Liste des fiches anonymisées à la demande des personnes, gardée hors de la base (identifiants seuls) : dossier
+# d'état propre (StateDirectory=seniors-effacements, au compte seniors, 0700), distinct de /var/lib/seniors (état
+# lu par la supervision). Réappliquée après une restauration (reappliquer_effacements).
+SENIORS_EFFACEMENTS_DIR="/var/lib/seniors-effacements"
+SENIORS_EFFACEMENTS="$SENIORS_EFFACEMENTS_DIR/effacements.txt"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
 # Site nginx actif (lien vers sites-available/seniors) : dit si ce serveur est derrière le relais de la DSI.
@@ -58,6 +63,31 @@ gerer() {
     # gerer COMMANDE… : lance manage.py de la version courante, sous l'utilisateur du service, avec sa configuration.
     local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
     lancer_avec_config "$SENIORS_UTILISATEUR" "$dossier" "$dossier/venv/bin/python" manage.py "$@"
+}
+
+effacements_notes() {
+    # Vrai si la liste des fiches anonymisées gardée hors de la base contient au moins un identifiant.
+    [[ -s "$SENIORS_EFFACEMENTS" ]]
+}
+
+sait_reappliquer_effacements() {
+    # sait_reappliquer_effacements DOSSIER : vrai si la version de ce dossier sait refaire les effacements.
+    [[ -f "$1/core/management/commands/reappliquer_effacements.py" ]]
+}
+
+reappliquer_effacements() {
+    # Après une restauration : refait les anonymisations notées dans $SENIORS_EFFACEMENTS (une copie restaurée ne
+    # doit pas faire revenir une personne qui a demandé l'effacement). Échec : l'application reste arrêtée.
+    local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
+    if ! sait_reappliquer_effacements "$dossier"; then
+        effacements_notes || return 0
+        echec "Cette version ne sait pas refaire les effacements notés dans $SENIORS_EFFACEMENTS : l'application \
+reste arrêtée. Remettez une version récente, puis lancez « seniors-manage reappliquer_effacements »."
+    fi
+    info "Effacements demandés par les personnes : réapplication"
+    gerer reappliquer_effacements \
+        || echec "Effacements non réappliqués : l'application reste arrêtée. Corrigez, puis relancez « seniors-manage \
+reappliquer_effacements » et « systemctl start ${SENIORS_UNITES[*]} »."
 }
 
 nom_du_site() {

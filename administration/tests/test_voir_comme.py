@@ -479,3 +479,15 @@ class CorrectionsRelecture(VoirCommeBase):
         reponse = self.client.get("/sante")
         self.assertNotIn(BANDEAU, reponse.content.decode(errors="ignore"))
         self.assertTrue(self.en_apercu())  # l'aperçu continue sur les pages de l'outil
+
+
+class JournalDesConsultations(VoirCommeBase):
+    def test_rgp08_fiche_vue_pendant_l_apercu_notee_au_nom_de_l_agent_reel(self):
+        from core.models import Consultation
+
+        personne = creer_participant(nom="Martin", prenom="Rose")
+        self.voir_profil("agent")
+        page = self.client.get(f"/participants/fiche/{personne.uuid}/")
+        self.assertEqual(page.status_code, 200)
+        consultation = Consultation.objects.get(type=Consultation.Type.FICHE)
+        self.assertEqual((consultation.agent, consultation.participant), (self.admin, personne))

@@ -85,8 +85,10 @@ class LienDePointage(TestAvecHeure):
         self.assertEqual((feuille.source, feuille.valide_par_intervenant, feuille.valide_par),
                          (FeuillePointage.Source.LIEN, self.intervenant, None))
         self.assertFalse(LignePointage.objects.get(participant=self.jean).present)
-        self.assertEqual(Evenement.objects.get(action="pointage_valide").agent_libelle,
-                         "Sophie Lambert (lien de pointage)")
+        # RGP-06 : le nom de l'intervenant n'est pas écrit dans le journal, seulement son identifiant.
+        evenement = Evenement.objects.get(action="pointage_valide")
+        self.assertEqual(evenement.agent_libelle, "Intervenant extérieur (lien de pointage)")
+        self.assertEqual(evenement.details["intervenant"], str(self.intervenant.uuid))
         fait = self.client.get(f"{self.adresse}{self.seance.uuid}/")
         self.assertContains(fait, "Pointage enregistré")
         self.assertContains(fait, "1 présent, 1 absent")

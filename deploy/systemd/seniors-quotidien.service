@@ -25,6 +25,9 @@ ExecStart=/opt/seniors/current/venv/bin/python manage.py taches_quotidiennes --s
 ExecStopPost=-+/opt/seniors/current/scripts/etat-supervision.sh --alerter
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-quotidien
+# Liste des fiches anonymisées gardée hors de la base, complétée chaque nuit (core/services/effacements.py).
+StateDirectory=seniors-effacements
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

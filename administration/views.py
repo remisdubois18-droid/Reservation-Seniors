@@ -20,7 +20,10 @@ from django.views.decorators.http import require_POST
 from accounts import activation
 from accounts.services import debloquer, est_suspendu, reinitialiser_double_authentification
 from administration.forms import (
+    DUREES_CONSERVATION,
     AnnulationParLienForm,
+    ConservationForm,
+    ConsultationsFiltreForm,
     DroitsForm,
     IdentiteForm,
     JournalFiltreForm,
@@ -31,7 +34,7 @@ from administration.forms import (
     ProfilForm,
     TexteInformationForm,
 )
-from core import journal, saisie, timeutils
+from core import consultations, journal, saisie, timeutils
 from core import voir_comme as apercu
 from core.decorators import exige
 from core.journal import C
@@ -39,10 +42,12 @@ from core.models import (
     CHAMPS_DROITS,
     AContacter,
     Agent,
+    Consultation,
     EmailAutomatique,
     EmailEnFile,
     EnvoiHorsConnexion,
     Evenement,
+    Intervenant,
     ModeleDroits,
     ModeleEmail,
     Niveau,
@@ -149,11 +154,15 @@ def accueil(request):
             ("mail", "Choisir les e-mails envoyés aux participants et leur texte", reverse("administration:emails"),
              "Confirmation, rappel, lien d’annulation, e-mails à créer"),
             ("sliders", "Régler les paramètres", reverse("administration:parametres"),
-             # Rappel à qui peut le régler : sans adresse, une panne n'est écrite que dans le journal du serveur.
-             "Délais, seuil d’absences, renouvellement, conservation"
+             "Délais, seuil d’absences, pointage, renouvellement"
              if Parametres.charger().adresses_alertes else
              "À renseigner : l’adresse qui reçoit les alertes de panne"),
         ]
+    if d.peut_gerer_donnees_personnelles():
+        messages_reglages.append((
+            "shield", "Régler la conservation des données", reverse("administration:conservation"),
+            "Durées de conservation des données personnelles, des journaux et des comptes",
+        ))
     if d.peut_voir_journal():
         suivi.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"),
                       "Toutes les actions, par date et par personne"))
@@ -161,6 +170,12 @@ def accueil(request):
         if conflits:
             suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
                           f"{conflits} à régler"))
+    elif d.peut_gerer_donnees_personnelles():
+        suivi.append(("history", "Voir le journal des données personnelles", reverse("administration:journal"),
+                      "Exports, anonymisations, demandes, conservation"))
+    if d.peut_gerer_donnees_personnelles():
+        suivi.append(("eye", "Voir qui a consulté les fiches", reverse("administration:consultations"),
+                      "Journal des consultations, par date, par personne et par agent"))
     themes = [
         ("equipe", "Équipe et accès", "Les collègues qui se connectent à l’application : comptes, rôles et droits.",
          "users", "",
@@ -180,6 +195,10 @@ def accueil(request):
         "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
         "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
         "annuaire_en_clair": _rappel_annuaire_en_clair(d),
+        # Durées que le délégué à la protection des données n'a pas encore renseignées : rappel à lui seul (et à
+        # l'administrateur), jamais aux autres comptes.
+        "conservation_a_regler": conservation.reglages_manquants(reglages) if d.peut_gerer_donnees_personnelles()
+        else [],
     })
 
 
@@ -554,22 +573,13 @@ def parametres(request):
         if changes:
             journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés", details=changes)
         messages.success(request, "Paramètres enregistrés.")
-        if "conservation_participants_mois" in changes:
-            bilan = conservation.bilan()
-            if bilan["seances"] or bilan["fiches"] or bilan["adhesions"]:
-                messages.warning(
-                    request,
-                    f"Nouvelle durée de conservation : cette nuit, {bilan['seances']} séance(s) perdront les noms, "
-                    f"{bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seront supprimées. "
-                    "C’est définitif.",
-                )
         return redirect("administration:parametres")
     securite = {
         "publie": bool(instance.securite_contact and instance.securite_expiration),
         "expire": bool(instance.securite_expiration and instance.securite_expiration < timeutils.today()),
     }
     return render(request, "administration/parametres.html",
-                  {"form": form, "bilan": conservation.bilan(), "securite": securite,
+                  {"form": form, "securite": securite, "parametres": instance,
                    "est_administrateur": est_administrateur(request.user)})
 
 
@@ -617,6 +627,65 @@ def texte_information(request):
     return render(request, "administration/texte_information.html", {
         "form": form, "conservation_mois": instance.conservation_participants_mois,
         "service": instance.nom_service,
+    })
+
+
+def _effets_des_baisses(avant, propose):
+    """Ce que les nouvelles durées supprimeraient cette nuit, en phrases ; vide si aucune durée ne baisse (une durée
+    qui passe de vide à une valeur compte comme une baisse)."""
+    baisses = {champ for champ in DUREES_CONSERVATION
+               if getattr(propose, champ) and (avant[champ] is None or getattr(propose, champ) < avant[champ])}
+    if not baisses:
+        return []
+    bilan = conservation.bilan(parametres=propose)
+    phrases = []
+    if "conservation_participants_mois" in baisses:
+        phrases.append(
+            f"{bilan['seances']} séance(s) perdront les noms des personnes (données d’avant le "
+            f"{bilan['limite']:%d/%m/%Y}) ; {bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seront "
+            "supprimées, ainsi que les e-mails, personnes à contacter et demandes traitées plus anciens ; le "
+            "journal ne désignera plus ces personnes"
+        )
+    for champ, cle, texte in (
+        ("conservation_journal_mois", "journal", "ligne(s) du journal des actions seront supprimées"),
+        ("conservation_consultations_mois", "consultations", "ligne(s) du journal des consultations seront supprimées"),
+        ("conservation_comptes_desactives_mois", "comptes", "compte(s) désactivé(s) seront supprimés"),
+        ("conservation_intervenants_inactifs_mois", "intervenants", "intervenant(s) désactivé(s) seront supprimés"),
+    ):
+        if champ in baisses and bilan[cle]:
+            phrases.append(f"{bilan[cle]} {texte}")
+    return phrases
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
+def reglage_conservation(request):
+    """Durées de conservation : droit « Données personnelles » seulement (RGP-07), comme le texte « Vos données
+    personnelles » (texte_information). Une durée qui baisse demande une confirmation chiffrée avant d'être
+    enregistrée (UTI-02)."""
+    _section(request)
+    instance = Parametres.charger()
+    avant = {champ: getattr(instance, champ) for champ in DUREES_CONSERVATION}
+    form = ConservationForm(request.POST or None, instance=instance)
+    confirmation, cle = [], ""
+    if request.method == "POST" and form.is_valid():
+        confirmation = _effets_des_baisses(avant, form.instance)
+        # La confirmation vaut pour les durées qu'elle a chiffrées : si elles ont changé entre-temps, elle est
+        # redemandée avec les nouveaux chiffres.
+        cle = ",".join(str(getattr(form.instance, champ) or "") for champ in DUREES_CONSERVATION)
+        if not confirmation or request.POST.get("confirme") == cle:
+            changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
+            # Seulement les durées : les autres réglages ne sont jamais réécrits avec une copie lue au début de la
+            # requête.
+            form.save(commit=False)
+            instance.save(update_fields=[*ConservationForm.Meta.fields, "modifie_le"])
+            if changes:
+                journal.noter(request, C.RGPD, "conservation_modifiee", "Durées de conservation modifiées",
+                              details=changes)
+            messages.success(request, "Réglages enregistrés.")
+            return redirect("administration:conservation")
+    return render(request, "administration/conservation.html", {
+        "form": form, "bilan": conservation.bilan(), "confirmation": confirmation, "cle_confirmation": cle,
+        "a_regler": conservation.reglages_manquants(instance if not form.is_bound else Parametres.charger()),
     })
 
 
@@ -737,11 +806,30 @@ def email_lien(request):
                   {"form": form, "delai_retrait": parametres.delai_retrait_heures})
 
 
-@exige(lambda d: d.peut_voir_journal())
+def _peut_lire_le_journal(d):
+    """Tout le journal (droit « Journal »), ou seulement la catégorie « Données personnelles » (droit « Données
+    personnelles », profil DPO)."""
+    return d.peut_voir_journal() or d.peut_gerer_donnees_personnelles()
+
+
+def _noms_des_intervenants(evenements):
+    """Nom des intervenants désignés par leur identifiant dans les détails (le texte du journal ne les nomme pas)."""
+    identifiants = {e.details.get("intervenant") for e in evenements if isinstance(e.details, dict)} - {None}
+    noms = {str(i.uuid): i.nom for i in Intervenant.objects.filter(uuid__in=[
+        u for u in identifiants if _uuid_ou_none(u)])}
+    for e in evenements:
+        cle = e.details.get("intervenant") if isinstance(e.details, dict) else None
+        e.intervenant_nom = noms.get(cle, "intervenant supprimé") if cle else ""
+
+
+@exige(_peut_lire_le_journal)
 def journal_liste(request):
     _section(request)
-    form = JournalFiltreForm(request.GET or None)
+    seulement_rgpd = not request.droits.peut_voir_journal()
+    form = JournalFiltreForm(request.GET or None, seulement_rgpd=seulement_rgpd)
     evenements = Evenement.objects.select_related("participant", "seance__activite", "cible_agent")
+    if seulement_rgpd:
+        evenements = evenements.filter(categorie=C.RGPD)
     if form.is_valid():
         d = form.cleaned_data
         if d.get("debut"):
@@ -753,10 +841,39 @@ def journal_liste(request):
         if d.get("agent"):
             evenements = evenements.filter(agent__uuid=d["agent"])
     page = Paginator(evenements, 50).get_page(request.GET.get("page"))
+    _noms_des_intervenants(page.object_list)
     parametres_page = request.GET.copy()
     parametres_page.pop("page", None)
     return render(request, "administration/journal.html", {
-        "form": form, "page": page, "requete": parametres_page.urlencode(),
+        "form": form, "page": page, "requete": parametres_page.urlencode(), "seulement_rgpd": seulement_rgpd,
+    })
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
+def consultations_liste(request):
+    """Journal des consultations (core/consultations.py) : qui a ouvert les fiches, quand et où. Pour le délégué à
+    la protection des données et l'administrateur."""
+    _section(request)
+    form = ConsultationsFiltreForm(request.GET or None)
+    lignes = Consultation.objects.select_related("participant")
+    personne = None
+    if form.is_valid():
+        d = form.cleaned_data
+        if d.get("debut"):
+            lignes = lignes.filter(le__gte=timeutils.aware(_debut_du_jour(d["debut"])))
+        if d.get("fin"):
+            lignes = lignes.filter(le__lt=timeutils.aware(_debut_du_jour(d["fin"], 1)))
+        if d.get("agent"):
+            lignes = lignes.filter(agent__uuid=d["agent"])
+        if d.get("personne"):
+            personne = Participant.objects.filter(uuid=d["personne"], anonymise_le__isnull=True).first()
+            lignes = lignes.filter(participant=personne) if personne else lignes.none()
+    page = Paginator(lignes, 50).get_page(request.GET.get("page"))
+    parametres_page = request.GET.copy()
+    parametres_page.pop("page", None)
+    return render(request, "administration/consultations.html", {
+        "form": form, "page": page, "requete": parametres_page.urlencode(), "personne": personne,
+        "duree": Parametres.charger().conservation_consultations_mois,
     })
 
 
@@ -786,6 +903,7 @@ def rgpd_recherche(request):
     for demande in demandes:
         demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
         demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
+    consultations.noter(request, consultations.Type.RGPD_RECHERCHE, nombre=personnes.count())
     return render(request, "administration/rgpd_recherche.html",
                   {"personnes": personnes, "demandes": demandes, "form_lien": form_lien},
                   status=400 if form_lien.errors else 200)
@@ -802,12 +920,14 @@ def rgpd_fiche(request, uuid):
         # reste « à traiter » jusqu'au bouton « Réponse envoyée ».
         journal.noter(request, C.RGPD, "copie_donnees_preparee", "Copie des données préparée (droit d’accès)",
                       participant=participant)
+        consultations.noter(request, consultations.Type.EXPORT, participant)
         return render(request, "administration/rgpd_copie.html", copie_donnees.copie(participant))
     if action == "fichier":
         # Fichier pour un autre logiciel (réversibilité), sans lien personnel ; pas la copie remise à la personne.
         journal.noter(request, C.RGPD, "fiche_exportee",
                       "Fichier des données de la fiche téléchargé (format JSON, pour un autre logiciel)",
                       participant=participant)
+        consultations.noter(request, consultations.Type.EXPORT, participant)
         reponse = HttpResponse(copie_donnees.fichier_json(participant), content_type="application/json; charset=utf-8")
         reponse["Content-Disposition"] = f'attachment; filename="donnees-{participant.uuid}.json"'
         return reponse
@@ -823,7 +943,7 @@ def rgpd_fiche(request, uuid):
                 return redirect("participants:liste")
             return redirect("administration:rgpd_recherche")
         return render(request, "administration/rgpd_anonymiser.html", {
-            "participant": participant,
+            "participant": participant, "resultat": rgpd.resultat_anonymisation(participant),
             "erreur": request.POST.get("confirme") == "1" and not identite,
         }, status=400 if request.POST.get("confirme") == "1" else 200)
     if action == "reponse_envoyee":
@@ -860,6 +980,7 @@ def rgpd_fiche(request, uuid):
     for demande in demandes:
         demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
         demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
+    consultations.noter(request, consultations.Type.RGPD_FICHE, participant)
     return render(request, "administration/rgpd_fiche.html", {
         "participant": participant,
         "demandes": demandes,

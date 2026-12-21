@@ -40,6 +40,9 @@ class ErreurPointage(Exception):
         self.message = message
 
 
+# Auteur noté au journal pour un pointage fait avec le lien d'un intervenant extérieur (sans son nom).
+LIBELLE_LIEN = "Intervenant extérieur (lien de pointage)"
+
 def ouvert(seance, maintenant=None):
     """Pointage possible : séance commencée, ni annulée, ni passée la durée de conservation (noms effacés)."""
     return not seance.annulee and seance.anonymisee_le is None and seance.est_commencee(maintenant)
@@ -139,8 +142,13 @@ def valider(agent, seance, presences, source=FeuillePointage.Source.EN_LIGNE, va
                   f"Pointage validé ({len(lignes) - nb_absents} présents, {nb_absents} absents"
                   f"{', hors connexion' if source == FeuillePointage.Source.HORS_CONNEXION else ''}) — "
                   f"{libelle_seance(seance)}",
-                  seance=seance, details={"absents": [ligne.participant_id for ligne in lignes if not ligne.present]},
-                  libelle=f"{intervenant.nom} (lien de pointage)" if intervenant else None)
+                  seance=seance, details={
+                      "absents": [ligne.participant_id for ligne in lignes if not ligne.present],
+                      # Intervenant extérieur : désigné par son identifiant, jamais par son nom (nom affiché à la
+                      # lecture du journal tant qu'il existe).
+                      **({"intervenant": str(intervenant.uuid)} if intervenant else {}),
+                  },
+                  libelle=LIBELLE_LIEN if intervenant else None)
     return feuille
 
 

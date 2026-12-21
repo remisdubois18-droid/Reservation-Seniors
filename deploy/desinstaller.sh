@@ -17,6 +17,7 @@
 #     seniors-mise-a-jour-systeme, seniors-copie-hors-serveur et seniors-controle-supervision, l'utilisateur
 #     système « seniors » ;
 #   - l'état lu par la supervision et les repères des alertes (/var/lib/seniors, /var/lib/seniors-alertes) ;
+#   - la liste des fiches anonymisées gardée hors de la base (/var/lib/seniors-effacements) ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - le site nginx « seniors », celui qui refuse les visites sans le nom du site (le site par défaut de Debian est
 #     remis), et leurs journaux (/var/log/nginx/seniors-*) ;
@@ -126,6 +127,7 @@ main() {
         elements+=("Application : $SENIORS_RACINE (versions : $versions) et les commandes $commandes")
     fi
     [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
+    [[ -d "$SENIORS_EFFACEMENTS_DIR" ]] && elements+=("Liste des fiches anonymisées : $SENIORS_EFFACEMENTS_DIR")
     if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
         nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
         if [[ "$garder_sauvegardes" == "0" ]]; then
@@ -262,7 +264,8 @@ main() {
     info "4. Application, configuration et sauvegardes"
     rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais \
         /usr/local/bin/seniors-mise-a-jour-systeme /usr/local/bin/seniors-copie-hors-serveur \
-        /usr/local/bin/seniors-controle-supervision "$SENIORS_ETAT_DIR" /var/lib/seniors-alertes
+        /usr/local/bin/seniors-controle-supervision "$SENIORS_ETAT_DIR" /var/lib/seniors-alertes \
+        "$SENIORS_EFFACEMENTS_DIR"
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
     else
@@ -283,6 +286,7 @@ main() {
     local restes=()
     [[ -e "$SENIORS_RACINE" ]] && restes+=("$SENIORS_RACINE")
     [[ -e "$SENIORS_CONFIG_DIR" ]] && restes+=("$SENIORS_CONFIG_DIR")
+    [[ -e "$SENIORS_EFFACEMENTS_DIR" ]] && restes+=("$SENIORS_EFFACEMENTS_DIR")
     [[ "$garder_sauvegardes" == "0" && -e "$SENIORS_SAUVEGARDES" ]] && restes+=("$SENIORS_SAUVEGARDES")
     compgen -G "/etc/systemd/system/seniors*" >/dev/null && restes+=("/etc/systemd/system/seniors*")
     id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 && restes+=("utilisateur $SENIORS_UTILISATEUR")

@@ -6,6 +6,8 @@
 #
 # ATTENTION : la base actuelle est REMPLACÉE par la copie ; tout ce qui a été saisi depuis est perdu.
 # Une copie de l'état actuel est faite juste avant (préfixe « avant-restauration »).
+# Les fiches anonymisées à la demande des personnes depuis la copie sont anonymisées de nouveau avant le redémarrage
+# (liste gardée hors de la base : /var/lib/seniors-effacements/effacements.txt ; docs/exploitation/sauvegarde-restauration.md).
 # L'application est arrêtée pendant la restauration, puis redémarrée et contrôlée.
 # Options : --sans-redemarrage (utilisée par rollback.sh), --oui, --aide.
 # =============================================================================
@@ -42,10 +44,16 @@ runuser -u postgres -- pg_restore --no-owner --role="$SENIORS_UTILISATEUR" --dbn
 ok "Base restaurée."
 if [[ "$REDEMARRER" == "1" ]]; then
     gerer migrate --noinput -v 0
+    reappliquer_effacements
     systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer
     if controle_sante; then
         ok "L'application répond."
     else
         echec "L'application ne répond pas : journalctl -u seniors -n 50"
     fi
+fi
+if [[ "$REDEMARRER" == "0" ]]; then
+    # Retour arrière : deploy/rollback.sh réapplique les effacements avec la version remise en service.
+    attention "Effacements pas encore réappliqués : avant de redémarrer l'application, lancez « seniors-manage \
+reappliquer_effacements » (deploy/rollback.sh le fait lui-même)."
 fi

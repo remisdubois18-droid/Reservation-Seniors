@@ -1,11 +1,21 @@
 """Droits des personnes (section 12) : export de la fiche (droit d'accès) et anonymisation (droit à l'effacement).
 
-L'anonymisation garde les statistiques (présences, absences, inscriptions) mais efface tout ce qui permet de
-reconnaître la personne : nom, prénom, e-mail, téléphone, note, motifs de retrait saisis par les agents, e-mails
-en file, lignes « À contacter », et les détails du journal la concernant (le journal ne contient jamais son nom
-dans le texte : core/journal.py).
+L'anonymisation garde seulement ce qui sert aux statistiques : une fiche « Anonyme #n » sans identité, ses inscriptions
+et ses présences ou absences aux séances, datées au jour (sans l'heure). Tout le reste est effacé :
+- nom, prénom, e-mail, téléphone, note, lien personnel d'annulation, motifs de retrait saisis par les agents ;
+- adhésions (années et formules), séries « chaque semaine », e-mails en file, lignes « À contacter », demandes sur
+  les données, e-mails automatiques déjà traités ;
+- heures exactes : création de la fiche, inscriptions, confirmations, retraits, rappels et corrections du pointage
+  ne gardent que la date (une heure précise permettrait de recouper avec une copie d'e-mail) ;
+- lien avec le journal des actions et le journal des consultations : les lignes restent, sans la personne ni les
+  détails (le journal ne contient jamais son nom dans le texte : core/journal.py).
+Seules les lignes « Identité vérifiée » et « Fiche anonymisée » du journal restent reliées à la fiche anonyme (preuve
+du traitement de la demande).
+L'identifiant de la fiche est aussi noté hors de la base (core/services/effacements.py) : une copie de sécurité
+restaurée ne fait pas revenir la personne.
 """
 
+import datetime as dt
 import json
 
 from django.db import transaction
@@ -14,15 +24,19 @@ from core import journal, timeutils
 from core.journal import C
 from core.models import (
     AContacter,
+    Consultation,
+    CorrectionPointage,
     DemandeDonnees,
     EmailEnFile,
+    EnvoiAutomatique,
     Evenement,
     Inscription,
     LignePointage,
     Parametres,
+    Participant,
 )
+from core.services import effacements, lien_personnel
 from core.services import inscriptions as regles
-from core.services import lien_personnel
 
 
 def exporter(participant):
@@ -102,9 +116,30 @@ def exporter_json(participant):
     return json.dumps(exporter(participant), ensure_ascii=False, indent=2)
 
 
+# Lignes du journal qui restent reliées à la fiche anonyme (preuve du traitement de la demande d'effacement).
+PREUVES_DE_L_EFFACEMENT = ("identite_verifiee", "fiche_anonymisee")
+
+
+def _au_jour(valeur):
+    """Horodatage ramené au début de son jour (heure de Paris) : la date reste, l'heure disparaît."""
+    if valeur is None:
+        return None
+    return timeutils.aware(dt.datetime.combine(valeur.astimezone(timeutils.PARIS).date(), dt.time(0, 0)))
+
+
+def _dates_seulement(lignes, champs):
+    """Ne garde que la date des horodatages `champs` de ces lignes (mise à jour directe, sans auto_now)."""
+    objets = list(lignes)
+    for objet in objets:
+        for champ in champs:
+            setattr(objet, champ, _au_jour(getattr(objet, champ)))
+    lignes.model.objects.bulk_update(objets, champs)
+
+
 @transaction.atomic
 def anonymiser(agent, participant, motif="Demande de la personne"):
-    """Efface l'identité de la personne. Irréversible."""
+    """Efface l'identité de la personne et tout ce qui permettrait de la retrouver (docstring du module).
+    Irréversible."""
     reference = f"#{participant.pk}"
     futures = participant.inscriptions.exclude(statut=Inscription.Statut.RETIRE).filter(
         seance__date__gte=timeutils.today()
@@ -124,13 +159,55 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     participant.desactive_le = participant.desactive_le or timeutils.now()
     participant.anonymise_le = timeutils.now()
     participant.save()
-    # Les motifs de retrait sont du texte libre saisi par les agents (« hospitalisée »…) : effacés aussi.
-    participant.inscriptions.exclude(motif_retrait="").update(motif_retrait="")
+    Participant.objects.filter(pk=participant.pk).update(
+        cree_le=_au_jour(participant.cree_le), desactive_le=_au_jour(participant.desactive_le)
+    )
+    # Les motifs de retrait sont du texte libre saisi par les agents (« hospitalisée »…) : effacés aussi. Les
+    # inscriptions gardées ne gardent que des dates.
+    participant.inscriptions.update(motif_retrait="")
+    _dates_seulement(participant.inscriptions.all(),
+                     ["cree_le", "attente_depuis", "confirme_le", "retire_le", "rappel_le"])
+    _dates_seulement(CorrectionPointage.objects.filter(participant=participant), ["le"])
+    participant.adhesions.all().delete()
+    participant.series.all().delete()
     AContacter.objects.filter(participant=participant).delete()
     EmailEnFile.objects.filter(participant=participant).delete()
+    EnvoiAutomatique.objects.filter(participant=participant).delete()
     # Demandes sur les données (précisions en texte libre) : l'effacement les traite, elles disparaissent avec
     # l'identité ; le journal garde la trace de l'anonymisation.
     DemandeDonnees.objects.filter(participant=participant).delete()
-    Evenement.objects.filter(participant=participant).update(details={})
+    # La vérification de l'identité, notée juste avant (RGP-11), reste reliée à la fiche anonyme : avec la ligne
+    # « Fiche anonymisée », c'est la preuve du traitement de la demande.
+    Evenement.objects.filter(participant=participant).exclude(action__in=PREUVES_DE_L_EFFACEMENT).update(
+        participant=None, details={}
+    )
+    Consultation.objects.filter(participant=participant).update(participant=None)
     journal.noter(agent, C.RGPD, "fiche_anonymisee", f"Fiche anonymisée ({motif})", participant=participant)
+    effacements.noter_apres_enregistrement(participant.uuid)
     return participant
+
+
+def resultat_anonymisation(participant):
+    """Ce que l'anonymisation fera, en phrases simples (écran de confirmation)."""
+    inscriptions = participant.inscriptions.count()
+    pointages = LignePointage.objects.filter(participant=participant).count()
+    adresse_service = Parametres.charger().adresse_service
+    effaces = [
+        "le nom, le prénom, l’e-mail, le téléphone et la note de la fiche, et son lien personnel d’annulation ;",
+        "les adhésions (années et formules) et les inscriptions « chaque semaine » ;",
+        "les motifs de retrait, les e-mails en attente ou déjà traités, les personnes à contacter et les demandes "
+        "sur les données ;",
+        "l’heure exacte des inscriptions et des pointages : seule la date reste ;",
+        "le lien entre la personne et le journal des actions et des consultations (les lignes restent, sans elle).",
+    ]
+    gardes = (
+        "Ses inscriptions aux séances à venir qui n’ont pas commencé sont retirées (la place est libérée). Une fiche "
+        f"« Anonyme #{participant.pk} », sans identité, garde pour les statistiques ses {inscriptions} "
+        f"inscription(s), retirées comprises, et ses {pointages} présence(s) ou absence(s), datées au jour."
+    )
+    boite = (
+        f"Les copies des e-mails envoyées à l’adresse du service ({adresse_service}) ne sont pas dans "
+        "l’application : supprimez celles qui concernent cette personne dans cette boîte e-mail."
+        if adresse_service else ""
+    )
+    return {"effaces": effaces, "gardes": gardes, "boite": boite}

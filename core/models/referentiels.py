@@ -103,6 +103,9 @@ class Intervenant(models.Model):
     jeton_pointage = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
     lien_valable_jusqu_au = models.DateField("lien valable jusqu’au", null=True, blank=True)
     lien_envoye_le = models.DateTimeField("lien envoyé le", null=True, blank=True, editable=False)
+    # Date de la désactivation : l'intervenant est supprimé après la durée réglée par le délégué à la protection des
+    # données (Parametres.conservation_intervenants_inactifs_mois).
+    desactive_le = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["nom"]

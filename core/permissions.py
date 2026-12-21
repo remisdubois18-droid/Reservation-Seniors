@@ -342,7 +342,8 @@ def resume_reglages(r, exceptions=0):
         ("journal", "Journal : qui a modifié quoi", "Journal", oui_non(r.journal)),
         ("comptes", "Comptes et droits des collègues, liens de pointage des intervenants extérieurs",
          "Comptes et droits", oui_non(r.comptes)),
-        ("donnees_personnelles", "Données personnelles : export et anonymisation d’une fiche",
+        ("donnees_personnelles",
+         "Données personnelles : export, anonymisation, conservation et consultations des fiches",
          "Données personnelles", oui_non(r.donnees_personnelles)),
     ]
     return [{"cle": cle, "question": question, "court": court, "reponse": reponse, "etat": etat}

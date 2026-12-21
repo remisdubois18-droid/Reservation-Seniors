@@ -160,6 +160,9 @@ class Agent(AbstractBaseUser, Droits):
     # Activation de la double authentification (AUT-01) : ouverte à la création du compte, à la réinitialisation ou
     # au renvoi du lien, pour 72 heures (accounts/activation.py). Il faut aussi avoir ouvert un lien reçu par e-mail.
     activation_ouverte_le = models.DateTimeField(null=True, blank=True, editable=False)
+    # Date de la désactivation : le compte est supprimé après la durée réglée par le délégué à la protection des
+    # données (Parametres.conservation_comptes_desactives_mois) ; son nom reste dans le journal.
+    desactive_le = models.DateTimeField(null=True, blank=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
 
     objects = AgentManager()

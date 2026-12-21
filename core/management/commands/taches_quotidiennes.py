@@ -2,7 +2,10 @@
 - vider les listes d'attente des séances passées (RG-17) ;
 - bascule annuelle au 1er janvier (RG-26), rattrapée si le serveur était arrêté ;
 - rappel du renouvellement par e-mail (UTI-01), à la date réglée, une fois par an, par la file d'envoi ;
-- durées de conservation des données (RG-27 : 24 mois par défaut pour les participants).
+- durées de conservation des données (RG-27 : 24 mois par défaut pour les participants ; journal, consultations,
+  comptes et intervenants désactivés : durées renseignées par le délégué à la protection des données) ;
+- sessions de connexion expirées supprimées de la base (clearsessions) ;
+- liste des effacements gardée hors de la base complétée si besoin (core/services/effacements.py).
 
 Chaque étape est indépendante : une erreur dans l'une est écrite dans le journal technique (journalctl -u
 seniors-quotidien), les suivantes sont faites quand même, puis la commande se termine en erreur pour que l'unité
@@ -14,18 +17,19 @@ seconde ne fait rien.
 
 import logging
 
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
 from core import verrous
 from core.models.parametres import parametres_en_memoire
-from core.services import annee, conservation, inscriptions
+from core.services import annee, conservation, effacements, inscriptions
 
 logger = logging.getLogger("seniors.taches")
 
 
 class Command(BaseCommand):
     help = ("Tâches quotidiennes : listes d'attente des séances passées, bascule annuelle, rappel du "
-            "renouvellement, conservation.")
+            "renouvellement, conservation, sessions expirées, liste des effacements.")
 
     def etapes(self):
         """(nom affiché en cas d'erreur, fonction) dans l'ordre d'exécution."""
@@ -34,6 +38,8 @@ class Command(BaseCommand):
             ("bascule annuelle", self.bascule),
             ("rappel du renouvellement", self.rappel_renouvellement),
             ("conservation des données", self.conservation),
+            ("sessions expirées", self.sessions),
+            ("liste des effacements", self.liste_des_effacements),
         ]
 
     def handle(self, *args, **options):
@@ -72,3 +78,13 @@ class Command(BaseCommand):
 
     def conservation(self):
         self.stdout.write(conservation.resume(conservation.appliquer()))
+
+    def sessions(self):
+        call_command("clearsessions")
+        self.stdout.write("Sessions expirées supprimées.")
+
+    def liste_des_effacements(self):
+        # Écriture impossible : l'étape est en erreur (supervision), l'anonymisation elle-même est faite.
+        ajoutes = effacements.rattraper()
+        if ajoutes:
+            self.stdout.write(f"Liste des effacements : {ajoutes} fiche(s) anonymisée(s) ajoutée(s).")

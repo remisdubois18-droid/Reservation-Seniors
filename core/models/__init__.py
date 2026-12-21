@@ -22,7 +22,7 @@ from core.models.comptes import (
     TentativeConnexion,
 )
 from core.models.inscriptions import Inscription, SerieInscriptions
-from core.models.journal import Evenement
+from core.models.journal import Consultation, Evenement
 from core.models.parametres import (
     AContacter,
     EmailAutomatique,
@@ -51,6 +51,7 @@ __all__ = [
     "Adhesion",
     "Agent",
     "CodeSecours",
+    "Consultation",
     "CorrectionPointage",
     "DemandeDonnees",
     "DroitSecteur",

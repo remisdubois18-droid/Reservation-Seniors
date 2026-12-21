@@ -6,7 +6,9 @@
 <div class="done">
   <div class="done-ico r">{% ic 'trash' %}</div>
   <h1>Anonymiser la fiche de {{ participant.nom_affiche }} ?</h1>
-  <p class="lead">Le nom, le prénom, l’e-mail, le téléphone, la note et les motifs de retrait seront effacés définitivement. Les statistiques sont conservées. Cette action ne peut pas être annulée.</p>
+  <p class="lead">Cette action est définitive : elle ne peut pas être annulée, même en restaurant une copie de sécurité.</p>
+  <div class="card pad-lg mb20 gauche"><p><b>Seront effacés :</b></p><ul class="mt8">{% for ligne in resultat.effaces %}<li>{{ ligne }}</li>{% endfor %}</ul>
+    <p class="mt8">{{ resultat.gardes }}</p>{% if resultat.boite %}<p class="mt8">{{ resultat.boite }}</p>{% endif %}</div>
   <form method="post">{% csrf_token %}
     <input type="hidden" name="action" value="anonymiser">
     <div class="card pad-lg mb20 gauche">

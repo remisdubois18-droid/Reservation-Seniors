@@ -63,6 +63,16 @@ except OSError:
     SENIORS_VERSION = "inconnue"
 SENIORS_LICENSEE_NAME = env("SENIORS_LICENSEE_NAME", "").strip()
 
+# Liste des fiches anonymisées à la demande des personnes, gardée HORS de la base (identifiants seuls, un par ligne) :
+# réappliquée après la restauration d'une copie de sécurité (core/services/effacements.py, scripts/restore.sh).
+# En production : dossier d'état propre (StateDirectory=seniors-effacements des unités systemd), seul endroit où
+# l'application écrit sur le disque.
+# Chemin fixe sur le serveur (le même dans scripts/lib/commun.sh, pour la sauvegarde et la restauration).
+SENIORS_FICHIER_EFFACEMENTS = (
+    "/var/lib/seniors-effacements/effacements.txt" if IS_PRODUCTION_LIKE
+    else env("SENIORS_FICHIER_EFFACEMENTS", str(BASE_DIR / "var" / "effacements.txt"))
+)
+
 # Adresses des frontaux (nginx) dont on accepte l'en-tête X-Forwarded-For.
 SENIORS_TRUSTED_PROXIES = env_list("SENIORS_TRUSTED_PROXIES", "127.0.0.1,::1")
 
@@ -287,6 +297,10 @@ LOGGING = {
 }
 
 if SENIORS_ENV == "test":
+    import tempfile
+
+    # Chaque lancement des tests écrit sa propre liste, jamais celle du poste de développement.
+    SENIORS_FICHIER_EFFACEMENTS = str(Path(tempfile.mkdtemp(prefix="seniors-tests-")) / "effacements.txt")
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     LOGGING["root"]["level"] = "CRITICAL"

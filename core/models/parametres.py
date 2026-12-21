@@ -215,9 +215,28 @@ class Parametres(models.Model):
         "conservation des données des participants (mois)", default=24, db_default=24,
         validators=[MinValueValidator(1), MaxValueValidator(120)],
     )
-    # Journal des actions (agents et système) : vide = gardé sans limite.
+    # Durées renseignées par le délégué à la protection des données (écran « Régler la conservation des données »,
+    # droit « Données personnelles ») : aucune valeur par défaut. Vide = rien n'est supprimé, et un rappel s'affiche
+    # aux comptes qui ont ce droit (core/services/conservation.py, reglages_manquants).
+    # Plus petite durée de conservation des participants acceptée (garde-fou contre une faute de frappe).
+    conservation_participants_minimum_mois = models.PositiveSmallIntegerField(
+        "durée de conservation des participants : minimum accepté (mois)", null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    # Journal des actions (agents et système).
     conservation_journal_mois = models.PositiveSmallIntegerField(
-        "conservation du journal (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+        "conservation du journal des actions (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    # Journal des consultations des fiches (core/consultations.py).
+    conservation_consultations_mois = models.PositiveSmallIntegerField(
+        "conservation du journal des consultations (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    # Comptes des collègues désactivés, et intervenants extérieurs désactivés : supprimés après cette durée.
+    conservation_comptes_desactives_mois = models.PositiveSmallIntegerField(
+        "conservation des comptes désactivés (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    conservation_intervenants_inactifs_mois = models.PositiveSmallIntegerField(
+        "conservation des intervenants désactivés (mois)", null=True, blank=True, validators=[MinValueValidator(1)]
     )
     # Texte de la page publique « Vos données personnelles » (lien en bas des e-mails et de la page d'annulation).
     mention_information = models.TextField(

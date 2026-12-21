@@ -130,8 +130,10 @@ def modifier(agent, seance, debut, fin, lieu, intervenant, capacite):
         debut, fin, lieu, intervenant, capacite,
     )
     seance.save()
+    # Le journal ne nomme pas l'intervenant (il peut être un extérieur, supprimé après sa durée de conservation).
     journal.noter(agent, C.SEANCE, "seance_modifiee", f"Séance modifiée — {libelle_seance(seance)}", seance=seance,
-                  details={"changements": lignes})
+                  details={"changements": [ligne if not ligne.startswith("Intervenant :") else "Intervenant changé"
+                                           for ligne in lignes]})
     prevenus = 0
     if pour_les_participants:
         for inscription in seance.inscriptions.filter(statut=Inscription.Statut.INSCRIT).select_related("participant"):

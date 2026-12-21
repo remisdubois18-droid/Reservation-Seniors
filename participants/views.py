@@ -10,7 +10,7 @@ from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from core import journal, timeutils
+from core import consultations, journal, timeutils
 from core.decorators import exige
 from core.journal import C
 from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant, Seance
@@ -62,7 +62,9 @@ def liste(request):
             return redirect("participants:absences")
         raise PermissionDenied
     vue = "desactivees" if request.GET.get("vue") == "desactivees" and not ses_inscrits else "actives"
-    return render(request, "participants/liste.html", _contexte_liste(request, vue))
+    contexte = _contexte_liste(request, vue)
+    consultations.noter(request, consultations.Type.LISTE, nombre=contexte["personnes"].count())
+    return render(request, "participants/liste.html", contexte)
 
 
 def _historique(participant, activites=None):
@@ -181,6 +183,7 @@ def fiche(request, uuid):
     vue = "actives" if participant.actif else "desactivees"
     contexte = _contexte_liste(request, vue, selection=participant)
     contexte.update(contexte_fiche(request, participant))
+    consultations.noter(request, consultations.Type.FICHE, participant)
     return render(request, "participants/liste.html", contexte)
 
 
@@ -225,6 +228,7 @@ def modifier(request, uuid):
         services.modifier(request.user, participant, donnees, form.cleaned_data["formules"])
         messages.success(request, "Fiche enregistrée.")
         return redirect("participants:fiche", uuid=participant.uuid)
+    consultations.noter(request, consultations.Type.MODIFICATION, participant)  # formulaire prérempli
     return render(request, "participants/fiche_form.html", {
         "form": form, "annee": annee, "participant": participant, "coordonnees": coordonnees,
     })
@@ -339,6 +343,7 @@ def absence_detail(request, uuid):
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
     visibles = absences.detail(participant, droits=request.droits, activites=activites)
+    consultations.noter(request, consultations.Type.ABSENCES, participant)
     return render(
         request,
         "participants/absence_detail.html",
@@ -367,6 +372,8 @@ def a_contacter(request):
     )
     for ligne in lignes:
         ligne.coordonnees = request.droits.peut_voir_coordonnees(ligne.participant)
+    for participant in {ligne.participant for ligne in lignes if ligne.coordonnees}:
+        consultations.noter(request, consultations.Type.A_CONTACTER, participant)  # coordonnées affichées
     recents = AContacter.objects.filter(prevenu_le__isnull=False).select_related(
         "participant", "seance__activite", "prevenu_par"
     ).order_by("-prevenu_le")[:20]
@@ -431,6 +438,7 @@ def preparer_renouvellement(request):
             "a_renouveler": a_renouveler, "a_annuler": a_annuler, "sans_formule": sans_formule,
             "coches": coches, "suivante": suivante,
         })
+    consultations.noter(request, consultations.Type.RENOUVELLEMENT, nombre=len(personnes))
     return render(request, "participants/renouvellement.html", {
         "personnes": personnes,
         "annee": annee,

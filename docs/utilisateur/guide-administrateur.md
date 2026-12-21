@@ -63,7 +63,7 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 | Paramètres et e-mails aux participants | Oui | Non | Non | Non | Non |
 | Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
 | Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Non | Non | Non |
-| Données personnelles : copie, limitation et anonymisation d’une fiche | Oui | Non | Non | Non | Non |
+| Données personnelles : copie, limitation, anonymisation, conservation et consultations des fiches | Oui | Non | Non | Non | Non |
 | Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
 
 Le profil « Agent » livré est volontairement restreint (audit du 21 décembre 2026) : un administrateur peut toujours
@@ -233,7 +233,7 @@ Délai de retrait justifié (24 h), seuil d'absences répétées (3), période d
 du service (copie des e-mails), **contact technique et suppléant** (la personne à appeler en cas de panne ou de faille de
 sécurité : ils s'affichent en haut de « Je veux… », et un rappel s'y affiche tant que le contact n'est pas renseigné),
 création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** est décrite plus bas.
+confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** rappelle la durée de conservation ; les durées et le texte « Vos données personnelles » se règlent à part (partie « Données personnelles » plus bas).
 
 **Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
 s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
@@ -390,14 +390,18 @@ avec son état.
 
 ## Voir qui a modifié quoi
 
-« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type. Pour un texte d'e-mail ou la page « Vos données personnelles », **« Voir l'ancien et le nouveau texte »** déplie les deux versions.
+« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type. Pour un texte d'e-mail ou la page « Vos données personnelles », **« Voir l'ancien et le nouveau texte »** déplie les deux versions. Le
+journal ne contient jamais le nom d'un participant ni celui d'un intervenant extérieur dans son texte : la personne
+est affichée à côté, tant que sa fiche existe. Un compte supprimé garde son nom dans le journal.
 
 ## Données personnelles
 
 **Profil DPO** (délégué à la protection des données, version 1.4.2) : seulement « Données personnelles ». Ni séances,
-ni fiches, ni absences, ni statistiques, ni journal, ni comptes. À la connexion, il arrive directement sur
-l'administration, où il ne voit que « Répondre à une demande sur les données personnelles ». Seul l'administrateur
-crée un compte DPO.
+ni fiches, ni absences, ni statistiques, ni comptes. À la connexion, il arrive directement sur l'administration, où il
+trouve « Répondre à une demande sur les données personnelles », « Modifier le texte « Vos données personnelles » »,
+« Régler la conservation des données », « Voir le
+journal des données personnelles » (seulement cette catégorie du journal : exports, anonymisations, demandes,
+conservation) et « Voir qui a consulté les fiches ». Seul l'administrateur crée un compte DPO.
 
 **Demandes des personnes** (version 1.4.2, même principe que pour le conservatoire) : la personne ouvre le **lien
 personnel** de ses e-mails (confirmation ou rappel d'une activité), puis « Demander mes données ou leur effacement ».
@@ -422,9 +426,16 @@ agissent seulement quand vous cliquez dessus : une adresse ouverte ou rechargée
   présences, e-mails reçus, demandes de contact, demandes sur ses données, historique. Le lien personnel de la
   personne n'y figure pas : la copie ne permet pas d'agir en son nom. Remettez-la à la personne elle-même, puis
   cliquez sur « Réponse envoyée ».
-- **« Anonymiser la fiche »** (demande d'effacement, définitif : nom, coordonnées, note et motifs de retrait, lien
-  personnel d'annulation). La case **« J'ai vérifié l'identité de la personne »** est obligatoire ; la vérification
-  est notée au journal.
+- **« Anonymiser la fiche »** (demande d'effacement). La case **« J'ai vérifié l'identité de la personne »** est
+  obligatoire ; la vérification est notée au journal. L'écran de confirmation dit exactement ce qui sera effacé :
+  nom, prénom, coordonnées, note, lien personnel d'annulation ; adhésions et inscriptions « chaque semaine » ; motifs
+  de retrait, e-mails en attente ou déjà traités, personnes à contacter, demandes ; heure exacte des inscriptions et
+  des pointages (seule la date reste) ; lien entre la personne et les journaux. Les inscriptions à venir sont
+  retirées. Ne reste qu'une fiche « Anonyme #n », sans identité, avec ses présences et absences passées pour les
+  statistiques. C'est **définitif**, même si une copie de sécurité plus ancienne est restaurée ensuite :
+  l'identifiant de la fiche est gardé à part sur le serveur et l'anonymisation est refaite à la fin de la
+  restauration. Si l'adresse du service est réglée, l'écran rappelle de supprimer aussi, dans cette boîte e-mail,
+  les copies des e-mails envoyés à la personne : l'application ne peut pas les effacer.
 - **« Limiter l'utilisation de ses données »** (demande de limitation, ou le temps de vérifier une information
   contestée) : la fiche passe en **lecture seule**, **aucun e-mail** ne lui est plus envoyé (ceux en attente ne
   partent pas ; un message d'information, comme une séance annulée, passe par « À contacter ») et elle ne peut plus
@@ -443,20 +454,44 @@ En bas de la liste des personnes, **« Lien personnel des e-mails »** : nombre 
 fonctionne après la dernière séance citée dans l'e-mail (30 par défaut, de 1 à 365). Une nouvelle durée vaut aussitôt
 pour les liens encore valables ; un lien déjà expiré le reste.
 
-**Durée de conservation** (« Régler les paramètres » → **Données personnelles (RGPD)**) : 24 mois, durée fixée par le
-délégué à la protection des données. Chaque nuit, une séance de plus de 24 mois perd les noms des personnes et ne
-garde que ses nombres d'inscrits, de présents et d'absents (les statistiques restent justes) ; une fiche sans
-inscription, présence, adhésion ni modification depuis 24 mois est supprimée. C'est **définitif**. En haut de la
-carte, l'application annonce ce qui sera effacé la nuit suivante ; si vous baissez la durée, un message le redit
-après l'enregistrement. Le journal peut aussi être vidé après une durée (facultatif ; vide : rien n'est supprimé).
+**Qui a consulté les fiches** (« Je veux… » → Suivi, droit « Données personnelles » : DPO et administrateur) : chaque
+ouverture d'une fiche, de son formulaire de modification, de la liste des participants, des absences d'une personne,
+de la préparation du renouvellement, des personnes à contacter ou des écrans « Données personnelles » (et chaque
+export) ajoute une ligne : qui, quand, quel écran, quelle fiche (ou
+combien de fiches pour une liste). Aucune donnée de la fiche n'y est écrite. Filtres par dates et par agent ; depuis
+l'écran « Données personnelles » d'une personne, **« Voir qui a consulté cette fiche »**. Pendant un aperçu « Voir
+comme », la consultation est notée à votre nom.
+
+**Conservation des données** (« Je veux… » → **Régler la conservation des données**, droit « Données personnelles »
+seulement : DPO et administrateur ; le droit « Paramètres » ne suffit pas). Toutes les durées sont fixées par le
+délégué à la protection des données :
+
+- **Données des participants** : 24 mois. Chaque nuit, une séance plus ancienne perd les noms des personnes et ne
+  garde que ses nombres d'inscrits, de présents et d'absents (les statistiques restent justes) ; une fiche sans
+  inscription, présence, adhésion ni modification depuis cette durée est supprimée. C'est **définitif**. En haut de
+  la carte, l'application annonce ce qui sera effacé la nuit suivante.
+- **Plus petite durée acceptée pour les participants** : garde-fou contre une faute de frappe ; une durée plus courte
+  est refusée. Pour descendre en dessous, baissez d'abord le minimum et enregistrez, puis baissez la durée.
+- **Journal des actions**, **journal des consultations**, **comptes des collègues désactivés**, **intervenants
+  désactivés** (comptés à partir de la désactivation ; un intervenant qui a encore une séance à venir est gardé).
+  Après la durée, les lignes, comptes ou intervenants sont supprimés la nuit ; le nom d'un compte supprimé reste
+  dans le journal.
+
+Ces durées n'ont **pas de valeur par défaut** : tant qu'une durée est vide, rien de ce qu'elle concerne n'est
+supprimé, et un rappel s'affiche en haut de « Je veux… », seulement pour le DPO et l'administrateur. Si une durée
+baisse (ou est renseignée pour la première fois et supprime quelque chose), rien n'est enregistré tout de suite :
+l'écran affiche d'abord ce qui sera supprimé la nuit suivante (« N séance(s) perdront les noms… C'est définitif »)
+et demande **« Oui, enregistrer ces durées »**. Si une durée est changée sur cet écran de confirmation, les chiffres
+sont recalculés et la confirmation redemandée.
 
 **Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données. Seuls les
 comptes qui ont « Données personnelles » (profil DPO, administrateur) le modifient : « Je veux… » → **Modifier le
 texte « Vos données personnelles »** (une ligne qui finit par « ? » devient un titre). L'écran rappelle ce que la
 page « Mes données personnelles » du lien personnel annonce à chaque personne : les deux pages doivent dire la même
 chose. La page est en lien en bas de chaque e-mail aux participants et de la page d'annulation. Le lien « Voir la
-page » l'ouvre : bouton **Imprimer**, pour la remettre à l'adhésion. Si la durée de conservation change, changez-la
-aussi dans ce texte.
+page » l'ouvre : bouton **Imprimer**, pour la remettre à l'adhésion. Dans la partie « Combien de temps ? », la durée de
+conservation des inscriptions écrite en chiffres (« conservées 24 mois ») suit d'elle-même la durée réglée dans
+« Régler la conservation des données ».
 
 **Adresse e-mail du délégué à la protection des données** (même écran, réglée par le DPO ou l'administrateur) : elle
 reçoit, avec les administrateurs, un avis à chaque changement du texte d'un e-mail, à chaque e-mail créé et à chaque
