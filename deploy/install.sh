@@ -947,6 +947,8 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
     [[ -f "$SENIORS_ANNUAIRE_CA" ]] && cp -p "$SENIORS_ANNUAIRE_CA" "$TRAVAIL/annuaire-ca.avant"
     [[ -f "$SENIORS_HOSTS" ]] && cp -p "$SENIORS_HOSTS" "$TRAVAIL/hosts.avant"
     ecrire_annuaire
+    rafraichir_filtrage_sorties "deploy/install.sh --annuaire" \
+        || attention "Filtrage des adresses jointes par l'application à revoir : ./deploy/regler-systeme.sh"
     systemctl restart seniors.service
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
     RESULTAT=0
@@ -959,6 +961,7 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
             cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
             if [[ -f "$TRAVAIL/annuaire-ca.avant" ]]; then cat "$TRAVAIL/annuaire-ca.avant" > "$SENIORS_ANNUAIRE_CA"; fi
             if [[ -f "$TRAVAIL/hosts.avant" ]]; then cat "$TRAVAIL/hosts.avant" > "$SENIORS_HOSTS"; fi
+            rafraichir_filtrage_sorties "deploy/install.sh --annuaire" || true
             systemctl restart seniors.service
             controle_sante || true
             ok "Réglages d'avant remis : rien n'a changé."
@@ -997,6 +1000,8 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
     done
     cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
     ecrire_messagerie
+    rafraichir_filtrage_sorties "deploy/install.sh --messagerie" \
+        || attention "Filtrage des adresses jointes par l'application à revoir : ./deploy/regler-systeme.sh"
     systemctl restart seniors.service
     controle_sante || attention "L'application ne répond pas : « journalctl -u seniors -n 50 »."
     RESULTAT=0
@@ -1009,6 +1014,7 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
         grep -E '^\[ÉCHEC\]|^ +→' "$TRAVAIL/email.txt" | sed 's/^/      /' >&2 || true
         if [[ "$OUI" != "1" ]] && oui_non "Remettre les réglages de la messagerie d'avant ?" o; then
             cat "$TRAVAIL/seniors.env.avant" > "$SENIORS_ENV_FICHIER"
+            rafraichir_filtrage_sorties "deploy/install.sh --messagerie" || true
             systemctl restart seniors.service
             controle_sante || true
             ok "Réglages d'avant remis : rien n'a changé."
