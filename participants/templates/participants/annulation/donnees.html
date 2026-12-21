@@ -4,7 +4,7 @@
 {% include "accounts/_marque.html" %}
 {% if participant.actif %}<a class="back" href="{% url 'annulation:page' jeton %}">{% ic 'arrowL' %}Mes prochaines activités</a>{% endif %}
 <h1 class="mb8">Mes données personnelles</h1>
-<p class="lead mb20">Demandez au {{ service }} une copie de vos données, leur correction ou leur effacement.</p>
+<p class="lead mb20">Demandez au {{ service }} une copie de vos données, leur correction, leur effacement ou la limitation de leur utilisation, ou opposez-vous à leur utilisation.</p>
 {% if annonce %}<div class="notice {{ annonce.0 }} mb20" role="status">{% if annonce.0 == 'g' %}{% ic 'check' %}{% else %}{% ic 'alert' %}{% endif %}<div class="grow">{{ annonce.1 }}</div></div>{% endif %}
 {% if form.errors %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{% for champ in form %}{% for e in champ.errors %}{{ e }} {% endfor %}{% endfor %}</div></div>{% endif %}
 {% if envoyees %}

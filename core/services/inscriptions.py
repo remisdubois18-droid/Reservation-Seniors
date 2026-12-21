@@ -44,6 +44,8 @@ MESSAGES = {
     "seance_annulee": "Cette séance est annulée.",
     "seance_commencee": "Cette séance a déjà commencé : les inscriptions sont closes.",
     "fiche_desactivee": "Cette fiche est désactivée : la personne ne peut plus être inscrite.",
+    "fiche_limitee": "L’utilisation des données de cette personne est limitée : elle ne peut pas être inscrite tant "
+                     "que la limitation n’est pas levée (délégué à la protection des données ou administrateur).",
     "adhesion": "Pas d’adhésion active pour {annee} : renouvelez d’abord l’adhésion de cette personne.",
     "formule": "La formule de cette personne ({formules}) ne donne pas accès à cette activité.",
     "deja_inscrit": "Cette personne est déjà {statut} pour cette séance.",
@@ -165,6 +167,8 @@ def motif_inegibilite(participant, seance):
     """Refus (sans le lever) si la personne ne peut pas occuper une place de cette séance, sinon None."""
     if not participant.actif:
         return refus("fiche_desactivee")
+    if participant.limitee_le is not None:
+        return refus("fiche_limitee")
     adhesion = adhesion_valide(participant, seance.date.year)
     if adhesion is None:
         return refus("adhesion", annee=seance.date.year)

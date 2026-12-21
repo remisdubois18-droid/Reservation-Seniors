@@ -197,8 +197,8 @@ def mettre_en_file(participant, seance, code, *, modele=None, **extra):
     part alors à part, sans le lien.
     """
     modele = modele or ModeleEmail.objects.get(code=code)
-    if not participant.email or not modele.actif:
-        return None
+    if not participant.email or not modele.actif or participant.limitee_le is not None:
+        return None  # utilisation des données limitée (core/services/limitation.py) : aucun e-mail
     parametres = Parametres.charger()
     donnees = valeurs(participant, seance, modele, **extra)
     copie = parametres.adresse_service if modele.copie_service else ""
@@ -230,7 +230,10 @@ def prevenir(participant, seance, code, detail="", **extra):
     email = mettre_en_file(participant, seance, code, modele=modele, **extra)
     if email is not None:
         return email
-    if participant.email:
+    if participant.limitee_le is not None:
+        detail = (f"{detail} (utilisation des données limitée : pas d’e-mail)" if detail
+                  else "Utilisation des données limitée : pas d’e-mail")
+    elif participant.email:
         detail = f"{detail} (e-mail désactivé dans l’administration)" if detail else "E-mail désactivé"
     return AContacter.objects.create(
         participant=participant, seance=seance, raison=RAISON_DU_CODE[code], detail=detail[:250]
@@ -383,6 +386,8 @@ def _encore_utile(message):
 
     if emails_agents.est_pour_agent(message.code):
         return emails_agents.encore_utile(message)
+    if message.participant_id is not None and message.participant.limitee_le is not None:
+        return False  # utilisation des données limitée après la mise en file (copie au service comprise)
     if message.code == Code.RAPPEL_SEANCE:
         return rappel_encore_utile(message)
     if emails_automatiques.est_automatique(message.code):

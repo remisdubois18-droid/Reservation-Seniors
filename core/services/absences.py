@@ -82,12 +82,16 @@ def retraits_a_qualifier(droits=None):
     )
 
 
-def nombre_absences(participant, reference=None, parametres=None):
+def nombre_absences(participant, reference=None, parametres=None, activites=None):
+    """Absences comptées sur la période ; `activites` (identifiants) limite le compte à ces activités (fiche vue par
+    un animateur, RGP-10). Le seuil des absences répétées compte toujours toutes les activités."""
     debut, fin = periode(reference, parametres)
-    return (
-        _pointages_absents(debut, fin).filter(participant=participant).count()
-        + _retraits_non_justifies(debut, fin).filter(participant=participant).count()
-    )
+    pointages = _pointages_absents(debut, fin).filter(participant=participant)
+    retraits = _retraits_non_justifies(debut, fin).filter(participant=participant)
+    if activites is not None:
+        pointages = pointages.filter(feuille__seance__activite_id__in=activites)
+        retraits = retraits.filter(seance__activite_id__in=activites)
+    return pointages.count() + retraits.count()
 
 
 def seuil_atteint(participant, reference=None, parametres=None):

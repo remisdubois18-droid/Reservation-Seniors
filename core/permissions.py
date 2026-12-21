@@ -163,6 +163,14 @@ class Droits:
         """Pas d'accès aux fiches, mais animateur : seulement les fiches de ses inscrits, en lecture."""
         return not self.peut_voir_participants() and bool(self.participants_animes)
 
+    def activites_de_la_fiche(self):
+        """Activités dont la fiche montre l'historique, les séances à venir, les compteurs et les motifs : None pour
+        toutes (accès aux fiches) ; pour l'animateur qui voit seulement ses inscrits, les activités qu'il anime
+        (RGP-10 : il ne voit pas ce que la personne fait ailleurs)."""
+        if self.voit_seulement_ses_inscrits():
+            return frozenset(self._animees)
+        return None
+
     def peut_voir_fiche(self, participant):
         return self.peut_voir_participants() or (self.actif and participant.id in self.participants_animes)
 

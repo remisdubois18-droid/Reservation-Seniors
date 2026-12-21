@@ -251,6 +251,7 @@ button.lrow{width:100%;text-align:left}
 .done h1{font-size:34px;margin-bottom:10px}
 .done .lead{margin-bottom:22px}
 .done-actions{display:flex;gap:14px;justify-content:center;margin-top:26px;flex-wrap:wrap}
+.done .gauche{text-align:left}
 .recap{text-align:left;display:flex;gap:18px;align-items:center;padding:22px 24px}
 .recap .t1{font-size:24px;font-weight:700}
 .recap .t2{font-size:18px;color:var(--muted);margin-top:4px}
@@ -558,3 +559,10 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 .aide-sommaire{margin:14px 0}
 .aide-sommaire ul{margin:6px 0 6px 22px}
 @media print{.aide-onglets,.aide-sommaire{display:none!important}.aide p,.aide li{font-size:14pt}}
+/* Copie des données remise à une personne (administration/rgpd_copie.html) */
+.copie h2{font-size:22px;margin:28px 0 12px}
+.copie dl{display:grid;grid-template-columns:minmax(140px,240px) minmax(0,1fr);gap:6px 16px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.copie dt{font-weight:650}
+.copie dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:600px){.copie dl{grid-template-columns:1fr}.copie dd{margin-bottom:8px}}
+@media print{.copie dl{break-inside:avoid;border-color:#999}.copie h2{break-after:avoid}}

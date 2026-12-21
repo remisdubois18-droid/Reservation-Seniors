@@ -1,7 +1,8 @@
 """Demandes des personnes sur leurs données personnelles : du lien personnel à l'administration (version 1.4.2).
 
 Même principe que dans l'outil du conservatoire : la personne ouvre le lien personnel reçu dans ses e-mails
-(participants/donnees.py) et demande une copie de ses données, la correction d'une information ou leur effacement.
+(participants/donnees.py) et demande une copie de ses données, la correction d'une information, leur effacement ou la
+limitation de leur utilisation, ou s'oppose à leur utilisation.
 La demande :
 - vise la fiche de la personne (celle du lien) ;
 - n'est pas enregistrée deux fois : une demande du même type encore en attente suffit ;
@@ -10,9 +11,10 @@ La demande :
   l'adresse de l'administration. Il est mis dans la file d'envoi (core/services/emails_agents.py) : rien ne part
   pendant la requête de la personne.
 
-Elle est traitée depuis la page « Données personnelles » de la fiche (« Marquer comme traitée »), ou d'elle-même
-quand les données sont exportées (copie) ou la fiche anonymisée (la demande disparaît avec l'identité). Une fois
-traitée, elle perd ses précisions (texte libre de la personne).
+Elle est traitée depuis la page « Données personnelles » de la fiche : bouton « Réponse envoyée » une fois la réponse
+donnée à la personne (la copie de ses données préparée ne la traite pas d'elle-même : RGP-11), ou d'elle-même quand la
+fiche est anonymisée (la demande disparaît avec l'identité). Une fois traitée, elle perd ses précisions (texte libre
+de la personne).
 """
 
 import calendar
@@ -126,7 +128,3 @@ def marquer_traitees(lignes, agent, maintenant=None):
         precisions="",
     )
 
-
-def traiter_copie(participant, agent):
-    """Après l'export des données de la fiche : les demandes de copie en attente sont traitées."""
-    return marquer_traitees(DemandeDonnees.objects.filter(participant=participant, type=Type.COPIE), agent)
