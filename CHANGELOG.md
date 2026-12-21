@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.26.0] — 2026-12-21
+
+**Cohérence et finition des écrans** (audit du 21 décembre 2026, constats DES-04 à DES-11 et UTI-04). **Aucune migration.**
+
+- **Un seul sens pour « Annuler » (DES-04)** : le bouton de sortie des formulaires devient « Ne pas enregistrer ». Une
+  fiche déjà renouvelée affiche « Déjà renouvelée pour 2027 (Formule …) » et propose « Modifier les formules ».
+- **Listes de personnes par pages (DES-05)** : renouvellement, données personnelles, inscription et ajout sur place
+  s'affichent par pages de 50, avec une recherche faite par le serveur à partir de 2 lettres (`core/recherche.py`),
+  toujours après le filtre de droits. Renouvellement : filtre « Pas encore renouvelées », « Cocher tout le monde sur
+  cette page » et cocher les fiches de toutes les pages, avec un récapitulatif chiffré (refusé si le chiffre a changé).
+  La recherche reste possible dans l'aperçu « Voir comme ».
+- **Noms et dates (DES-06)** : « NOM Prénom » dans les listes triées par nom, « Prénom Nom » dans les phrases, une seule
+  date courte (« mar. 22 déc. ») ; règle écrite dans `docs/developpement.md`.
+- **Boutons (DES-07)** : une seule couleur pour enregistrer ou valider, une seule classe rouge pour ce qui supprime.
+- **Tailles de texte (DES-08)** : sept tailles, rien sous 16 px.
+- **Pointage (DES-09)** : sélecteurs à deux positions qui montrent l'état choisi (tri, affichage des noms).
+- **Tablette (DES-10)** : le prénom de l'agent connecté s'affiche à côté des initiales.
+- **Séance (DES-11)** : toute la ligne d'un inscrit mène à sa fiche ; « Retirer » reste un bouton à part.
+- **Retours d'information (UTI-04)** : « X est retiré(e). Sa place est donnée à Y (prévenu(e) par e-mail / à appeler). » ;
+  encart liste d'attente aussi pour une inscription à confirmer sur une séance complète.
+
 ## [1.25.0] — 2026-12-21
 
 **Restauration, plan de reprise et documentation d'exploitation** (audit du 21 décembre 2026, constats EXP-04 à
