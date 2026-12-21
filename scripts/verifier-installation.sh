@@ -167,6 +167,10 @@ grep -q 'location ^~ /connexion/mot-de-passe/' /etc/nginx/sites-available/senior
 # shellcheck disable=SC2016  # « $seniors_journal » : texte cherché dans le site, pas une variable du script
 grep -qF 'if=$seniors_journal;' /etc/nginx/sites-available/seniors 2>/dev/null
 resultat "nginx à jour (liens personnels hors journal même refusés ; sinon : ./deploy/regler-ouverture.sh)" $?
+grep -q 'client_header_timeout' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (délais de réception courts)" $?
+# Visite sans le nom du site (robot qui balaie les adresses IP) : connexion fermée sans réponse (code « 000 »).
+INCONNU=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: nom-inconnu.invalid" http://127.0.0.1/ 2>/dev/null)
+verifie "Visites sans le nom du site refusées (réponse : ${INCONNU:-000})" test "${INCONNU:-000}" = 000
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
 if [[ -n "$RELAIS" ]]; then

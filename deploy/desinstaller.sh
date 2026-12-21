@@ -15,7 +15,8 @@
 #   - l'état lu par la supervision et les repères des alertes (/var/lib/seniors, /var/lib/seniors-alertes) ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - les sauvegardes (/var/backups/seniors) ;
-#   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*) ;
+#   - le site nginx « seniors », celui qui refuse les visites sans le nom du site (le site par défaut de Debian est
+#     remis), et leurs journaux (/var/log/nginx/seniors-*) ;
 #   - le pare-feu local, s'il a été posé par ./deploy/regler-ouverture.sh (les règles de la DSI ne sont pas touchées).
 # Garde :
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
@@ -160,6 +161,15 @@ main() {
 
     info "2. Site nginx"
     rm -f /etc/nginx/sites-enabled/seniors /etc/nginx/sites-available/seniors /etc/nginx/sites-available/seniors.nouveau
+    if [[ -e /etc/nginx/sites-enabled/seniors-noms-inconnus ]]; then
+        rm -f /etc/nginx/sites-enabled/seniors-noms-inconnus
+        # Site par défaut de Debian remis, comme avant l'installation (sauf si un autre site joue ce rôle).
+        if [[ -f /etc/nginx/sites-available/default && ! -e /etc/nginx/sites-enabled/default \
+            && -z "$(autre_serveur_par_defaut)" ]]; then
+            ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+        fi
+    fi
+    rm -f "$SENIORS_NOMS_INCONNUS"
     rm -f /etc/nginx/sites-available/seniors.ancien-*
     rm -f /var/log/nginx/seniors-*
     if command -v nginx >/dev/null && systemctl is-active --quiet nginx; then

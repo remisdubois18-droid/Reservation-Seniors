@@ -8,8 +8,9 @@
 # bascule du lien « current », redémarrage, contrôle /sante. Si le contrôle échoue, retour automatique à la
 # version précédente (la base sauvegardée juste avant peut être restaurée avec deploy/rollback.sh).
 # Site nginx : seules les limites par adresse (débit des pages, connexions simultanées ; SENIORS_NGINX_REQUETES,
-# SENIORS_NGINX_CONNEXIONS dans seniors.env) et l'emplacement du lien de mot de passe hors journal y sont ajoutés ou
-# réglés ; ancien site gardé à côté.
+# SENIORS_NGINX_CONNEXIONS dans seniors.env), l'emplacement du lien de mot de passe hors journal, les délais de
+# réception courts, l'en-tête HSTS des réponses de nginx et la version cachée sur le port 80 y sont ajoutés ou réglés ;
+# ancien site gardé à côté. Visites sans le nom du site refusées (deploy/nginx/seniors-noms-inconnus.conf).
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -69,8 +70,13 @@ if controle_sante; then
         printf '    %s\n' "$bilan" >&2
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
-    # Site nginx : seules les protections de 1.5.2 sont ajoutées, les limites réglées (le reste est gardé tel quel).
+    # Site nginx : seules les protections de 1.5.2 et 1.6.1 sont ajoutées, les limites réglées (le reste est gardé tel
+    # quel) ; visites sans le nom du site refusées (sauf si un autre site du serveur le fait déjà).
     mettre_a_jour_site_nginx || true
+    if [[ -e "$SENIORS_SITE_NGINX" ]]; then
+        installer_noms_inconnus "$SOURCE/deploy/nginx/seniors-noms-inconnus.conf" \
+            "$(relais_du_site "$SENIORS_SITE_NGINX")" || true
+    fi
     # État lu par la supervision, tout de suite (ensuite : chaque nuit).
     "$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
