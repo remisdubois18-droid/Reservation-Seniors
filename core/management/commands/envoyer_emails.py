@@ -4,6 +4,9 @@
 Un e-mail abandonné après toutes ses tentatives est inscrit au journal (Administration → journal, type « E-mails
 et contacts ») et la commande se termine en erreur : l'unité seniors-emails.service apparaît « failed » dans la
 supervision.
+
+Une seule exécution à la fois : si le passage précédent n'est pas fini (serveur de messagerie lent), le suivant ne
+fait rien, pour ne jamais préparer ni envoyer deux fois le même e-mail.
 """
 
 import logging
@@ -11,6 +14,8 @@ import logging
 from django.core.management.base import BaseCommand, CommandError
 
 from accounts.mails import traiter_demandes
+from core import verrous
+from core.models.parametres import parametres_en_memoire
 from core.services import emails_automatiques
 from core.services.emails import envoyer_file, preparer_rappels
 
@@ -21,6 +26,14 @@ class Command(BaseCommand):
     help = "Prépare les rappels avant les séances et envoie les e-mails en attente (avec nouvelles tentatives)."
 
     def handle(self, *args, **options):
+        with verrous.tache_exclusive("envoyer_emails") as obtenu:
+            if not obtenu:
+                self.stdout.write("L'envoi des e-mails tourne déjà : rien à faire cette fois-ci.")
+                return
+            with parametres_en_memoire():
+                self.envoyer()
+
+    def envoyer(self):
         # Une erreur en préparant les rappels n'empêche pas d'envoyer les autres e-mails ; elle fait échouer la
         # commande ensuite (visible dans la supervision).
         erreur_rappels = None

@@ -1,8 +1,11 @@
 """Règles d'inscription, de retrait et de liste d'attente (RG-01 à RG-11, RG-17 à RG-20, RG-22).
 
-Toutes les écritures sur les inscriptions d'une séance verrouillent d'abord la ligne de la séance
-(SELECT … FOR UPDATE) : deux agents qui inscrivent en même temps sur la dernière place ne peuvent pas dépasser la
-capacité (RG-03). Chaque action est journalisée.
+Toutes les écritures sur les inscriptions d'une séance verrouillent la ligne de la séance (SELECT … FOR UPDATE) :
+deux agents qui inscrivent en même temps sur la dernière place ne peuvent pas dépasser la capacité (RG-03).
+Inscrire, confirmer, retirer et faire passer la liste d'attente verrouillent aussi, AVANT la séance, la fiche des
+personnes concernées (dans l'ordre de leur identifiant) : la même personne inscrite en même temps sur deux séances
+qui se chevauchent ne peut pas être acceptée deux fois (RG-04). Toujours le même ordre (personnes, puis séance),
+pour que deux actions simultanées ne s'attendent pas l'une l'autre. Chaque action est journalisée.
 """
 
 import datetime as dt
@@ -19,6 +22,7 @@ from core.models import (
     Inscription,
     ModeleEmail,
     Parametres,
+    Participant,
     Seance,
     SerieInscriptions,
 )
@@ -54,31 +58,31 @@ def refus(code, **valeurs):
 # --- Comptes de places ------------------------------------------------------------------------------
 
 
-def filtre_places_occupees(prefixe=""):
+def filtre_places_occupees(prefixe="", parametres=None):
     """Inscriptions qui occupent une place : les inscrits, et — seulement si le paramètre correspondant est activé — les
     inscriptions « à confirmer » qui ont réservé une place à leur création (RG-22 : non par défaut)."""
     filtre = Q(**{f"{prefixe}statut": Statut.INSCRIT})
-    if Parametres.charger().a_confirmer_reserve_place:
+    if (parametres or Parametres.charger()).a_confirmer_reserve_place:
         filtre |= Q(**{f"{prefixe}statut": Statut.A_CONFIRMER, f"{prefixe}place_reservee": True})
     return filtre
 
 
-def occupe_une_place(inscription):
+def occupe_une_place(inscription, parametres=None):
     if inscription.statut == Statut.INSCRIT:
         return True
     return (
         inscription.statut == Statut.A_CONFIRMER
         and inscription.place_reservee
-        and Parametres.charger().a_confirmer_reserve_place
+        and (parametres or Parametres.charger()).a_confirmer_reserve_place
     )
 
 
-def places_occupees(seance):
-    return seance.inscriptions.filter(filtre_places_occupees()).count()
+def places_occupees(seance, parametres=None):
+    return seance.inscriptions.filter(filtre_places_occupees(parametres=parametres)).count()
 
 
-def places_libres(seance):
-    return max(0, seance.capacite - places_occupees(seance))
+def places_libres(seance, parametres=None):
+    return max(0, seance.capacite - places_occupees(seance, parametres))
 
 
 def liste_attente(seance):
@@ -93,6 +97,26 @@ def renumeroter(seance):
 
 def _verrouiller(seance):
     return Seance.objects.select_for_update(of=("self",)).select_related("activite").get(pk=seance.pk)
+
+
+def _verrouiller_personnes(ids, seances=()):
+    """Verrouille les fiches `ids` et celles des personnes en liste d'attente de `seances` (que le passage automatique
+    peut inscrire), en une seule requête, dans l'ordre des identifiants. À appeler AVANT de verrouiller une séance.
+    Renvoie {id: fiche relue après le verrou}."""
+    filtre = Q(pk__in=list(ids))
+    if seances:
+        filtre |= Q(pk__in=Inscription.objects.filter(
+            seance__in=[s.pk for s in seances], statut=Statut.EN_ATTENTE
+        ).values("participant"))
+    return {p.pk: p for p in Participant.objects.select_for_update().filter(filtre).order_by("pk")}
+
+
+def _verrouiller_personne(participant_id, seances=()):
+    """La fiche verrouillée et relue (actif, etc. à jour) ; voir _verrouiller_personnes."""
+    fiche = _verrouiller_personnes([participant_id], seances).get(participant_id)
+    if fiche is None:
+        raise Participant.DoesNotExist
+    return fiche
 
 
 # --- Conditions (RG-01, RG-02, RG-04) ---------------------------------------------------------------
@@ -203,6 +227,7 @@ def inscrire(agent, participant, seance, *, serie=None, confirmation=True):
     inscrite reçoit l'e-mail de confirmation (s'il est activé) ; `confirmation=False` pour une série, qui envoie
     un seul e-mail récapitulatif.
     """
+    participant = _verrouiller_personne(participant.pk, [seance])
     seance = _verrouiller(seance)
     verifier_inscription_possible(participant, seance)
     if places_libres(seance) > 0 and liste_attente(seance).exists():
@@ -248,7 +273,8 @@ def date_fin_par_defaut(seance):
 
 def prevoir_serie(participant, seance, date_fin):
     """Récapitulatif avant confirmation : inscrit / en attente / à confirmer / conflit d'horaire."""
-    a_confirmer = absences.seuil_atteint(participant)
+    parametres = Parametres.charger()
+    a_confirmer = absences.seuil_atteint(participant, parametres=parametres)
     lignes = []
     for s in seances_de_la_serie(seance, date_fin):
         try:
@@ -260,19 +286,22 @@ def prevoir_serie(participant, seance, date_fin):
         if a_confirmer:
             lignes.append(LignePrevision(s, Statut.A_CONFIRMER))
         else:
-            lignes.append(LignePrevision(s, Statut.INSCRIT if places_libres(s) > 0 else Statut.EN_ATTENTE))
+            lignes.append(LignePrevision(s, Statut.INSCRIT if places_libres(s, parametres) > 0 else Statut.EN_ATTENTE))
     return lignes
 
 
 @transaction.atomic
 def inscrire_serie(agent, participant, seance, date_fin):
     """Crée la série et une inscription par séance possible ; renvoie (série, lignes du récapitulatif)."""
+    seances = seances_de_la_serie(seance, date_fin)
+    # Toutes les fiches en une fois, avant la première séance (voir l'en-tête du module).
+    participant = _verrouiller_personne(participant.pk, seances)
     serie = SerieInscriptions.objects.create(
         participant=participant, activite=seance.activite, date_fin=date_fin, cree_par=agent
     )
     lignes = []
     creees = []
-    for s in seances_de_la_serie(seance, date_fin):
+    for s in seances:
         try:
             inscription = inscrire(agent, participant, s, serie=serie, confirmation=False)
         except Refus as erreur:
@@ -291,9 +320,9 @@ def inscrire_serie(agent, participant, seance, date_fin):
 # --- Retrait (RG-07 à RG-11) ---------------------------------------------------------------------------
 
 
-def est_tardif(seance, maintenant=None):
+def est_tardif(seance, maintenant=None, parametres=None):
     """RG-08 / RG-09 : retrait à moins du délai (24 h par défaut) avant le début de la séance."""
-    delai = dt.timedelta(hours=Parametres.charger().delai_retrait_heures)
+    delai = dt.timedelta(hours=(parametres or Parametres.charger()).delai_retrait_heures)
     return seance.debut - (maintenant or timeutils.now()) < delai
 
 
@@ -306,17 +335,19 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     """Retire une inscription. Retrait tardif d'un inscrit : `justifie` (True/False) est obligatoire (RG-09),
     sauf pour une annulation faite par la personne avec son lien (`par_la_personne`) : sans réglage contraire,
     elle reste « à qualifier » (justifie=None) jusqu'au choix d'un agent."""
+    _verrouiller_personnes([inscription.participant_id], [inscription.seance])
     seance = _verrouiller(inscription.seance)
     inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
     if inscription.statut == Statut.RETIRE:
         raise Refus("deja_retire", "Cette inscription est déjà retirée.")
     if seance.est_commencee():
         raise Refus("seance_commencee", "La séance a commencé : notez plutôt l’absence au pointage.")
-    tardif = inscription.statut == Statut.INSCRIT and est_tardif(seance)
+    parametres = Parametres.charger()
+    tardif = inscription.statut == Statut.INSCRIT and est_tardif(seance, parametres=parametres)
     if tardif and justifie is None and not par_la_personne:
         raise Refus("justification_requise", "Choisissez « Justifié » ou « Non justifié ».")
     avant = inscription.statut
-    occupait = occupe_une_place(inscription)
+    occupait = occupe_une_place(inscription, parametres)
     inscription.statut_avant_retrait = avant
     inscription.statut = Statut.RETIRE
     inscription.position = None
@@ -423,16 +454,21 @@ def promouvoir(seance, acteur=None):
     passée (elle reste sur la liste) et la suivante est prise. La personne inscrite est prévenue par e-mail
     (adresse du service en copie) ou ajoutée à la liste « À contacter » si elle n'a pas d'e-mail (RG-19, RG-20).
     """
+    _verrouiller_personnes([], [seance])
     seance = _verrouiller(seance)
     if seance.annulee or seance.est_commencee():
         return []
+    parametres = Parametres.charger()
     promues = []
     passees = set()
-    while places_libres(seance) > 0:
+    while places_libres(seance, parametres) > 0:
         candidate = None
-        for inscription in liste_attente(seance).select_related("participant"):
+        for inscription in liste_attente(seance):
             if inscription.pk in passees:
                 continue
+            # Fiche verrouillée et relue avant de vérifier un conflit d'horaire (RG-04) : déjà verrouillée plus haut,
+            # sauf pour une personne arrivée sur la liste entre-temps.
+            inscription.participant = _verrouiller_personne(inscription.participant_id)
             probleme = motif_inegibilite(inscription.participant, seance)
             if probleme is None:
                 candidate = inscription
@@ -443,13 +479,14 @@ def promouvoir(seance, acteur=None):
                           participant=inscription.participant, seance=seance)
         if candidate is None:
             break
-        if not Parametres.charger().attente_valable_apres_seuil and absences.seuil_atteint(candidate.participant):
+        if not parametres.attente_valable_apres_seuil and absences.seuil_atteint(candidate.participant,
+                                                                                  parametres=parametres):
             # Réglage « place en liste d'attente gardée après le seuil » à non : la personne a atteint le seuil
             # depuis son arrivée sur la liste ; sa place devient une inscription « à confirmer » (RG-22 : sans
             # e-mail), la suivante peut être prise.
             candidate.statut = Statut.A_CONFIRMER
             candidate.position = None
-            candidate.place_reservee = Parametres.charger().a_confirmer_reserve_place
+            candidate.place_reservee = parametres.a_confirmer_reserve_place
             candidate.save(update_fields=["statut", "position", "place_reservee"])
             passees.add(candidate.pk)
             journal.noter(acteur, C.INSCRIPTION, "attente_a_confirmer",
@@ -479,13 +516,15 @@ def promouvoir(seance, acteur=None):
 @transaction.atomic
 def confirmer(agent, inscription):
     """L'agent confirme : la personne est inscrite (ou mise en liste d'attente si c'est complet)."""
+    participant = _verrouiller_personne(inscription.participant_id)
     seance = _verrouiller(inscription.seance)
     inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
     if inscription.statut != Statut.A_CONFIRMER:
         raise Refus("pas_a_confirmer", "Cette inscription n’est pas à confirmer.")
     if seance.est_commencee() or seance.annulee:
         raise refus("seance_commencee" if not seance.annulee else "seance_annulee")
-    probleme = motif_inegibilite(inscription.participant, seance)
+    inscription.participant = participant
+    probleme = motif_inegibilite(participant, seance)
     if probleme is not None:
         raise probleme
     if occupe_une_place(inscription) or places_libres(seance) > 0:
@@ -510,11 +549,18 @@ def confirmer(agent, inscription):
 
 @transaction.atomic
 def cloturer_seances_passees():
-    """Vide les listes d'attente (et les inscriptions jamais confirmées) des séances passées, en journalisant."""
+    """Vide les listes d'attente (et les inscriptions jamais confirmées) des séances passées, en journalisant.
+
+    Les lignes déjà prises par un autre passage simultané sont laissées de côté (skip_locked) : chacune n'est
+    retirée, et comptée au journal, qu'une fois."""
     maintenant = timeutils.now()
-    restantes = Inscription.objects.filter(
-        statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER], seance__date__lte=timeutils.today()
-    ).select_related("seance__activite", "participant")
+    restantes = (
+        Inscription.objects.filter(
+            statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER], seance__date__lte=timeutils.today()
+        )
+        .select_related("seance__activite", "participant")
+        .select_for_update(skip_locked=True, of=("self",))
+    )
     nombre = 0
     for inscription in restantes:
         if inscription.seance.fin > maintenant:

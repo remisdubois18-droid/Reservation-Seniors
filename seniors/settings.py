@@ -78,6 +78,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.ClientIpMiddleware",
+    # Paramètres du service lus une seule fois par requête : avant tout ce qui les consulte.
+    "core.middleware_parametres.ParametresEnMemoireMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
