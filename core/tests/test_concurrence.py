@@ -9,6 +9,7 @@ le verrou, la seconde attend la fin de la première (le rendez-vous expire alors
 import contextlib
 import datetime as dt
 import threading
+import time
 from io import StringIO
 from unittest import mock
 
@@ -19,16 +20,19 @@ from django.test.utils import CaptureQueriesContext
 
 from core import timeutils, verrous
 from core.models import (
+    DroitSecteur,
     EnvoiHorsConnexion,
     Evenement,
     FeuillePointage,
     Inscription,
+    Niveau,
     Parametres,
     Participant,
 )
 from core.models.parametres import parametres_en_memoire
 from core.services import annee, conservation, pointage
 from core.services import inscriptions as regles
+from core.services import seances as services_seances
 from core.tests.fabriques import (
     MAINTENANT,
     TestAvecHeure,
@@ -194,9 +198,72 @@ class DeuxActionsEnMemeTemps(HeureFigee, TransactionTestCase):
         passee = creer_seance(creer_activite(), date=dt.date(2026, 11, 9))
         for _ in range(3):
             inscrire_direct(creer_participant(), passee, statut=S.EN_ATTENTE)
-        resultats = en_parallele(regles.cloturer_seances_passees, regles.cloturer_seances_passees)
+        # Rendez-vous une fois les lignes lues : sans verrou, les deux passages les auraient toutes.
+        avec_rendez_vous = rendez_vous_apres(regles.libelle_seance, self.barriere)
+        with mock.patch.object(regles, "libelle_seance", avec_rendez_vous):
+            resultats = en_parallele(regles.cloturer_seances_passees, regles.cloturer_seances_passees)
         self.assertEqual(sum(resultats), 3, resultats)
         self.assertEqual(Evenement.objects.filter(action="attente_videe").count(), 3)
+
+
+class SansAttenteCroisee(HeureFigee, TransactionTestCase):
+    """Deux actions qui touchent les mêmes fiches et séances, la seconde lancée pendant que la première travaille :
+    les fiches étant prises au début, dans le même ordre, aucune ne bloque l'autre (PostgreSQL annulerait sinon
+    l'une des deux avec « deadlock detected »)."""
+
+    serialized_rollback = True
+
+    def lancer(self, nom_lente, premiere, seconde):
+        """`premiere` ralentie dans `nom_lente` (de regles) ; `seconde` démarre pendant ce temps."""
+        pret = threading.Event()
+        originale = getattr(regles, nom_lente)
+
+        def ralentie(*args, **kwargs):
+            if threading.current_thread().name == "premiere":
+                pret.set()
+                time.sleep(1.5)
+            return originale(*args, **kwargs)
+
+        def action1():
+            threading.current_thread().name = "premiere"
+            return premiere()
+
+        def action2():
+            pret.wait(5)
+            return seconde()
+
+        with mock.patch.object(regles, nom_lente, ralentie):
+            return en_parallele(action1, action2)
+
+    def test_met05_retrait_qui_fait_avancer_une_autre_liste_et_inscription(self):
+        agent = creer_agent()
+        q = creer_participant()  # identifiant plus petit que p
+        p = creer_participant()
+        y = creer_participant()
+        s = creer_seance(creer_activite(), date=JEUDI, debut=(10, 0), fin=(11, 0), capacite=5)
+        t = creer_seance(creer_activite(), date=JEUDI, debut=(10, 30), fin=(11, 30), capacite=1)
+        r = creer_seance(creer_activite(), date=JEUDI, debut=(10, 30), fin=(11, 30), capacite=5)
+        place_p = inscrire_direct(p, s)
+        inscrire_direct(q, r)  # q a un conflit d'horaire : reste en attente sur t
+        inscrire_direct(q, t, statut=S.EN_ATTENTE, position=1)
+        inscrire_direct(p, t, statut=S.EN_ATTENTE, position=2)
+        resultats = self.lancer("relancer_attentes",
+                                lambda: regles.retirer(agent, place_p), lambda: regles.inscrire(agent, y, t))
+        self.assertFalse([r for r in resultats if isinstance(r, Exception)], resultats)
+
+    def test_met05_modification_de_seance_et_inscription(self):
+        agent = creer_agent()
+        occupant, q, y = creer_participant(), creer_participant(), creer_participant()
+        s = creer_seance(creer_activite(), date=JEUDI, capacite=1)
+        inscrire_direct(occupant, s)
+        inscrire_direct(q, s, statut=S.EN_ATTENTE, position=1)
+        resultats = self.lancer(
+            "promouvoir",
+            lambda: services_seances.modifier(agent, s, s.heure_debut, s.heure_fin, s.lieu, s.intervenant, 2),
+            lambda: regles.inscrire(agent, y, s),
+        )
+        self.assertFalse([r for r in resultats if isinstance(r, Exception)], resultats)
+        self.assertEqual(Inscription.objects.filter(seance=s, statut=S.INSCRIT).count(), 2)
 
 
 class TachesDeNuit(TestAvecHeure):
@@ -371,6 +438,19 @@ class EcartsHorsConnexion(TestAvecHeure):
             self.assertNotIn('"core_envoihorsconnexion"."donnees"', sql)
             self.assertIn('"core_envoihorsconnexion"."issue"', sql.split("WHERE", 1)[1])
 
+    def test_met07_droit_pointage_mais_une_activite_non_lisible(self):
+        Issue = EnvoiHorsConnexion.Issue
+        visible = creer_activite("Gym douce")
+        cachee = creer_activite("Atelier numérique")
+        agent = creer_agent(peut_pointer=True)
+        DroitSecteur.objects.create(agent=agent, activite=cachee, niveau=Niveau.AUCUN)
+        client = Client()
+        connecter(client, agent)
+        self.envoi(creer_seance(visible, date=dt.date(2026, 11, 9)), Issue.CONFLIT)
+        self.envoi(creer_seance(cachee, date=dt.date(2026, 11, 9)), Issue.CONFLIT)
+        reponse = client.get("/accueil/ecarts-hors-connexion/")
+        self.assertEqual([e.seance.activite for e in reponse.context["a_regler"]], [visible])
+
 
 class CorrectionDePointage(TestAvecHeure):
     def setUp(self):
@@ -405,3 +485,23 @@ class CorrectionDePointage(TestAvecHeure):
                                     "confirme": "1"})
         self.assertTrue(FeuillePointage.objects.get().lignes.get().present)
 
+    def test_met10_validation_faite_ailleurs_au_meme_moment(self):
+        # Cette liste a été ouverte avant toute validation ; l'autre appareil valide entre la lecture et l'écriture.
+        nouvelle = creer_seance(creer_activite(), date=MAINTENANT.date(), debut=(9, 0), fin=(10, 0))
+        inscrire_direct(self.marie, nouvelle)
+        url = f"/accueil/pointage/{nouvelle.uuid}/"
+        lire = pointage.feuille_de
+        appels = []
+
+        def lue_juste_avant_la_validation_ailleurs(seance):
+            appels.append(seance)
+            if len(appels) == 1:  # première lecture : rien encore ; l'autre appareil valide aussitôt après
+                pointage.valider(creer_agent(nom="Claire Fabre"), seance, {self.marie.pk: False})
+                return None
+            return lire(seance)
+
+        with mock.patch.object(pointage, "feuille_de", lue_juste_avant_la_validation_ailleurs):
+            reponse = self.client.post(url, {f"etat-{self.marie.uuid}": "present", "version": "",
+                                             "confirme": "1"})
+        self.assertContains(reponse, "Pointage déjà validé sur un autre appareil")
+        self.assertFalse(lire(nouvelle).lignes.get().present)  # la validation de l'autre appareil reste

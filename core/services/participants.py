@@ -83,6 +83,7 @@ def _e_mails_en_file_vers_la_nouvelle_adresse(participant, ancien_jeton):
 @transaction.atomic
 def modifier(agent, participant, donnees, formules=None):
     """Modifie la fiche (et les formules de l'adhésion de l'année) ; journalise avant / après."""
+    regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     if not participant.actif:
         raise ValueError("Fiche désactivée : lecture seule.")
     avant_apres = {}
@@ -121,6 +122,7 @@ def modifier(agent, participant, donnees, formules=None):
 @transaction.atomic
 def renouveler(agent, participant, formules, annee_suivante=None):
     """RG-25 : marque la fiche « renouvelée pour l'année suivante » ; l'adhésion en cours reste active."""
+    regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     annee_suivante = annee_suivante or annee_courante() + 1
     if not participant.actif:
         raise ValueError("Fiche désactivée.")
@@ -154,6 +156,7 @@ def annuler_renouvellement(agent, participant, annee_suivante=None):
 @transaction.atomic
 def reactiver(agent, participant, formules):
     """Une fiche désactivée redevient active avec une adhésion pour l'année en cours (si le réglage le permet)."""
+    regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     if participant.anonymise_le:
         raise ValueError("Fiche anonymisée.")
     participant.actif = True
