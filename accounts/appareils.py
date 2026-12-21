@@ -140,11 +140,12 @@ def agent_reconnu(request, email):
 
 def tablette_reconnue(request):
     """Vrai si un collègue a fait une connexion complète sur cet appareil (cookie valable, compte toujours actif et
-    inchangé), dans les plafonds d'essais de l'appareil."""
+    inchangé). Appelée seulement après un mot de passe juste : elle ne compte pas d'essai (une tablette partagée par
+    plusieurs animateurs n'épuise pas le plafond de l'appareil)."""
     contenu = _contenu(request)
     if contenu is None:
         return False
-    return reconnu(request, Agent.objects.filter(pk=contenu["u"], is_active=True).first())
+    return _valable_pour(contenu, Agent.objects.filter(pk=contenu["u"], is_active=True).first())
 
 
 class AppareilReconnuMiddleware:

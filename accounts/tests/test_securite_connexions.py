@@ -335,6 +335,15 @@ class ConnexionSansCodeLimitee(TestCase):
         self.assertRedirects(self._connexion(tablette), "/accueil/", fetch_redirect_response=False)
         self.assertTrue(SessionAgent.objects.filter(agent=self.agent, sans_code=True).exists())
 
+    def test_tablette_partagee_reste_reconnue(self):
+        tablette = Client(REMOTE_ADDR=RESEAU_INTERNET)
+        collegue = avec_mfa(creer_agent(email="paul@exemple.fr"))
+        connexion_complete(tablette, collegue)
+        tablette.post("/connexion/deconnexion/")
+        for _ in range(appareils.ESSAIS_PAR_JOUR + 1):
+            self.assertRedirects(self._connexion(tablette), "/accueil/", fetch_redirect_response=False)
+            tablette.post("/connexion/deconnexion/")
+
     def test_plages_validees(self):
         self.assertEqual([str(p) for p in lire_plages("192.0.2.0/24\n# commentaire\n2001:db8::/48")],
                          ["192.0.2.0/24", "2001:db8::/48"])
@@ -442,6 +451,13 @@ class SessionsFermees(TestCase):
                 self.assertEqual(tablette.get("/accueil/").status_code, 302)
                 self.assertContains(self.admin.get(f"/administration/collegues/{agent.uuid}/"),
                                     "Aucune session ouverte en ce moment")
+
+    def test_copie_ancienne_du_compte_ne_rouvre_pas_les_sessions(self):
+        copie = Agent.objects.get(pk=self.agent.pk)
+        sessions.fermer_toutes_les_sessions(self.agent)
+        copie.nom_complet = "Claire Martin"
+        copie.save()  # enregistrement complet d'une copie lue avant la fermeture
+        self.assertFalse(self.connecte())
 
     def test_deconnexion_retire_la_ligne(self):
         agent = avec_mfa(creer_agent(email="paul@exemple.fr"))

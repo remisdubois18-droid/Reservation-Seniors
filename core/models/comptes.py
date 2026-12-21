@@ -181,6 +181,15 @@ class Agent(AbstractBaseUser, Droits):
     def __str__(self):
         return self.nom_complet or self.email
 
+    def save(self, *args, **kwargs):
+        """Un enregistrement complet d'un compte existant ne réécrit jamais le numéro de version des sessions : une
+        copie lue avant « Fermer toutes les sessions » ne peut pas le faire reculer (et rouvrir les sessions).
+        Seul core.services.sessions.fermer_toutes_les_sessions le change, en base directement."""
+        if not self._state.adding and self.pk and kwargs.get("update_fields") is None:
+            kwargs["update_fields"] = [f.name for f in self._meta.concrete_fields
+                                       if not f.primary_key and f.name != "version_session"]
+        super().save(*args, **kwargs)
+
     @property
     def a_double_authentification(self):
         return bool(self.totp_secret) and self.totp_confirme_le is not None

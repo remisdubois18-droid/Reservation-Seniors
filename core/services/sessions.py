@@ -118,7 +118,8 @@ def fermer_toutes_les_sessions(agent, par=None, motif="", garder=None):
             SessionAgent.objects.filter(cle=cle).update(version=agent.version_session)
             nombre = max(nombre - 1, 0)
     lignes.delete()
-    journal.noter(par, C.CONNEXION, "sessions_fermees",
-                  f"Sessions fermées{f' ({motif})' if motif else ''}", cible_agent=agent,
-                  details={"sessions_ouvertes": nombre})
+    if nombre or par is not None:
+        journal.noter(par, C.CONNEXION, "sessions_fermees",
+                      f"Sessions fermées{f' ({motif})' if motif else ''}", cible_agent=agent,
+                      details={"sessions_ouvertes": nombre})
     return nombre
