@@ -4,6 +4,7 @@ from django import forms
 from django.db.models import Q
 
 from accounts import directory, oidc
+from core import saisie
 from core.models import (
     Activite,
     Agent,
@@ -246,6 +247,12 @@ class ParametresForm(forms.ModelForm):
             "créer une nouvelle fiche).",
         }
 
+    def clean_nom_service(self):
+        nom = self.cleaned_data["nom_service"]
+        if saisie.a_des_controles(nom):
+            raise forms.ValidationError("Le nom du service doit tenir sur une seule ligne.")
+        return nom
+
     def clean(self):
         donnees = super().clean()
         ouverture = (donnees.get("renouvellement_mois"), donnees.get("renouvellement_jour"))
@@ -433,3 +440,15 @@ class JournalFiltreForm(forms.Form):
         self.fields["agent"].choices = [("", "Tout le monde")] + [
             (str(a.uuid), a.nom_complet) for a in Agent.objects.order_by("nom_complet")
         ]
+
+    def _jour_borne(self, nom):
+        jour = self.cleaned_data.get(nom)
+        if jour and not saisie.DATE_MIN <= jour <= saisie.DATE_MAX:
+            raise forms.ValidationError("Indiquez une date entre 2000 et 2100.")
+        return jour
+
+    def clean_debut(self):
+        return self._jour_borne("debut")
+
+    def clean_fin(self):
+        return self._jour_borne("fin")

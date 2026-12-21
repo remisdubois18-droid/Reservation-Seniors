@@ -10,6 +10,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core import saisie
 from core.decorators import exige
 from core.models import AContacter, EmailEnFile, Participant
 from core.services import emails as services_emails
@@ -59,13 +60,10 @@ def suivi(request):
     statuts = {code: statut for code, _, statut in VUES}
     if vue not in statuts:
         vue = "tous"
-    q = request.GET.get("q", "").strip()[:80]
+    q = saisie.texte(request.GET.get("q"), 80)
     personne = None
-    if request.GET.get("personne"):
-        try:
-            personne = Participant.objects.filter(uuid=request.GET["personne"]).first()
-        except ValueError:
-            personne = None
+    if saisie.identifiant(request.GET.get("personne")):
+        personne = Participant.objects.filter(uuid=saisie.identifiant(request.GET["personne"])).first()
     base = EmailEnFile.objects.all()
     if personne is not None:
         base = base.filter(participant=personne)

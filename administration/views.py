@@ -28,7 +28,7 @@ from administration.forms import (
     ParametresForm,
     ProfilForm,
 )
-from core import journal, timeutils
+from core import journal, saisie, timeutils
 from core import voir_comme as apercu
 from core.decorators import exige
 from core.journal import C
@@ -396,7 +396,7 @@ def _droits_permis(acteur, form):
 def modele_creer(request):
     """Nouveau profil préréglé, à partir des droits d'un profil existant (« ?depuis=code ») ou de rien."""
     _section(request)
-    depuis = ModeleDroits.objects.filter(code=request.GET.get("depuis", "")).first()
+    depuis = ModeleDroits.objects.filter(code=saisie.texte(request.GET.get("depuis"), 50)).first()
     initial = depuis.droits_dict() if depuis else {
         "niveau_general": Niveau.LECTURE, "acces_coordonnees": "aucune", "participants": Niveau.AUCUN,
     }
