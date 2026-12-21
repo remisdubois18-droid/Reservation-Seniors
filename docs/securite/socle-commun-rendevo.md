@@ -51,19 +51,25 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 - Un seul message de refus sur la page de connexion, quel que soit le compte (AUT-05).
 - Limite par adresse IP sur le départ et le retour Microsoft (80 en un quart d'heure).
-- Mot de passe de l'annuaire : compteur propre au compte, échec compté avant l'envoi (bail de 15 secondes : un seul
-  essai à la fois par compte), sort inconnu compté comme un échec, erreur antérieure à l'envoi rendue ; au N-ième, la
-  suspension est posée d'avance.
+- Mot de passe de l'annuaire : compteur propre au compte, échec compté avant l'envoi (bail de 60 secondes : un seul
+  essai à la fois par compte), sort inconnu compté comme un échec, erreur antérieure à l'envoi rendue (une seule
+  fois : rien de plus si « Débloquer » a déjà rendu un essai pendant l'échange) ; au N-ième, la suspension est posée
+  d'avance ; si l'administrateur abaisse N alors que la période compte déjà N essais, la suspension est posée sans
+  rien envoyer.
 - Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification.
 - Seuil tiré de la politique de verrouillage de l'annuaire (`lock_policy` de Rendevo : N = max(1, min(3, S − 2)),
   max(30, W + 5) minutes), réglé par l'administrateur dans « Sécurité des connexions » au lieu d'un réglage du
   serveur ; sans politique indiquée : 3 essais, 30 minutes, et un rappel aux administrateurs (Rendevo ferme alors la
   fonction).
-- Mot de passe fait seulement d'espaces, ou contenant le caractère nul, refusé avant tout échange.
+- Mot de passe vide, fait seulement d'espaces ou contenant le caractère nul : refusé dès le début de la
+  vérification, avant toute lecture de compte et tout bail (même message de refus), et jamais envoyé à l'annuaire.
 - « Débloquer » lève la suspension de l'annuaire en ne rendant qu'un essai, sans toucher un échange en cours ; seuil
   de 1 ou 2 refusé. Écarts avec Rendevo : le compteur repart de zéro à chaque suspension (un N abaissé s'applique
-  aussitôt, au lieu d'un modulo), bail de 60 secondes (pas de budget de temps global par essai), réseau de la
-  collectivité jamais bloqué par la limite Microsoft (comme le frein global).
+  aussitôt, sans nouvel envoi, au lieu d'un modulo), bail de 60 secondes (pas de budget de temps global par essai),
+  réseau de la collectivité jamais bloqué par la limite Microsoft (comme le frein global). Les trois écarts relevés
+  après la version 1.20.0 (mot de passe impossible refusé trop tard, un envoi de trop après un N abaissé, deux essais
+  rendus par « Débloquer » pendant un échange arrêté avant l'envoi) sont corrigés (tests
+  `accounts/tests/test_annuaire_budget_ecarts.py`).
 
 **Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
 `core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :
