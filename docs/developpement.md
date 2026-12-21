@@ -11,11 +11,11 @@ bibliothèques natives sont exclues de l'archive de livraison (`requirements.in`
 ```bash
 python3.13 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
 export SENIORS_ENV=dev SENIORS_DB_HOST=localhost SENIORS_DB_USER=postgres SENIORS_DB_PASSWORD=postgres
 createdb -h localhost -U postgres seniors
 .venv/bin/python manage.py migrate
-.venv/bin/python manage.py seed_demo        # données fictives, comptes de démonstration affichés
+.venv/bin/python manage.py seed_demo        # données fictives, comptes et mots de passe (au hasard) affichés
 .venv/bin/python manage.py runserver
 ```
 
@@ -63,7 +63,11 @@ modifications, avec la mention « Socle commun : à reporter dans Rendevo ».
   (un `request.POST` vide est « faux »).
 - **Dépendances** : bornes dans `requirements.in`, puis
   `pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in` ; mettre à jour
-  `THIRD-PARTY-NOTICES.md`.
+  `THIRD-PARTY-NOTICES.md`. Outils de développement : bornes dans `requirements-dev.in`, puis
+  `pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in` (à refaire
+  aussi après un changement de `requirements.txt`, dont il reprend les versions).
+- **Intégration continue** (`.github/workflows/ci.yml`) : actions et image épinglées par leur empreinte, avec la
+  version en commentaire (`uses: actions/checkout@<empreinte> # v4.4.0`) ; jamais une étiquette seule.
 
 ## Ajouter un champ à la fiche participant
 

@@ -293,6 +293,9 @@ reponses_depuis_conservatoire() {
     R_LDAP_ATTRIBUT="${R_LDAP_ATTRIBUT:-mail}"
     # Le groupe (ou filtre) des agents autorisés n'est PAS repris : les agents du site senior ne sont pas ceux du
     # conservatoire. Celui déjà réglé ici reste proposé ; sinon, il est demandé.
+    # Compte de service du conservatoire : à remplacer par un compte propre à Activités Seniors (annuaire-ldap.md).
+    attention "Compte de service repris du conservatoire ($R_LDAP_COMPTE) : il est partagé. Demandez à la DSI un" \
+        "compte propre à Activités Seniors (lecture seule, non nominatif) et tapez-le à la question « Compte de service »."
     mdp="$(valeur_dans "$fichier" RESCO_LDAP_BIND_PASSWORD)"
     # Mot de passe absent du fichier : celui en place n'est gardé que pour le même compte de service.
     # shellcheck disable=SC2034  # lu par deploy/install.sh

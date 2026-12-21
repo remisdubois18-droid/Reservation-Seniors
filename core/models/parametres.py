@@ -4,8 +4,10 @@ import contextlib
 import contextvars
 import copy
 import re
+import unicodedata
 import uuid
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -53,6 +55,12 @@ def parametres_en_memoire():
         yield
     finally:
         _en_memoire.reset(jeton)
+
+
+def valider_une_ligne(valeur):
+    """Une seule ligne : ni caractère de contrôle, ni séparateur de ligne (U+0085, U+2028, U+2029)."""
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valeur):
+        raise ValidationError("Une seule ligne, sans caractère spécial.")
 
 
 class Parametres(models.Model):
@@ -178,6 +186,17 @@ class Parametres(models.Model):
         "texte « Vos données personnelles »", max_length=6000, default=MENTION_INFORMATION,
         db_default=MENTION_INFORMATION,
     )
+    # Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt n'est publié que si le contact et la
+    # date de fin de validité sont renseignés (sinon 404, rien d'inventé). Valeurs fixées par le RSSI de la
+    # collectivité, saisies par le service. db_default : une version antérieure remise en service écrit sans ces champs.
+    securite_contact = models.EmailField(
+        "contact de sécurité (adresse e-mail du RSSI)", blank=True, default="", db_default=""
+    )
+    securite_delai_reponse = models.CharField(
+        "délai de première réponse annoncé", max_length=120, blank=True, default="", db_default="",
+        validators=[valider_une_ligne],
+    )
+    securite_expiration = models.DateField("informations de sécurité valables jusqu’au", null=True, blank=True)
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)

@@ -22,6 +22,7 @@ PREFIXES_PUBLICS = (
     "/pointage/",
     "/vos-donnees/",
     "/accessibilite/",
+    "/.well-known/security.txt",
     "/static/",
     "/sante",
     "/manifest.webmanifest",

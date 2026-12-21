@@ -1,5 +1,10 @@
 # Intégration continue : tests, analyse statique, scripts, failles connues. Lancée à chaque envoi sur GitHub, sur
 # chaque demande de fusion, et à la demande (onglet Actions → « Intégration continue » → « Run workflow »).
+# Chaîne de construction épinglée : actions et image par leur empreinte (une étiquette comme « v4 » ou « 17 » peut être
+# déplacée vers un autre contenu), outils de développement installés avec leurs empreintes (requirements-dev.txt).
+# Mise à jour d'une empreinte : relever le commit de la nouvelle étiquette (git ls-remote
+# https://github.com/actions/checkout refs/tags/v4) ou l'empreinte de l'image (docker buildx imagetools inspect
+# postgres:17), et garder la version en commentaire.
 name: Intégration continue
 
 on:
@@ -21,7 +26,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
@@ -33,8 +38,8 @@ jobs:
       SENIORS_DB_USER: postgres
       SENIORS_DB_PASSWORD: postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       # psycopg (pur Python) charge la bibliothèque libpq5 du système : déjà présente sur l'image ubuntu-24.04
@@ -43,7 +48,7 @@ jobs:
           ldconfig -p | grep 'libpq\.so\.5 ' >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq libpq5; }
       - run: python -m venv .venv
       - run: .venv/bin/pip install --require-hashes -r requirements.txt
-      - run: .venv/bin/pip install -r requirements-dev.txt
+      - run: .venv/bin/pip install --require-hashes -r requirements-dev.txt
       - run: .venv/bin/ruff check .
       - run: .venv/bin/shellcheck -x -P SCRIPTDIR scripts/lib/commun.sh deploy/*.sh scripts/*.sh
       - run: .venv/bin/coverage run manage.py test --parallel 1

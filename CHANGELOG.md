@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.9.0] — 2026-12-21
+
+**Dépendances maintenues, mot de passe de démonstration, comptes partagés, signalement des failles, chaîne de
+construction** (audit du 21 décembre 2026, constats CHA-05 à CHA-10). **Deux migrations de la base** (`core 0034` :
+trois réglages ajoutés, avec leur valeur en base ; `core 0035` : sur une recette seulement, voir ci-dessous) ;
+l'ancienne version fonctionne avec.
+
+- **Bibliothèques à jour (CHA-05)** : gunicorn 27.0.1 (au lieu de 23) et psycopg 3.3.10 (au lieu de 3.2), toute la
+  suite de tests passée. `packaging` n'est plus livré (gunicorn 27 n'en dépend plus) : 12 roues.
+  `gunicorn.conf.py`, livré avec le code, coupe la prise de commande de gunicorn (apparue en version 25) : rien ne se
+  crée sur le serveur, et un retour à une version précédente reste possible. Dossier d'exploitation, section 11 :
+  passage à Django 6.2 (LTS) avant avril 2028, risque de ldap3 (plus de nouvelle version depuis 2021) et remplaçants
+  possibles, à décider par la collectivité.
+- **Comptes partagés avec le conservatoire (CHA-06)** : `scripts/exporter-annuaire-conservatoire.sh` ne recopie plus
+  le mot de passe du compte de service par défaut (il se tape sur le serveur d'Activités Seniors ;
+  `--avec-mot-de-passe` pour l'ancien comportement, à éviter). La reprise des réglages du conservatoire rappelle que
+  le compte est partagé. Dossier d'exploitation, section 11 : la DSI crée un compte de service d'annuaire (lecture
+  seule, non nominatif) et un compte sur le relais propres à Activités Seniors, et note la date de chaque changement
+  de leur mot de passe.
+- **Mot de passe de démonstration (CHA-07)** : `seed_demo` tire un mot de passe au hasard pour chaque compte de
+  démonstration, l'affiche une seule fois et remet leur double authentification à zéro. Refusé si l'adresse du site
+  (`SENIORS_SITE_URL`) n'est pas interne, sauf `--acces-filtre` (recette filtrée par adresse IP).
+  `--nouveaux-mots-de-passe` en donne de nouveaux sans recharger les données. Migration `core 0035` : sur une base où
+  les données de démonstration ont été chargées, les trois comptes de démonstration perdent leur ancien mot de passe
+  public (sessions fermées) ; en obtenir de nouveaux avec `seniors-manage seed_demo --nouveaux-mots-de-passe`.
+  Procédure d'installation : une recette n'est jamais ouverte sur Internet, ou alors filtrée par adresse IP.
+- **Signaler une faille (CHA-09)** : `SECURITY.md` renvoie au contact de sécurité de la mairie. Le contact (adresse du
+  RSSI), le délai de première réponse et la date de validité se renseignent dans « Régler les paramètres » ; ils sont
+  publiés à `/.well-known/security.txt` (RFC 9116). Tant que le contact ou la date manque, l'adresse répond 404 et
+  l'écran des paramètres le rappelle aux administrateurs ; une date passée est signalée.
+- **Chaîne de construction (CHA-10)** : intégration continue avec les actions GitHub et l'image PostgreSQL épinglées
+  par leur empreinte ; outils de développement avec leurs empreintes (`requirements-dev.in` → `requirements-dev.txt`,
+  installés avec `--require-hashes`). Le kit contient l'inventaire des bibliothèques au format CycloneDX
+  (`documentation/inventaire-logiciel-CycloneDX.json`, fait par `cyclonedx-py` depuis `requirements.txt`), et
+  `scripts/build_release.sh` écrit l'empreinte SHA-256 du kit dans `dist/kit-RESSE-<version>.zip.sha256`, à recopier
+  dans la documentation de livraison.
+- Procédures et procédure d'exploitation : version 1.9.0.
+
 ## [1.8.1] — 2026-12-21
 
 **Règles sous concurrence et tâches de la nuit** (audit du 21 décembre 2026, constats COD-08, MET-05 à MET-10).

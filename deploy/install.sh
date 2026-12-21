@@ -131,8 +131,8 @@ COLLECTIVITE=Ville de Montluçon
 # Relais d'envoi des e-mails : le même que pour le conservatoire.
 SMTP_SERVEUR=mail.montlucon.com
 SMTP_PORT=587
-# Identifiant du compte rendevo1 sur le relais, le même que pour le conservatoire (à compléter ; vide = relais qui
-# accepte ce serveur sans mot de passe, et le mot de passe n'est alors pas demandé).
+# Identifiant du compte d'Activités Seniors sur le relais : un compte propre, créé par la DSI (dossier d'exploitation,
+# section 11) ; vide = relais qui accepte ce serveur sans mot de passe, et le mot de passe n'est alors pas demandé.
 SMTP_IDENTIFIANT=
 EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
 EXPEDITEUR_NOM=Service Seniors

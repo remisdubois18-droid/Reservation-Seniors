@@ -516,7 +516,12 @@ def parametres(request):
                     "C’est définitif.",
                 )
         return redirect("administration:parametres")
-    return render(request, "administration/parametres.html", {"form": form, "bilan": conservation.bilan()})
+    securite = {
+        "publie": bool(instance.securite_contact and instance.securite_expiration),
+        "expire": bool(instance.securite_expiration and instance.securite_expiration < timeutils.today()),
+    }
+    return render(request, "administration/parametres.html",
+                  {"form": form, "bilan": conservation.bilan(), "securite": securite})
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())
