@@ -84,7 +84,7 @@ class Collegues(TestAvecHeure):
         self.assertContains(reponse, "Le compte est créé")
         agent = Agent.objects.get(email="ines@exemple.fr")
         self.assertEqual(agent.profil.code, "agent")
-        self.assertTrue(agent.comptes)  # profil Agent : tout comme l'administrateur, par défaut
+        self.assertFalse(agent.comptes)  # profil Agent : ne gère pas les comptes (audit du 21/12/2026, DRO-02)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/connexion/mot-de-passe/", mail.outbox[0].body)
         self.assertTrue(Evenement.objects.filter(action="compte_cree", cible_agent=agent).exists())

@@ -11,11 +11,13 @@ que les tâches permises par vos droits.
 3. La personne reçoit un e-mail pour choisir son mot de passe. À sa première connexion, elle active la double
    authentification.
 
-Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (tout, sauf les données
-personnelles : il gère les comptes de ses collègues, sauf les comptes administrateurs et DPO) ; **Gestionnaire** (organise les activités au quotidien) ;
-**Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ; **DPO** (délégué à la protection
-des données : seulement les données personnelles, voir plus bas). Le récapitulatif montre ce que le rôle choisi
-permet.
+Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (séances, inscriptions,
+fiches, statistiques, activités et listes ; ne règle ni les comptes, ni les paramètres et textes des e-mails, ni le
+journal, ni les données personnelles) ; **Responsable** (comme un agent, plus les comptes des collègues et le
+journal : seul l'administrateur le donne, à la personne qu'il choisit pour l'épauler) ; **Gestionnaire** (organise
+les activités au quotidien) ; **Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ;
+**DPO** (délégué à la protection des données : seulement les données personnelles, voir plus bas). Le récapitulatif
+montre ce que le rôle choisi permet.
 
 ## Voir qui peut faire quoi, créer ou supprimer un profil
 
@@ -40,24 +42,27 @@ et droits ») : un tableau, une ligne par droit, une colonne par profil.
 Réglage de départ (un intervenant extérieur n'a pas de compte :
 voir « Intervenants extérieurs : le lien de pointage ») :
 
-| Ce que la personne peut faire | Administrateur | Agent | Gestionnaire | Animateur |
-|---|---|---|---|---|
-| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
-| Faire le pointage | Oui | Oui | Oui | Oui |
-| Ajouter une personne au pointage | Oui | Oui | Oui | Sur les activités où il est animateur |
-| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Non |
-| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Celles de ses inscrits, en lecture |
-| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Non |
-| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
-| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Non |
-| Absences répétées | Oui | Oui | Oui | Oui |
-| Statistiques et export Excel | Oui | Oui | Oui | Non |
-| Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Non |
-| Paramètres et e-mails aux participants | Oui | Oui | Non | Non |
-| Journal : qui a modifié quoi | Oui | Oui | Non | Non |
-| Comptes et droits des collègues | Oui | Oui | Non | Non |
-| Données personnelles : export et anonymisation d’une fiche | Oui | Oui | Non | Non |
-| Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
+| Ce que la personne peut faire | Administrateur | Responsable | Agent | Gestionnaire | Animateur |
+|---|---|---|---|---|---|
+| Séances et inscrits (inscrire, créer, modifier, annuler) | Voir et modifier | Voir et modifier | Voir et modifier | Voir et modifier | Voir seulement |
+| Faire le pointage | Oui | Oui | Oui | Oui | Oui |
+| Ajouter une personne au pointage | Oui | Oui | Oui | Oui | Sur les activités où il est animateur |
+| Confirmer ou non les inscriptions « à confirmer » | Oui | Oui | Oui | Oui | Non |
+| Fiches des participants | Voir et modifier | Voir et modifier | Voir et modifier | Voir et modifier | Celles de ses inscrits, en lecture |
+| Téléphone et e-mail des participants | Toutes | Toutes | Toutes | Toutes | Non |
+| Personnes à contacter (sans e-mail) | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Voir et noter « prévenu(e) » | Non |
+| Préparer le renouvellement de fin d’année | Oui | Oui | Oui | Oui | Non |
+| Absences répétées | Oui | Oui | Oui | Oui | Oui |
+| Statistiques et export Excel | Oui | Oui | Oui | Oui | Non |
+| Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Oui | Non |
+| Paramètres et e-mails aux participants | Oui | Non | Non | Non | Non |
+| Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
+| Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Non | Non | Non |
+| Données personnelles : export et anonymisation d’une fiche | Oui | Non | Non | Non | Non |
+| Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
+
+Le profil « Agent » livré est volontairement restreint (audit du 21 décembre 2026) : un administrateur peut toujours
+rendre un droit à un compte ou au profil, s'il le décide.
 
 Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
 sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
@@ -79,15 +84,24 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
-**Qui règle qui** (versions 1.4.2 et 1.4.3, comme pour le conservatoire). L'**administrateur** (tous les droits :
-profil « Administrateur ») règle tous les comptes et tous les profils. Une personne qui gère les comptes sans être
-administrateur (par exemple un **Agent**, qui a tout sauf « Données personnelles ») est autonome pour les comptes de
-ses collègues : elle voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que les siens :
-jamais son propre compte, ni un compte administrateur, ni un compte DPO (qui a « Données personnelles »). Elle ne
-donne jamais un droit qu'elle n'a pas, ni « Données personnelles » : **seul l'administrateur crée les comptes DPO**.
-Les profils « Administrateur » et « DPO » ne se modifient que par l'administrateur. Un compte réservé à
-l'administrateur porte la mention « Administrateur seulement » dans la liste des collègues. Il reste toujours au
-moins un administrateur actif. Un compte DPO n'est jamais proposé comme animateur d'une activité.
+**Adresse e-mail d'un compte** : seul l'administrateur la change. Quand l'adresse, le mode de connexion ou la double
+authentification d'un compte changent, un **avis de sécurité** part à l'adresse du compte (à l'ancienne adresse si
+elle vient de changer), par la file d'envoi, sans lien : la personne qui n'était pas au courant prévient
+l'administrateur. Ces avis sont visibles dans « Suivre les e-mails envoyés ».
+
+**Qui règle qui.** L'**administrateur** (tous les droits : profil « Administrateur ») règle tous les comptes et tous
+les profils. Lui seul donne trois droits : **« Comptes et droits des collègues »**, **« Paramètres et textes des
+e-mails »** et **« Données personnelles »** (audit du 21 décembre 2026). Une personne qui gère les comptes sans être
+administrateur (un **Responsable**) est autonome pour les comptes de ses collègues : elle voit tous les comptes, mais
+ne règle que ceux qui n'ont aucun droit de plus que les siens : jamais son propre compte, ni un compte
+administrateur, DPO ou responsable, ni un compte qui a un droit que seul l'administrateur donne. **Être animateur
+d'une activité compte comme un droit** (voir ses séances, les pointer, lire la fiche de ses inscrits) : un
+responsable limité à un site ne règle pas le compte d'un animateur d'un autre site, et ne le « voit » pas comme lui.
+Elle ne donne jamais un droit qu'elle n'a pas, ni un droit réservé à l'administrateur : **seul l'administrateur crée
+les comptes DPO et responsables**. Les profils « Administrateur », « Responsable » et « DPO » ne se modifient que par
+l'administrateur. Un compte réservé à l'administrateur porte la mention « Administrateur seulement » dans la liste des
+collègues. Il reste toujours au moins un administrateur actif. Un compte DPO n'est jamais proposé comme animateur
+d'une activité.
 
 ## Voir comme un collègue ou un profil
 
@@ -135,6 +149,10 @@ de fin, si son adresse e-mail change, s'il est désactivé ou si « Intervenant 
 avec le droit « Comptes et droits des collègues » (il donne accès aux noms des inscrits) ; le nom et le statut de
 l'intervenant, avec le droit « Activités, formules, sites, lieux et intervenants ».
 
+Seules **les activités dont vous pouvez modifier les séances** sont proposées pour le lien. Si un intervenant pointe
+déjà une activité que vous ne pouvez pas modifier (un autre site), son adresse, ses activités et l'envoi du lien sont
+réglés par une personne qui le peut ; vous pouvez seulement rendre son lien inutilisable.
+
 ## Sites et lieux
 
 « Je veux… » → **Gérer les sites et les lieux** :
@@ -160,8 +178,11 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
 - **Créer ou modifier une activité** : nom, site, description, lieu (parmi ceux du site) et intervenant par défaut,
   nombre de places, pictogramme, couleur, **formules autorisées**. Une activité qui ne sert plus se désactive (rien ne
   s'efface).
-- **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés peuvent ajouter une personne au
-  pointage des séances de cette activité, même sans accès aux fiches ; sur les autres activités, non.
+- **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés voient les séances de cette
+  activité, en font le pointage, lisent la fiche de ses inscrits et peuvent ajouter une personne au pointage, même
+  sans accès aux fiches ; sur les autres activités, non. Comme c'est un droit, seuls **les comptes que vous pouvez
+  régler** (« Comptes et droits ») sont proposés, et seulement sur **les activités dont vous pouvez modifier les
+  séances**. Une activité ne change de site que si vous pouvez modifier ses séances, ici et sur le nouveau site.
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
 
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
@@ -172,6 +193,13 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
 confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
+
+**Domaines autorisés dans les liens** (carte « Liens dans les e-mails et la page publique », visible de
+l'administrateur seulement) : un domaine par ligne, par exemple celui de la mairie. Les e-mails aux participants
+partent de l'adresse officielle du service : pour qu'aucun lien piégé n'y soit glissé, un texte d'e-mail ou la page
+« Vos données personnelles » qui cite un site hors de cette liste n'est pas enregistré, avec un message qui dit
+quelle adresse pose problème. Toujours acceptés : cnil.fr et l'adresse de l'application. Sur la page publique, une
+adresse hors de la liste s'affiche comme simple texte, sans lien.
 
 ## E-mails aux participants
 
