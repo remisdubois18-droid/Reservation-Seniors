@@ -331,7 +331,7 @@ class DureeDeValidite(TestAvecHeure):
         self.assertIsNone(Participant.objects.get(pk=self.marie.pk).lien_derniere_seance)
 
     def test_fiches_existantes_a_la_mise_a_jour(self):
-        migration = importlib.import_module("core.migrations.0037_lien_personnel_limite")
+        migration = importlib.import_module("core.migrations.0038_lien_personnel_limite")
         inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 10, 1)))
         inscrire_direct(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 26)), statut=S.EN_ATTENTE)
         sans_inscription = creer_participant(email="jean@exemple.fr")

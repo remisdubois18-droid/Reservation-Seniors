@@ -45,7 +45,7 @@ def retirer(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0036_droits_resserres"),
+        ("core", "0037_adresses_alertes"),
     ]
 
     operations = [

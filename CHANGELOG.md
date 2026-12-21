@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.13.0] — 2026-12-21
+
+**Lien personnel des e-mails à durée limitée** (audit du 21 décembre 2026, constat PUB-02). Le lien d'annulation d'une
+personne fonctionnait tant que sa fiche existait et montrait son emploi du temps. **Une migration de la base**
+(`core 0038`, deux réglages et un e-mail ajoutés, avec leur valeur en base) ; l'ancienne version fonctionne avec.
+
+- **Le jeton n'est plus dans l'adresse affichée** : ouvrir le lien de l'e-mail (`/annuler/<jeton>/`) ouvre une
+  session, puis la page s'affiche à `/annuler/` (et « Mes données » à `/annuler/mes-donnees/`). L'historique du
+  navigateur ne garde pas le jeton ; aucun formulaire n'est accepté à l'adresse avec le jeton. La session dure deux
+  heures au plus, ne garde que la fiche et l'empreinte du jeton, et cesse de fonctionner dès que le lien est remplacé
+  ou expire. Un formulaire resté ouvert sur la page d'une autre personne (deux liens ouverts dans le même navigateur)
+  n'agit pas.
+- **Durée de validité** : le lien fonctionne jusqu'à 30 jours après la dernière séance citée dans un e-mail qui le
+  contient (au moins 30 jours après l'envoi) ; chaque nouvel e-mail le prolonge. Un lien expiré ne fonctionne plus
+  jamais : l'e-mail suivant en contient un nouveau. La page de la personne et son écran « Données personnelles »
+  disent jusqu'à quand il fonctionne ; l'export de ses données aussi.
+- **Réglable par le DPO ou l'administrateur seulement**, en bas de « Répondre à une demande sur les données
+  personnelles » (de 1 à 365 jours, 30 par défaut). Une durée allongée ne remet jamais un lien expiré en service ;
+  aucun autre écran ne peut la changer. Changement noté au journal.
+- **E-mail « Confirmation d'une annulation faite avec le lien »**, après chaque annulation ou sortie d'une liste
+  d'attente faite avec le lien : court, sans le lien, mis dans la file d'envoi (jamais envoyé pendant la requête).
+  Toujours envoyé (si ce n'était pas la personne, elle l'apprend ainsi) ; son texte se règle dans « Régler les
+  e-mails ».
+- Un e-mail préparé pendant qu'un agent corrige l'adresse d'une fiche ne part jamais à l'ancienne adresse avec le
+  nouveau lien ; une fiche ouverte sur un autre écran ne défait pas un changement du lien
+  (`core/services/lien_personnel.py`, seul module qui crée, cherche ou remplace le jeton).
+- Fiches existantes : leur lien fonctionne encore 30 jours après leur dernière séance, puis plus jamais.
+- Guides de l'administrateur et du DPO, mesures de sécurité, exigences, architecture ; procédures et procédure
+  d'exploitation (Word) : version 1.13.0.
+
 ## [1.12.0] — 2026-12-21
 
 **Alertes de panne et copie hors du serveur chiffrée** (audit du 21 décembre 2026, constats EXP-01 et EXP-02).
