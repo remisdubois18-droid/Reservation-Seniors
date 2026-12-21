@@ -162,7 +162,21 @@ def accueil(request):
         "themes": themes, "a_renouveler": annee.bandeau(d),
         "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
         "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
+        "annuaire_en_clair": _rappel_annuaire_en_clair(d),
     })
+
+
+def _rappel_annuaire_en_clair(d):
+    """Rappel aux administrateurs (comptes ou paramètres) quand la connexion par l'annuaire passe sans chiffrement
+    (AUT-07) : (« jusqu'au » ou « coupée », date) ; None sinon."""
+    from accounts import directory
+
+    if not (d.peut_gerer_comptes() or d.peut_gerer_parametres()) or not directory.est_en_clair():
+        return None
+    fin = directory.fin_en_clair()
+    if directory.en_clair_ferme():
+        return {"coupee": True, "fin": fin}
+    return {"coupee": False, "fin": fin}
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------
