@@ -41,12 +41,15 @@ Issue = EnvoiHorsConnexion.Issue
 _IDENTIFIANT = re.compile(r"[A-Za-z0-9_-]{8,64}")
 SEL_LIMITE = "seniors.hors_connexion.limite"
 APRES_FIN_DE_SESSION = "apres_fin_de_session"
+MOTIF_ANNULEE = "annulee"
+MOTIF_PAS_COMMENCEE = "pas_commencee"
+MOTIF_FERME = "ferme"
 # Clé de la session où accounts.services.terminer_connexion note l'heure de connexion (core.middleware).
 _SESSION_CONNEXION_LE = "connexion_le"
 
 
 class EnvoiInvalide(Exception):
-    """`args[0]` : motif (format, droits, conservation, jeton), renvoyé à la tablette."""
+    """`args[0]` : motif (format, inconnue, droits, conservation, jeton, identifiant), renvoyé à la tablette."""
 
     @property
     def motif(self):
@@ -199,9 +202,14 @@ def recevoir(agent, droits, corps, requete=None):
         auteurs = {str(deja.agent.uuid) if deja.agent else "", (deja.donnees.get("agent_origine") or {}).get("uuid")}
         if str(deja.seance.uuid) != seance_uuid or not ({str(agent.uuid), origine_uuid} & (auteurs - {"", None})):
             raise EnvoiInvalide("identifiant")
-        return deja
+        if deja.issue != Issue.REFUSE or deja.resolu_le is not None:
+            return deja
+        # Envoi refusé, pas encore réglé depuis « Écarts hors connexion » : « Réessayer » sur la tablette le traite
+        # de nouveau (séance commencée depuis, droits donnés entre-temps…), sur la même ligne.
     seance = Seance.objects.select_related("activite").filter(uuid=seance_uuid).first()
-    if seance is None or not droits.peut_pointer(seance):
+    if seance is None:
+        raise EnvoiInvalide("inconnue")
+    if not droits.peut_pointer(seance):
         raise EnvoiInvalide("droits")
     if seance.anonymisee_le is not None:
         raise EnvoiInvalide("conservation")  # durée de conservation dépassée : rien n'est gardé
@@ -249,6 +257,7 @@ def recevoir(agent, droits, corps, requete=None):
             elif feuille is None:
                 if not pointage.ouvert(seance):
                     issue = Issue.REFUSE
+                    donnees["motif"] = motif_ferme(seance)
                 else:
                     try:
                         feuille = pointage.valider(agent, seance, presences,
@@ -263,14 +272,22 @@ def recevoir(agent, droits, corps, requete=None):
                             feuille = pointage.feuille_de(seance)
                         else:
                             issue = Issue.REFUSE
+                            donnees["motif"] = motif_ferme(seance)
             if issue is None:
                 differences = _ecart(feuille, presences)
                 issue = Issue.CONFLIT if differences else Issue.IDENTIQUE
                 donnees["ecart"] = [[p, a, b] for p, a, b in differences]
-            envoi = EnvoiHorsConnexion.objects.create(
-                identifiant_client=identifiant, seance=seance, agent=agent, valide_sur_appareil_le=valide_le,
-                donnees=donnees, issue=issue,
-            )
+            if deja is not None:
+                envoi = EnvoiHorsConnexion.objects.select_for_update().get(pk=deja.pk)
+                if envoi.issue != Issue.REFUSE or envoi.resolu_le is not None:
+                    return envoi  # réglé depuis l'écran des écarts pendant ce nouvel essai
+                envoi.agent, envoi.valide_sur_appareil_le, envoi.donnees, envoi.issue = agent, valide_le, donnees, issue
+                envoi.save(update_fields=["agent", "valide_sur_appareil_le", "donnees", "issue"])
+            else:
+                envoi = EnvoiHorsConnexion.objects.create(
+                    identifiant_client=identifiant, seance=seance, agent=agent, valide_sur_appareil_le=valide_le,
+                    donnees=donnees, issue=issue,
+                )
     except IntegrityError:  # même envoi reçu deux fois en même temps
         return EnvoiHorsConnexion.objects.get(identifiant_client=identifiant)
     acteur = requete if requete is not None else agent
@@ -287,6 +304,15 @@ def recevoir(agent, droits, corps, requete=None):
         journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_identique",
                       f"Pointage hors connexion identique au pointage validé — {libelle_seance(seance)}", seance=seance)
     return envoi
+
+
+def motif_ferme(seance):
+    """Pourquoi le pointage de la séance n'est pas ouvert (message propre à chaque cause sur la tablette)."""
+    if seance.annulee:
+        return MOTIF_ANNULEE
+    if not seance.est_commencee():
+        return MOTIF_PAS_COMMENCEE
+    return MOTIF_FERME
 
 
 def _noter_reception(acteur, envoi, origine, appareil):
@@ -343,5 +369,59 @@ def resoudre(agent, envoi, retenir_appareil):
     journal.noter(agent, C.POINTAGE, "ecart_resolu",
                   ("Écart réglé : version de l’appareil retenue" if retenir_appareil
                    else "Écart réglé : pointage déjà validé conservé") + f" — {libelle_seance(envoi.seance)}",
+                  seance=envoi.seance)
+    return envoi
+
+
+def _verrouiller_refuse(envoi):
+    envoi = EnvoiHorsConnexion.objects.select_for_update().select_related("seance__activite").get(pk=envoi.pk)
+    if envoi.issue != Issue.REFUSE or envoi.resolu_le is not None:
+        raise pointage.ErreurPointage("deja_regle", "Cet envoi refusé a déjà été réglé.")
+    return envoi
+
+
+@transaction.atomic
+def appliquer_refuse(agent, envoi):
+    """MET-02 : un agent qui peut pointer la séance applique au pointage les présences d'un envoi refusé (séance pas
+    encore commencée à l'envoi, date limite dépassée…). Sans pointage validé, elles deviennent le pointage ; sinon,
+    elles le corrigent (corrections tracées).
+    Le pointage doit être ouvert (séance commencée, ni annulée, ni effacée)."""
+    envoi = _verrouiller_refuse(envoi)
+    seance = envoi.seance
+    if not pointage.ouvert(seance):
+        raise pointage.ErreurPointage("ferme", {
+            MOTIF_ANNULEE: "La séance est annulée : ce pointage ne peut pas être appliqué.",
+            MOTIF_PAS_COMMENCEE: "La séance n’a pas encore commencé : ce pointage ne peut pas encore être appliqué.",
+        }.get(motif_ferme(seance), "Le pointage de cette séance n’est pas ouvert."))
+    presences = _par_identifiant(envoi.donnees.get("presences") or {})
+    feuille = pointage.feuille_de(seance)
+    if feuille is None:
+        feuille = pointage.valider(agent, seance, presences, source=FeuillePointage.Source.HORS_CONNEXION,
+                                   valide_le=envoi.valide_sur_appareil_le)
+        a_verifier = _a_verifier(feuille, presences)
+        if a_verifier:
+            envoi.donnees["a_verifier"] = a_verifier
+    else:
+        pointage.corriger(agent, seance, presences)
+    envoi.issue = Issue.REPRIS
+    envoi.resolu_le = timeutils.now()
+    envoi.resolu_par = agent
+    envoi.save()
+    journal.noter(agent, C.POINTAGE, "envoi_refuse_applique",
+                  f"Pointage hors connexion refusé, appliqué au pointage — {libelle_seance(seance)}", seance=seance,
+                  details={"envoye_par": envoi.agent.nom_complet if envoi.agent else "",
+                           "motif": envoi.donnees.get("motif", "")})
+    return envoi
+
+
+@transaction.atomic
+def laisser_refuse(agent, envoi):
+    """L'agent laisse de côté un envoi refusé : il reste gardé (journal), sans changer le pointage."""
+    envoi = _verrouiller_refuse(envoi)
+    envoi.resolu_le = timeutils.now()
+    envoi.resolu_par = agent
+    envoi.save(update_fields=["resolu_le", "resolu_par"])
+    journal.noter(agent, C.POINTAGE, "envoi_refuse_laisse",
+                  f"Pointage hors connexion refusé, laissé de côté — {libelle_seance(envoi.seance)}",
                   seance=envoi.seance)
     return envoi

@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+{% block titre %}Envoi refusé{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'accueil:ecarts' %}">{% ic 'arrowL' %}Écarts de pointage</a>
+<div class="row mb20">{% aico envoi.seance.activite 'lg' %}<div><div class="eyebrow">Envoi hors connexion refusé</div><h1>{{ envoi.seance.activite.nom }}</h1><div class="lead mt8">{{ envoi.seance.date|date_longue }} · {{ envoi.seance.heure_debut|heure }}</div></div></div>
+<div class="grid g2 mb20">
+  <div class="card pad"><div class="card-title">{% ic 'tablet' %}Reçu de la tablette</div><p>Validé sur la tablette le {{ envoi.valide_sur_appareil_le|date_heure }}, envoyé par {{ envoi.agent|default:"—" }} le {{ envoi.recu_le|date_heure }}.</p>{% if envoi.issue == 'refuse' %}<p class="muted">{{ motif }}</p>{% endif %}</div>
+  <div class="card pad"><div class="card-title">{% ic 'check' %}Pointage de la séance</div><p>{% if feuille %}Validé le {{ feuille.valide_le|date_heure }} par {{ feuille.valide_par_libelle|default:"—" }}.{% else %}Pas encore validé.{% endif %}</p></div>
+</div>
+<div class="card pad"><div class="card-title">Présences reçues · {{ nb_presents }} {{ nb_presents|pluriel:"présent,présents" }} sur {{ lignes|length }}</div><div class="hist">
+  {% for participant, present in lignes %}<div class="hist-item"><div class="grow"><b>{% if participant %}{{ participant.nom_affiche }}{% else %}Personne inconnue{% endif %}</b></div>
+    <span class="pill {% if present %}pill-green{% else %}pill-red{% endif %}">{% if present %}Présent{% else %}Absent{% endif %}</span></div>
+  {% empty %}<div class="hist-item"><div class="grow">Aucune présence reçue.</div></div>{% endfor %}
+</div></div>
+{% if envoi.issue == 'refuse' and not envoi.resolu_le %}
+{% if applicable %}<p class="mt20">{% if feuille %}« Appliquer au pointage » corrige le pointage déjà validé avec ces présences (chaque changement est noté).{% else %}« Appliquer au pointage » enregistre ces présences comme pointage de la séance.{% endif %}</p>
+{% else %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Le pointage de cette séance n’est pas ouvert (séance annulée ou pas encore commencée) : ces présences ne peuvent pas être appliquées pour l’instant.</div></div>{% endif %}
+<form method="post" class="form-foot">{% csrf_token %}
+  <button class="btn btn-secondary btn-lg" type="submit" name="choix" value="laisser">Laisser de côté</button>
+  {% if applicable %}<button class="btn btn-green btn-lg" type="submit" name="choix" value="appliquer">{% ic 'check' %}Appliquer au pointage</button>{% endif %}
+</form>
+{% elif envoi.issue == 'repris' %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Appliqué au pointage le {{ envoi.resolu_le|date_heure }} par {{ envoi.resolu_par|default:"—" }}.</div></div>
+{% else %}<div class="notice g mt20">{% ic 'check' %}<div class="grow">Laissé de côté le {{ envoi.resolu_le|date_heure }} par {{ envoi.resolu_par|default:"—" }}.</div></div>{% endif %}
+{% endblock %}
