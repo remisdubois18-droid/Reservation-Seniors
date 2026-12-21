@@ -2,6 +2,45 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.15.0] — 2026-12-21
+
+**Scripts d'exploitation plus sûrs, export complet, fins de support** (audit du 21 décembre 2026, constats EXP-09 à
+EXP-13). **Aucune migration**, aucun changement des écrans.
+
+- **Mise à jour** (EXP-09) : si `deploy/upgrade.sh` s'arrête en cours de route, il affiche `MISE À JOUR ARRÊTÉE
+  pendant : …`, la version en service et la commande à lancer (`rollback.sh --restaurer-base` seulement si les
+  migrations de ce lancement ont commencé). L'envoi des e-mails et les tâches de la nuit sont arrêtés pendant les
+  migrations, puis remis en route. Une version qui ne démarre pas suit le retour automatique ; le retour remet aussi
+  les services systemd et les commandes de l'ancienne version. Les 3 dernières versions installées sont gardées dans
+  `/opt/seniors/releases`, les plus anciennes retirées.
+- **Retour arrière** : `rollback.sh` prévient quand la mise à jour a modifié la base et demande confirmation avant de
+  revenir au code seul ; il remet les services et les commandes de la version remise en service.
+- **Tout effacer** (EXP-10) : `desinstaller.sh` arrête l'application puis fait une **dernière copie chiffrée** de la
+  base dans `/root/seniors-derniere-copie-<date>.dump.chiffre` (phrase de passe tapée deux fois, openssl AES-256,
+  relue en entier) avant toute suppression ; si elle échoue, rien n'est supprimé. Les sauvegardes du serveur sont
+  gardées par défaut (`--supprimer-sauvegardes` pour les effacer). Procédure : vérifier d'abord qu'une copie hors du
+  serveur de moins de 24 heures existe (`seniors-copie-hors-serveur --etat`).
+- **Export complet des données** (EXP-11, réversibilité) : `seniors-manage exporter_tout > fichier.zip` (root), une
+  archive ZIP avec un fichier CSV par table métier (séparateur « ; », UTF-8, en-têtes en français) et un
+  `LISEZMOI.txt` ; sans mot de passe, double authentification, jeton ni adresse IP ; cellules qui ressembleraient à
+  une formule de tableur neutralisées ; export noté au journal.
+- **Copie de la nuit** (EXP-12) : place libre vérifiée avant de commencer (500 Mo, ou deux fois la dernière copie),
+  restes d'une copie interrompue retirés, une seule copie à la fois, copie gardée seulement si elle contient des
+  données. Copie **toutes les heures** pendant les heures d'ouverture possible, désactivée par défaut :
+  `./deploy/regler-sauvegarde.sh --activer` (heures et jours réglables ; copies gardées 48 heures ; alerte de panne et durcissement systemd comme la copie de la nuit).
+- **Fins de support** (EXP-13) : partie G de la procédure d'exploitation, avec le calendrier vérifié sur les pages
+  officielles, en section 12 (Django 5.2 : avril 2028 ; Debian 13 : 9 août 2028, LTS jusqu'au 30 juin 2030 ; PostgreSQL 17 :
+  8 novembre 2029 ; Python 3.13 : octobre 2029) et le passage à Debian 14 et à la version suivante de PostgreSQL
+  (`pg_upgradecluster`), à essayer d'abord sur la machine de recette. DAT, section 5 : renvoi vers cette partie.
+- Procédure d'exploitation : la base de données décrite juste (versions qui la changent), retour arrière, partie B,
+  partie F, section 10 (export), annexe 2. Procédure Word : partie 3 (dernière copie, copie hors du serveur de moins
+  de 24 heures) et numéro 1.15.0.
+- Retour arrière : seuls les services qui lancent un programme de l'application sont retirés quand la version remise
+  en service ne les connaît pas ; le pare-feu local (`seniors-parefeu.service`) reste en place.
+- Procédure de mise à jour, « Revenir à la version précédente » : liste des versions qui changent la base remise
+  juste (numéros changés avec celui de la version) ; la ligne `Site nginx` apparaît à la première mise à jour vers
+  1.5.2 ou après.
+
 ## [1.14.0] — 2026-12-21
 
 **Sécurité des connexions** (audit du 21 décembre 2026, constats AUT-01, AUT-02, AUT-03, AUT-04, DRO-04, DRO-10 et
