@@ -173,6 +173,18 @@ Délai de retrait justifié (24 h), seuil d'absences répétées (3), période d
 du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
 confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
 
+**Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
+s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
+« Accessibilité »), le téléphone en lien direct pour appeler, et en bas de tous leurs e-mails. Le repère
+`{telephone_service}` les met aussi dans le texte d'un e-mail. Un élément laissé vide n'est pas affiché.
+
+**Déclaration d'accessibilité** : la page publique « Accessibilité », en lien en bas de chaque page, est la déclaration
+exigée par la loi (article 47 de la loi du 11 février 2005). Tant qu'aucun audit d'accessibilité n'a été fait, l'état
+est « non conforme ». Après un audit, réglez ici l'état (non, partiellement ou totalement conforme), la date de la
+déclaration, les résultats et les contenus non accessibles, l'adresse e-mail du contact accessibilité et les adresses
+du schéma pluriannuel de mise en accessibilité de la collectivité et de son plan d'action de l'année. Les voies de
+recours vers le Défenseur des droits sont toujours affichées.
+
 ## E-mails aux participants
 
 « Je veux… » → **Choisir les e-mails envoyés aux participants et leur texte**. Pour chaque e-mail :
@@ -189,8 +201,9 @@ confirmer », déconnexion après inactivité. La carte **Données personnelles 
   séance modifiée ou annulée), les personnes concernées sont alors ajoutées à la liste « À contacter » : elles sont
   toujours prévenues.
 - **Copie au service** : l'adresse générique (Régler les paramètres) reçoit une copie.
-- **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`…) sont remplacés
-  automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation.
+- **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`, `{telephone_service}`…)
+  sont remplacés automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation. Les
+  coordonnées du service (Régler les paramètres) sont ajoutées d'office en bas de chaque e-mail.
 - **Régler le lien d'annulation** : chaque personne a un lien personnel (dans la confirmation et le rappel) pour voir
   ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
