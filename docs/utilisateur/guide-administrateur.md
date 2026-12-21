@@ -273,6 +273,12 @@ paramètres ». L'e-mail est à transmettre à la personne qui gère le serveur 
 - **Plages d'adresses du réseau de la collectivité** (une par ligne, par exemple `192.0.2.0/24`, à demander à la DSI) :
   seules ces adresses permettent la connexion sans code d'un profil limité au pointage (en plus des tablettes
   reconnues). Vide : seule la tablette reconnue le permet.
+- **Verrouillage de l'annuaire de la collectivité** (seulement si la connexion par l'annuaire est réglée) : le nombre
+  de mots de passe faux après lequel l'annuaire verrouille le compte Windows, et la durée de ce verrouillage, à
+  demander à la DSI (0 si l'annuaire ne verrouille jamais). L'application s'arrête avant l'annuaire : au plus 3 essais,
+  et 2 de moins que son seuil, puis l'accès par l'annuaire est suspendu au moins 30 minutes, sur tous les appareils.
+  Tant que cette règle n'est pas indiquée, la règle par défaut s'applique (3 essais, puis 30 minutes) et l'accueil
+  de l'administration le rappelle. « Débloquer » sur la fiche d'un collègue lève aussi cette suspension.
 
 ## E-mails aux participants
 

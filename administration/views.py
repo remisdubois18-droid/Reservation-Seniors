@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts import activation
-from accounts.services import debloquer, est_suspendu, reinitialiser_double_authentification
+from accounts.services import annuaire_bloque, debloquer, fin_suspension, reinitialiser_double_authentification
 from administration.forms import (
     AnnulationParLienForm,
     DroitsForm,
@@ -178,7 +178,18 @@ def accueil(request):
         "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
         "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
         "annuaire_en_clair": _rappel_annuaire_en_clair(d),
+        "rappel_verrouillage_annuaire": _rappel_verrouillage_annuaire(request.user),
     })
+
+
+def _rappel_verrouillage_annuaire(agent):
+    """Rappel à l'administrateur : connexion par l'annuaire réglée, règle de verrouillage de l'annuaire pas encore
+    indiquée (« Sécurité des connexions »)."""
+    from accounts import directory
+    from core.permissions import est_administrateur
+
+    return (est_administrateur(agent) and directory.est_active()
+            and Parametres.charger().annuaire_seuil_verrouillage is None)
 
 
 def _rappel_annuaire_en_clair(d):
@@ -265,7 +276,8 @@ def compte(request, uuid):
         "voir_comme_refus": _refus_voir_comme(request.user, agent),
         "refus_gestion": refus_gestion(request.user, agent),
         "sessions_ouvertes": sessions.sessions_ouvertes(agent),
-        "suspendu": est_suspendu(agent),
+        "suspendu": fin_suspension(agent),
+        "suspendu_annuaire": annuaire_bloque(agent),
         "activation_limite": activation.limite(agent) if activation.ouverte(agent) else None,
     })
 

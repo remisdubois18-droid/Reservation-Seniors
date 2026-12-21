@@ -641,9 +641,22 @@ class SecuriteConnexionsForm(forms.ModelForm):
 
     class Meta:
         model = Parametres
-        fields = ["alerte_securite_email", "reseau_collectivite"]
-        widgets = {"reseau_collectivite": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"})}
+        fields = ["alerte_securite_email", "reseau_collectivite", "annuaire_seuil_verrouillage",
+                  "annuaire_fenetre_verrouillage"]
+        widgets = {"reseau_collectivite": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"}),
+                   "annuaire_seuil_verrouillage": forms.NumberInput(attrs={"min": 0, "max": 999}),
+                   "annuaire_fenetre_verrouillage": forms.NumberInput(attrs={"min": 1, "max": 1440})}
         help_texts = {
+            "annuaire_seuil_verrouillage": (
+                "Nombre de mots de passe faux après lequel l’annuaire verrouille le compte Windows (à demander à la "
+                "DSI) ; 0 si l’annuaire ne verrouille jamais. L’application s’arrête avant : au plus 3 essais, et "
+                "2 de moins que ce seuil."
+            ),
+            "annuaire_fenetre_verrouillage": (
+                "Durée, en minutes, pendant laquelle l’annuaire compte les mots de passe faux ou garde le compte "
+                "verrouillé (à demander à la DSI). L’application suspend ensuite l’accès 5 minutes de plus, et au "
+                "moins 30 minutes."
+            ),
             "alerte_securite_email": (
                 "Reçoit l’alerte quand beaucoup d’essais de connexion échouent (essais de mots de passe en série). "
                 "Vide : tous les administrateurs la reçoivent."
@@ -654,6 +667,34 @@ class SecuriteConnexionsForm(forms.ModelForm):
                 "ces adresses ou depuis une tablette reconnue. Vide : seule la tablette reconnue le permet."
             ),
         }
+
+    CHAMPS_ANNUAIRE = ("annuaire_seuil_verrouillage", "annuaire_fenetre_verrouillage")
+
+    def __init__(self, *args, annuaire=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not annuaire:
+            # Sans connexion par l'annuaire, la règle n'est ni montrée ni effacée.
+            for champ in self.CHAMPS_ANNUAIRE:
+                del self.fields[champ]
+
+    def clean_annuaire_seuil_verrouillage(self):
+        seuil = self.cleaned_data["annuaire_seuil_verrouillage"]
+        if seuil is not None and seuil > 999:
+            raise forms.ValidationError("999 au plus.")
+        return seuil
+
+    def clean_annuaire_fenetre_verrouillage(self):
+        fenetre = self.cleaned_data["annuaire_fenetre_verrouillage"]
+        if fenetre is not None and not 1 <= fenetre <= 1440:
+            raise forms.ValidationError("Entre 1 et 1440 minutes.")
+        return fenetre
+
+    def clean(self):
+        donnees = super().clean()
+        seuil, fenetre = donnees.get("annuaire_seuil_verrouillage"), donnees.get("annuaire_fenetre_verrouillage")
+        if seuil and not fenetre and "annuaire_fenetre_verrouillage" not in self.errors:
+            self.add_error("annuaire_fenetre_verrouillage", "Indiquez aussi cette durée, donnée par la DSI.")
+        return donnees
 
     def clean_reseau_collectivite(self):
         from core.security import lire_plages

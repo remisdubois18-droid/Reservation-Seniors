@@ -90,8 +90,11 @@ class Annuaire(TestCase):
         for _ in range(3):
             client.post("/connexion/", {"email": "jean@ex.fr", "mot_de_passe": "faux"})
         agent.refresh_from_db()
-        self.assertIsNotNone(agent.verrouille_jusqua)
-        self.assertGreater(agent.verrouille_jusqua, timeutils.now() + __import__("datetime").timedelta(minutes=25))
+        # Compteur propre à l'annuaire (comme Rendevo) : le compteur des codes et mots de passe locaux ne bouge pas.
+        self.assertEqual((agent.echecs_annuaire, agent.echecs_connexion), (3, 0))
+        self.assertIsNotNone(agent.annuaire_bloque_jusqua)
+        self.assertGreater(agent.annuaire_bloque_jusqua,
+                           timeutils.now() + __import__("datetime").timedelta(minutes=25))
 
     def test_annuaire_injoignable(self):
         Agent.objects.create(

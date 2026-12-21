@@ -30,7 +30,7 @@ reçoit la même protection : ni la suspension de son compte, ni la limite par a
 échecs sont comptés, sous le plafond de la tablette (mode TABLETTE).
 
 Ce que le cookie ne change PAS : le mot de passe et la double authentification restent exigés à chaque connexion ;
-le verrouillage du compte dans l'annuaire de la collectivité (3 échecs) s'applique à tous.
+le budget des mots de passe de l'annuaire (accounts/services.py, politique_annuaire) s'applique à tous.
 """
 
 import datetime as dt

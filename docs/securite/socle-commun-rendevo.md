@@ -46,6 +46,21 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 - Cookie « appareil reconnu » (`accounts/devices.py` de Rendevo) : l'appareil habituel échappe au verrouillage du
   compte, avec son propre plafond d'essais.
 
+**Connexion par l'annuaire et Microsoft** (chantiers 2 et 13, `accounts/services.py`, `accounts/directory.py`,
+`accounts/views.py`, tests `accounts/tests/test_annuaire_budget.py` et `accounts/tests/test_connexion_sans_indice.py`)
+
+- Un seul message de refus sur la page de connexion, quel que soit le compte (AUT-05).
+- Limite par adresse IP sur le départ et le retour Microsoft (80 en un quart d'heure).
+- Mot de passe de l'annuaire : compteur propre au compte, échec compté avant l'envoi (bail de 15 secondes : un seul
+  essai à la fois par compte), sort inconnu compté comme un échec, erreur antérieure à l'envoi rendue ; au N-ième, la
+  suspension est posée d'avance.
+- Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification.
+- Seuil tiré de la politique de verrouillage de l'annuaire (`lock_policy` de Rendevo : N = max(1, min(3, S − 2)),
+  max(30, W + 5) minutes), réglé par l'administrateur dans « Sécurité des connexions » au lieu d'un réglage du
+  serveur ; sans politique indiquée : 3 essais, 30 minutes, et un rappel aux administrateurs (Rendevo ferme alors la
+  fonction).
+- Mot de passe fait seulement d'espaces, ou contenant le caractère nul, refusé avant tout échange.
+
 **Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
 `core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :
 
@@ -59,17 +74,6 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
   une écriture de root ; date de la dernière copie notée, alerte au-delà de 8 jours.
 
 ## Reste à reprendre
-
-### Connexion par l’annuaire et Microsoft (le message de refus unique relève du chantier 13)
-
-| Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
-| --- | --- |
-| Limite par adresse IP sur le départ et le retour Microsoft | Rejeux en série du retour Microsoft. |
-| Échecs d'annuaire comptés avant l'envoi du mot de passe, un seul essai à la fois par compte, issue inconnue comptée comme un échec | Plus de 3 mauvais mots de passe peuvent atteindre l'annuaire et verrouiller le compte Windows de l'agent. |
-| Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification | Un essai compte double dans l'annuaire. |
-| Seuil réglé d'après la politique de verrouillage de l'annuaire ; compteur propre à l'annuaire | Le compteur partagé avec les codes faux laisse passer plus de 3 échecs. |
-| Un seul message de refus | Le message « trop d'essais » révèle qu'un compte existe. |
-| Mot de passe fait seulement d'espaces, ou contenant le caractère nul, refusé avant tout échange | Précaution supplémentaire. |
 
 ### Avec le chantier des sauvegardes et de la restauration
 

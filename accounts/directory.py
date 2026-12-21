@@ -69,6 +69,10 @@ class Resultat:
     statut: str
     identifiant: str = ""
     nom: str = ""
+    # authentifier : le mot de passe a pu partir vers l'annuaire et celui-ci n'a pas dit qu'il était bon (refus, ou
+    # sort inconnu : coupure, délai). L'essai compte alors dans le budget du compte (accounts/services.py) ; une erreur
+    # certainement antérieure à l'envoi ne compte pas.
+    compte: bool = False
 
 
 def adresses():
@@ -261,36 +265,50 @@ def _serveur(uri):
     )
 
 
-def _lier(connexion):
-    """Liaison (bind) d'une connexion de _connexion. En StartTLS, la liaison passe d'abord en chiffré (certificat et
-    nom du serveur vérifiés) : si l'annuaire refuse ou si le certificat n'est pas reconnu, exception (comme un
-    serveur injoignable) et ni nom ni mot de passe ne sont envoyés. Jamais de repli en clair."""
-    if _choix_chiffrement() == STARTTLS:
-        try:
-            connexion.open(read_server_info=False)
+def _lier(connexion, avant_envoi=None):
+    """Liaison (bind) d'une connexion de _connexion. La connexion est d'abord ouverte (poignée de main TLS en LDAPS) ;
+    en StartTLS, elle passe ensuite en chiffré (certificat et nom du serveur vérifiés) : si l'annuaire refuse ou si le
+    certificat n'est pas reconnu, exception (comme un serveur injoignable) et ni nom ni mot de passe ne sont envoyés.
+    Jamais de repli en clair. `avant_envoi()` est appelé juste avant l'envoi du nom et du mot de passe : à partir de
+    là, tout échec compte (le mot de passe a pu partir)."""
+    try:
+        connexion.open(read_server_info=False)
+        if _choix_chiffrement() == STARTTLS:
             if not connexion.start_tls(read_server_info=False) or not connexion.tls_started:
                 raise ConnectionError("StartTLS refusé par l'annuaire")
-            # bind() rouvrirait en clair une connexion fermée : jamais sans chiffrement établi.
-            if connexion.closed:
-                raise ConnectionError("connexion à l'annuaire fermée après StartTLS")
-        except Exception:
-            try:
-                connexion.unbind()
-            except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
-                pass
-            raise
+        # bind() rouvrirait (en clair en StartTLS) une connexion fermée : jamais.
+        if connexion.closed:
+            raise ConnectionError("connexion à l'annuaire fermée avant la liaison")
+    except Exception:
+        try:
+            connexion.unbind()
+        except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
+            pass
+        raise
+    if avant_envoi is not None:
+        avant_envoi()
     return connexion.bind()
 
 
-def _sur_le_premier_qui_repond(operation):
+class _Essai:
+    """Où en est la vérification d'un mot de passe : `envoye` dès qu'il a pu quitter l'application."""
+
+    envoye = False
+
+
+def _sur_le_premier_qui_repond(operation, essai=None):
     """operation(serveur) sur le premier serveur qui répond ; le suivant seulement si le réseau ou le certificat fait
-    défaut (exception). Une réponse de l'annuaire, même un refus, est définitive. Dernière exception relancée."""
+    défaut (exception) AVANT l'envoi d'un mot de passe d'agent. Une réponse de l'annuaire, même un refus, est
+    définitive ; une coupure après l'envoi aussi (comme Rendevo : le serveur de secours ne recevrait le mot de passe
+    qu'une seconde fois, et l'essai compterait double dans l'annuaire). Dernière exception relancée."""
     erreur = None
     for uri in adresses():
         try:
             return operation(_serveur(uri))
         except Exception as probleme:  # noqa: BLE001 — réseau, TLS : serveur suivant
             erreur = probleme
+            if essai is not None and essai.envoye:
+                break
     raise erreur or ConnectionError("aucun serveur d'annuaire")
 
 
@@ -399,11 +417,17 @@ def rechercher(login):
 
 @sensitive_variables("mot_de_passe")
 def authentifier(login, mot_de_passe, identifiant_attendu):
-    """Vérifie le mot de passe d'annuaire d'un agent rattaché (identifiant épinglé `identifiant_attendu`)."""
-    if not mot_de_passe:
-        return Resultat(MAUVAIS_MOT_DE_PASSE)  # jamais de liaison anonyme
+    """Vérifie le mot de passe d'annuaire d'un agent rattaché (identifiant épinglé `identifiant_attendu`).
+    `compte` du résultat : le mot de passe a pu partir sans être accepté (voir Resultat)."""
+    if not isinstance(mot_de_passe, str) or not mot_de_passe.strip() or "\x00" in mot_de_passe:
+        # Vide (jamais de liaison anonyme), fait d'espaces ou avec le caractère nul : refusé avant tout échange.
+        return Resultat(MAUVAIS_MOT_DE_PASSE)
     if not est_active():
         return Resultat(MAL_CONFIGURE)
+    essai = _Essai()
+
+    def envoi():
+        essai.envoye = True
 
     @sensitive_variables("mot_de_passe")
     def sur(serveur):
@@ -414,17 +438,17 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         if not identifiant_attendu or trouve.identifiant != identifiant_attendu.strip("{}").lower():
             return Resultat(IDENTITE_DIFFERENTE)
         agent = _connexion(serveur, dn, mot_de_passe)
-        if _lier(agent):
+        if _lier(agent, avant_envoi=envoi):
             agent.unbind()
             return Resultat(OK, trouve.identifiant, trouve.nom)
         if (agent.result or {}).get("result") == 49:
-            return Resultat(MAUVAIS_MOT_DE_PASSE)
-        return Resultat(INDISPONIBLE)
+            return Resultat(MAUVAIS_MOT_DE_PASSE, compte=True)
+        return Resultat(INDISPONIBLE, compte=True)
 
     try:
-        return _sur_le_premier_qui_repond(sur)
+        return _sur_le_premier_qui_repond(sur, essai)
     except Exception:  # noqa: BLE001
-        return Resultat(INDISPONIBLE)
+        return Resultat(INDISPONIBLE, compte=essai.envoye)
 
 
 # --- Diagnostic -----------------------------------------------------------------------------------------------
