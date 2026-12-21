@@ -51,7 +51,19 @@ class PreparerE2E(TestCase):
                 self.assertEqual([ligne.split("=")[0] for ligne in fichier], ["SENIORS_SESSION", "SENIORS_SESSION_2"])
 
     def test_cod05_refusee_hors_copie_locale(self):
-        for reglages in ({"SENIORS_ENV": "production"}, {"SENIORS_ENV": "recette"}):
-            with self.subTest(reglages), override_settings(**reglages), self.assertRaises(CommandError):
+        from django.conf import settings
+
+        def base(**valeurs):
+            return {"DATABASES": {"default": {**settings.DATABASES["default"], **valeurs}}}
+
+        for nom, reglages in {
+            "production": {"SENIORS_ENV": "production"},
+            "recette": {"SENIORS_ENV": "recette"},
+            "base habituelle en test": {"SENIORS_ENV": "test", **base(NAME="seniors")},
+            "base habituelle en dev": {"SENIORS_ENV": "dev", **base(NAME="seniors")},
+            "socket du serveur": {"SENIORS_ENV": "dev", **base(NAME="seniors_e2e", HOST="")},
+            "base distante": {"SENIORS_ENV": "dev", **base(NAME="seniors_e2e", HOST="base.exemple.fr")},
+        }.items():
+            with self.subTest(nom), override_settings(**reglages), self.assertRaises(CommandError):
                 self.lancer()
         self.assertFalse(Agent.objects.filter(email="e2e-admin@exemple.invalid").exists())

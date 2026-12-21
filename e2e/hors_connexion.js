@@ -2,8 +2,8 @@
 
    Lancé par l'intégration continue (.github/workflows/ci.yml, travail « e2e »). Sur une copie locale seulement :
      (cd e2e && npm ci --ignore-scripts)
-     SENIORS_ENV=dev .venv/bin/python manage.py preparer_e2e --env-fichier /tmp/e2e.env
-     SENIORS_ENV=dev .venv/bin/python manage.py runserver 8000
+     SENIORS_ENV=dev SENIORS_DB_NAME=seniors_e2e .venv/bin/python manage.py preparer_e2e --env-fichier /tmp/e2e.env
+     SENIORS_ENV=dev SENIORS_DB_NAME=seniors_e2e .venv/bin/python manage.py runserver 8000
      set -a; . /tmp/e2e.env; set +a; SENIORS_URL=http://localhost:8000 node e2e/hors_connexion.js
    preparer_e2e crée deux séances du jour déjà commencées, non pointées, avec des inscrits, et ouvre deux sessions du
    même agent par une vraie connexion (SENIORS_SESSION, et SENIORS_SESSION_2 pour la reconnexion après « Quitter »).

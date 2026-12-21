@@ -37,6 +37,9 @@ scripts/check_deploy.sh
 Tests de bout en bout dans Chromium (Playwright et axe-core, versions fixées dans `e2e/package.json` et
 `e2e/package-lock.json`) : pointage hors connexion (`e2e/hors_connexion.js`), menu sur tablette à 800 px
 (`e2e/menu_tablette.js`), contrôle axe de 15 pages à 1280 et 800 px (`e2e/accessibilite.js`), écran « Session
+Tests de bout en bout dans Chromium (Playwright et axe-core, versions fixées dans `e2e/package.json` et
+`e2e/package-lock.json`) : pointage hors connexion (`e2e/hors_connexion.js`), menu sur tablette à 800 px
+(`e2e/menu_tablette.js`), contrôle axe de 15 pages à 1280 et 800 px (`e2e/accessibilite.js`), écran « Session
 terminée » d'une page laissée ouverte, avec la fenêtre « Votre session va se fermer » deux minutes avant la fermeture
 par le serveur (`e2e/fin_de_session.js`, script commun `core/static/core/fin-de-session.js`), tablette partagée
 (« Quitter » sans réseau, date limite, pointage d'une collègue : `e2e/tablette_partagee.js`, données fictives

@@ -22,6 +22,7 @@ class GardeFous(SimpleTestCase):
     def test_base_locale_dediee_en_developpement_acceptee(self):
         charge.verifier_environnement(reglages())
         charge.verifier_environnement(reglages(hote="127.0.0.1"))
+        charge.verifier_environnement(reglages(env="test", nom="test_seniors"))  # base de la suite de tests
 
     def test_refus(self):
         for nom, valeurs in {
@@ -29,6 +30,10 @@ class GardeFous(SimpleTestCase):
             "recette": reglages(env="recette"),
             "base distante": reglages(hote="base.montlucon.fr"),
             "base de développement habituelle": reglages(nom="seniors"),
+            "socket du serveur (production)": reglages(hote=""),
+            "SENIORS_ENV=test sur la base habituelle": reglages(env="test", nom="seniors"),
+            "SENIORS_ENV=test sur une base distante": reglages(env="test", hote="base.montlucon.fr", nom="seniors"),
+            "SENIORS_ENV=test sur une base _charge": reglages(env="test"),
         }.items():
             with self.subTest(nom), self.assertRaises(charge.Refus):
                 charge.verifier_environnement(valeurs)

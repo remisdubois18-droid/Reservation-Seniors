@@ -171,3 +171,60 @@ class Annuaire(TestCase):
             self.assertEqual(
                 directory.authentifier("jean@ex.fr", "Faux-1", GUID).statut, directory.MAUVAIS_MOT_DE_PASSE
             )
+
+
+class CauseLisible(SimpleTestCase):
+    """Relecture : le masquage ne doit pas effacer ce qui sert au diagnostic."""
+
+    def test_nom_du_serveur_et_guid_gardes(self):
+        texte = logs.cause(OSError("certificate is not valid for 'annuaire.montlucon.fr' "
+                                   "(locataire 11111111-2222-3333-4444-555555555555)"))
+        self.assertIn("'annuaire.montlucon.fr'", texte)
+        self.assertIn("11111111-2222-3333-4444-555555555555", texte)
+
+    def test_secret_court_pas_cherche(self):
+        # Le remplacer ferait voir qu'il vaut « refused ».
+        self.assertEqual(logs.cause(OSError("Connection refused"), secrets=("refused",)), "OSError : Connection refused")
+
+
+@override_settings(**OIDC)
+class MicrosoftMalConfigure(SimpleTestCase):
+    def setUp(self):
+        oidc.reset_state()
+        self.addCleanup(oidc.reset_state)
+
+    def test_fournisseur_incoherent_note_comme_mal_configure(self):
+        def get(url):
+            return {"issuer": "https://pirate.example/v2.0"}
+
+        tentative = oidc.nouvelle_tentative()
+        with mock.patch.object(oidc, "http_get_json", side_effect=get), self.assertLogs("seniors.auth") as journal:
+            self.assertIsNone(oidc.adresse_autorisation(oidc.nouvelle_tentative()))
+            oidc.reset_state()
+            self.assertEqual(oidc.echanger("code", tentative["state"], tentative).statut, oidc.MAL_CONFIGURE)
+        texte = "\n".join(journal.output)
+        self.assertIn("microsoft mal configuré (départ) : accounts.oidc.FournisseurIncoherent : emetteur", texte)
+        self.assertIn("microsoft mal configuré (découverte)", texte)
+        self.assertNotIn("indisponible", texte)
+
+
+@override_settings(**LDAP)
+class AnnuaireCompteDeService(TestCase):
+    def test_compte_de_service_refuse_note(self):
+        import ldap3
+
+        serveur = serveur_ldap_factice()
+
+        def bind(connexion, *args, **kwargs):
+            connexion.result = {"result": 49, "description": "invalidCredentials"}
+            return False
+
+        with mock.patch.object(directory, "_serveur", return_value=serveur), mock.patch.object(
+            directory, "_strategie", return_value=ldap3.MOCK_SYNC
+        ), mock.patch.object(ldap3.Connection, "bind", autospec=True, side_effect=bind), \
+                self.assertLogs("seniors.auth") as journal:
+            self.assertEqual(directory.rechercher("jean@ex.fr").statut, directory.MAL_CONFIGURE)
+        texte = "\n".join(journal.output)
+        self.assertIn("annuaire indisponible (compte de service, serveur factice) : liaison refusée, code 49 "
+                      "(invalidCredentials)", texte)
+        self.assertNotIn(MOT_DE_PASSE_SERVICE, texte)
