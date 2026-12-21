@@ -46,6 +46,27 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 - Cookie « appareil reconnu » (`accounts/devices.py` de Rendevo) : l'appareil habituel échappe au verrouillage du
   compte, avec son propre plafond d'essais.
 
+**Connexion par l’annuaire et Microsoft, suite** (chantier 13 bis, `accounts/services.py`, `accounts/directory.py`,
+`accounts/views.py`, tests `accounts/tests/test_annuaire_microsoft_controles_restants.py` ; message de refus unique :
+chantier 13, tests `accounts/tests/test_connexion_sans_indice.py`)
+
+- Limite par adresse IP sur le départ et le retour Microsoft : chaque passage compte, 80 en 15 minutes au plus, puis
+  refus sans échange avec Microsoft (rejeux en série du retour). Le réseau de la collectivité n'est pas limité (tous
+  les agents y sortent souvent par une seule adresse).
+- Mot de passe d'annuaire : échec compté avant l'envoi, un seul essai à la fois par compte, issue inconnue (coupure,
+  délai, réponse inattendue) comptée comme un échec ; seul un essai certainement arrêté avant l'envoi est rendu. Au
+  dernier essai permis, la suspension est posée avant l'envoi : un arrêt du serveur en plein échange ne la fait pas
+  perdre. « Débloquer » ne rend qu'un essai.
+- Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification (Rendevo n'a
+  qu'un serveur : la règle est propre à Seniors, qui en accepte plusieurs).
+- Compteur propre à l'annuaire, distinct des codes faux. Seuil réglé par l'administrateur dans « Sécurité des
+  connexions » (de 1 à 5, 3 par défaut), d'après la politique de verrouillage de l'annuaire : au moins 2 de moins que
+  le seuil de la DSI. Rendevo le calcule à partir de ce seuil (`RESCO_LDAP_AD_LOCKOUT_THRESHOLD`) ; la suspension
+  reste ici de 30 minutes.
+- Message de refus unique, y compris « trop d'essais » pour un compte de l'annuaire et un essai déjà en cours.
+- Mot de passe fait seulement d'espaces, ou contenant le caractère nul : refusé avant tout échange avec l'annuaire ou
+  la base.
+
 **Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
 `core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :
 
@@ -59,17 +80,6 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
   une écriture de root ; date de la dernière copie notée, alerte au-delà de 8 jours.
 
 ## Reste à reprendre
-
-### Connexion par l’annuaire et Microsoft (le message de refus unique relève du chantier 13)
-
-| Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
-| --- | --- |
-| Limite par adresse IP sur le départ et le retour Microsoft | Rejeux en série du retour Microsoft. |
-| Échecs d'annuaire comptés avant l'envoi du mot de passe, un seul essai à la fois par compte, issue inconnue comptée comme un échec | Plus de 3 mauvais mots de passe peuvent atteindre l'annuaire et verrouiller le compte Windows de l'agent. |
-| Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification | Un essai compte double dans l'annuaire. |
-| Seuil réglé d'après la politique de verrouillage de l'annuaire ; compteur propre à l'annuaire | Le compteur partagé avec les codes faux laisse passer plus de 3 échecs. |
-| Un seul message de refus | Le message « trop d'essais » révèle qu'un compte existe. |
-| Mot de passe fait seulement d'espaces, ou contenant le caractère nul, refusé avant tout échange | Précaution supplémentaire. |
 
 ### Avec le chantier des sauvegardes et de la restauration
 

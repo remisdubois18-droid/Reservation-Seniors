@@ -15,9 +15,14 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
   SENIORS_LDAP_TLS=non, liaison EN CLAIR vers des adresses ldap:// ; les mots de passe circulent alors en clair sur
   le réseau. Depuis l'audit du 21 décembre 2026 (AUT-07), elle exige une date de fin (SENIORS_LDAP_EN_CLAIR_JUSQUAU,
   trois mois au plus) : passé cette date, ou sans elle, la connexion par l'annuaire est fermée. Jamais de liaison
-  anonyme (mot de passe vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID /
-  entryUUID) doit être relu identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
+  anonyme (mot de passe vide, fait seulement d'espaces ou contenant le caractère nul : refusé avant tout échange) ;
+  l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu identique : un compte recréé dans
+  l'annuaire avec la même adresse n'hérite pas des droits ;
 - le mot de passe est transmis tel que saisi, sans normalisation ;
+- un mot de passe ne part qu'une fois : dès qu'il a pu quitter l'application (liaison de l'agent commencée), une
+  coupure ou un délai dépassé n'entraîne JAMAIS de nouvel envoi au serveur de secours (un essai compterait double
+  dans l'annuaire). `Resultat.parti` dit si le mot de passe a pu partir : accounts/services.py compte alors l'essai
+  comme un échec, sauf si l'annuaire l'a accepté ;
 - contrôles repris de Rendevo (constat COD-02 de l'audit du 21 décembre 2026) : rien n'est envoyé si le
   journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune référence vers un autre serveur ni aucun
   alias suivis ; nom du serveur annoncé dans la poignée de main TLS (SNI) ; nom affiché sans caractère de contrôle
@@ -69,6 +74,21 @@ class Resultat:
     statut: str
     identifiant: str = ""
     nom: str = ""
+    # authentifier : le mot de passe a pu quitter l'application (liaison de l'agent commencée). Faux pour toute erreur
+    # certainement antérieure à l'envoi (réglages, réseau avant la liaison, compte introuvable…).
+    parti: bool = False
+
+
+def mot_de_passe_transmissible(mot_de_passe):
+    """Faux pour un mot de passe vide, fait seulement d'espaces ou contenant le caractère nul : jamais envoyé à
+    l'annuaire (ni comparé en base)."""
+    return isinstance(mot_de_passe, str) and bool(mot_de_passe.strip()) and "\x00" not in mot_de_passe
+
+
+def duree_max_echange():
+    """Durée la plus longue d'une vérification de mot de passe (secondes) : sur chaque serveur, au plus cinq attentes
+    de DELAI (ouverture et liaison du compte de service, recherche, ouverture et liaison de l'agent)."""
+    return max(len(adresses()), 1) * 5 * DELAI
 
 
 def adresses():
@@ -261,24 +281,28 @@ def _serveur(uri):
     )
 
 
-def _lier(connexion):
-    """Liaison (bind) d'une connexion de _connexion. En StartTLS, la liaison passe d'abord en chiffré (certificat et
-    nom du serveur vérifiés) : si l'annuaire refuse ou si le certificat n'est pas reconnu, exception (comme un
-    serveur injoignable) et ni nom ni mot de passe ne sont envoyés. Jamais de repli en clair."""
-    if _choix_chiffrement() == STARTTLS:
+def _lier(connexion, avant_envoi=None):
+    """Liaison (bind) d'une connexion de _connexion. La connexion est d'abord ouverte (en LDAPS, poignée de main TLS
+    comprise) ; en StartTLS, elle passe ensuite en chiffré (certificat et nom du serveur vérifiés) : si l'annuaire
+    refuse ou si le certificat n'est pas reconnu, exception (comme un serveur injoignable) et ni nom ni mot de passe ne
+    sont envoyés. Jamais de repli en clair. `avant_envoi()` est appelé juste avant l'envoi du nom et du mot de passe :
+    une exception avant cet appel est certainement antérieure à l'envoi."""
+    try:
+        connexion.open(read_server_info=False)
+        if _choix_chiffrement() == STARTTLS and (
+                not connexion.start_tls(read_server_info=False) or not connexion.tls_started):
+            raise ConnectionError("StartTLS refusé par l'annuaire")
+        # bind() rouvrirait une connexion fermée (en StartTLS : en clair) : jamais sans connexion établie ici.
+        if connexion.closed:
+            raise ConnectionError("connexion à l'annuaire fermée avant la liaison")
+    except Exception:
         try:
-            connexion.open(read_server_info=False)
-            if not connexion.start_tls(read_server_info=False) or not connexion.tls_started:
-                raise ConnectionError("StartTLS refusé par l'annuaire")
-            # bind() rouvrirait en clair une connexion fermée : jamais sans chiffrement établi.
-            if connexion.closed:
-                raise ConnectionError("connexion à l'annuaire fermée après StartTLS")
-        except Exception:
-            try:
-                connexion.unbind()
-            except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
-                pass
-            raise
+            connexion.unbind()
+        except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
+            pass
+        raise
+    if avant_envoi is not None:
+        avant_envoi()
     return connexion.bind()
 
 
@@ -399,11 +423,18 @@ def rechercher(login):
 
 @sensitive_variables("mot_de_passe")
 def authentifier(login, mot_de_passe, identifiant_attendu):
-    """Vérifie le mot de passe d'annuaire d'un agent rattaché (identifiant épinglé `identifiant_attendu`)."""
-    if not mot_de_passe:
-        return Resultat(MAUVAIS_MOT_DE_PASSE)  # jamais de liaison anonyme
+    """Vérifie le mot de passe d'annuaire d'un agent rattaché (identifiant épinglé `identifiant_attendu`).
+
+    Le mot de passe part au plus une fois : une fois la liaison de l'agent commencée, une coupure, un délai dépassé ou
+    toute réponse inattendue donne INDISPONIBLE avec `parti` vrai, sans essai sur le serveur de secours."""
+    if not mot_de_passe_transmissible(mot_de_passe):
+        return Resultat(MAUVAIS_MOT_DE_PASSE)  # jamais de liaison anonyme ; rien n'est parti
     if not est_active():
         return Resultat(MAL_CONFIGURE)
+    envoi = {"parti": False}
+
+    def avant_envoi():
+        envoi["parti"] = True
 
     @sensitive_variables("mot_de_passe")
     def sur(serveur):
@@ -414,17 +445,27 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         if not identifiant_attendu or trouve.identifiant != identifiant_attendu.strip("{}").lower():
             return Resultat(IDENTITE_DIFFERENTE)
         agent = _connexion(serveur, dn, mot_de_passe)
-        if _lier(agent):
-            agent.unbind()
-            return Resultat(OK, trouve.identifiant, trouve.nom)
+        try:
+            lie = _lier(agent, avant_envoi)
+        except Exception:  # noqa: BLE001
+            if envoi["parti"]:
+                # Coupure pendant la vérification : réponse définitive, jamais de nouvel envoi au serveur de secours.
+                return Resultat(INDISPONIBLE, parti=True)
+            raise  # avant l'envoi (réseau, certificat, StartTLS) : serveur suivant
+        if lie:
+            try:
+                agent.unbind()
+            except Exception:  # noqa: BLE001, S110 — fermeture : le mot de passe est déjà accepté
+                pass
+            return Resultat(OK, trouve.identifiant, trouve.nom, parti=True)
         if (agent.result or {}).get("result") == 49:
-            return Resultat(MAUVAIS_MOT_DE_PASSE)
-        return Resultat(INDISPONIBLE)
+            return Resultat(MAUVAIS_MOT_DE_PASSE, parti=True)
+        return Resultat(INDISPONIBLE, parti=True)
 
     try:
         return _sur_le_premier_qui_repond(sur)
     except Exception:  # noqa: BLE001
-        return Resultat(INDISPONIBLE)
+        return Resultat(INDISPONIBLE, parti=envoi["parti"])
 
 
 # --- Diagnostic -----------------------------------------------------------------------------------------------

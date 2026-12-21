@@ -40,7 +40,7 @@
     {% if securite.publie %}<p class="small"><a href="{% url 'security_txt' %}" target="_blank" rel="noopener">{% ic 'shield' %}Voir le fichier publié</a></p>{% endif %}</div>
   {% if form.domaines_autorises %}<div class="card pad-lg mb20"><h2 class="h2">Liens dans les e-mails et les pages publiques</h2>
     {% include "core/_champ.html" with champ=form.domaines_autorises %}</div>{% endif %}
-  {% if est_administrateur %}<p class="small mb20">{% ic 'lock' %}Adresse des alertes de sécurité et réseau de la collectivité (réservés à l’administrateur) : <a href="{% url 'administration:securite' %}">régler la sécurité des connexions</a>.</p>{% endif %}
+  {% if est_administrateur %}<p class="small mb20">{% ic 'lock' %}Adresse des alertes de sécurité, réseau de la collectivité et essais de l’annuaire (réservés à l’administrateur) : <a href="{% url 'administration:securite' %}">régler la sécurité des connexions</a>.</p>{% endif %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

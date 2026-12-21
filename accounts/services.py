@@ -15,14 +15,21 @@ depuis le réseau de la collectivité (plages réglées par l'administrateur) ou
 marquée « sans code » : si ses droits changent, elle est fermée à la requête suivante (LoginRequiredMiddleware).
 
 Verrouillage progressif du compte : tous les 5 échecs consécutifs (mot de passe ou code), suspension de 1, 5,
-15 puis 60 minutes. Compte rattaché à l'annuaire : 3 échecs suffisent pour une suspension de 30 minutes, pour ne
-jamais faire verrouiller le compte de l'agent dans l'annuaire de la collectivité. En plus, limite par adresse IP et
-frein global aux échecs de tout le site (core/security.py).
+15 puis 60 minutes. En plus, limite par adresse IP et frein global aux échecs de tout le site (core/security.py).
+
+Compte rattaché à l'annuaire (contrôles repris de Rendevo, constat COD-02) : ses mots de passe refusés ont leur
+propre compteur (Agent.echecs_annuaire), distinct des codes faux. Au seuil réglé par l'administrateur (« Sécurité des
+connexions », 3 par défaut, au moins 2 de moins que le seuil de verrouillage de l'annuaire), la connexion du compte
+est suspendue 30 minutes, pour ne jamais faire verrouiller le compte Windows de l'agent. Pour qu'aucun mot de passe de
+plus n'atteigne l'annuaire, même avec des essais simultanés ou un arrêt du serveur en plein échange (_essai_annuaire) :
+l'échec est compté AVANT l'envoi, un seul essai à la fois par compte, et une issue inconnue (coupure, délai) reste
+comptée comme un échec ; seul un essai certainement arrêté avant l'envoi est rendu.
 
 Appareil reconnu (AUT-02, accounts/appareils.py) : sur l'appareil où l'agent s'est déjà connecté complètement, ni la
 suspension de son compte, ni la limite par adresse IP, ni le frein global ne s'appliquent ; l'appareil a son propre
-plafond d'essais. Exception : un compte de l'annuaire reste suspendu après 3 échecs, même sur un appareil reconnu,
-pour ne jamais faire verrouiller son compte dans l'annuaire. « Débloquer » (fiche du collègue) lève la suspension.
+plafond d'essais. Exception : un compte de l'annuaire reste suspendu après ses mots de passe refusés, même sur un
+appareil reconnu, pour ne jamais faire verrouiller son compte dans l'annuaire. « Débloquer » (fiche du collègue) lève
+la suspension.
 
 La page de connexion ne dit pas si un compte existe (audit du 21 décembre 2026, AUT-05) : adresse inconnue, compte
 désactivé, compte suspendu, compte qui se connecte avec Microsoft, compte de l'annuaire (annuaire injoignable
@@ -38,6 +45,7 @@ from django.contrib.auth import login
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_variables
 
 from accounts import activation, appareils, codes_secours, directory, totp
 from accounts.mails import avertir_compte
@@ -59,8 +67,9 @@ DUREE_ETAPE = 5 * 60
 
 ECHECS_PAR_PALIER = 5
 PALIERS_MINUTES = (1, 5, 15, 60)
-ECHECS_ANNUAIRE = 3
 SUSPENSION_ANNUAIRE_MINUTES = 30
+# Marge ajoutée à la durée la plus longue d'un échange avec l'annuaire, pour la fin de l'essai en cours.
+MARGE_ESSAI_ANNUAIRE = 5
 
 _HASH_FACTICE = make_password("mot-de-passe-factice-pour-egaliser-les-durees")
 
@@ -94,10 +103,10 @@ def suspendu_pour(request, agent, motif="mot_de_passe"):
 
 
 def noter_echec(agent, request, motif):
-    """Compte un échec (mot de passe ou code) et suspend le compte si besoin. Sur un appareil reconnu, l'essai est déjà
-    compté pour l'appareil : ni le compte (sauf mot de passe de l'annuaire), ni l'adresse IP, ni le frein global."""
-    if appareils.reconnu(request, agent) and not (agent.mode_connexion == ModeConnexion.LDAP
-                                                  and motif == "mot_de_passe"):
+    """Compte un échec (mot de passe local ou code) et suspend le compte si besoin. Sur un appareil reconnu, l'essai est
+    déjà compté pour l'appareil : ni le compte, ni l'adresse IP, ni le frein global. Les mots de passe de l'annuaire
+    sont comptés à part (_essai_annuaire)."""
+    if appareils.reconnu(request, agent):
         appareils.noter_echec(request, agent)
         journal.noter(None, C.CONNEXION, "connexion_echec", f"Échec de connexion ({motif}, appareil reconnu)",
                       cible_agent=agent, details={"ip": request.client_ip})
@@ -105,10 +114,7 @@ def noter_echec(agent, request, motif):
     with transaction.atomic():
         agent = Agent.objects.select_for_update().get(pk=agent.pk)
         agent.echecs_connexion += 1
-        if agent.mode_connexion == ModeConnexion.LDAP and motif == "mot_de_passe":
-            if agent.echecs_connexion % ECHECS_ANNUAIRE == 0:
-                agent.verrouille_jusqua = timeutils.now() + dt.timedelta(minutes=SUSPENSION_ANNUAIRE_MINUTES)
-        elif agent.echecs_connexion % ECHECS_PAR_PALIER == 0:
+        if agent.echecs_connexion % ECHECS_PAR_PALIER == 0:
             palier = min(agent.echecs_connexion // ECHECS_PAR_PALIER, len(PALIERS_MINUTES)) - 1
             agent.verrouille_jusqua = timeutils.now() + dt.timedelta(minutes=PALIERS_MINUTES[palier])
         agent.save(update_fields=["echecs_connexion", "verrouille_jusqua"])
@@ -129,6 +135,10 @@ def _refus_sans_compte(request, mot_de_passe, compter_ip=True):
 def verifier_mot_de_passe(request, email, mot_de_passe):
     """(issue, agent). L'agent n'est renvoyé qu'en cas de succès. Issue REFUSE pour tout refus, quel que soit le compte
     (AUT-05) ; ANNUAIRE_INDISPONIBLE seulement quand l'annuaire ne répond pas."""
+    if not directory.mot_de_passe_transmissible(mot_de_passe):
+        # Vide, fait seulement d'espaces ou contenant le caractère nul : refusé avant tout échange avec l'annuaire ou
+        # la base, avec la même réponse et le même travail que tout autre refus.
+        return _refus_sans_compte(request, "")
     agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
     if agent is None or agent.mode_connexion == ModeConnexion.OIDC:
         return _refus_sans_compte(request, mot_de_passe)
@@ -136,24 +146,106 @@ def verifier_mot_de_passe(request, email, mot_de_passe):
         # Appareil reconnu pour ce compte : l'essai y est déjà compté pour l'appareil (AUT-02).
         return _refus_sans_compte(request, mot_de_passe, compter_ip=not appareils.reconnu(request, agent))
     if agent.mode_connexion == ModeConnexion.LDAP:
-        resultat = directory.authentifier(agent.email, mot_de_passe, agent.identifiant_externe)
-        if resultat.statut == directory.OK:
-            return OK, agent
-        # Refus d'un compte de l'annuaire : même travail que tout autre refus (empreinte vérifiée, essai compté pour
-        # l'adresse IP), y compris quand l'annuaire ne répond pas ou que sa connexion est fermée (AUT-05).
-        check_password(mot_de_passe or "", _HASH_FACTICE)
-        if resultat.statut in (directory.INDISPONIBLE, directory.MAL_CONFIGURE):
-            journal.noter(None, C.CONNEXION, "annuaire_indisponible", f"Annuaire : {resultat.statut}",
-                          cible_agent=agent)
-            if not appareils.reconnu(request, agent):
-                noter_echec_ip(reseau_de(request.client_ip))
-            return ANNUAIRE_INDISPONIBLE, None
-        noter_echec(agent, request, "mot_de_passe")
-        return REFUSE, None
+        return _verifier_annuaire(request, agent, mot_de_passe)
     if agent.check_password(mot_de_passe or ""):
         return OK, agent
     noter_echec(agent, request, "mot_de_passe")
     return REFUSE, None
+
+
+# --- Mot de passe de l'annuaire --------------------------------------------------------------------------------
+
+
+def essais_annuaire_max():
+    """Mots de passe d'annuaire refusés avant suspension (« Sécurité des connexions », 3 par défaut)."""
+    from core.models import Parametres
+
+    return max(1, Parametres.charger().annuaire_essais_max or 1)
+
+
+def _verifier_annuaire(request, agent, mot_de_passe):
+    """Mot de passe d'un compte de l'annuaire. Tout refus fait le même travail que les autres (empreinte vérifiée,
+    essai compté pour l'adresse IP), y compris quand l'annuaire ne répond pas ou que sa connexion est fermée
+    (AUT-05)."""
+    resultat = _essai_annuaire(agent, mot_de_passe)
+    if resultat.statut == directory.OK:
+        return OK, agent
+    check_password(mot_de_passe or "", _HASH_FACTICE)
+    if not appareils.reconnu(request, agent):
+        noter_echec_ip(reseau_de(request.client_ip))
+    if resultat.statut in (directory.INDISPONIBLE, directory.MAL_CONFIGURE):
+        journal.noter(None, C.CONNEXION, "annuaire_indisponible", f"Annuaire : {resultat.statut}", cible_agent=agent)
+        return ANNUAIRE_INDISPONIBLE, None
+    if resultat.parti or resultat.statut != directory.MAUVAIS_MOT_DE_PASSE:
+        journal.noter(None, C.CONNEXION, "connexion_echec", "Échec de connexion (mot de passe de l'annuaire)",
+                      cible_agent=agent, details={"ip": request.client_ip})
+    return REFUSE, None
+
+
+@sensitive_variables("mot_de_passe")
+def _essai_annuaire(agent, mot_de_passe):
+    """Envoie le mot de passe à l'annuaire au plus une fois, dans la limite des essais du compte. Renvoie un
+    directory.Resultat (statut MAUVAIS_MOT_DE_PASSE, sans envoi, si l'essai n'est pas permis maintenant).
+
+    Deux transactions courtes encadrent l'échange, pour qu'aucune requête n'attende un verrou pendant le réseau :
+    1. compte relu sous verrou : refus sans envoi si un autre essai est en cours ou si le compte est suspendu ; sinon
+       l'échec est compté D'AVANCE et la fin de l'essai en cours est posée (un seul essai à la fois). Si ce mot de
+       passe atteint le seuil, la suspension est posée d'avance : un arrêt du serveur pendant l'échange ne peut pas
+       la faire perdre ;
+    2. directory.authentifier, hors transaction ;
+    3. compte relu sous verrou : mot de passe accepté = compteur remis à zéro ; mot de passe parti sans être accepté
+       (refus, coupure, délai : issue inconnue) = échec gardé, et la suspension posée d'avance aussi ; essai arrêté
+       avant l'envoi = échec rendu. La fin de l'essai en cours est levée, et la suspension posée d'avance si elle
+       n'a plus lieu d'être (jamais une suspension plus longue)."""
+    seuil = essais_annuaire_max()
+    with transaction.atomic():
+        frais = Agent.objects.select_for_update().get(pk=agent.pk)
+        maintenant = timeutils.now()
+        identifiant = frais.identifiant_externe
+        occupe = frais.annuaire_essai_jusqua is not None and frais.annuaire_essai_jusqua > maintenant
+        if (frais.mode_connexion != ModeConnexion.LDAP or not frais.is_active or occupe
+                or (frais.verrouille_jusqua is not None and frais.verrouille_jusqua > maintenant)):
+            return directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE)
+        frais.echecs_annuaire += 1
+        suspension = None
+        if frais.echecs_annuaire % seuil == 0:
+            suspension = maintenant + dt.timedelta(minutes=SUSPENSION_ANNUAIRE_MINUTES)
+            frais.verrouille_jusqua = suspension
+        fin_essai = maintenant + dt.timedelta(seconds=directory.duree_max_echange() + MARGE_ESSAI_ANNUAIRE)
+        frais.annuaire_essai_jusqua = fin_essai
+        frais.save(update_fields=["echecs_annuaire", "verrouille_jusqua", "annuaire_essai_jusqua"])
+    try:
+        resultat = directory.authentifier(frais.email, mot_de_passe, identifiant)
+    except Exception:  # noqa: BLE001 — ne devrait pas arriver : issue inconnue, l'échec reste compté
+        resultat = directory.Resultat(directory.INDISPONIBLE, parti=True)
+    with transaction.atomic():
+        frais = Agent.objects.select_for_update().get(pk=agent.pk)
+        champs = []
+        meme_compte = frais.mode_connexion == ModeConnexion.LDAP and frais.identifiant_externe == identifiant
+        if meme_compte:
+            garder_suspension = False
+            if resultat.statut == directory.OK:
+                frais.echecs_annuaire = 0
+            elif resultat.parti:
+                garder_suspension = suspension is not None
+            else:
+                frais.echecs_annuaire = max(frais.echecs_annuaire - 1, 0)
+            champs.append("echecs_annuaire")
+            if garder_suspension and (frais.verrouille_jusqua is None or frais.verrouille_jusqua < suspension):
+                frais.verrouille_jusqua = suspension  # levée par un administrateur pendant l'échange : reposée
+                champs.append("verrouille_jusqua")
+            elif suspension is not None and not garder_suspension and frais.verrouille_jusqua == suspension:
+                frais.verrouille_jusqua = None
+                champs.append("verrouille_jusqua")
+        if frais.annuaire_essai_jusqua == fin_essai:
+            frais.annuaire_essai_jusqua = None
+            champs.append("annuaire_essai_jusqua")
+        if champs:
+            frais.save(update_fields=champs)
+    if not meme_compte or not frais.is_active:
+        # Compte désactivé, basculé ou relié à une autre entrée pendant l'échange : refus, quelle que soit la réponse.
+        return directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, parti=resultat.parti)
+    return resultat
 
 
 def connexion_sans_code_permise(request, agent):
@@ -262,7 +354,14 @@ def reinitialiser_double_authentification(agent, par=None):
 
 
 def debloquer(agent, par=None):
-    """Lève la suspension du compte (essais faux tapés, peut-être, par quelqu'un d'autre)."""
-    Agent.objects.filter(pk=agent.pk).update(echecs_connexion=0, verrouille_jusqua=None)
+    """Lève la suspension du compte (essais faux tapés, peut-être, par quelqu'un d'autre). Compte de l'annuaire : son
+    compteur n'est ramené qu'à un essai de la suspension, car le compteur de l'annuaire lui-même n'est pas remis à
+    zéro et de nouveaux essais pourraient y verrouiller le compte Windows ; un essai en cours se termine seul."""
+    with transaction.atomic():
+        frais = Agent.objects.select_for_update().get(pk=agent.pk)
+        frais.echecs_connexion = 0
+        frais.verrouille_jusqua = None
+        frais.echecs_annuaire = min(frais.echecs_annuaire, essais_annuaire_max() - 1)
+        frais.save(update_fields=["echecs_connexion", "verrouille_jusqua", "echecs_annuaire"])
     journal.noter(par, C.COMPTE, "compte_debloque", "Compte débloqué (essais de connexion remis à zéro)",
                   cible_agent=agent)

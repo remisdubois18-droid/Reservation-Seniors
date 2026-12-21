@@ -1,5 +1,6 @@
 """« Sécurité des connexions » : réglages de l'administrateur seul (adresse des alertes d'essais en série, plages
-d'adresses du réseau de la collectivité), et état du frein global aux échecs de connexion (core/security.py)."""
+d'adresses du réseau de la collectivité, mots de passe faux permis avant suspension d'un compte de l'annuaire), et état
+du frein global aux échecs de connexion (core/security.py)."""
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -21,7 +22,7 @@ def securite(request):
     if request.method == "POST" and form.is_valid():
         changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
         form.save(commit=False)
-        instance.save(update_fields=[*SecuriteConnexionsForm.Meta.fields, "modifie_le"])
+        instance.save(update_fields=[*form.fields, "modifie_le"])
         if changes:
             journal.noter(request, C.PARAMETRES, "securite_connexions_modifiee", "Sécurité des connexions modifiée",
                           details=changes)

@@ -641,9 +641,15 @@ class SecuriteConnexionsForm(forms.ModelForm):
 
     class Meta:
         model = Parametres
-        fields = ["alerte_securite_email", "reseau_collectivite"]
-        widgets = {"reseau_collectivite": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"})}
+        fields = ["alerte_securite_email", "reseau_collectivite", "annuaire_essais_max"]
+        widgets = {"reseau_collectivite": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"}),
+                   "annuaire_essais_max": forms.NumberInput(attrs={"min": 1, "max": 5})}
         help_texts = {
+            "annuaire_essais_max": (
+                "De 1 à 5. Après ce nombre de mots de passe refusés par l’annuaire, la connexion du compte est "
+                "suspendue 30 minutes. Choisissez au moins 2 de moins que le seuil de verrouillage de l’annuaire "
+                "(à demander à la DSI) : par exemple 3 si l’annuaire verrouille le compte Windows au 5e essai faux."
+            ),
             "alerte_securite_email": (
                 "Reçoit l’alerte quand beaucoup d’essais de connexion échouent (essais de mots de passe en série). "
                 "Vide : tous les administrateurs la reçoivent."
@@ -654,6 +660,13 @@ class SecuriteConnexionsForm(forms.ModelForm):
                 "ces adresses ou depuis une tablette reconnue. Vide : seule la tablette reconnue le permet."
             ),
         }
+
+    def __init__(self, *args, **kwargs):
+        from accounts import directory
+
+        super().__init__(*args, **kwargs)
+        if not directory.adresses():
+            del self.fields["annuaire_essais_max"]  # pas d'annuaire : rien à régler
 
     def clean_reseau_collectivite(self):
         from core.security import lire_plages

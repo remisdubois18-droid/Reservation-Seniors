@@ -152,6 +152,10 @@ class Agent(AbstractBaseUser, Droits):
     totp_dernier_pas = models.BigIntegerField(default=0, editable=False)
     echecs_connexion = models.PositiveIntegerField(default=0, editable=False)
     verrouille_jusqua = models.DateTimeField(null=True, blank=True, editable=False)
+    # Compte de l'annuaire (audit du 21 décembre 2026, COD-02) : mots de passe refusés par l'annuaire, comptés à part
+    # des codes faux et AVANT l'envoi (accounts/services.py) ; et fin de l'essai en cours (un seul à la fois).
+    echecs_annuaire = models.PositiveIntegerField(default=0, db_default=0, editable=False)
+    annuaire_essai_jusqua = models.DateTimeField(null=True, blank=True, editable=False)
     mot_de_passe_change_le = models.DateTimeField(null=True, blank=True, editable=False)
     # Numéro de version des sessions (DRO-04) : augmenté par core.services.sessions.fermer_toutes_les_sessions
     # (désactivation, réinitialisation, changement d'e-mail, de mode ou perte de droits, « Fermer toutes les
@@ -251,13 +255,15 @@ class CodeSecours(models.Model):
 
 class TentativeConnexion(models.Model):
     """Essais par adresse IP, pour les limiter : échecs de connexion des agents (en plus du verrouillage du compte),
-    liens d'annulation ou de pointage faux, demandes « mot de passe oublié » (toutes), comptés séparément."""
+    liens d'annulation ou de pointage faux, demandes « mot de passe oublié » (toutes), départs et retours de la
+    connexion Microsoft (tous), comptés séparément."""
 
     class Objet(models.TextChoices):
         CONNEXION = "connexion", "Connexion"
         ANNULATION = "annulation", "Lien d'annulation"
         POINTAGE = "pointage", "Lien de pointage"
         MOT_DE_PASSE = "mot_de_passe", "Mot de passe oublié"
+        MICROSOFT = "microsoft", "Connexion Microsoft"
 
     ip = models.GenericIPAddressField()
     objet = models.CharField(max_length=12, choices=Objet.choices, default=Objet.CONNEXION)

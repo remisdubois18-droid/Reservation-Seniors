@@ -247,6 +247,12 @@ class Parametres(models.Model):
         "adresse qui reçoit les alertes de sécurité", blank=True, default="", db_default="")
     reseau_collectivite = models.TextField(
         "plages d’adresses du réseau de la collectivité", blank=True, default="", db_default="", max_length=2000)
+    # Mots de passe d'annuaire refusés avant de suspendre la connexion du compte (accounts/services.py) : au moins 2 de
+    # moins que le seuil de verrouillage de l'annuaire réglé par la DSI, pour ne jamais faire verrouiller le compte
+    # Windows de l'agent.
+    annuaire_essais_max = models.PositiveSmallIntegerField(
+        "mots de passe faux avant suspension (annuaire)", default=3, db_default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(5)])
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)

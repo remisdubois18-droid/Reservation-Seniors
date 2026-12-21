@@ -34,6 +34,7 @@ from core.models import Agent, ModeConnexion, TentativeConnexion
 from core.permissions import double_authentification_exigee
 from core.security import (
     DEMANDES_MOT_DE_PASSE_PAR_IP,
+    ESSAIS_MICROSOFT_PAR_IP,
     dans_reseau_collectivite,
     essai_permis,
     ip_bloquee,
@@ -46,6 +47,7 @@ EMETTEUR = "Activités Seniors"
 SESSION_OIDC = "oidc_tentative"
 CONTEXTE_SECRET = b"session.totp_en_activation"
 MOT_DE_PASSE = TentativeConnexion.Objet.MOT_DE_PASSE
+MICROSOFT = TentativeConnexion.Objet.MICROSOFT
 
 MESSAGES = {
     # Pages où l'agent est déjà identifié (code, changement de mot de passe) : jamais sur la page de connexion.
@@ -294,9 +296,25 @@ def choisir_mot_de_passe(request, uid, jeton):
 # --- Compte Microsoft (OpenID Connect) ----------------------------------------------------------
 
 
+def _microsoft_trop_d_essais(request):
+    """Limite par adresse IP du départ et du retour Microsoft (contrôle repris de Rendevo, COD-02) : chaque passage
+    compte ; au-delà, refus sans aucun échange avec Microsoft. Le réseau de la collectivité n'est pas limité."""
+    if dans_reseau_collectivite(request.client_ip):
+        return None
+    ip = reseau_de(request.client_ip)
+    if ip_bloquee(ip, MICROSOFT, ESSAIS_MICROSOFT_PAR_IP):
+        return render(request, "accounts/connexion.html",
+                      _contexte_connexion(form=ConnexionForm(), erreur=TROP_D_ESSAIS_IP), status=429)
+    noter_echec_ip(ip, MICROSOFT)
+    return None
+
+
 def oidc_depart(request):
     if not oidc.est_active():
         raise Http404
+    refus = _microsoft_trop_d_essais(request)
+    if refus is not None:
+        return refus
     tentative = oidc.nouvelle_tentative()
     adresse = oidc.adresse_autorisation(tentative)
     if adresse is None:
@@ -314,6 +332,9 @@ def oidc_retour(request):
         raise Http404
     # La tentative ne sert qu'une fois : retirée de la session avant toute vérification.
     tentative = request.session.pop(SESSION_OIDC, None)
+    refus = _microsoft_trop_d_essais(request)
+    if refus is not None:
+        return refus  # sans note au journal : des rejeux en série ne doivent pas le remplir
     erreur = "La connexion avec le compte Microsoft n’a pas abouti. Réessayez."
     if "iss" in request.GET and request.GET["iss"] != oidc.emetteur_configure():
         # RFC 9207 : si le fournisseur indique son identité dans le retour, ce doit être la sienne.
