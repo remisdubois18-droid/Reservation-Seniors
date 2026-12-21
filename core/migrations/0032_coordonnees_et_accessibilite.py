@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0030_effacer_motifs_seances_anonymisees"),
+        ("core", "0031_emails_agents"),
     ]
 
     operations = [
