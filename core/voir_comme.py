@@ -404,7 +404,10 @@ class VoirCommeMiddleware:
             "nom": nom_cible, "profil": nom_profil, "libelle": libelle(nom_cible, nom_profil),
             "type": etat["type"], "agent_reel": agent_reel,
         }
-        if request.method not in METHODES_SURES or page_refusee(request):
+        # Une recherche dans une liste de personnes part en POST (le texte ne doit pas être dans l'adresse) : elle ne
+        # modifie rien (les écritures restent de toute façon refusées plus bas).
+        recherche = request.method == "POST" and "chercher" in request.POST
+        if (request.method not in METHODES_SURES and not recherche) or page_refusee(request):
             return page_lecture_seule(request)
 
         jeton = journal.VOIR_COMME.set({"agent_reel": agent_reel, "libelle": request.voir_comme["libelle"]})

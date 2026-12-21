@@ -96,13 +96,24 @@ class Renouvellement(TestAvecHeure):
         self.assertContains(recap, "<b>53</b>")
         self.assertContains(recap, "Toutes les pages sont concernées : 53 fiches")
         self.assertEqual(Adhesion.objects.filter(annee=2027).count(), 0)  # rien tant que ce n'est pas confirmé
-        self.client.post("/participants/renouvellement/", {"tout_filtre": "1", "confirme": "1"})
+        self.client.post("/participants/renouvellement/", {"tout_filtre": "1", "confirme": "1", "nombre_attendu": "53"})
         self.assertEqual(Adhesion.objects.filter(annee=2027).count(), 53)
+
+    def test_des05_confirmation_refusee_si_le_chiffre_a_change(self):
+        for n in range(3):
+            creer_participant(nom=f"Nom{n}")
+        recap = self.client.post("/participants/renouvellement/", {"tout_filtre": "1"})
+        self.assertContains(recap, 'name="nombre_attendu" value="3"')
+        creer_participant(nom="Arrivee", prenom="Tardive")
+        reponse = self.client.post("/participants/renouvellement/",
+                                   {"tout_filtre": "1", "confirme": "1", "nombre_attendu": "3"})
+        self.assertContains(reponse, 'name="nombre_attendu" value="4"')
+        self.assertEqual(Adhesion.objects.filter(annee=2027).count(), 0)
 
     def test_des05_tout_cocher_ignore_si_le_renouvellement_est_ferme(self):
         self.regler_heure(2026, 6, 1)
         creer_participant(nom="Martin")
-        self.client.post("/participants/renouvellement/", {"tout_filtre": "1", "confirme": "1"})
+        self.client.post("/participants/renouvellement/", {"tout_filtre": "1", "confirme": "1", "nombre_attendu": "53"})
         self.assertEqual(Adhesion.objects.filter(annee=2027).count(), 0)
 
 

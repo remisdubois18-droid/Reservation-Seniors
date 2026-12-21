@@ -474,6 +474,11 @@ def preparer_renouvellement(request):
         a_renouveler = [p for p in personnes if str(p.uuid) in coches and p.adh_suivante is None]
         a_annuler = [p for p in personnes if str(p.uuid) not in coches and p.adh_suivante is not None]
         sans_formule = [p for p in a_renouveler if p.adh_actuelle is None or not p.adh_actuelle.formules.all()]
+        attendu = request.POST.get("nombre_attendu", "")
+        if request.POST.get("confirme") == "1" and tout_filtre and attendu != str(len(a_renouveler)):
+            # La liste a changé depuis le récapitulatif : on le montre de nouveau avec le nouveau chiffre.
+            request.POST = request.POST.copy()
+            request.POST["confirme"] = ""
         if request.POST.get("confirme") == "1":
             for p in a_renouveler:
                 if p not in sans_formule:
@@ -493,6 +498,7 @@ def preparer_renouvellement(request):
             "coches": coches, "suivante": suivante, "affiches": [str(p.uuid) for p in personnes],
             "page_retour": request.POST.get("page", "") if request.POST.get("page", "").isdigit() else "",
             "tout_filtre": tout_filtre, "vue": vue, "annee_actuelle": annee,
+            "nb_a_faire": len(a_renouveler) - len(sans_formule),
         })
     texte = texte_cherche(request) if "chercher" in request.POST else ""
     if len(texte) >= LONGUEUR_MIN:

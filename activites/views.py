@@ -386,7 +386,7 @@ def inscrire_recherche(request, uuid):
             adhesions__statut__in=[Adhesion.Statut.ACTIVE, Adhesion.Statut.RENOUVELEE],
         )
         .distinct()
-        .order_by("nom", "prenom")
+        .order_by("nom", "prenom", "pk")
     )
     liste = recherche.montrer(request, participants)
     return render(

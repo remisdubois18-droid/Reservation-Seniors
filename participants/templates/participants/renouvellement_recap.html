@@ -5,13 +5,13 @@
 <div class="done">
   <div class="done-ico a">{% ic 'refresh' %}</div>
   <h1>Enregistrer ces changements ?</h1>
-  <div class="bign"><div class="g"><b>{{ a_renouveler|length }}</b><span>à renouveler pour {{ suivante }}</span></div><div class="r"><b>{{ a_annuler|length }}</b><span>renouvellement(s) annulé(s)</span></div></div>
+  <div class="bign"><div class="g"><b>{{ nb_a_faire }}</b><span>à renouveler pour {{ suivante }}</span></div><div class="r"><b>{{ a_annuler|length }}</b><span>renouvellement(s) annulé(s)</span></div></div>
 </div>
 {% if tout_filtre %}<p class="lead mt20" role="status">Toutes les pages sont concernées : {{ a_renouveler|length }} {{ a_renouveler|length|pluriel:"fiche,fiches" }}{% if sans_formule %}, dont {{ sans_formule|length }} sans formule en {{ annee_actuelle }} (à faire depuis la fiche){% endif %}.</p>{% endif %}
 {% if a_renouveler and not tout_filtre %}<h2 class="h2 mt24">Renouvelées pour {{ suivante }}</h2><div class="card pad"><div class="recap-liste">{% for p in a_renouveler %}<div class="ligne">{% ic 'check' %}<span class="grow">{{ p|nom_liste }}</span>{% if p in sans_formule %}<span class="pill pill-red">Sans formule : à faire depuis la fiche</span>{% endif %}</div>{% endfor %}</div></div>{% endif %}
 {% if a_annuler %}<h2 class="h2 mt24">Renouvellement annulé</h2><div class="card pad"><div class="recap-liste">{% for p in a_annuler %}<div class="ligne">{% ic 'x' %}<span class="grow">{{ p|nom_liste }}</span></div>{% endfor %}</div></div>{% endif %}
 <form method="post" class="form-foot">{% csrf_token %}
-  {% if tout_filtre %}<input type="hidden" name="tout_filtre" value="1">{% endif %}{% if vue %}<input type="hidden" name="vue" value="a_faire">{% endif %}
+  {% if tout_filtre %}<input type="hidden" name="tout_filtre" value="1"><input type="hidden" name="nombre_attendu" value="{{ a_renouveler|length }}">{% endif %}{% if vue %}<input type="hidden" name="vue" value="a_faire">{% endif %}
   {% if not tout_filtre %}{% for u in coches %}<input type="hidden" name="renouveler" value="{{ u }}">{% endfor %}
   {% for u in affiches %}<input type="hidden" name="affiches" value="{{ u }}">{% endfor %}{% endif %}
   {% if page_retour %}<input type="hidden" name="page" value="{{ page_retour }}">{% endif %}
