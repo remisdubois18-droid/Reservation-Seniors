@@ -6,7 +6,9 @@
 <h1 class="mb20">Régler les paramètres</h1>
 <form method="post" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
-  <div class="card pad-lg mb20"><h2 class="h2">Le service</h2>{% include "core/_champ.html" with champ=form.nom_service %}{% include "core/_champ.html" with champ=form.adresse_service %}</div>
+  <div class="card pad-lg mb20"><h2 class="h2">Le service</h2>{% include "core/_champ.html" with champ=form.nom_service %}{% include "core/_champ.html" with champ=form.adresse_service %}
+    <h3 class="h3 mt20">En cas de panne ou de faille de sécurité</h3>
+    {% include "core/_champ.html" with champ=form.contact_technique %}{% include "core/_champ.html" with champ=form.suppleant_technique %}</div>
   <div class="card pad-lg mb20"><h2 class="h2">Retraits et absences</h2>
     {% include "core/_champ.html" with champ=form.delai_retrait_heures %}{% include "core/_champ.html" with champ=form.seuil_absences %}
     {% include "core/_choix.html" with champ=form.periode_absences %}{% include "core/_champ.html" with champ=form.a_confirmer_reserve_place %}</div>

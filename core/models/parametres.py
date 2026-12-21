@@ -60,6 +60,10 @@ class Parametres(models.Model):
         "période de calcul des absences", max_length=12, choices=Periode.choices, default=Periode.ANNEE_CIVILE
     )
     adresse_service = models.EmailField("adresse générique du service (copie des e-mails)", blank=True)
+    contact_technique = models.CharField("contact technique", max_length=200, blank=True, db_default="")
+    suppleant_technique = models.CharField(
+        "suppléant du contact technique", max_length=200, blank=True, db_default=""
+    )
     creation_rapide_pointage = models.BooleanField(
         "création rapide d'une fiche depuis le pointage", default=False
     )

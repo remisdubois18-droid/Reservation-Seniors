@@ -198,7 +198,8 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
+            "nom_service", "adresse_service", "contact_technique", "suppleant_technique", "delai_retrait_heures",
+            "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
             "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
@@ -208,6 +209,11 @@ class ParametresForm(forms.ModelForm):
         widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
                    "mention_information": forms.Textarea(attrs={"rows": 16})}
         help_texts = {
+            "contact_technique": (
+                "La personne à appeler quand l’application ne marche plus ou qu’une mise à jour de sécurité est "
+                "urgente (nom, téléphone, adresse e-mail)."
+            ),
+            "suppleant_technique": "La personne qui la remplace en son absence (nom, téléphone, adresse e-mail).",
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
