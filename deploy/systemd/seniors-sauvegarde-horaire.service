@@ -8,6 +8,8 @@ Documentation=file:///opt/seniors/current/docs/exploitation/sauvegarde-restaurat
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/seniors/seniors.env
+# Échec : alerte de panne (journal du système et e-mail aux adresses réglées), comme la copie de la nuit.
+OnFailure=seniors-alerte@%N.service
 
 [Service]
 Type=oneshot

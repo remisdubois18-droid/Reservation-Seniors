@@ -209,9 +209,12 @@ class Branchements(SimpleTestCase):
 
     def test_exp01_controle_installe_et_documente(self):
         commande = "/usr/local/bin/seniors-controle-supervision"
-        for script in ("deploy/install.sh", "deploy/upgrade.sh"):
-            self.assertIn(f'"$SOURCE/scripts/controle-supervision.sh" {commande}',
-                          (RACINE / script).read_text(encoding="utf-8"))
+        self.assertIn(f'"$SOURCE/scripts/controle-supervision.sh" {commande}',
+                      (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8"))
+        # Mise à jour et retour arrière : commandes de la version mise en service (scripts/lib/commun.sh).
+        self.assertIn('installer_unites_et_commandes "$SOURCE"', (RACINE / "deploy" / "upgrade.sh").read_text(encoding="utf-8"))
+        self.assertIn('"$dossier/scripts/controle-supervision.sh" "$commandes/seniors-controle-supervision"',
+                      (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8"))
         self.assertIn(commande, (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
         doc = (RACINE / "docs" / "exploitation" / "supervision.md").read_text(encoding="utf-8")
         for attendu in ("seniors-controle-supervision", "/sante", "etat-supervision.txt", "seniors-alerte@",

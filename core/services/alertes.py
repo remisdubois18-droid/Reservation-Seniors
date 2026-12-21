@@ -59,6 +59,13 @@ UNITES = {
         "La copie de sécurité de la base (pg_dump) n’a pas été faite cette nuit.",
         "journalctl -u seniors-sauvegarde -n 50 --no-pager, puis systemctl start seniors-sauvegarde",
     ),
+    "seniors-sauvegarde-horaire": (
+        "la copie de la journée a échoué",
+        "La copie de sécurité de la base faite toutes les heures pendant la journée (réglée par "
+        "deploy/regler-sauvegarde.sh) n’a pas été faite ; la copie de la nuit n’est pas touchée.",
+        "journalctl -u seniors-sauvegarde-horaire -n 50 --no-pager (« Place insuffisante » : libérer de la place), "
+        "puis systemctl start seniors-sauvegarde-horaire",
+    ),
     "etat": (
         "le contrôle de la nuit a trouvé un problème",
         "Le contrôle fait chaque nuit sur le serveur a trouvé :",

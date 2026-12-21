@@ -50,8 +50,10 @@ class UnitesSystemd(TestAvecHeure):
         self.assertIn("User=seniors", service)
         self.assertIn("StateDirectory=seniors-alertes", service)
         # Installée par le même « install …/*.service » que les autres unités, retirée par la désinstallation.
-        for script in ("deploy/install.sh", "deploy/upgrade.sh"):
-            self.assertIn('"$SOURCE"/deploy/systemd/*.service', (RACINE / script).read_text(encoding="utf-8"))
+        self.assertIn('"$SOURCE"/deploy/systemd/*.service', (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8"))
+        # Mise à jour et retour arrière : unités de la version mise en service (scripts/lib/commun.sh).
+        self.assertIn('installer_unites_et_commandes "$SOURCE"', (RACINE / "deploy" / "upgrade.sh").read_text(encoding="utf-8"))
+        self.assertIn('"$dossier"/deploy/systemd/*.service', (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8"))
 
     def test_exp01_le_site_finit_par_etre_declare_en_panne(self):
         # Sans limite, Restart=on-failure redémarre sans fin : l'unité n'est jamais « failed » et l'alerte ne part pas.

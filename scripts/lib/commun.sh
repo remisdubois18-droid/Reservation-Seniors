@@ -1195,6 +1195,7 @@ copie_hors_serveur_etat() {
     depuis="$(date -u -d "$jour" +%s 2>/dev/null)" || { printf 'date illisible'; return 1; }
     printf 'dernière le %s' "$(date -u -d "$jour" +%d/%m/%Y)"
     (( ($(date -u +%s) - depuis) / 86400 <= SENIORS_COPIE_MAX_JOURS ))
+}
 
 # =============================================================================
 # Copies de sécurité de la base (scripts/backup.sh) et dernière copie chiffrée (deploy/desinstaller.sh).
