@@ -299,6 +299,8 @@ def choisir_mot_de_passe(request, uid, jeton):
 def _microsoft_trop_d_essais(request):
     """Départ ou retour Microsoft : compté pour l'adresse (réseau /64 en IPv6) ; refus au-delà de
     ESSAIS_MICROSOFT_PAR_IP en un quart d'heure (comme Rendevo)."""
+    if dans_reseau_collectivite(request.client_ip):
+        return None  # toute la mairie sort par une même adresse : jamais bloquée (comme le frein global)
     reseau = reseau_de(request.client_ip)
     if ip_bloquee(reseau, MICROSOFT, ESSAIS_MICROSOFT_PAR_IP):
         return render(request, "accounts/connexion.html",

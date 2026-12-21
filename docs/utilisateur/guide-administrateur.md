@@ -278,7 +278,9 @@ paramètres ». L'e-mail est à transmettre à la personne qui gère le serveur 
   demander à la DSI (0 si l'annuaire ne verrouille jamais). L'application s'arrête avant l'annuaire : au plus 3 essais,
   et 2 de moins que son seuil, puis l'accès par l'annuaire est suspendu au moins 30 minutes, sur tous les appareils.
   Tant que cette règle n'est pas indiquée, la règle par défaut s'applique (3 essais, puis 30 minutes) et l'accueil
-  de l'administration le rappelle. « Débloquer » sur la fiche d'un collègue lève aussi cette suspension.
+  de l'administration le rappelle. Un seuil de 1 ou 2 est refusé : l'application ne pourrait pas s'arrêter avant
+  l'annuaire (voir avec la DSI). « Débloquer » sur la fiche d'un collègue lève aussi cette suspension, mais ne rend
+  qu'un essai, pour que l'annuaire ne verrouille pas le compte Windows.
 
 ## E-mails aux participants
 

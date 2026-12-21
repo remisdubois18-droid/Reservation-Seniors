@@ -91,7 +91,8 @@ class Annuaire(TestCase):
             client.post("/connexion/", {"email": "jean@ex.fr", "mot_de_passe": "faux"})
         agent.refresh_from_db()
         # Compteur propre à l'annuaire (comme Rendevo) : le compteur des codes et mots de passe locaux ne bouge pas.
-        self.assertEqual((agent.echecs_annuaire, agent.echecs_connexion), (3, 0))
+        # Au 3e, suspension posée ; le compteur repart de zéro pour la période suivante.
+        self.assertEqual((agent.echecs_annuaire, agent.echecs_connexion), (0, 0))
         self.assertIsNotNone(agent.annuaire_bloque_jusqua)
         self.assertGreater(agent.annuaire_bloque_jusqua,
                            timeutils.now() + __import__("datetime").timedelta(minutes=25))

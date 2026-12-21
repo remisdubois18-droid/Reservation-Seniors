@@ -60,6 +60,10 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
   serveur ; sans politique indiquée : 3 essais, 30 minutes, et un rappel aux administrateurs (Rendevo ferme alors la
   fonction).
 - Mot de passe fait seulement d'espaces, ou contenant le caractère nul, refusé avant tout échange.
+- « Débloquer » lève la suspension de l'annuaire en ne rendant qu'un essai, sans toucher un échange en cours ; seuil
+  de 1 ou 2 refusé. Écarts avec Rendevo : le compteur repart de zéro à chaque suspension (un N abaissé s'applique
+  aussitôt, au lieu d'un modulo), bail de 60 secondes (pas de budget de temps global par essai), réseau de la
+  collectivité jamais bloqué par la limite Microsoft (comme le frein global).
 
 **Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
 `core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :

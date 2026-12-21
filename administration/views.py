@@ -357,7 +357,8 @@ ACTIONS_COMPTE = {
                         "connecter de nouveau. Ses appareils ne sont plus reconnus.", "Oui, fermer les sessions",
                         "logout"),
     "debloquer": ("Débloquer ce compte ?", "Les essais de connexion faux sont remis à zéro : la personne peut se "
-                  "connecter tout de suite.", "Oui, débloquer", "check"),
+                  "connecter tout de suite. Compte de l’annuaire : un seul essai lui est rendu, pour que son compte "
+                  "Windows ne soit pas verrouillé.", "Oui, débloquer", "check"),
     "reactiver": ("Réactiver ce compte ?", "La personne pourra de nouveau se connecter.", "Oui, réactiver", "check"),
 }
 

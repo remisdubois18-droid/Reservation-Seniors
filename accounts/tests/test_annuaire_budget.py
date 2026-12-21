@@ -116,8 +116,23 @@ class BudgetDeLAnnuaire(TestCase):
         self.assertEqual(len(vu), 2)
         self.assertGreater(vu[1], timeutils.now() + dt.timedelta(minutes=29))  # posée AVANT l'envoi
         agent = self.relu()
-        self.assertEqual(agent.echecs_annuaire, 2)
+        self.assertEqual(agent.echecs_annuaire, 0)  # nouvelle période après la suspension
         self.assertGreater(agent.annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
+
+    def test_seuil_abaisse_entre_deux_essais_applique_aussitot(self):
+        Agent.objects.filter(pk=self.agent.pk).update(echecs_annuaire=2)  # 2 partis sous N = 3
+        regler_politique(4, 10)  # N = 2 : l'annuaire verrouille au 4e
+        envoyes = []
+
+        def annuaire(*_args):
+            envoyes.append(1)
+            return directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, compte=True)
+
+        with mock.patch.object(directory, "authentifier", side_effect=annuaire):
+            self.essai()
+            self.essai()
+        self.assertEqual(len(envoyes), 1)  # 3 mots de passe faux au total, jamais 4
+        self.assertGreater(self.relu().annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
 
     def test_nieme_mot_de_passe_accepte_suspension_levee(self):
         regler_politique(3, 10)  # N = 1
@@ -138,16 +153,36 @@ class BudgetDeLAnnuaire(TestCase):
             self.essai()
         self.assertGreater(self.relu().annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
 
-    def test_compte_relie_ailleurs_pendant_l_echange_non_touche(self):
+    def test_compte_relie_ailleurs_pendant_l_echange_non_touche_et_refuse(self):
         def annuaire(*_args):
             Agent.objects.filter(pk=self.agent.pk).update(identifiant_externe="autre", echecs_annuaire=0,
                                                           annuaire_bloque_jusqua=None)
-            return directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, compte=True)
+            return directory.Resultat(directory.OK, GUID, "Jean")
 
         with mock.patch.object(directory, "authentifier", side_effect=annuaire):
-            self.essai()
+            self.assertContains(self.essai("Annuaire-1"), REFUS)
         agent = self.relu()
         self.assertEqual((agent.echecs_annuaire, agent.annuaire_bloque_jusqua), (0, None))
+
+    def test_compte_desactive_avant_l_envoi_rien_ne_part(self):
+        with mock.patch.object(services, "_prendre_bail_annuaire", wraps=services._prendre_bail_annuaire), \
+                mock.patch.object(directory, "authentifier") as annuaire:
+            Agent.objects.filter(pk=self.agent.pk).update(identifiant_externe="autre")
+            self.agent.identifiant_externe = GUID  # compte lu avant le changement
+            self.assertEqual(services._prendre_bail_annuaire(self.agent), None)
+        annuaire.assert_not_called()
+
+    def test_echec_sur_l_appareil_reconnu_compte_pour_l_appareil(self):
+        from accounts import appareils
+
+        with mock.patch.object(appareils, "reconnu", return_value=True), \
+                mock.patch.object(appareils, "noter_echec") as noter, \
+                mock.patch.object(directory, "authentifier",
+                                  return_value=directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, compte=True)):
+            avant = TentativeConnexion.objects.count()
+            self.essai()
+        noter.assert_called_once()
+        self.assertEqual(TentativeConnexion.objects.count(), avant)
 
     def test_codes_faux_sans_effet_sur_le_budget_de_l_annuaire(self):
         from accounts import totp
@@ -162,12 +197,29 @@ class BudgetDeLAnnuaire(TestCase):
         agent = self.relu()
         self.assertEqual((agent.echecs_connexion, agent.echecs_annuaire), (1, 0))
 
-    def test_debloquer_leve_aussi_l_annuaire(self):
+    def test_debloquer_rend_un_seul_essai(self):
         Agent.objects.filter(pk=self.agent.pk).update(
-            echecs_annuaire=3, annuaire_bloque_jusqua=timeutils.now() + dt.timedelta(minutes=30))
+            echecs_annuaire=0, annuaire_bloque_jusqua=timeutils.now() + dt.timedelta(minutes=30))
         services.debloquer(self.agent)
         agent = self.relu()
-        self.assertEqual((agent.echecs_annuaire, agent.annuaire_bloque_jusqua), (0, None))
+        self.assertEqual((agent.echecs_annuaire, agent.annuaire_bloque_jusqua), (2, None))  # N − 1 : un essai
+        envoyes = []
+
+        def annuaire(*_args):
+            envoyes.append(1)
+            return directory.Resultat(directory.MAUVAIS_MOT_DE_PASSE, compte=True)
+
+        with mock.patch.object(directory, "authentifier", side_effect=annuaire):
+            for _ in range(3):
+                self.essai()
+        self.assertEqual(len(envoyes), 1)
+
+    def test_debloquer_ne_touche_pas_un_echange_en_cours(self):
+        bail = timeutils.now() + dt.timedelta(seconds=30)
+        Agent.objects.filter(pk=self.agent.pk).update(echecs_annuaire=1, annuaire_bloque_jusqua=bail)
+        services.debloquer(self.agent)
+        agent = self.relu()
+        self.assertEqual((agent.echecs_annuaire, agent.annuaire_bloque_jusqua), (1, bail))
 
     def test_mot_de_passe_impossible_refuse_avant_tout_echange(self):
         for mot_de_passe in ("   ", "\t \n"):
@@ -286,6 +338,13 @@ class LimiteMicrosoftParAdresse(TestCase):
         echanger.assert_not_called()
         self.assertNotIn("oidc_tentative", client.session)
 
+    def test_reseau_de_la_collectivite_jamais_bloque(self):
+        reglages = Parametres.charger()
+        reglages.reseau_collectivite = "127.0.0.0/8"
+        reglages.save(update_fields=["reseau_collectivite"])
+        self.bloquer()
+        self.assertEqual(Client().get("/connexion/microsoft/").status_code, 302)
+
     def test_limite_propre_a_microsoft(self):
         TentativeConnexion.objects.bulk_create([TentativeConnexion(ip="127.0.0.1") for _ in range(20)])
         self.assertEqual(Client().get("/connexion/microsoft/").status_code, 302)
@@ -313,6 +372,14 @@ class ReglageParLAdministrateur(TestCase):
         reponse = self.client.post("/administration/parametres/securite/", self.donnees(
             annuaire_seuil_verrouillage="5"))
         self.assertContains(reponse, "Indiquez aussi cette durée")
+        self.assertIsNone(Parametres.charger().annuaire_seuil_verrouillage)
+
+    def test_seuil_trop_bas_refuse(self):
+        for seuil in ("1", "2"):
+            with self.subTest(seuil):
+                reponse = self.client.post("/administration/parametres/securite/", self.donnees(
+                    annuaire_seuil_verrouillage=seuil, annuaire_fenetre_verrouillage="30"))
+                self.assertContains(reponse, "trop bas")
         self.assertIsNone(Parametres.charger().annuaire_seuil_verrouillage)
 
     def test_reserve_a_l_administrateur(self):

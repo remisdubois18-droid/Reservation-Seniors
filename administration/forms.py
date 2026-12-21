@@ -681,6 +681,10 @@ class SecuriteConnexionsForm(forms.ModelForm):
         seuil = self.cleaned_data["annuaire_seuil_verrouillage"]
         if seuil is not None and seuil > 999:
             raise forms.ValidationError("999 au plus.")
+        if seuil in (1, 2):
+            raise forms.ValidationError(
+                "1 ou 2 : trop bas pour que l’application s’arrête avant l’annuaire. Voyez avec la DSI : il faut au "
+                "moins 3 (ou 0 si l’annuaire ne verrouille jamais).")
         return seuil
 
     def clean_annuaire_fenetre_verrouillage(self):
