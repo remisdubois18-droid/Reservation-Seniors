@@ -310,7 +310,7 @@ FIN
             tampon = tampon $0 "\n"
             if ($0 ~ /^    \}$/) {
                 printf "%s\n    location ^~ /connexion/mot-de-passe/ {\n        access_log off;\n", ENVIRON["COMMENTAIRE"]
-                printf "        error_log /var/log/nginx/seniors-error.log crit;\n%s    }\n\n%s", corps, tampon
+                printf "        error_log /var/log/nginx/seniors/seniors-error.log crit;\n%s    }\n\n%s", corps, tampon
                 cnx = 0; md = 0
             } else {
                 corps = corps $0 "\n"
@@ -485,7 +485,8 @@ installer_noms_inconnus() {
 
 mettre_a_jour_site_nginx() {
     # mettre_a_jour_site_nginx : protections de limites_nginx ajoutées au site nginx en place (installé par une
-    # version d'avant 1.5.2), limites réglées aux valeurs de seniors.env ; le reste du site ne change pas (relais de
+    # version d'avant 1.5.2), limites réglées aux valeurs de seniors.env, journaux du site dans leur propre dossier
+    # (/var/log/nginx/seniors) ; le reste du site ne change pas (relais de
     # la DSI, nom, réglages faits à la main). Ancien site gardé à côté ; remis si nginx refuse le nouveau.
     local site=/etc/nginx/sites-available/seniors provisoire ancien
     [[ -f "$site" ]] || return 0
@@ -494,8 +495,10 @@ mettre_a_jour_site_nginx() {
     # Une protection qui ne trouve pas sa place (site modifié à la main) n'empêche pas d'ajouter les autres :
     # limites_nginx recopie alors le site tel quel, durcir_site_nginx fait sa part.
     limites_nginx < "$site" > "$provisoire.limites" || statut=1
-    durcir_site_nginx < "$provisoire.limites" > "$provisoire"
+    durcir_site_nginx < "$provisoire.limites" | journaux_du_site_a_part > "$provisoire"
     rm -f "$provisoire.limites"
+    # Journaux du site dans leur propre dossier (rotation : installer_regles_journaux) : il doit exister avant « nginx -t ».
+    install -d -m 0750 "$SENIORS_JOURNAUX_SITE"
     if cmp -s "$provisoire" "$site"; then
         rm -f "$provisoire"
         return "$statut"
@@ -1423,6 +1426,118 @@ remettre_ancienne_base() {
             "ALTER DATABASE \"$ancienne\" RENAME TO \"$SENIORS_BASE\"" \
             "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL"
     fi
+}
+
+# =============================================================================
+# Journaux techniques : journaux du site (nginx) et journal du système (journald).
+# =============================================================================
+# Les journaux du site ont leur propre dossier : la règle de rotation de Debian (/etc/logrotate.d/nginx, qui vise
+# /var/log/nginx/*.log) ne les voit pas, et la nôtre ne la contredit pas (deux règles pour un même fichier font
+# échouer toute la rotation).
+SENIORS_JOURNAUX_SITE="/var/log/nginx/seniors"
+SENIORS_LOGROTATE="/etc/logrotate.d/seniors"
+SENIORS_JOURNALD="/etc/systemd/journald.conf.d/seniors.conf"
+# Règle de Debian pour les journaux de nginx, gardée tant que le RSSI et le DPO n'ont pas fixé de durée.
+SENIORS_JOURNAUX_JOURS_DEBIAN=14
+
+reglage_serveur() {
+    # reglage_serveur NOM : valeur de NOM dans /etc/seniors/seniors.env (guillemets retirés), vide si absent.
+    [[ -r "$SENIORS_ENV_FICHIER" ]] || return 0
+    sed -n "s/^$1=[[:space:]]*[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}[[:space:]]*\$/\1/p" "$SENIORS_ENV_FICHIER" | tail -n 1
+}
+
+duree_journaux_valide() {
+    # duree_journaux_valide JOURS : vide (règles de Debian) ou nombre de jours de 1 à 3650.
+    [[ -z "$1" ]] && return 0
+    [[ "$1" =~ ^[0-9]{1,4}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 3650 ))
+}
+
+taille_journal_valide() {
+    # taille_journal_valide TAILLE : vide (règle de systemd) ou une taille comme 500M ou 2G.
+    [[ -z "$1" || "$1" =~ ^[1-9][0-9]{0,5}[MG]$ ]]
+}
+
+regles_logrotate_site() {
+    # regles_logrotate_site [JOURS] : règle de rotation des journaux du site : un fichier par jour, compressé, gardé
+    # JOURS jours (vide : 14, la règle de Debian).
+    local jours="${1:-$SENIORS_JOURNAUX_JOURS_DEBIAN}"
+    jours=$((10#$jours))
+    cat <<FIN
+# Activités Seniors — rotation des journaux du site (nginx). Écrit par les scripts d'installation : ne pas modifier
+# ici. Durée : SENIORS_JOURNAUX_JOURS dans $SENIORS_ENV_FICHIER (fixée par le RSSI et le DPO), puis
+# ./deploy/regler-systeme.sh. Vide : $SENIORS_JOURNAUX_JOURS_DEBIAN jours, comme les autres journaux de nginx (règle de Debian).
+$SENIORS_JOURNAUX_SITE/seniors-*.log {
+	daily
+	rotate $jours
+	maxage $jours
+	missingok
+	notifempty
+	compress
+	delaycompress
+	create 0640 www-data adm
+	sharedscripts
+	postrotate
+		invoke-rc.d nginx rotate >/dev/null 2>&1 || true
+	endscript
+}
+FIN
+}
+
+regles_journald() {
+    # regles_journald JOURS TAILLE : réglage du journal du système (journald) : durée JOURS, place TAILLE. Rien
+    # (aucune sortie) si les deux sont vides : les règles de systemd restent.
+    local jours="$1" taille="$2"
+    [[ -n "$jours" || -n "$taille" ]] || return 0
+    printf '%s\n' "# Activités Seniors — journal du système. Écrit par les scripts d'installation : ne pas modifier ici." \
+        "# Réglages : SENIORS_JOURNAUX_JOURS et SENIORS_JOURNAL_SYSTEME_TAILLE dans $SENIORS_ENV_FICHIER." "[Journal]"
+    [[ -z "$jours" ]] || printf 'MaxRetentionSec=%sday\n' "$((10#$jours))"
+    [[ -z "$taille" ]] || printf 'SystemMaxUse=%s\n' "$taille"
+}
+
+installer_regles_journaux() {
+    # installer_regles_journaux [RACINE] : dossier des journaux du site, règle de rotation, réglage du journal du
+    # système, d'après les valeurs de /etc/seniors/seniors.env (SENIORS_JOURNAUX_JOURS, SENIORS_JOURNAL_SYSTEME_TAILLE ;
+    # vides : règles de Debian et de systemd). RACINE : autre racine (essais). Écrit la durée retenue.
+    local racine="${1:-}" jours taille regles avant=""
+    jours="$(reglage_serveur SENIORS_JOURNAUX_JOURS)"
+    taille="$(reglage_serveur SENIORS_JOURNAL_SYSTEME_TAILLE)"
+    if ! duree_journaux_valide "$jours"; then
+        attention "SENIORS_JOURNAUX_JOURS invalide ($jours : un nombre de jours, de 1 à 3650) : règles de Debian gardées."
+        jours=""
+    fi
+    if ! taille_journal_valide "$taille"; then
+        attention "SENIORS_JOURNAL_SYSTEME_TAILLE invalide ($taille : par exemple 500M ou 2G) : règle de systemd gardée."
+        taille=""
+    fi
+    install -d -m 0750 "$racine$SENIORS_JOURNAUX_SITE" || return 1
+    chgrp adm "$racine$SENIORS_JOURNAUX_SITE" 2>/dev/null || true
+    install -d -m 0755 "$racine$(dirname "$SENIORS_LOGROTATE")" "$racine$(dirname "$SENIORS_JOURNALD")" || return 1
+    regles_logrotate_site "$jours" > "$racine$SENIORS_LOGROTATE.tmp" || return 1
+    chmod 0644 "$racine$SENIORS_LOGROTATE.tmp" && mv -f "$racine$SENIORS_LOGROTATE.tmp" "$racine$SENIORS_LOGROTATE" \
+        || return 1
+    regles="$(regles_journald "$jours" "$taille")"
+    [[ -f "$racine$SENIORS_JOURNALD" ]] && avant="$(cat "$racine$SENIORS_JOURNALD")"
+    if [[ "$regles" != "$avant" ]]; then
+        if [[ -n "$regles" ]]; then
+            printf '%s\n' "$regles" > "$racine$SENIORS_JOURNALD" && chmod 0644 "$racine$SENIORS_JOURNALD" || return 1
+        else
+            rm -f "$racine$SENIORS_JOURNALD"
+        fi
+        if [[ -z "$racine" && -d /run/systemd/system ]]; then
+            systemctl restart systemd-journald >/dev/null 2>&1 || attention "journald non relancé : réglage appliqué au prochain démarrage."
+        fi
+    fi
+    if [[ -n "$jours" ]]; then
+        echo "$((10#$jours)) jours"
+    else
+        echo "non fixée (règles de Debian : $SENIORS_JOURNAUX_JOURS_DEBIAN jours pour le site)"
+    fi
+}
+
+journaux_du_site_a_part() {
+    # journaux_du_site_a_part : recopie le site nginx lu sur l'entrée, avec ses journaux dans leur propre dossier
+    # (site écrit par une version plus ancienne : /var/log/nginx/seniors-*.log).
+    sed -e "s#/var/log/nginx/seniors-\(access\|error\)\.log#$SENIORS_JOURNAUX_SITE/seniors-\1.log#g"
 }
 
 # Chiffrement d'une copie : openssl (AES-256, clé dérivée de la phrase de passe par PBKDF2), comme la copie hors du

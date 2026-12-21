@@ -124,7 +124,7 @@ class NginxReel(SimpleTestCase):
         """Lance nginx avec SITE (texte du site installé), adapté pour tourner dans un dossier temporaire."""
         dossier = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, dossier, True)
-        for sous in ("logs", "static", "ssl", "www", "tmp"):
+        for sous in ("logs", "logs/seniors", "static", "ssl", "www", "tmp"):
             (dossier / sous).mkdir()
         self.ports = {"80": port_libre(), "443": port_libre()}
         if "/etc/ssl/seniors/" in site:
@@ -206,7 +206,7 @@ class NginxReel(SimpleTestCase):
         return reponse.status, recu
 
     def journaux(self):
-        return "".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted((self.dossier / "logs").iterdir()))
+        return "".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted((self.dossier / "logs").rglob("*")) if f.is_file())
 
     def site_relais(self, liaison):
         return sortie('site_nginx deploy/nginx/seniors-frontal.conf "$1" "$2" "$3"', NOM, RELAIS, liaison)
@@ -289,7 +289,7 @@ class NginxReel(SimpleTestCase):
         journaux = self.journaux()
         self.assertNotIn("JETON", journaux)
         # Le reste du port 80 va dans le journal du site (sans Referer), plus dans le journal général.
-        self.assertIn('"GET /activites/ HTTP/1.1" 301', (self.dossier / "logs" / "seniors-access.log").read_text())
+        self.assertIn('"GET /activites/ HTTP/1.1" 301', (self.dossier / "logs" / "seniors" / "seniors-access.log").read_text())
         self.assertNotIn("/activites/", (self.dossier / "logs" / "general.log").read_text()
                          if (self.dossier / "logs" / "general.log").exists() else "")
 
@@ -519,13 +519,13 @@ class JournauxSansLiensPersonnels(SimpleTestCase):
                 bloc = texte[texte.index("    location ^~ /connexion/mot-de-passe/ {"):]
                 bloc = bloc[:bloc.index("    }")]
                 self.assertIn("access_log off;", bloc)
-                self.assertIn("error_log /var/log/nginx/seniors-error.log crit;", bloc)
+                self.assertIn("error_log /var/log/nginx/seniors/seniors-error.log crit;", bloc)
                 self.assertIn("limit_req zone=seniors_connexion", bloc)
 
     def test_pub01_port_80_sans_relais(self):
         texte = (NGINX / "seniors.conf").read_text(encoding="utf-8")
         bloc_80 = texte[texte.index("server {"):texte.index("server {", texte.index("server {") + 1)]
-        self.assertIn("access_log /var/log/nginx/seniors-access.log seniors if=$seniors_journal;", bloc_80)
+        self.assertIn("access_log /var/log/nginx/seniors/seniors-access.log seniors if=$seniors_journal;", bloc_80)
         self.assertIn("location ~ ^/(annuler|pointage|connexion/mot-de-passe)/ {\n        access_log off;", bloc_80)
 
     def test_pub01_reglage_du_relais_documente(self):

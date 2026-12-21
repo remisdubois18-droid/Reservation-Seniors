@@ -10,7 +10,7 @@
 # Ce qu'il fait (peut être lancé avant l'installation, ou après, autant de fois que nécessaire) :
 #   - contrôle le système : Debian 13, processeur x86-64 ;
 #   - installe ou complète les paquets Debian : python3 et python3-venv (Python 3.13), postgresql et libpq5 (base de
-#     données), nginx (serveur web), curl, openssl, ca-certificates, systemd-timesyncd (heure) ;
+#     données), nginx (serveur web), curl, openssl, ca-certificates, systemd-timesyncd (heure), logrotate (journaux) ;
 #   - démarre PostgreSQL (et nginx si Activités Seniors est installé) et les active au démarrage du serveur ;
 #   - synchronise l'heure (serveurs de temps de la DSI, ou ceux de Debian) ;
 #   - active, si demandé, les correctifs de sécurité automatiques de Debian (comme seniors-mise-a-jour-systeme) ;
@@ -18,6 +18,10 @@
 #     d'envoi des e-mails, les serveurs de l'annuaire et les serveurs de noms ; impossible avec la connexion par le
 #     compte Microsoft ; mis à jour à chaque passage (à relancer si l'adresse du relais ou de l'annuaire change), et
 #     par ./deploy/install.sh (messagerie, annuaire) ;
+#   - journaux techniques : journaux du site dans leur propre dossier (/var/log/nginx/seniors), un fichier par jour,
+#     compressés ; durée de conservation fixée par le RSSI et le DPO (--journaux-jours, gardée dans
+#     /etc/seniors/seniors.env : SENIORS_JOURNAUX_JOURS), appliquée aussi au journal du système (journald), dont la
+#     place peut être limitée (--journal-taille) ; sans durée fixée, règles de Debian (14 jours) et de systemd ;
 #   - vérifie tout : paquets, Python 3.13, PostgreSQL, heure, correctifs automatiques, espace disque, et, si Activités
 #     Seniors est installé, nginx et l'application (/sante).
 # Il n'y a ni PHP ni autre langage à installer : l'application est écrite en Python, ses bibliothèques sont dans
@@ -29,6 +33,9 @@
 #   --sans-correctifs-automatiques  ne touche pas aux correctifs automatiques (la DSI applique ses propres règles)
 #   --filtrer-sorties               l'application ne joint que les adresses utiles (pas avec la connexion Microsoft)
 #   --sans-filtrer-sorties          retire ce filtrage
+#   --journaux-jours JOURS          durée de conservation des journaux techniques, fixée par le RSSI et le DPO (1 à 3650 ;
+#                                   "" = règles de Debian) ; Activités Seniors installé seulement
+#   --journal-taille TAILLE         place maximale du journal du système (par exemple 2G ; "" = règle de systemd)
 #   --oui                           aucune question (serveurs de temps : option ci-dessus, sinon ceux de Debian)
 #   --aide                          affiche cette aide
 # Journal : /root/seniors-regler-systeme-<date>.log
@@ -42,6 +49,10 @@ AUTOMATIQUE=1
 FILTRER_SORTIES=""
 SERVEURS_TEMPS=""
 SERVEURS_TEMPS_DONNES=0
+JOURNAUX_JOURS=""
+JOURNAUX_JOURS_DONNES=0
+JOURNAL_TAILLE=""
+JOURNAL_TAILLE_DONNEE=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --oui) OUI=1; shift ;;
@@ -49,6 +60,8 @@ while [[ $# -gt 0 ]]; do
         --filtrer-sorties) FILTRER_SORTIES=1; shift ;;
         --sans-filtrer-sorties) FILTRER_SORTIES=0; shift ;;
         --serveurs-temps) SERVEURS_TEMPS="${2:-}"; SERVEURS_TEMPS_DONNES=1; shift 2 || shift ;;
+        --journaux-jours) JOURNAUX_JOURS="${2:-}"; JOURNAUX_JOURS_DONNES=1; shift 2 || shift ;;
+        --journal-taille) JOURNAL_TAILLE="${2:-}"; JOURNAL_TAILLE_DONNEE=1; shift 2 || shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --aide)" >&2; exit 1 ;;
     esac
@@ -81,7 +94,7 @@ serveurs_temps_valides() {
 }
 
 # --- 1. Le système ------------------------------------------------------------------------------------------------
-info "1/7 Système"
+info "1/8 Système"
 if grep -qE '^VERSION_ID="?13' /etc/os-release 2>/dev/null; then
     ok "Debian 13."
 else
@@ -128,8 +141,8 @@ if [[ "$OUI" == "0" ]]; then
 fi
 
 # --- 3. Paquets ---------------------------------------------------------------------------------------------------
-info "2/7 Paquets Debian"
-PAQUETS=(python3 python3-venv postgresql libpq5 nginx curl openssl ca-certificates systemd-timesyncd)
+info "2/8 Paquets Debian"
+PAQUETS=(python3 python3-venv postgresql libpq5 nginx curl openssl ca-certificates systemd-timesyncd logrotate)
 if [[ "${SENIORS_SANS_APT:-0}" != "1" ]]; then
     apt-get update -q >/dev/null || probleme "Liste des paquets non rafraîchie (miroir ou proxy de la DSI joignable ?)."
     apt-get "${APT_OPTIONS[@]}" install --no-install-recommends "${PAQUETS[@]}" >/dev/null \
@@ -146,7 +159,7 @@ else
 fi
 
 # --- 4. Services --------------------------------------------------------------------------------------------------
-info "3/7 Services"
+info "3/8 Services"
 INSTALLEE=0
 [[ -L "$SENIORS_COURANTE" ]] && INSTALLEE=1
 SERVICES=(postgresql)
@@ -165,7 +178,7 @@ else
 fi
 
 # --- 5. Heure -----------------------------------------------------------------------------------------------------
-info "4/7 Heure"
+info "4/8 Heure"
 if [[ -n "$SERVEURS_TEMPS" ]]; then
     install -d -m 755 "$(dirname "$CONF_TEMPS")"
     printf '# Activités Seniors (deploy/regler-systeme.sh) : serveurs de temps de la DSI.\n[Time]\nNTP=%s\n' \
@@ -185,7 +198,7 @@ if [[ "$SYSTEMD" == "1" ]]; then
 fi
 
 # --- 6. Correctifs automatiques -----------------------------------------------------------------------------------
-info "5/7 Correctifs de sécurité automatiques"
+info "5/8 Correctifs de sécurité automatiques"
 if [[ "$AUTOMATIQUE" == "1" && "${SENIORS_SANS_APT:-0}" != "1" ]]; then
     export NEEDRESTART_SUSPEND=1
     apt-get "${APT_OPTIONS[@]}" install --no-install-recommends unattended-upgrades needrestart >/dev/null \
@@ -203,7 +216,7 @@ else
 fi
 
 # --- 7. Adresses jointes par l'application (facultatif) -----------------------------------------------------------
-info "6/7 Adresses jointes par l'application"
+info "6/8 Adresses jointes par l'application"
 if [[ "$FILTRER_SORTIES" == "0" ]]; then
     retirer_filtrage_sorties
     if [[ "$SYSTEMD" == "1" ]]; then systemctl daemon-reload; fi
@@ -227,8 +240,39 @@ else
     probleme "Filtrage des adresses jointes par l'application non mis à jour (voir ci-dessus)."
 fi
 
-# --- 8. Contrôles -------------------------------------------------------------------------------------------------
-info "7/7 Contrôles"
+# --- 8. Journaux techniques -----------------------------------------------------------------------------------------
+info "7/8 Journaux techniques"
+if [[ "$JOURNAUX_JOURS_DONNES" == "1" || "$JOURNAL_TAILLE_DONNEE" == "1" ]]; then
+    if [[ ! -f "$SENIORS_ENV_FICHIER" ]]; then
+        probleme "Activités Seniors n'est pas encore installé : --journaux-jours et --journal-taille après ./deploy/assistant.sh."
+    else
+        if [[ "$JOURNAUX_JOURS_DONNES" == "1" ]]; then
+            if duree_journaux_valide "$JOURNAUX_JOURS"; then
+                regler "$SENIORS_ENV_FICHIER" SENIORS_JOURNAUX_JOURS "$JOURNAUX_JOURS"
+            else
+                probleme "Durée des journaux invalide ($JOURNAUX_JOURS) : un nombre de jours, de 1 à 3650. Rien n'est changé."
+            fi
+        fi
+        if [[ "$JOURNAL_TAILLE_DONNEE" == "1" ]]; then
+            if taille_journal_valide "$JOURNAL_TAILLE"; then
+                regler "$SENIORS_ENV_FICHIER" SENIORS_JOURNAL_SYSTEME_TAILLE "$JOURNAL_TAILLE"
+            else
+                probleme "Place du journal du système invalide ($JOURNAL_TAILLE) : par exemple 500M ou 2G. Rien n'est changé."
+            fi
+        fi
+    fi
+fi
+if DUREE_JOURNAUX="$(installer_regles_journaux "")"; then
+    ok "Journaux techniques : durée $DUREE_JOURNAUX (journaux du site : $SENIORS_JOURNAUX_SITE)."
+    if [[ -z "$(reglage_serveur SENIORS_JOURNAUX_JOURS)" ]]; then
+        info "Durée à fixer par le RSSI et le DPO, puis : ./deploy/regler-systeme.sh --journaux-jours <jours>"
+    fi
+else
+    probleme "Journaux techniques : dossier ou règle de rotation non installés ($SENIORS_LOGROTATE)."
+fi
+
+# --- 9. Contrôles -------------------------------------------------------------------------------------------------
+info "8/8 Contrôles"
 LIBRE_MO="$(df -Pm / | awk 'NR == 2 { print $4 }')"
 if [[ "${LIBRE_MO:-0}" -ge 2048 ]]; then
     ok "Espace disque libre : ${LIBRE_MO} Mo."

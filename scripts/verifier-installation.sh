@@ -227,7 +227,7 @@ if [[ -n "$RELAIS" ]]; then
     VUES_DU_RELAIS=0
     IFS=',' read -r -a ADRESSES_RELAIS <<< "$RELAIS"
     for adresse in "${ADRESSES_RELAIS[@]}"; do
-        n=$(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null \
+        n=$(tail -n 500 /var/log/nginx/seniors/seniors-access.log 2>/dev/null \
             | awk -v a="$adresse" '$1 == a { n++ } END { print n + 0 }')
         VUES_DU_RELAIS=$((VUES_DU_RELAIS + n))
     done
@@ -236,7 +236,7 @@ if [[ -n "$RELAIS" ]]; then
     # Adresse du relais mal déclarée : nginx ne croit pas le vrai relais et note l'adresse de celui-ci pour presque
     # chaque visite. Signalé si au moins 8 visites sur 10 (sur 20 au moins) viennent d'une même adresse INTERNE non
     # déclarée. Les adresses publiques des visiteurs ne sont jamais écrites dans le rapport.
-    read -r PLUS_VUE NB_PLUS_VUE NB_VISITES < <(tail -n 500 /var/log/nginx/seniors-access.log 2>/dev/null | awk '
+    read -r PLUS_VUE NB_PLUS_VUE NB_VISITES < <(tail -n 500 /var/log/nginx/seniors/seniors-access.log 2>/dev/null | awk '
         $1 != "127.0.0.1" && $1 != "::1" { n[$1]++; total++ }
         END { for (a in n) if (n[a] > max) { max = n[a]; adresse = a }
               if (total >= 20 && max * 10 >= total * 8) print adresse, max, total }')

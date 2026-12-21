@@ -973,6 +973,12 @@ installer_site_nginx() {
     # site en place servait encore toute machine du réseau ; sinon gardé avec le modèle à côté (.nouveau), sauf
     # FORCER_SITE=1 (ouverture : le nom change, le site doit suivre ; copie gardée).
     local en_place=/etc/nginx/sites-available/seniors
+    # Dossier des journaux du site et leur rotation (avant « nginx -t »), durée du journal du système.
+    if DUREE_JOURNAUX="$(installer_regles_journaux "")"; then
+        info "Journaux techniques : durée $DUREE_JOURNAUX"
+    else
+        attention "Journaux techniques : dossier ou règles non installés ($SENIORS_JOURNAUX_SITE, $SENIORS_LOGROTATE)."
+    fi
     if [[ -n "$RELAIS" ]]; then
         # Derrière le relais de la DSI : ne sert que le relais ; adresse réelle des visiteurs crue seulement venant
         # de lui.
