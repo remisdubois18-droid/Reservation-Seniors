@@ -45,6 +45,17 @@ class Configuration(TestCase):
         self.assertNotEqual(resultat.returncode, 0)
         self.assertIn("SENIORS_ALLOWED_HOSTS", resultat.stderr)
 
+    def test_production_refuse_le_mode_debogage(self):
+        complet = {"SENIORS_SECRET_KEY": "x" * 50, "SENIORS_TOTP_KEY": "y" * 50,
+                   "SENIORS_ALLOWED_HOSTS": "seniors.exemple.fr", "SENIORS_SITE_URL": "https://seniors.exemple.fr"}
+        self.assertEqual(self._demarrer(complet).returncode, 0)
+        for environnement in ("production", "recette"):
+            with self.subTest(environnement=environnement):
+                resultat = self._demarrer({**complet, "SENIORS_ENV": environnement, "SENIORS_DEBUG": "1"})
+                self.assertNotEqual(resultat.returncode, 0)
+                self.assertIn("SENIORS_DEBUG", resultat.stderr)
+        self.assertEqual(self._demarrer({"SENIORS_ENV": "dev", "SENIORS_DEBUG": "1"}).returncode, 0)
+
     def test_dev_demarre(self):
         self.assertEqual(self._demarrer({"SENIORS_ENV": "dev"}).returncode, 0)
 
