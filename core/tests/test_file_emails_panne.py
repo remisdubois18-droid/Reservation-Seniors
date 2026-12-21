@@ -100,6 +100,12 @@ class FileDEmails(TestAvecHeure):
             emails.envoyer_file()
         self.assertEqual(EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC).count(), 3)
 
+    def test_toute_erreur_a_l_ouverture_arrete_la_passe(self):
+        Messagerie.panne = smtplib.SMTPException("No suitable authentication method found.")
+        self.assertEqual(emails.envoyer_file(), (0, 3, 0))
+        self.assertEqual(Messagerie.ouvertures, 1)
+        self.assertEqual(Messagerie.envoyes, [])
+
     def test_adresse_refusee_n_arrete_pas_la_passe(self):
         Messagerie.refus = ("p1@exemple.fr",)
         self.assertEqual(emails.envoyer_file(), (2, 1, 0))

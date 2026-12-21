@@ -10,11 +10,13 @@
 import datetime as dt
 import json
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import Client
 
 from core.models import CorrectionPointage, EnvoiHorsConnexion, Evenement, FeuillePointage, Seance
+from core.permissions import Droits
 from core.services import pointage as services
 from core.tests.fabriques import (
     TestAvecHeure,
@@ -138,6 +140,28 @@ class Reessayer(Base):
         self.assertContains(self.client.get("/accueil/"), 'id="hc-refus"')
 
 
+class ReessaiConcurrent(Base):
+    def test_reessai_sur_un_envoi_laisse_de_cote_entre_temps_n_ecrit_rien(self):
+        """Ligne verrouillée et relue avant tout pointage (relecture du chantier 20)."""
+        from core.services import hors_connexion
+
+        seance = self._plus_tard()
+        self._envoyer({self.marie: True}, seance=seance)
+        envoi = EnvoiHorsConnexion.objects.get()
+        self._a_14h05()
+        vrai = EnvoiHorsConnexion.objects.select_for_update
+
+        def regle_entre_temps(*args, **kwargs):
+            EnvoiHorsConnexion.objects.filter(pk=envoi.pk).update(resolu_le=self.maintenant)
+            return vrai(*args, **kwargs)
+
+        with mock.patch.object(EnvoiHorsConnexion.objects, "select_for_update", side_effect=regle_entre_temps):
+            hors_connexion.recevoir(self.agent, Droits(self.agent), {
+                "id_client": "abcdef0123456789", "seance": str(seance.uuid),
+                "valide_le": self.maintenant.isoformat(), "presences": {str(self.marie.uuid): True}})
+        self.assertFalse(FeuillePointage.objects.filter(seance=seance).exists())
+
+
 class EcartsHorsConnexion(Base):
     def setUp(self):
         super().setUp()
@@ -188,6 +212,16 @@ class EcartsHorsConnexion(Base):
         self.assertEqual(self.envoi.issue, "refuse")
         self.assertFalse(FeuillePointage.objects.exists())
 
+    def test_seules_les_personnes_de_la_seance_sont_nommees(self):
+        inconnue = creer_participant(prenom="Zoé", nom="Étrangère")
+        donnees = dict(self.envoi.donnees)
+        donnees["presences"] = {**donnees["presences"], str(inconnue.uuid): True}
+        EnvoiHorsConnexion.objects.filter(pk=self.envoi.pk).update(donnees=donnees)
+        page = self.client.get(self.url)
+        self.assertContains(page, "Marie Colin")
+        self.assertNotContains(page, "Étrangère")
+        self.assertContains(page, "Personne inconnue")
+
     def test_laisser_de_cote(self):
         self.client.post(self.url, {"choix": "laisser"})
         self.envoi.refresh_from_db()
@@ -210,4 +244,4 @@ class AccueilApresEnvoi(Base):
     def test_accueil_recharge_apres_un_envoi_enregistre(self):
         js = JS.read_text(encoding="utf-8")
         self.assertIn("window.location.reload()", js)
-        self.assertIn("enregistre && !depart && document.getElementById('seances-du-jour')", js)
+        self.assertIn("enregistre && !depart && !departEnCours && document.getElementById('seances-du-jour')", js)

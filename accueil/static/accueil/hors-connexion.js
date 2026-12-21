@@ -268,6 +268,7 @@
   function reessayerEnvoi(id) {
     var envoi = file().filter(function (e) { return e.id_client === id; })[0];
     if (!envoi) return;
+    if (envoiEnCours) { message('Un envoi est en cours : réessayez dans un instant.', 'info'); return; }
     ecrire(CLE_FILE, file().map(function (e) { if (e.id_client === id) delete e.refus; return e; }));
     envoi = file().filter(function (e) { return e.id_client === id; })[0];
     envoyer(envoi.agent === agent ? null : [envoi]);
@@ -398,7 +399,8 @@
         envoiEnCours = false;
         // DES-01 : sur l'accueil, la ligne de la séance doit montrer « Pointage fait » : la page est rechargée et
         // les messages y sont montrés.
-        if (enregistre && !depart && document.getElementById('seances-du-jour')) {
+        // Jamais pendant « Quitter » : la déconnexion suit l'envoi (DRO-07).
+        if (enregistre && !depart && !departEnCours && document.getElementById('seances-du-jour')) {
           aDire.forEach(function (a) { annoncer(a.texte, a.genre); });
           window.location.reload();
           return;

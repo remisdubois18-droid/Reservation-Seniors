@@ -468,7 +468,11 @@ def _envoi_refuse(request, envoi):
         valeur = saisie.identifiant(texte)
         if valeur is not None:
             uuids.append(valeur)
-    personnes = {str(p.uuid): p for p in Participant.objects.filter(uuid__in=uuids)}
+    # Seules les personnes liées à la séance (inscription ou ligne du pointage) sont nommées : un envoi fabriqué ne fait
+    # pas apparaître d'autres noms.
+    liees = Participant.objects.filter(Q(inscriptions__seance=envoi.seance)
+                                       | Q(pointages__feuille__seance=envoi.seance))
+    personnes = {str(p.uuid): p for p in liees.filter(uuid__in=uuids).distinct()}
     lignes = sorted(((personnes.get(texte), bool(present)) for texte, present in recues.items()),
                     key=lambda ligne: (ligne[0] is None, ligne[0].nom_affiche.lower() if ligne[0] else ""))
     feuille = services.feuille_de(envoi.seance)
