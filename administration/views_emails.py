@@ -82,8 +82,12 @@ def suivi(request):
     if personne is not None:
         base = base.filter(participant=personne)
     if q:
-        base = base.filter(Q(participant__nom__icontains=q) | Q(participant__prenom__icontains=q)
-                           | Q(sujet__icontains=q) | Q(destinataire__iexact=q))
+        filtre = Q(participant__nom__icontains=q) | Q(participant__prenom__icontains=q) | Q(sujet__icontains=q)
+        # DRO-11 : chercher sur l'adresse dirait à qui elle appartient ; seulement pour qui voit toutes les
+        # coordonnées.
+        if request.droits.voit_toutes_les_coordonnees():
+            filtre |= Q(destinataire__iexact=q)
+        base = base.filter(filtre)
     comptes = {r["statut"]: r["n"] for r in base.order_by().values("statut").annotate(n=Count("pk"))}
     liste = base.filter(statut=statuts[vue]) if statuts[vue] else base
     page = Paginator(liste.select_related("participant", "seance__activite", "agent").order_by("-cree_le"),

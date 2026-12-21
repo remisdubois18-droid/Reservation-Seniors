@@ -181,6 +181,11 @@ class Droits:
             ).exists()
         return False
 
+    def voit_toutes_les_coordonnees(self):
+        """Accès « Toutes » aux coordonnées : seul cas où une recherche peut porter sur une adresse e-mail sans
+        révéler à qui elle appartient (audit, constat DRO-11)."""
+        return self.actif and self.user.acces_coordonnees == AccesCoordonnees.TOUTES
+
     def peut_saisir_coordonnees_nouvelle_fiche(self):
         """Une fiche sans inscription n'appartient à aucun secteur : seuls les comptes « toutes » en verront les
         coordonnées après sa création ; les autres ne les saisissent pas (ils ne pourraient plus les corriger)."""
