@@ -1,8 +1,10 @@
 """Publication derrière le relais de la DSI (Nginx Proxy Manager) : adresse réelle des visiteurs vue par l'application,
 modèle nginx seniors-frontal.conf, fonctions des scripts d'installation (scripts/lib/commun.sh et reponses.sh).
 
-Chaîne en mode relais : visiteur → relais de la DSI (HTTPS) → nginx de ce serveur (HTTP, port 80 ; retrouve l'adresse
-du visiteur grâce à set_real_ip_from) → gunicorn sur 127.0.0.1:8000, qui reçoit « X-Forwarded-For: <visiteur> ».
+Chaîne en mode relais : visiteur → relais de la DSI (HTTPS) → nginx de ce serveur (HTTPS sur le port 443, ou HTTP sur
+le port 80 ; ne sert que le relais ; retrouve l'adresse du visiteur grâce à set_real_ip_from) → gunicorn sur
+127.0.0.1:8000, qui reçoit « X-Forwarded-For: <visiteur> » et le protocole annoncé par le relais.
+Essais avec un vrai nginx : core/tests/test_ouverture_securite.py.
 """
 
 import shutil
@@ -101,22 +103,44 @@ class ModeleNginxRelais(SimpleTestCase):
         for interdit in ("443", "ssl", "certificate", "return 301"):
             self.assertFalse([ligne for ligne in actives if interdit in ligne], interdit)
 
-    def test_adresse_reelle_et_https_transmis(self):
+    def test_adresse_reelle_et_protocole_du_relais_transmis(self):
         actives = lignes(self.relais)
-        self.assertEqual([ligne for ligne in self.relais.splitlines() if ligne.strip() == "# @FRONTAUX@"],
-                         ["    # @FRONTAUX@"])
+        for joker in ("# @FRONTAUX@", "# @RELAIS_DE_CONFIANCE@", "# @TLS@"):
+            self.assertEqual([ligne for ligne in self.relais.splitlines() if ligne.strip() == joker],
+                             ["    " + joker])
         for attendue in ("real_ip_header X-Forwarded-For;", "real_ip_recursive on;",
                          "proxy_set_header Host $http_host;", "proxy_set_header X-Forwarded-For $remote_addr;",
-                         "proxy_set_header X-Forwarded-Proto https;"):
+                         "proxy_set_header X-Forwarded-Proto $seniors_proto;"):
             self.assertIn(attendue, actives)
         # proxy_params enverrait en plus « X-Forwarded-Proto: http » ($scheme) : Django ne lirait que celui-là.
         self.assertNotIn("proxy_params", "\n".join(actives))
         self.assertNotIn("$scheme", "\n".join(actives))
 
+    def test_srv02_protocole_annonce_par_le_relais_et_non_force(self):
+        # Avant : « X-Forwarded-Proto https » forcé ; une visite en HTTP simple passait pour du HTTPS (cookies
+        # « Secure » envoyés en clair, pas de renvoi vers HTTPS). Maintenant : celui du relais, « http » par défaut.
+        actives = lignes(self.relais)
+        self.assertNotIn("proxy_set_header X-Forwarded-Proto https;", actives)
+        carte = self.relais[self.relais.index('map "$seniors_depuis_relais:$http_x_forwarded_proto"'):]
+        carte = carte[:carte.index("}")]
+        self.assertEqual(lignes(carte)[1:], ["default http;", '"1:https" https;'])
+
+    def test_srv02_ne_sert_que_le_relais_et_ce_serveur(self):
+        # Avant : toute machine du réseau était servie sur le port 80. « allow / deny » ne conviendrait pas (après
+        # set_real_ip_from, ils voient l'adresse du visiteur) : l'adresse d'origine de la connexion est comparée.
+        actives = lignes(self.relais)
+        self.assertIn("geo $realip_remote_addr $seniors_depuis_relais {", actives)
+        geo = self.relais[self.relais.index("geo $realip_remote_addr"):]
+        self.assertEqual(lignes(geo[:geo.index("}")])[1:], ["default 0;", "127.0.0.1 1;", "::1 1;"])
+        serveur = self.relais[self.relais.index("\nserver {"):]
+        avant_emplacements = serveur[:serveur.index("    location ")]
+        self.assertIn("    if ($seniors_depuis_relais = 0) {\n        return 403;\n    }", avant_emplacements)
+        self.assertFalse([ligne for ligne in actives if ligne.split()[0] in ("allow", "deny")])
+
     def test_en_tetes_herites_par_tous_les_emplacements(self):
         # Un emplacement qui redéfinirait un proxy_set_header perdrait tous ceux du bloc server.
         avant, _, emplacements = self.relais.partition("    location ")
-        self.assertIn("proxy_set_header X-Forwarded-Proto https;", avant)
+        self.assertIn("proxy_set_header X-Forwarded-Proto $seniors_proto;", avant)
         self.assertNotIn("proxy_set_header", emplacements)
 
     def test_memes_emplacements_limitations_et_journaux(self):
@@ -133,7 +157,8 @@ class ModeleNginxRelais(SimpleTestCase):
 
     def test_exigences_vis_a_vis_du_relais_en_tete(self):
         en_tete = self.relais.split("# ====", 2)[1]
-        for exigence in ("Host", "X-Forwarded-For", "HTTP vers HTTPS", "port 80", "QUE depuis le relais"):
+        for exigence in ("Host", "X-Forwarded-For", "HTTP vers HTTPS", "Force SSL", "en HTTPS (recommandé)",
+                         "réseau dédié, isolé des postes", "ne répond qu'au relais", "/connexion/mot-de-passe/"):
             self.assertIn(exigence, en_tete)
 
 
@@ -155,16 +180,51 @@ class ScriptsRelais(SimpleTestCase):
     def test_adresses_normalisees(self):
         self.assertEqual(bash('normaliser_relais "$1"', " 192.0.2.10 , 2001:DB8::1 "), "192.0.2.10,2001:db8::1\n")
 
-    def test_site_installe_derriere_le_relais(self):
-        site = bash('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr "$1"', "192.0.2.10,192.0.2.11")
-        self.assertIn("    set_real_ip_from 192.0.2.10;\n    set_real_ip_from 192.0.2.11;\n    real_ip_header", site)
-        self.assertIn("server_name seniors.ville.fr;", site)
-        self.assertNotIn("exemple.fr", site)
-        self.assertNotIn("# @FRONTAUX@\n", site)
+    def _lire_site(self, site, fonction):
         with tempfile.TemporaryDirectory() as dossier:
             fichier = Path(dossier) / "seniors"
             fichier.write_text(site, encoding="utf-8")
-            self.assertEqual(bash('relais_du_site "$1"', str(fichier)), "192.0.2.10,192.0.2.11\n")
+            return bash(fonction if '"$1"' in fonction else f'{fonction} "$1"', str(fichier))
+
+    def test_site_installe_derriere_le_relais_en_http(self):
+        site = bash('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr "$1" http', "192.0.2.10,2001:db8::1")
+        self.assertIn("    set_real_ip_from 192.0.2.10;\n    set_real_ip_from 2001:db8::1;\n    real_ip_header", site)
+        self.assertIn("    ::1 1;\n    192.0.2.10 1;\n    2001:db8::1 1;\n}", site)
+        self.assertIn("server_name seniors.ville.fr;", site)
+        self.assertNotIn("exemple.fr", site)
+        for joker in ("@FRONTAUX@", "@RELAIS_DE_CONFIANCE@", "@TLS@"):
+            self.assertNotIn(f"# {joker}\n", site)
+        actives = lignes(site)
+        self.assertIn("listen 80;", actives)
+        self.assertFalse([ligne for ligne in actives if "443" in ligne or ligne.startswith("ssl_")])
+        self.assertEqual(self._lire_site(site, "relais_du_site"), "192.0.2.10,2001:db8::1\n")
+        self.assertEqual(self._lire_site(site, "liaison_du_site"), "http\n")
+        self.assertEqual(self._lire_site(site, 'site_filtre_le_relais "$1" && echo oui'), "oui\n")
+        # Sans liaison indiquée : HTTP, comme avant.
+        self.assertEqual(bash('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr "$1"', "192.0.2.10"),
+                         bash('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr "$1" http', "192.0.2.10"))
+
+    def test_srv03_site_installe_derriere_le_relais_en_https(self):
+        # Liaison chiffrée avec le relais : écoute en 443 avec les réglages TLS de seniors.conf, plus rien en 80.
+        site = bash('site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr "$1" https', "192.0.2.10")
+        actives = lignes(site)
+        self.assertIn("listen 443 ssl;", actives)
+        self.assertIn("listen [::]:443 ssl;", actives)
+        self.assertIn("http2 on;", actives)
+        self.assertFalse([ligne for ligne in actives if ligne.startswith("listen") and "80" in ligne])
+        tls_https = [ligne for ligne in lignes((NGINX / "seniors.conf").read_text(encoding="utf-8"))
+                     if ligne.startswith("ssl_")]
+        self.assertEqual([ligne for ligne in actives if ligne.startswith("ssl_")], tls_https)
+        self.assertIn("if ($seniors_depuis_relais = 0) {", actives)
+        self.assertEqual(self._lire_site(site, "relais_du_site"), "192.0.2.10\n")
+        self.assertEqual(self._lire_site(site, "liaison_du_site"), "https\n")
+
+    def test_site_d_une_version_precedente_reconnu(self):
+        # Site relais écrit avant ce changement (servait toute machine) : à récrire par regler-ouverture.sh.
+        ancien = "server {\n    listen 80;\n    set_real_ip_from 192.0.2.10;\n}\n"
+        self.assertEqual(self._lire_site(ancien, 'site_filtre_le_relais "$1" || echo non'), "non\n")
+        self.assertEqual(self._lire_site(ancien, "relais_du_site"), "192.0.2.10\n")
+        self.assertEqual(self._lire_site(ancien, "liaison_du_site"), "http\n")
 
     def test_site_sans_relais_inchange(self):
         # Sans relais, le site installé est exactement celui d'avant (seniors.conf, nom du site remplacé).
@@ -188,27 +248,42 @@ class ScriptsRelais(SimpleTestCase):
         )
         self.assertEqual(bash('printf "%s" "$1" | filtrer_adresses_ipv4', sortie_ip), "10.1.2.3\n192.168.10.5\n")
 
-    def _infos(self, relais):
-        return bash('adresses_ipv4_internes() { echo 10.1.2.3; }; afficher_infos_relais seniors.ville.fr "$1"', relais)
+    def _infos(self, relais, liaison=""):
+        return bash('adresses_ipv4_internes() { echo 10.1.2.3; }; afficher_infos_relais seniors.ville.fr "$1" "$2"',
+                    relais, liaison)
 
     def test_informations_pour_le_relais(self):
         infos = self._infos("192.0.2.10")
         self.assertIn("Informations à donner à la personne qui gère le relais (Nginx Proxy Manager)", infos)
         for attendu in (r"Domain Names\)\s+: seniors\.ville\.fr", r"Forward Hostname / IP\)\s+: 10\.1\.2\.3",
-                        r"Scheme\)\s+: http\n", r"Forward Port\)\s+: 80\n", "Block Common Exploits", "Force SSL",
+                        r"Scheme\)\s+: https\n", r"Forward Port\)\s+: 443\n", "Block Common Exploits", "Force SSL",
                         "Publicly Accessible", "NE PAS cocher : « Cache Assets », « Websockets Support »",
-                        "onglet SSL : « HSTS Enabled »"):
+                        "onglet SSL : « HSTS Enabled »", "Liaison chiffrée", "port 443 de ce serveur doit être joignable"
+                        " SEULEMENT depuis le relais"):
             self.assertRegex(infos, attendu)
+        # PUB-01 : les lignes à coller dans le relais pour que son journal ne garde pas les liens personnels.
+        self.assertIn("Onglet « Advanced »", infos)
+        self.assertIn("location ~ ^/(annuler|pointage|connexion/mot-de-passe)/ {", infos)
+        self.assertIn("access_log off;", infos)
+
+    def test_informations_pour_le_relais_en_http(self):
+        infos = self._infos("192.0.2.10", "http")
+        self.assertRegex(infos, r"Scheme\)\s+: http\n")
+        self.assertRegex(infos, r"Forward Port\)\s+: 80\n")
+        self.assertIn("Liaison EN CLAIR", infos)
+        self.assertIn("réseau dédié, isolé des\n  postes", infos)
 
     def test_informations_sans_relais(self):
         infos = self._infos("")
         self.assertRegex(infos, r"Scheme\)\s+: https\n")
         self.assertRegex(infos, r"Forward Port\)\s+: 443\n")
+        self.assertNotIn("Advanced", infos)
 
     def test_relais_garde_dans_le_fichier_des_reponses(self):
         with tempfile.TemporaryDirectory() as dossier:
             fichier = str(Path(dossier) / "reponses.conf")
             sortie = bash('R_SUPPLEMENTAIRES=(); R_NOM_DU_SITE=seniors.ville.fr; R_RELAIS=192.0.2.10; '
-                          'ecrire_reponses "$1"; unset R_RELAIS; lire_reponses "$1"; echo "$R_RELAIS"', fichier)
-            self.assertEqual(sortie, "192.0.2.10\n")
-            self.assertIn("RELAIS=192.0.2.10\n", Path(fichier).read_text(encoding="utf-8"))
+                          'R_RELAIS_LIAISON=https; ecrire_reponses "$1"; unset R_RELAIS R_RELAIS_LIAISON; '
+                          'lire_reponses "$1"; echo "$R_RELAIS $R_RELAIS_LIAISON"', fichier)
+            self.assertEqual(sortie, "192.0.2.10 https\n")
+            self.assertIn("RELAIS=192.0.2.10\nRELAIS_LIAISON=https\n", Path(fichier).read_text(encoding="utf-8"))

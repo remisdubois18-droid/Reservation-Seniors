@@ -6,8 +6,9 @@
 #     bash scripts/infos-relais.sh  (depuis le dossier de l'archive)
 #
 # Affiche le nom du site, l'adresse IPv4 interne du serveur (sans 127.0.0.1 ni les adresses de Docker), le protocole
-# et le port à renseigner dans le relais : http / 80 derrière le relais, https / 443 sinon. Le mode est lu dans le
-# site nginx installé (/etc/nginx/sites-enabled/seniors). Ne modifie rien.
+# et le port à renseigner dans le relais : https / 443 (sans relais, ou liaison chiffrée avec le relais), http / 80
+# (liaison en clair), et les lignes à coller dans le relais pour que son journal ne garde pas les liens personnels.
+# Le mode est lu dans le site nginx installé (/etc/nginx/sites-enabled/seniors). Ne modifie rien.
 # Options : --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -30,4 +31,4 @@ exiger_root
 [[ -e "$SENIORS_SITE_NGINX" ]] \
     || attention "Site nginx « seniors » absent ($SENIORS_SITE_NGINX) : installation faite avec --sans-nginx ?"
 
-afficher_infos_relais "$(nom_du_site)" "$(relais_du_site "$SENIORS_SITE_NGINX")"
+afficher_infos_relais "$(nom_du_site)" "$(relais_du_site "$SENIORS_SITE_NGINX")" "$(liaison_du_site "$SENIORS_SITE_NGINX")"

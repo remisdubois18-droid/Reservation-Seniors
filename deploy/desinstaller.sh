@@ -13,7 +13,8 @@
 #     seniors-mise-a-jour-systeme, l'utilisateur système « seniors » ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - les sauvegardes (/var/backups/seniors) ;
-#   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
+#   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*) ;
+#   - le pare-feu local, s'il a été posé par ./deploy/regler-ouverture.sh (les règles de la DSI ne sont pas touchées).
 # Garde :
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
 #   - les paquets Debian (PostgreSQL, nginx, Python) et les correctifs automatiques de Debian, s'ils ont été activés
@@ -85,6 +86,7 @@ main() {
         fi
     fi
     compgen -G "/etc/systemd/system/seniors*" >/dev/null && elements+=("Services systemd seniors*")
+    [[ -e "$SENIORS_PAREFEU_FICHIER" ]] && elements+=("Pare-feu local de ce serveur ($SENIORS_PAREFEU_FICHIER)")
     [[ -e /etc/nginx/sites-available/seniors || -e /etc/nginx/sites-enabled/seniors ]] \
         && elements+=("Site nginx « seniors » et ses journaux")
     id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 && elements+=("Utilisateur système « $SENIORS_UTILISATEUR »")
@@ -124,7 +126,11 @@ main() {
         fi
         # Relais de la DSI : lu dans le site nginx, qui va être supprimé (vide s'il gère lui-même HTTPS).
         # shellcheck disable=SC2034  # R_RELAIS est lue par ecrire_reponses (scripts/lib/reponses.sh)
-        if [[ -e "$SENIORS_SITE_NGINX" ]]; then R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"; fi
+        if [[ -e "$SENIORS_SITE_NGINX" ]]; then
+            R_RELAIS="$(relais_du_site "$SENIORS_SITE_NGINX")"
+            # shellcheck disable=SC2034  # lue par ecrire_reponses
+            [[ -z "$R_RELAIS" ]] || R_RELAIS_LIAISON="$(liaison_du_site "$SENIORS_SITE_NGINX")"
+        fi
         ecrire_reponses "$SENIORS_REPONSES"
         ok "Réglages sans secret gardés dans $SENIORS_REPONSES (aucun mot de passe n'y est)."
     else
@@ -143,6 +149,8 @@ main() {
     rm -rf /etc/systemd/system/seniors*.service /etc/systemd/system/seniors*.timer /etc/systemd/system/seniors*.d
     systemctl daemon-reload
     systemctl reset-failed 'seniors*' >/dev/null 2>&1 || true
+    # Pare-feu local (seniors-parefeu.service, arrêté ci-dessus, le retire déjà) : retiré dans tous les cas.
+    if command -v nft >/dev/null; then nft delete table inet "$SENIORS_PAREFEU_TABLE" >/dev/null 2>&1 || true; fi
     ok "Services arrêtés et retirés."
 
     info "2. Site nginx"
