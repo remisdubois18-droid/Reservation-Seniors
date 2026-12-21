@@ -108,3 +108,35 @@ class JournauxTechniques(SimpleTestCase):
         procedure = (RACINE / "docs" / "exploitation" / "dossier-exploitation.md").read_text(encoding="utf-8")
         self.assertIn("--journaux-jours <jours>", procedure)
         self.assertIn("serveur de journaux", procedure)
+
+    def test_exp08_anciens_journaux_ranges_pour_etre_purges(self):
+        # Relecture séparée : sans ce rangement, les rotations de l'ancien emplacement resteraient sans fin.
+        ancien = self.racine / "var" / "log" / "nginx"
+        nouveau = ancien / "seniors"
+        nouveau.mkdir(parents=True)
+        (nouveau / "seniors-access.log").write_text("nouveau\n")
+        for nom, contenu in (("seniors-access.log", "courant"), ("seniors-access.log.1", "un"),
+                             ("seniors-access.log.2.gz", "deux"), ("seniors-access.log.14.gz", "quatorze"),
+                             ("seniors-error.log", "erreurs"), ("access.log", "autre site")):
+            (ancien / nom).write_text(contenu)
+        bash('SENIORS_JOURNAUX_SITE=/var/log/nginx/seniors; ranger_anciens_journaux_du_site "$1"', str(self.racine))
+        self.assertEqual(sorted(p.name for p in ancien.iterdir() if p.is_file()), ["access.log"])
+        attendus = {"seniors-access.log": "nouveau\n", "seniors-access.log.1": "courant",
+                    "seniors-access.log.2": "un", "seniors-access.log.3.gz": "deux",
+                    "seniors-access.log.15.gz": "quatorze", "seniors-error.log.1": "erreurs"}
+        self.assertEqual({p.name: p.read_text() for p in nouveau.iterdir()}, attendus)
+        # Deuxième passage : rien ne bouge.
+        (ancien / "seniors-access.log.1").write_text("ne pas toucher")
+        bash('SENIORS_JOURNAUX_SITE=/var/log/nginx/seniors; ranger_anciens_journaux_du_site "$1"', str(self.racine))
+        self.assertEqual((nouveau / "seniors-access.log.2").read_text(), "un")
+        self.assertIn('ranger_anciens_journaux_du_site ""', bash("declare -f mettre_a_jour_site_nginx"))
+
+    def test_exp08_duree_appliquee_meme_aux_journaux_vides(self):
+        # maxage n'agit que les jours de rotation : un journal d'erreurs souvent vide tourne quand même chaque jour.
+        self.installer("SENIORS_JOURNAUX_JOURS=30\n")
+        regle = (self.racine / "etc" / "logrotate.d" / "seniors").read_text(encoding="utf-8")
+        self.assertIn("\tifempty\n", regle)
+        self.assertNotIn("notifempty", regle)
+        # Aucun reste du fichier provisoire là où logrotate lit ses règles.
+        self.assertEqual(sorted(p.name for p in (self.racine / "etc" / "logrotate.d").iterdir()), ["seniors"])
+        self.assertEqual([p.name for p in (self.racine / "etc").iterdir() if p.name.startswith(".seniors")], [])

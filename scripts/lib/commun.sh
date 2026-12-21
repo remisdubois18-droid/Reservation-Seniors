@@ -511,6 +511,7 @@ mettre_a_jour_site_nginx() {
         if systemctl is-active --quiet nginx; then
             systemctl reload nginx
         fi
+        ranger_anciens_journaux_du_site "" || attention "Anciens journaux du site non rangés dans $SENIORS_JOURNAUX_SITE."
         ok "Site nginx à jour (protections de cette version ajoutées) ; ancien site : $ancien"
         return "$statut"
     fi
@@ -1419,7 +1420,7 @@ remettre_ancienne_base() {
             "ALTER DATABASE \"$SENIORS_BASE\" RENAME TO \"$temporaire\"" \
             "ALTER DATABASE \"$ancienne\" RENAME TO \"$SENIORS_BASE\"" \
             "COMMENT ON DATABASE \"$SENIORS_BASE\" IS NULL" || return 1
-        pg_admin -c "DROP DATABASE IF EXISTS \"$temporaire\"" >/dev/null \
+        pg_admin -c "DROP DATABASE IF EXISTS \"$temporaire\" WITH (FORCE)" >/dev/null \
             || attention "Base restaurée « $temporaire » non supprimée : $SENIORS_COURANTE/scripts/restore.sh --nettoyer"
     else
         _renommer_en_une_fois "$ancienne" \
@@ -1471,7 +1472,7 @@ $SENIORS_JOURNAUX_SITE/seniors-*.log {
 	rotate $jours
 	maxage $jours
 	missingok
-	notifempty
+	ifempty
 	compress
 	delaycompress
 	create 0640 www-data adm
@@ -1498,7 +1499,7 @@ installer_regles_journaux() {
     # installer_regles_journaux [RACINE] : dossier des journaux du site, règle de rotation, réglage du journal du
     # système, d'après les valeurs de /etc/seniors/seniors.env (SENIORS_JOURNAUX_JOURS, SENIORS_JOURNAL_SYSTEME_TAILLE ;
     # vides : règles de Debian et de systemd). RACINE : autre racine (essais). Écrit la durée retenue.
-    local racine="${1:-}" jours taille regles avant=""
+    local racine="${1:-}" jours taille regles avant="" provisoire
     jours="$(reglage_serveur SENIORS_JOURNAUX_JOURS)"
     taille="$(reglage_serveur SENIORS_JOURNAL_SYSTEME_TAILLE)"
     if ! duree_journaux_valide "$jours"; then
@@ -1512,9 +1513,13 @@ installer_regles_journaux() {
     install -d -m 0750 "$racine$SENIORS_JOURNAUX_SITE" || return 1
     chgrp adm "$racine$SENIORS_JOURNAUX_SITE" 2>/dev/null || true
     install -d -m 0755 "$racine$(dirname "$SENIORS_LOGROTATE")" "$racine$(dirname "$SENIORS_JOURNALD")" || return 1
-    regles_logrotate_site "$jours" > "$racine$SENIORS_LOGROTATE.tmp" || return 1
-    chmod 0644 "$racine$SENIORS_LOGROTATE.tmp" && mv -f "$racine$SENIORS_LOGROTATE.tmp" "$racine$SENIORS_LOGROTATE" \
-        || return 1
+    # Provisoire hors de /etc/logrotate.d (logrotate lirait un reste comme une règle de plus).
+    provisoire="$(mktemp "$racine$(dirname "$(dirname "$SENIORS_LOGROTATE")")/.seniors-logrotate.XXXXXX")" || return 1
+    if ! { regles_logrotate_site "$jours" > "$provisoire" && chmod 0644 "$provisoire" \
+        && mv -f "$provisoire" "$racine$SENIORS_LOGROTATE"; }; then
+        rm -f "$provisoire"
+        return 1
+    fi
     regles="$(regles_journald "$jours" "$taille")"
     [[ -f "$racine$SENIORS_JOURNALD" ]] && avant="$(cat "$racine$SENIORS_JOURNALD")"
     if [[ "$regles" != "$avant" ]]; then
@@ -1532,6 +1537,33 @@ installer_regles_journaux() {
     else
         echo "non fixée (règles de Debian : $SENIORS_JOURNAUX_JOURS_DEBIAN jours pour le site)"
     fi
+}
+
+ranger_anciens_journaux_du_site() {
+    # ranger_anciens_journaux_du_site [RACINE] : journaux du site écrits par une version plus ancienne
+    # (/var/log/nginx/seniors-*.log et leurs rotations) rangés dans leur nouveau dossier, numéros décalés d'un cran :
+    # la règle de rotation du site les reprend et les supprime à la fin de la durée fixée, au lieu de les garder sans
+    # fin (la règle de Debian ne fait plus tourner un fichier qui ne reçoit plus rien). À lancer après le rechargement
+    # de nginx (il n'écrit plus dans l'ancien fichier). Ne fait rien si c'est déjà fait.
+    local racine="${1:-}" nom numero suite fichier
+    local ancien="$racine/var/log/nginx" nouveau="$racine$SENIORS_JOURNAUX_SITE"
+    [[ -d "$nouveau" ]] || return 0
+    for nom in seniors-access.log seniors-error.log; do
+        compgen -G "$nouveau/$nom.[0-9]*" >/dev/null && continue
+        while read -r numero suite; do
+            [[ -n "$numero" ]] || continue
+            mv -f -- "$ancien/$nom.$numero$suite" "$nouveau/$nom.$((numero + 1))$suite"
+        done < <(for fichier in "$ancien/$nom".[0-9]*; do
+                     [[ -f "$fichier" ]] || continue
+                     numero="${fichier#"$ancien/$nom."}"
+                     numero="${numero%%.*}"
+                     [[ "$numero" =~ ^[0-9]+$ ]] || continue
+                     printf '%s %s\n' "$numero" "${fichier#"$ancien/$nom.$numero"}"
+                 done | sort -rn)
+        if [[ -f "$ancien/$nom" ]]; then
+            mv -f -- "$ancien/$nom" "$nouveau/$nom.1"
+        fi
+    done
 }
 
 journaux_du_site_a_part() {
