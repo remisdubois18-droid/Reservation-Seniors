@@ -3,8 +3,10 @@
 Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - la bibliothèque ldap3 n'est importée qu'ici, au moment d'un échange : fonction désactivée
   (SENIORS_LDAP_URI vide) = ldap3 jamais chargée ;
-- aucune lecture ni écriture en base, aucun journal : on reçoit des chaînes, on renvoie un `Resultat`.
-  Compter les échecs, verrouiller et journaliser est le travail de accounts/services.py ;
+- aucune lecture ni écriture en base, aucun journal de l'application : on reçoit des chaînes, on renvoie un
+  `Resultat`. Compter les échecs, verrouiller et journaliser est le travail de accounts/services.py. Seule la cause
+  technique d'une panne (serveur, classe et message de l'exception, sans mot de passe) est écrite dans le journal du
+  serveur, « seniors.auth » (constat COD-07) ;
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
 - un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
   seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
@@ -38,6 +40,8 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
+
+from core.logs import noter_panne
 
 DELAI = 3  # secondes
 DELAI_DIAGNOSTIC = 10  # secondes : le décompte des comptes d'un groupe peut être plus long qu'une connexion
@@ -296,17 +300,23 @@ class _Essai:
     envoye = False
 
 
-def _sur_le_premier_qui_repond(operation, essai=None):
+@sensitive_variables("secrets")
+def _sur_le_premier_qui_repond(operation, essai=None, operation_nom="recherche", secrets=()):
     """operation(serveur) sur le premier serveur qui répond ; le suivant seulement si le réseau ou le certificat fait
     défaut (exception) AVANT l'envoi d'un mot de passe d'agent. Une réponse de l'annuaire, même un refus, est
     définitive ; une coupure après l'envoi aussi (comme Rendevo : le serveur de secours ne recevrait le mot de passe
-    qu'une seconde fois, et l'essai compterait double dans l'annuaire). Dernière exception relancée."""
+    qu'une seconde fois, et l'essai compterait double dans l'annuaire). Dernière exception relancée.
+    Chaque serveur qui ne répond pas laisse sa cause dans le journal du serveur (mots de passe masqués)."""
     erreur = None
     for uri in adresses():
         try:
             return operation(_serveur(uri))
         except Exception as probleme:  # noqa: BLE001 — réseau, TLS : serveur suivant
             erreur = probleme
+            noter_panne(
+                "annuaire", f"{operation_nom}, serveur {_hote(uri) or '?'}", probleme,
+                secrets=(settings.SENIORS_LDAP_BIND_PASSWORD, *secrets),
+            )
             if essai is not None and essai.envoye:
                 break
     raise erreur or ConnectionError("aucun serveur d'annuaire")
@@ -362,12 +372,29 @@ def _nom_affiche(texte):
     return " ".join(propre.split())[:100]
 
 
+def _nom_serveur(serveur):
+    return str(getattr(serveur, "host", "") or "?")[:100]
+
+
+def _noter_refus(serveur, operation, connexion):
+    """Liaison refusée par l'annuaire : code et description de sa réponse dans le journal du serveur (jamais de mot
+    de passe : la réponse de l'annuaire n'en contient pas)."""
+    reponse = connexion.result if isinstance(connexion.result, dict) else {}
+    noter_panne(
+        "annuaire", f"{operation}, serveur {_nom_serveur(serveur)}",
+        detail=f"liaison refusée, code {reponse.get('result')!r} ({str(reponse.get('description', ''))[:60]})",
+    )
+
+
 def _chercher(serveur, login):
     """(Resultat, dn) — recherche par le compte de service. Les alias ne sont jamais suivis."""
     import ldap3
 
     service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD)
     if not _lier(service):
+        # Mot de passe du compte de service expiré ou changé (code 49), compte désactivé… : la page dit seulement
+        # que l'annuaire ne répond pas.
+        _noter_refus(serveur, "compte de service", service)
         return Resultat(MAL_CONFIGURE), None
     try:
         attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
@@ -391,6 +418,8 @@ def _chercher(serveur, login):
     entree = entrees[0]
     identifiant = _identifiant(entree)
     if not identifiant:
+        noter_panne("annuaire", f"recherche, serveur {_nom_serveur(serveur)}", etat="mal configuré",
+                    detail="entrée sans identifiant objectGUID ni entryUUID")
         return Resultat(MAL_CONFIGURE), None
     nom = ""
     for attribut in ("displayName", "cn"):
@@ -450,10 +479,11 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
             return Resultat(OK, trouve.identifiant, trouve.nom)
         if (agent.result or {}).get("result") == 49:
             return Resultat(MAUVAIS_MOT_DE_PASSE, compte=True)
+        _noter_refus(serveur, "vérification du mot de passe", agent)
         return Resultat(INDISPONIBLE, compte=True)
 
     try:
-        return _sur_le_premier_qui_repond(sur, essai)
+        return _sur_le_premier_qui_repond(sur, essai, "vérification du mot de passe", secrets=(mot_de_passe,))
     except Exception:  # noqa: BLE001
         return Resultat(INDISPONIBLE, compte=essai.envoye)
 
