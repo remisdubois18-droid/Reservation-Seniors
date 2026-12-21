@@ -170,7 +170,9 @@ même heure chaque semaine, jours fériés sautés si vous le souhaitez).
 ## Régler les paramètres
 
 Délai de retrait justifié (24 h), seuil d'absences répétées (3), période de calcul (année civile), adresse générique
-du service (copie des e-mails), création rapide de fiche au pointage, réservation de place par une inscription « à
+du service (copie des e-mails), **contact technique et suppléant** (la personne à appeler en cas de panne ou de faille de
+sécurité : ils s'affichent en haut de « Je veux… », et un rappel s'y affiche tant que le contact n'est pas renseigné),
+création rapide de fiche au pointage, réservation de place par une inscription « à
 confirmer », déconnexion après inactivité. La carte **Données personnelles (RGPD)** est décrite plus bas.
 
 **Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
