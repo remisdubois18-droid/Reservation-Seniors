@@ -19,6 +19,11 @@ DOCUMENT = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-
 NUMERO = re.compile(r"^\d+(\.\d+){1,2}$")
 
 
+def numero_entier(numero):
+    """Motif du numéro de version seul : ni précédé ni suivi d'un chiffre ou d'un point suivi d'un chiffre."""
+    return re.compile(r"(?<![\d.])" + re.escape(numero) + r"(?!\d|\.\d)")
+
+
 def main(argv):
     if len(argv) != 3 or not all(NUMERO.match(a) for a in argv[1:]):
         sys.stderr.write("Usage : python3 scripts/changer-version-procedure-word.py <ancien numéro> <nouveau numéro>\n")
@@ -30,9 +35,10 @@ def main(argv):
         for entree in source.infolist():
             contenu = source.read(entree.filename)
             if entree.filename.endswith(".xml"):
-                texte = contenu.decode("utf-8")
-                remplacements += texte.count(ancien)
-                contenu = texte.replace(ancien, nouveau).encode("utf-8")
+                # Numéro entier seulement : jamais un morceau d'une adresse IP (« 10.1.10.154 » contient « 1.10.1 »).
+                texte, nombre = numero_entier(ancien).subn(nouveau, contenu.decode("utf-8"))
+                remplacements += nombre
+                contenu = texte.encode("utf-8")
             cible.writestr(entree, contenu, compress_type=entree.compress_type)
     if not remplacements:
         temporaire.unlink()

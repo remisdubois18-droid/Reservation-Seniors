@@ -561,3 +561,20 @@ class ProcedureEnWord(SimpleTestCase):
             self.assertEqual(historique.rows[1].cells[0].text, version_doc)
             self.assertFalse([p.text for p in document.paragraphs if p.style.name == "Definition Term"],
                              "une ligne commençant par « : » a été lue comme une définition")
+
+
+class ChangementDeVersionDeLaProcedureWord(SimpleTestCase):
+    """scripts/changer-version-procedure-word.py : le numéro de version seul, jamais un morceau d'adresse IP."""
+
+    def test_numero_entier_seulement(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("changer_version",
+                                                      RACINE / "scripts" / "changer-version-procedure-word.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        texte = "kit-RESSE-1.10.1.zip, version 1.10.1. Relais 10.1.10.154, serveur 10.1.10.1, version 1.10.10"
+        resultat, nombre = module.numero_entier("1.10.1").subn("1.10.2", texte)
+        self.assertEqual(nombre, 2)
+        self.assertEqual(resultat, "kit-RESSE-1.10.2.zip, version 1.10.2. Relais 10.1.10.154, serveur 10.1.10.1, "
+                                   "version 1.10.10")

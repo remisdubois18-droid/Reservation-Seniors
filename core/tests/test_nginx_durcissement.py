@@ -32,13 +32,12 @@ def avant_srv05(texte):
     """Le modèle tel qu'il était avant cette version (1.6.0) : sans les protections de SRV-05."""
     debut = texte.index("    # Délais courts pour recevoir la demande")
     texte = texte[:debut] + texte[texte.index("    client_body_timeout 15s;\n") + len("    client_body_timeout 15s;\n"):]
-    texte = texte.replace("    server_name seniors.exemple.fr;\n    server_tokens off;\n    location /.well-known",
-                          "    server_name seniors.exemple.fr;\n    location /.well-known")
+    texte = texte.replace("    server_tokens off;\n    location /.well-known", "    location /.well-known")
     texte = texte.replace("        include /etc/nginx/proxy_params;\n",
                           "        include /etc/nginx/proxy_params;\n        proxy_set_header X-Forwarded-Proto $scheme;\n")
     if "seniors_hsts" in texte:
-        debut = texte.index("# En-tête HSTS des réponses que nginx sert seul")
-        texte = texte[:debut] + texte[texte.index("}\n\n", debut) + 3:]
+        debut = texte.index("\n# En-tête HSTS des réponses que nginx sert seul") + 1
+        texte = texte[:debut - 1] + texte[texte.index("}\n", debut) + 2:]
         texte = texte.replace(f"        {HSTS}\n", "").replace(f"    {HSTS}\n", "")
         texte = texte.replace(
             "    # L'en-tête HSTS et la politique de sécurité du contenu sont posés par l'application ; nginx ajoute le "
@@ -78,6 +77,20 @@ class Modeles(SimpleTestCase):
         self.assertIn(HSTS, statiques)
         # Derrière le relais : HTTP seulement, HSTS posé par l'application (et transmis par le relais).
         self.assertNotIn("seniors_hsts", modele(FRONTAL))
+
+
+class RelaisEnHttps(SimpleTestCase):
+    def test_pas_de_hsts_de_nginx_derriere_le_relais_meme_en_https(self):
+        # Relais joint en HTTPS (« listen 443 ») : HSTS reste l'affaire de l'application et du relais.
+        site = subprocess.run(  # noqa: S603
+            [BASH, "-c", "SENIORS_ENV_FICHIER=/nulle-part; . scripts/lib/commun.sh; "
+             "site_nginx deploy/nginx/seniors-frontal.conf seniors.exemple.fr 192.0.2.7 https"],
+            cwd=RACINE, capture_output=True, text=True, timeout=30, check=True, env={"PATH": "/usr/bin:/bin"},
+        ).stdout
+        self.assertIn("listen 443 ssl;", site)
+        self.assertNotIn("seniors_hsts", site)
+        self.assertIn("client_header_timeout 15s;", site)
+        self.assertEqual(filtrer(site, "durcir_site_nginx"), site)
 
 
 class MiseAJourDuSiteEnPlace(SimpleTestCase):

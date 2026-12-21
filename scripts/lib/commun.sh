@@ -316,8 +316,9 @@ durcir_site_nginx() {
     #   - délais courts pour recevoir la demande du visiteur (client_header_timeout, client_body_timeout : 15 s) ;
     #   - version de nginx cachée aussi sur le port 80 (« server_tokens off » du bloc qui renvoie vers HTTPS) ;
     #   - en-tête X-Forwarded-Proto plus envoyé en double (/etc/nginx/proxy_params l'envoie déjà) ;
-    #   - sans relais de la DSI : en-tête HSTS sur les réponses que nginx sert seul (fichiers statiques, refus), à la
-    #     durée de SENIORS_HSTS_SECONDS (1 an par défaut ; 0 : pas d'en-tête), jamais en double avec l'application.
+    #   - sans relais de la DSI (même joint en HTTPS, il revient au relais et à l'application) : en-tête HSTS sur les
+    #     réponses que nginx sert seul (fichiers statiques, refus), à la durée de SENIORS_HSTS_SECONDS (1 an par
+    #     défaut ; 0 : pas d'en-tête), jamais en double avec l'application.
     # Un ajout qui ne trouve pas sa place (site modifié à la main) est signalé ; le reste est fait.
     local contenu resultat hsts manque=()
     contenu="$(cat)"
@@ -331,7 +332,7 @@ durcir_site_nginx() {
     resultat="$(printf '%s\n' "$contenu" | \
         AJ_DELAIS="$(grep -q 'client_header_timeout' <<< "$contenu" || echo 1)" \
         AJ_HSTS="$(grep -q 'listen 443' <<< "$contenu" && grep -q '^log_format seniors ' <<< "$contenu" \
-            && ! grep -q 'seniors_hsts' <<< "$contenu" && echo 1)" awk '
+            && ! grep -qE 'seniors_hsts|set_real_ip_from|seniors_depuis_relais' <<< "$contenu" && echo 1)" awk '
         BEGIN { dl = ENVIRON["AJ_DELAIS"]; hs = ENVIRON["AJ_HSTS"] }
         /^server \{$/ {
             jetons = 0
@@ -367,7 +368,7 @@ durcir_site_nginx() {
             print "        add_header Strict-Transport-Security $seniors_hsts always;"
         }' | sed -E "s/^(    \"\" )\"max-age=[0-9]+\";$|^(    \"\" )\"\";$/\1\2${hsts};/")"
     grep -q 'client_header_timeout' <<< "$resultat" || manque+=("délais de réception")
-    if grep -q 'listen 443' <<< "$resultat"; then
+    if grep -q 'listen 443' <<< "$resultat" && ! grep -qE 'set_real_ip_from|seniors_depuis_relais' <<< "$resultat"; then
         [[ "$(grep -c 'Strict-Transport-Security .seniors_hsts' <<< "$resultat")" -ge 2 ]] || manque+=("HSTS de nginx")
     fi
     if [[ ${#manque[@]} -gt 0 ]]; then
@@ -1056,7 +1057,7 @@ ecrire_filtrage_sorties() {
     # ecrire_filtrage_sorties FICHIER_ENV ORIGINE : écrit (ou met à jour) le filtrage des adresses jointes par
     # l'application. Faux, sans rien écrire, si un nom ne se traduit pas en adresse (le filtrer bloquerait les envois).
     local env="$1" origine="$2" hote trouvees unite dossier
-    local -a hotes=() adresses=()
+    local -a hotes=() permises=()
     mapfile -t hotes < <(hotes_sorties_application "$env")
     for hote in "${hotes[@]}"; do
         if [[ "$hote" == *:* || "$hote" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
@@ -1068,12 +1069,12 @@ ecrire_filtrage_sorties() {
             attention "Adresse de « $hote » introuvable : filtrage des sorties non écrit."
             return 1
         fi
-        mapfile -t -O "${#adresses[@]}" adresses <<< "$trouvees"
+        mapfile -t -O "${#permises[@]}" permises <<< "$trouvees"
     done
     # Serveurs de noms (sans la zone d'une adresse locale au lien, « fe80::1%eth0 », que systemd n'accepte pas).
-    mapfile -t -O "${#adresses[@]}" adresses < <(awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' \
+    mapfile -t -O "${#permises[@]}" permises < <(awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' \
         "$SENIORS_RESOLV" 2>/dev/null)
-    mapfile -t adresses < <(printf '%s\n' "${adresses[@]}" | grep -v '^$' | sort -u)
+    mapfile -t permises < <(printf '%s\n' "${permises[@]}" | grep -v '^$' | sort -u)
     for unite in "${SENIORS_UNITES_APPLI[@]}"; do
         dossier="$SENIORS_SYSTEMD_DIR/$unite.d"
         install -d -m 755 "$dossier"
@@ -1086,7 +1087,7 @@ ecrire_filtrage_sorties() {
 IPAddressDeny=any
 IPAddressAllow=localhost
 FIN
-            if (( ${#adresses[@]} )); then printf 'IPAddressAllow=%s\n' "${adresses[@]}"; fi
+            if (( ${#permises[@]} )); then printf 'IPAddressAllow=%s\n' "${permises[@]}"; fi
         } > "$dossier/$SENIORS_FILTRE_SORTIES"
         chmod 644 "$dossier/$SENIORS_FILTRE_SORTIES"
     done
