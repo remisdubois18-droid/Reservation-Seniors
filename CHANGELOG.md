@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.12.0] — 2026-12-21
+
+**Alertes de panne et copie hors du serveur chiffrée** (audit du 21 décembre 2026, constats EXP-01 et EXP-02).
+**Une migration de la base** (`core 0037`, un réglage ajouté avec sa valeur en base) ; l'ancienne version fonctionne
+avec. Le branchement sur l'outil de supervision et sur l'outil de sauvegarde de la DSI, et la durée de reprise, sont
+décidés et réglés par la collectivité et la DSI (`docs/exploitation/supervision.md`).
+
+- **Alertes de panne** : les unités `seniors`, `seniors-emails`, `seniors-quotidien` et `seniors-sauvegarde` lancent
+  `seniors-alerte@<unité>.service` quand elles échouent (`OnFailure=`). L'alerte est toujours écrite dans le journal
+  du système (`journalctl -t seniors-alerte`), puis envoyée par e-mail, directement par le relais (sans la file
+  d'envoi), aux **adresses réglées dans « Régler les paramètres »** par le Service Seniors ou un administrateur ;
+  si la base ne répond plus, les adresses relevées la nuit précédente servent ; si la messagerie est en panne, le
+  journal le dit. Une même alerte au plus une fois par heure ; aucune donnée de participant. Tant que l'adresse n'est
+  pas renseignée, « Je veux… » le rappelle à qui règle les paramètres. Le site est déclaré en panne après 10 échecs
+  de démarrage en 15 minutes (avant, il redémarrait sans fin sans prévenir personne).
+- **État de la nuit pour la supervision** : après les tâches de la nuit et après la sauvegarde,
+  `scripts/etat-supervision.sh` écrit `/var/lib/seniors/etat-supervision.txt` (âge de la dernière sauvegarde, copie
+  hors du serveur, e-mails en attente depuis plus d'une heure, place libre, fin du certificat) et alerte s'il trouve
+  un problème. `seniors-controle-supervision` le lit pour l'outil de la DSI (format des greffons Nagios : NRPE,
+  Zabbix, Centreon…), avec `/sante`. `verifier-installation.sh` contrôle les alertes et signale « à faire » la copie
+  hors du serveur et l'adresse des alertes.
+- **Copie hors du serveur** : `seniors-copie-hors-serveur`, repris de Rendevo. Deux fichiers chiffrés (AES-256, clé
+  dérivée par PBKDF2 d'une phrase de passe tapée à l'écran, jamais écrite sur le serveur ni dans le dépôt) : les clés
+  de `/etc/seniors` et une sauvegarde de la base faite à l'instant, **sans la table des sessions** ; empreintes SHA-256
+  déposées avec eux et vérifiées avant l'ouverture. Dépôt dans le dossier personnel d'un compte, sans qu'un lien
+  symbolique de ce compte puisse détourner une écriture de root. `--fait` note la date (alerte au-delà de 8 jours),
+  `--dsi` note que l'outil de sauvegarde de la DSI récupère chaque nuit `/var/backups/seniors` et `/etc/seniors`,
+  `--ouvrir` déchiffre une copie pour une reconstruction.
+- Documentation : `supervision.md` (alertes, état de la nuit, branchement de l'outil de la DSI ; un e-mail est
+  abandonné environ 16 h 20 après le premier essai), procédure d'exploitation partie F (copie chaque semaine, alertes)
+  et section 9, `sauvegarde-restauration.md` (copie hebdomadaire ou récupération nocturne par la DSI),
+  `docs/securite/mesures.md` et `socle-commun-rendevo.md` mis en accord avec ce qui est fait. Procédures au numéro
+  1.12.0.
+
 ## [1.11.0] — 2026-12-21
 
 **Relais de la DSI plus sûr et liens personnels hors des journaux** (audit du 21 décembre 2026, constats SRV-02,
