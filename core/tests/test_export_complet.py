@@ -71,6 +71,9 @@ class ExportComplet(TestCase):
         self.assertEqual(ligne["Note interne"], "'=HYPERLINK(\"http://x\";\"y\")")
 
     def test_aucun_secret_ni_identifiant_technique(self):
+        from core.services import emails
+
+        jeton = emails.jeton_annulation(self.personne)  # lien personnel (la base n'en garde que l'empreinte)
         fichiers = self._exporter()
         tout = "\n".join(
             "\n".join(";".join(ligne) for ligne in contenu) if isinstance(contenu, list) else contenu
@@ -78,7 +81,7 @@ class ExportComplet(TestCase):
         )
         agent = Agent.objects.get(pk=self.agent.pk)
         personne = Participant.objects.get(pk=self.personne.pk)
-        for secret in (agent.password, "JBSWY3DPEHPK3PXP", personne.jeton_annulation, str(personne.uuid),
+        for secret in (agent.password, "JBSWY3DPEHPK3PXP", jeton, str(personne.uuid),
                        str(self.seance.uuid)):
             self.assertNotIn(secret, tout)
         self.assertNotIn("Ip", fichiers["journal.csv"][0])

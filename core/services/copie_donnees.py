@@ -16,9 +16,10 @@ import re
 
 from core import timeutils
 from core.models import Parametres
-from core.services import rgpd
+from core.services import lien_personnel, rgpd
 
 LIEN_RETIRE = "[lien personnel retiré de cette copie]"
+LIEN_GARDE = "[lien personnel, masqué]"  # core/services/emails.py, LIEN
 
 # Jeton d'un lien personnel (core/services/annulation.py : 40 à 64 caractères) et adresse qui en contient un.
 _JETON = r"[A-Za-z0-9_-]{40,64}"
@@ -87,6 +88,8 @@ def sans_lien_personnel(texte, jeton=None):
         texte = re.sub(rf"https?://[^\s<>\"']*?{re.escape(jeton)}[^\s<>\"']*", LIEN_RETIRE, texte)
         texte = texte.replace(jeton, LIEN_RETIRE)
     texte = _ADRESSE_AVEC_JETON.sub(LIEN_RETIRE, texte)
+    # Repère gardé à la place du lien dans le texte des e-mails (le lien n'est mis qu'à l'envoi : PUB-05).
+    texte = texte.replace(LIEN_GARDE, LIEN_RETIRE)
     return _JETON_SEUL.sub(LIEN_RETIRE, texte)
 
 
@@ -135,7 +138,7 @@ def donnees(participant):
 def rubriques(participant):
     """Rubriques de la copie : [{"titre", "lignes": [[(libellé, valeur lisible), …], …]}], dans l'ordre de l'export.
     Une rubrique vide est gardée (« Aucune ») : la personne voit qu'elle a été regardée."""
-    jeton = participant.jeton_annulation
+    jeton = lien_personnel.jeton_de(participant)
     resultat = []
     for cle, contenu in donnees(participant).items():
         elements = contenu if isinstance(contenu, list) else [contenu]
@@ -172,5 +175,5 @@ def _nettoyer(valeur, jeton):
 def fichier_json(participant):
     """Fichier des données de la fiche pour un autre logiciel (réversibilité : convention de mise à disposition,
     6.2). Même contenu que la copie, sans lien personnel ; ce n'est pas la copie remise à la personne."""
-    contenu = _nettoyer(donnees(participant), participant.jeton_annulation)
+    contenu = _nettoyer(donnees(participant), lien_personnel.jeton_de(participant))
     return json.dumps(contenu, ensure_ascii=False, indent=2)

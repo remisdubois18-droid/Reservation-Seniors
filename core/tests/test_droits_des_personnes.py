@@ -21,11 +21,13 @@ from core.services.copie_donnees import LIEN_RETIRE, sans_lien_personnel, valeur
 from core.tests.fabriques import (
     TestAvecHeure,
     connecter,
+    corps_envoye,
     creer_activite,
     creer_agent,
     creer_participant,
     creer_seance,
     inscrire_direct,
+    jeton_de,
     ouvrir_lien,
 )
 
@@ -97,7 +99,9 @@ class Rgp11CopieEtIdentite(TestAvecHeure):
         ModeleEmail.objects.filter(code=ModeleEmail.Code.INSCRIPTION_CONFIRMEE).update(
             actif=True, corps="Bonjour {prenom},\n{annulation}")
         emails.confirmer_inscriptions(self.rose, [inscription])
-        self.assertIn(self.rose.jeton_annulation, EmailEnFile.objects.get(est_copie=False).corps)
+        # Le texte gardé ne porte que le repère du lien ; le jeton est refabriqué à l'envoi (PUB-05).
+        self.jeton = jeton_de(self.rose)
+        self.assertIn(self.jeton, corps_envoye(EmailEnFile.objects.get(est_copie=False)))
         self.adresse = f"/administration/donnees-personnelles/{self.rose.uuid}/"
 
     def test_rgp11_copie_lisible_sans_lien_personnel(self):
@@ -112,7 +116,7 @@ class Rgp11CopieEtIdentite(TestAvecHeure):
         self.assertIn("Rose", contenu)
         self.assertIn("12/11/2026", contenu)  # dates écrites en français, pas « 2026-11-12 »
         self.assertNotIn("2026-11-12", contenu)
-        self.assertNotIn(self.rose.jeton_annulation, contenu)
+        self.assertNotIn(self.jeton, contenu)
         self.assertNotIn("/annuler/", contenu)
         self.assertIn(LIEN_RETIRE, contenu)
         self.assertTrue(Evenement.objects.filter(action="copie_donnees_preparee", participant=self.rose).exists())
@@ -125,7 +129,7 @@ class Rgp11CopieEtIdentite(TestAvecHeure):
         self.assertIn("attachment", fichier["Content-Disposition"])
         contenu = fichier.content.decode()
         self.assertIn("Rose", contenu)
-        self.assertNotIn(self.rose.jeton_annulation, contenu)
+        self.assertNotIn(self.jeton, contenu)
         self.assertNotIn("/annuler/", contenu)
         self.assertTrue(Evenement.objects.filter(action="fiche_exportee", participant=self.rose).exists())
 

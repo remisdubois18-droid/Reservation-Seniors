@@ -2,6 +2,47 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.22.0] — 2026-12-21
+
+**Liens personnels : durée, stockage, blocages** (audit du 21 décembre 2026, constats PUB-04 à PUB-07). **Une
+migration de la base** (`core 0046`) : les jetons des liens personnels gardés en clair sont remplacés par leur
+empreinte, sans casser les liens déjà envoyés ; les anciennes colonnes, vidées, restent dans la base, et l'ancienne
+version fonctionne avec (les liens envoyés depuis la mise à jour ne s'y ouvrent pas ; les suivants, si).
+
+- **Plus aucun lien personnel en clair dans la base** (PUB-05). Comme Rendevo : le jeton (256 bits) est fabriqué par
+  HMAC avec une clé du serveur (`SENIORS_TOTP_KEY`, hors de la base) et un sel propre au lien ; la base ne garde que
+  le sel et l'empreinte SHA-256 (`core/jetons.py`). Le texte gardé des e-mails porte le repère « [lien personnel,
+  masqué] » ; le lien y est mis au moment de l'envoi, seulement s'il est toujours celui de la fiche (sinon une phrase
+  dit qu'il a été remplacé). Un lien encore en clair dans un e-mail préparé avant la mise à jour est masqué dès qu'il
+  est parti. L'export des données d'une personne masque les liens des e-mails. Si la clé du serveur venait à changer,
+  un nouveau lien partirait avec l'e-mail suivant (jamais un lien qui ne fonctionne pas). Le lien n'est jamais mis
+  dans l'objet d'un e-mail (repère `{annulation}` refusé dans l'objet).
+- **Liens déjà envoyés** : le lien d'annulation reçu avant la mise à jour fonctionne jusqu'à la fin de sa validité
+  (30 jours après la dernière séance citée), sans être prolongé ; les e-mails encore en file portent le nouveau lien.
+  Seul un lien déjà parti dans un e-mail est gardé. « Rendre inutilisable », l'anonymisation et un changement de
+  durée par le DPO valent aussi pour lui. Le lien de pointage déjà envoyé fonctionne jusqu'à sa date de fin plafonnée
+  (ci-dessous) ou jusqu'au prochain envoi. Après un retour arrière du code seul, la conversion est refaite à la mise à
+  jour suivante (après chaque `migrate`) : un lien rendu inutilisable pendant le retour arrière le reste.
+- **Lien de pointage des intervenants extérieurs** (PUB-04) : date de fin **au plus 4 mois après l'envoi** (durée
+  maximale réglée par l'administrateur seulement, dans « Régler les paramètres », de 1 à 12 mois ; elle vaut aussi
+  pour les liens déjà envoyés) ; deux mois proposés. **Chaque envoi crée un nouveau lien** : celui envoyé avant ne
+  fonctionne plus, et son e-mail encore en file ne part plus. La **dernière utilisation** du lien (ouverture d'une
+  séance) est notée et affichée (fiche et liste des intervenants). Un pointage fait avec le lien qui compte **plus de la moitié
+  d'absents** est signalé par e-mail, par la file d'envoi, à l'adresse du service (sans nom de participant), et noté
+  au journal. Après la mise à jour, un lien envoyé il y a plus de 4 mois ne fonctionne plus : le renvoyer.
+- **Trop d'essais** (PUB-06) : le jeton est cherché d'abord ; un lien valable s'ouvre toujours, même depuis une
+  adresse IP qui a essayé trop de jetons faux (réseau de la mairie, box partagée) ; seuls les jetons faux sont
+  refusés, comptés par adresse IPv4 et par réseau /64 en IPv6. La limite de nginx reste. Table des essais indexée sur
+  (adresse, objet, date), au plus 100 lignes par adresse et par objet ; pour les liens, au plus 5 000 lignes en tout,
+  gardées 15 minutes.
+- **Version cachée sans compte** (PUB-07) : le numéro de version n'est affiché qu'à un agent connecté ; la page de
+  connexion, les pages des liens personnels, les pages d'erreur et `/sw.js` ne le donnent plus (le cache du mode
+  hors connexion porte une empreinte).
+- La copie des données remise à la personne et le fichier pour un autre logiciel (version 1.16.0) remplacent aussi le
+  repère du lien par « [lien personnel retiré de cette copie] ».
+- Mesures de sécurité, configuration (`SENIORS_TOTP_KEY` sert aussi aux liens), architecture, exigences, guide de
+  l'administrateur, fiche de l'intervenant extérieur ; procédures et procédure d'exploitation (Word) : version 1.22.0.
+
 ## [1.21.0] — 2026-12-21
 
 **Tablettes partagées et pointage hors connexion** (audit du 21 décembre 2026, constats DRO-07, DRO-08, DRO-09 et
