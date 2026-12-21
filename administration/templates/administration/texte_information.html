@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block titre %}{% if form.errors %}Erreur : {% endif %}Texte « Vos données personnelles »{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
+<div class="page-head"><div><h1>Texte « Vos données personnelles »</h1><div class="sub">Page publique d’information des participants, en lien en bas des e-mails et de la page d’annulation, à imprimer et à remettre à l’adhésion.</div></div></div>
+<div class="notice p mb20">{% ic 'info' %}<div class="grow">Chaque personne voit aussi, avec le lien personnel de ses e-mails, la page « Mes données personnelles ». Elle y lit que le {{ service }} garde son nom et son prénom, son adresse e-mail et son téléphone si elle les a donnés, ses adhésions, ses inscriptions et ses présences aux activités, et les e-mails qui lui ont été envoyés, et que ces informations sont effacées automatiquement {{ conservation_mois }} mois après chaque activité. Le texte ci-dessous doit dire la même chose.</div></div>
+<form method="post" class="card pad-lg" novalidate>{% csrf_token %}
+  {% include "core/_erreurs_form.html" %}
+  {% include "core/_champ.html" with champ=form.mention_information %}
+  <p class="small"><a href="{% url 'confidentialite' %}" target="_blank" rel="noopener">{% ic 'shield' %}Voir la page « Vos données personnelles »</a></p>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+</form>
+{% endblock %}

@@ -27,6 +27,7 @@ from administration.forms import (
     NouveauCompteForm,
     ParametresForm,
     ProfilForm,
+    TexteInformationForm,
 )
 from core import journal, timeutils
 from core import voir_comme as apercu
@@ -116,6 +117,9 @@ def accueil(request):
                              reverse("administration:rgpd_recherche"),
                              f"{nb} demande{'s' if nb > 1 else ''} reçue{'s' if nb > 1 else ''} à traiter" if nb
                              else "Demandes reçues, exporter ou anonymiser une fiche"))
+        participants.append(("note", "Modifier le texte « Vos données personnelles »",
+                             reverse("administration:texte_information"),
+                             "Page d’information des participants, en lien en bas des e-mails"))
     if d.peut_voir_a_contacter():
         etat = services_emails.etat_envoi()
         echecs = EmailEnFile.objects.filter(statut=EmailEnFile.Statut.ECHEC).count()
@@ -503,6 +507,27 @@ def parametres(request):
                 )
         return redirect("administration:parametres")
     return render(request, "administration/parametres.html", {"form": form, "bilan": conservation.bilan()})
+
+
+@exige(lambda d: d.peut_gerer_donnees_personnelles())
+def texte_information(request):
+    """Texte de la page publique « Vos données personnelles », corrigé par le délégué à la protection des données
+    lui-même (profil DPO, droit « Données personnelles ») ou par l'administrateur."""
+    _section(request)
+    instance = Parametres.charger()
+    form = TexteInformationForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        if form.has_changed():
+            form.save(commit=False)
+            instance.save(update_fields=["mention_information", "modifie_le"])  # sans toucher aux autres réglages
+            journal.noter(request, C.RGPD, "texte_information_modifie", "Texte « Vos données personnelles » modifié",
+                          details={"mention_information": instance.mention_information})
+        messages.success(request, "Texte enregistré.")
+        return redirect("administration:texte_information")
+    return render(request, "administration/texte_information.html", {
+        "form": form, "conservation_mois": instance.conservation_participants_mois,
+        "service": instance.nom_service,
+    })
 
 
 @exige(lambda d: d.peut_gerer_parametres())

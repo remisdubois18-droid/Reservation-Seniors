@@ -200,13 +200,12 @@ class ParametresForm(forms.ModelForm):
         fields = [
             "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
-            "conservation_participants_mois", "conservation_journal_mois", "mention_information",
+            "conservation_participants_mois", "conservation_journal_mois",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
-                   "mention_information": forms.Textarea(attrs={"rows": 16})}
+        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
@@ -226,10 +225,6 @@ class ParametresForm(forms.ModelForm):
             "conservation_journal_mois": (
                 "Actions des agents. Vide : rien n’est supprimé. Une ligne qui concerne une personne ne la désigne "
                 "plus après la durée ci-dessus."
-            ),
-            "mention_information": (
-                "Page publique, en lien en bas des e-mails aux participants et de la page d’annulation. Une ligne qui "
-                "finit par « ? » devient un titre. Si la durée de conservation change, la changer aussi ici."
             ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
@@ -258,6 +253,23 @@ class ParametresForm(forms.ModelForm):
             self.add_error("rappel_renouvellement_destinataires",
                            "Renseignez d’abord l’adresse générique du service, ou choisissez les collègues.")
         return donnees
+
+
+class TexteInformationForm(forms.ModelForm):
+    """Texte de la page publique « Vos données personnelles » : réglé par le délégué à la protection des données
+    (droit « Données personnelles »), pas dans « Régler les paramètres »."""
+
+    class Meta:
+        model = Parametres
+        fields = ["mention_information"]
+        labels = {"mention_information": "Texte de la page"}
+        widgets = {"mention_information": forms.Textarea(attrs={"rows": 20})}
+        help_texts = {
+            "mention_information": (
+                "Une ligne qui finit par « ? » devient un titre. Si la durée de conservation change, la changer "
+                "aussi ici."
+            ),
+        }
 
 
 class ModeleEmailForm(forms.ModelForm):
