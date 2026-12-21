@@ -151,7 +151,7 @@ proposer_parefeu() {
     R_PAREFEU_ADMIN="$(normaliser_reseaux "$R_PAREFEU_ADMIN")"
     ecoute="$(ss -Hltn 2>/dev/null | ports_a_fermer "$ssh" "$(reglage_parefeu AUTRES_PORTS)")"
     [[ -z "$ecoute" ]] || explication "Autres services à l'écoute sur ce serveur, qui seraient fermés : ports" \
-        "$(sed 's/,/, /g' <<< "$ecoute") (supervision, sauvegarde… : à voir avec la DSI)."
+        "${ecoute//,/, } (supervision, sauvegarde… : à voir avec la DSI)."
     R_PAREFEU_PORTS="$(reglage_parefeu AUTRES_PORTS)"
     demander_valide R_PAREFEU_PORTS "Autres ports à laisser ouverts depuis le réseau d'administration (Entrée = aucun)" \
         ports_valides "Ports invalides (ex. 10050 ; plusieurs : séparés par des virgules)"
@@ -172,7 +172,10 @@ proposer_parefeu() {
         return 0
     fi
     titre "Pare-feu proposé"
-    explication "Entrée refusée, sauf : site (port $(ports_site)) ; SSH (port $ssh) depuis $(sed 's/,/, /g' <<< "$R_PAREFEU_ADMIN")$([[ -n "$R_PAREFEU_PORTS" ]] && echo " ; ports $(sed 's/,/, /g' <<< "$R_PAREFEU_PORTS") depuis ce même réseau")." \
+    local resume
+    resume="site (port $(ports_site)) ; SSH (port $ssh) depuis ${R_PAREFEU_ADMIN//,/, }"
+    [[ -z "$R_PAREFEU_PORTS" ]] || resume+=" ; ports ${R_PAREFEU_PORTS//,/, } depuis ce même réseau"
+    explication "Entrée refusée, sauf : $resume." \
         "Sortie (messagerie, annuaire, mises à jour) : inchangée."
     oui_non "L'appliquer (retiré tout seul dans 3 minutes sans votre confirmation) ?" o || {
         info "Pare-feu non posé : rien n'a changé."; return 0; }

@@ -416,7 +416,7 @@ class PareFeuLocal(SimpleTestCase):
         for entree in ("n\n", ""):
             with self.subTest(entree=entree):
                 code, journal, dossier, erreurs = self.simuler(
-                    f'regles_parefeu http 192.0.2.10 10.1.0.0/16 > "$D/nouveau.nft"; appliquer_parefeu "$D/nouveau.nft"',
+                    'regles_parefeu http 192.0.2.10 10.1.0.0/16 > "$D/nouveau.nft"; appliquer_parefeu "$D/nouveau.nft"',
                     entree=entree)
                 self.assertEqual(code, 0, erreurs)
                 lignes_journal = journal.splitlines()

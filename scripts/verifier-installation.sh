@@ -154,6 +154,7 @@ if [[ -n "$RELAIS" ]]; then
     # Le protocole n'est plus forcé : sans « X-Forwarded-Proto: https », l'application renvoie vers HTTPS.
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${COMME_LE_RELAIS[@]}" 2>/dev/null | grep -qE '30[18]'
     resultat "Visite annoncée en HTTP par le relais : renvoyée vers HTTPS par l'application" $?
+    # shellcheck disable=SC2016  # « $seniors_depuis_relais » : texte cherché dans le site, pas une variable du script
     grep -qE '^[[:space:]]*if \(\$seniors_depuis_relais = 0\)' "$SITE_NGINX" 2>/dev/null
     resultat "nginx ne sert que le relais (sinon : relancer ./deploy/regler-ouverture.sh)" $?
     # Essai réel : une machine autre que le relais (ici ce serveur, par son adresse sur le réseau) doit être refusée.
