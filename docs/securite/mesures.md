@@ -53,7 +53,22 @@ donnée de participant. **Recommandation** : tablettes verrouillées par code, g
 
 Journal applicatif de toutes les actions sensibles (inscriptions, retraits, pointages et corrections, séances,
 fiches, comptes, droits, paramètres, connexions, exports, anonymisations) avec l'agent, l'heure et l'adresse IP ;
-consultable dans l'administration (droit séparé). Le texte du journal ne contient pas le nom des participants.
+consultable dans l'administration (droit séparé ; le droit « Données personnelles », profil DPO, en lit la catégorie
+« Données personnelles »). Le texte du journal ne contient ni le nom des participants ni celui des intervenants
+extérieurs ; un compte supprimé y garde son nom.
+
+Journal des consultations (`core/consultations.py`, repris de Rendevo) : chaque affichage d'une fiche, de son
+formulaire de modification, de la liste des participants, des personnes à contacter, des écrans et de l'export
+« Données personnelles » ajoute une ligne (agent, heure, écran, fiche ou nombre de fiches), sans la donnée elle-même.
+Lisible par le droit « Données personnelles » (DPO, administrateur) ; pendant un aperçu « Voir comme », noté au nom
+de l'agent réel.
+
+Durées de conservation renseignées par le délégué à la protection des données (journal des actions, journal des
+consultations, comptes et intervenants désactivés, minimum de la durée des participants), sur un écran réservé au
+droit « Données personnelles » ; une durée qui baisse est confirmée avec le nombre de données supprimées. Sessions
+expirées supprimées chaque nuit. Une fiche anonymisée à la demande de la personne est notée hors de la base
+(`/var/lib/seniors/effacements.txt`, identifiants seuls) : l'anonymisation est refaite après la restauration d'une
+copie de sécurité.
 
 ## 6. Limites connues
 

@@ -7,9 +7,10 @@ import tempfile
 from io import StringIO
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
-from django.test import Client, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 from django.utils import timezone
 
 from administration.forms import ParametresForm
@@ -37,6 +38,7 @@ from core.tests.fabriques import (
     creer_seance,
     inscrire_direct,
 )
+from core.tests.test_relais import bash
 
 CONSERVATION = "/administration/conservation-des-donnees/"
 
@@ -388,3 +390,38 @@ class Rgp12Restauration(FichierEffacementsTemporaire):
         personne = creer_participant()
         self.fichier.write_text(f"pas un identifiant\n{personne.uuid}\n\n", encoding="utf-8")
         self.assertEqual(effacements.rejouer(), 1)
+
+
+class Rgp12Scripts(SimpleTestCase):
+    """La restauration réapplique les effacements AVANT de redémarrer l'application ; le fichier est au même endroit
+    pour l'application (réglage) et pour les scripts (commun.sh), dans le dossier d'état des services."""
+
+    def lire(self, chemin):
+        return (Path(settings.BASE_DIR) / chemin).read_text(encoding="utf-8")
+
+    def test_rgp12_restauration_reapplique_avant_le_redemarrage(self):
+        texte = self.lire("scripts/restore.sh")
+        self.assertLess(texte.index("gerer migrate"), texte.index("reappliquer_effacements"))
+        self.assertLess(texte.index("reappliquer_effacements"), texte.index("systemctl start"))
+        retour = self.lire("deploy/rollback.sh")
+        self.assertLess(retour.index('activer_version "$VERSION_CIBLE"'), retour.index("reappliquer_effacements"))
+        self.assertLess(retour.index("reappliquer_effacements"), retour.index("systemctl restart seniors.service"))
+
+    def test_rgp12_meme_fichier_pour_l_application_et_les_scripts(self):
+        self.assertEqual(bash('printf %s "$SENIORS_EFFACEMENTS"'), "/var/lib/seniors/effacements.txt")
+        self.assertIn('"/var/lib/seniors/effacements.txt" if IS_PRODUCTION_LIKE', self.lire("seniors/settings.py"))
+        for unite in ("seniors.service", "seniors-quotidien.service"):
+            self.assertIn("StateDirectory=seniors\n", self.lire(f"deploy/systemd/{unite}"))
+
+    def test_rgp12_echec_de_la_reapplication_arrete_la_restauration(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            Path(dossier, "core/management/commands").mkdir(parents=True)
+            Path(dossier, "core/management/commands/reappliquer_effacements.py").touch()
+            with self.assertRaises(AssertionError):
+                bash('gerer() { return 1; }; SENIORS_DOSSIER_GESTION="$1" reappliquer_effacements', dossier)
+            sortie = bash('gerer() { echo "lancé : $*"; }; SENIORS_DOSSIER_GESTION="$1" reappliquer_effacements',
+                          dossier)
+            self.assertEqual(sortie, "lancé : reappliquer_effacements\n")
+            # Version qui ne connaît pas la commande : rien n'est lancé, un avertissement suffit.
+            self.assertEqual(bash('gerer() { echo lancé; }; SENIORS_DOSSIER_GESTION=/nulle-part '
+                                  'reappliquer_effacements'), "")

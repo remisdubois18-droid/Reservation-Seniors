@@ -150,8 +150,10 @@ class DroitsForm(forms.Form):
         label="Gérer les comptes et les droits des collègues, et les liens de pointage des intervenants extérieurs",
         required=False,
     )
-    donnees_personnelles = forms.BooleanField(label="Exporter ou anonymiser une fiche (données personnelles)",
-                                              required=False)
+    donnees_personnelles = forms.BooleanField(
+        label="Données personnelles : exporter ou anonymiser une fiche, régler la conservation, voir les consultations",
+        required=False,
+    )
 
     def __init__(self, *args, avec_secteurs=False, agent=None, **kwargs):
         super().__init__(*args, **kwargs)

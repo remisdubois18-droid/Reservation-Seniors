@@ -45,7 +45,8 @@ class SansNotesDeTravail(TestCase):
     def test_pages_de_l_administration(self):
         client = Client()
         connecter(client, creer_agent("administrateur"))
-        for nom in ("accueil", "parametres", "emails", "email_lien", "ajouter_collegue", "modeles"):
+        for nom in ("accueil", "parametres", "conservation", "consultations", "journal", "emails", "email_lien",
+                    "ajouter_collegue", "modeles"):
             with self.subTest(page=nom):
                 page = client.get(reverse(f"administration:{nom}"))
                 self.assertEqual(page.status_code, 200)

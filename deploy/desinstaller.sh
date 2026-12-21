@@ -75,6 +75,7 @@ main() {
         elements+=("Application : $SENIORS_RACINE (versions : $versions) et les commandes $commandes")
     fi
     [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
+    [[ -d "$SENIORS_ETAT" ]] && elements+=("Liste des fiches anonymisées : $SENIORS_ETAT")
     if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
         nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
         if [[ "$garder_sauvegardes" == "1" ]]; then
@@ -173,7 +174,7 @@ main() {
     ok "Base « $SENIORS_BASE » supprimée."
 
     info "4. Application, configuration et sauvegardes"
-    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais \
+    rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" "$SENIORS_ETAT" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais \
         /usr/local/bin/seniors-mise-a-jour-systeme
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
@@ -191,6 +192,7 @@ main() {
     local restes=()
     [[ -e "$SENIORS_RACINE" ]] && restes+=("$SENIORS_RACINE")
     [[ -e "$SENIORS_CONFIG_DIR" ]] && restes+=("$SENIORS_CONFIG_DIR")
+    [[ -e "$SENIORS_ETAT" ]] && restes+=("$SENIORS_ETAT")
     [[ "$garder_sauvegardes" == "0" && -e "$SENIORS_SAUVEGARDES" ]] && restes+=("$SENIORS_SAUVEGARDES")
     compgen -G "/etc/systemd/system/seniors*" >/dev/null && restes+=("/etc/systemd/system/seniors*")
     id -u "$SENIORS_UTILISATEUR" >/dev/null 2>&1 && restes+=("utilisateur $SENIORS_UTILISATEUR")

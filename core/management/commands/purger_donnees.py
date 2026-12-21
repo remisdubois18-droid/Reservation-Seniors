@@ -19,8 +19,13 @@ class Command(BaseCommand):
             bilan = conservation.bilan()
             self.stdout.write(
                 f"Données d’avant le {bilan['limite']:%d/%m/%Y} : {bilan['seances']} séance(s) perdraient les noms, "
-                f"{bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seraient supprimées. "
-                "Rien n’a été modifié."
+                f"{bilan['fiches']} fiche(s) et {bilan['adhesions']} adhésion(s) seraient supprimées ; "
+                f"journal des actions : {bilan['journal']} ligne(s), journal des consultations : "
+                f"{bilan['consultations']} ligne(s), comptes désactivés : {bilan['comptes']}, intervenants "
+                f"désactivés : {bilan['intervenants']}. Rien n’a été modifié."
             )
+            manquants = conservation.reglages_manquants()
+            if manquants:
+                self.stdout.write(f"Durées pas encore renseignées (rien n’est supprimé) : {', '.join(manquants)}.")
             return
         self.stdout.write(conservation.resume(conservation.appliquer()))

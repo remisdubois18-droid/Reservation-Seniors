@@ -19,6 +19,9 @@ Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ExecStart=/opt/seniors/current/venv/bin/python manage.py taches_quotidiennes --skip-checks
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-quotidien
+# Liste des fiches anonymisées gardée hors de la base, complétée chaque nuit (core/services/effacements.py).
+StateDirectory=seniors
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

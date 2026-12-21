@@ -5,7 +5,8 @@
 #     sudo /opt/seniors/current/scripts/backup.sh          (lancé aussi chaque nuit par seniors-sauvegarde.timer)
 #
 # Écrit /var/backups/seniors/seniors-AAAAMMJJ-HHMMSS.dump (lisible par root seul) et affiche son chemin.
-# Garde les copies des 35 derniers jours (variable SENIORS_GARDER_JOURS). La configuration du serveur
+# Garde les copies des 35 derniers jours (variable SENIORS_GARDER_JOURS), et la dernière copie de la liste des fiches
+# anonymisées (/var/backups/seniors/effacements.txt). La configuration du serveur
 # (/etc/seniors/seniors.env, qui contient les clés) n'est PAS dans cette copie : sauvegardez-la à part
 # (docs/exploitation/sauvegarde-restauration.md).
 # Options : --prefixe TEXTE (ex. « avant-maj »), --aide.
@@ -31,5 +32,10 @@ runuser -u postgres -- pg_dump --format=custom --no-owner --dbname="$SENIORS_BAS
 mv "$FICHIER.partiel" "$FICHIER"
 # Vérification : la copie doit être lisible par pg_restore.
 pg_restore --list "$FICHIER" >/dev/null || echec "Copie illisible : $FICHIER"
+# Liste des fiches anonymisées (identifiants seuls, hors de la base) : dernière copie à côté des sauvegardes, pour
+# un nouveau serveur (docs/exploitation/sauvegarde-restauration.md).
+if [[ -f "$SENIORS_EFFACEMENTS" ]]; then
+    install -m 600 "$SENIORS_EFFACEMENTS" "$SENIORS_SAUVEGARDES/effacements.txt"
+fi
 find "$SENIORS_SAUVEGARDES" -name 'seniors-*.dump' -mtime +"${SENIORS_GARDER_JOURS:-35}" -delete
 echo "$FICHIER"

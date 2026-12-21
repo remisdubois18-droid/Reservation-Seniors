@@ -46,6 +46,10 @@ if [[ "$RESTAURER" == "1" ]]; then
     OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" --sans-redemarrage
 fi
 activer_version "$VERSION_CIBLE"
+if [[ "$RESTAURER" == "1" ]]; then
+    # Base remise à l'état d'avant la mise à jour : les anonymisations faites depuis sont refaites.
+    reappliquer_effacements
+fi
 systemctl restart seniors.service
 systemctl start seniors-emails.timer seniors-quotidien.timer
 if controle_sante; then

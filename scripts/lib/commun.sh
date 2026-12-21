@@ -12,6 +12,10 @@ SENIORS_COURANTE="$SENIORS_RACINE/current"
 SENIORS_CONFIG_DIR="/etc/seniors"
 SENIORS_ENV_FICHIER="$SENIORS_CONFIG_DIR/seniors.env"
 SENIORS_SAUVEGARDES="/var/backups/seniors"
+# Liste des fiches anonymisées à la demande des personnes, gardée hors de la base (identifiants seuls) : dossier
+# d'état des services (StateDirectory=seniors). Réappliquée après une restauration (reappliquer_effacements).
+SENIORS_ETAT="/var/lib/seniors"
+SENIORS_EFFACEMENTS="$SENIORS_ETAT/effacements.txt"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
 # Site nginx actif (lien vers sites-available/seniors) : dit si ce serveur est derrière le relais de la DSI.
@@ -58,6 +62,21 @@ gerer() {
     # gerer COMMANDE… : lance manage.py de la version courante, sous l'utilisateur du service, avec sa configuration.
     local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
     lancer_avec_config "$SENIORS_UTILISATEUR" "$dossier" "$dossier/venv/bin/python" manage.py "$@"
+}
+
+reappliquer_effacements() {
+    # Après une restauration : refait les anonymisations notées dans $SENIORS_EFFACEMENTS (une copie restaurée ne
+    # doit pas faire revenir une personne qui a demandé l'effacement). Échec : l'application reste arrêtée.
+    local dossier="${SENIORS_DOSSIER_GESTION:-$SENIORS_COURANTE}"
+    if [[ ! -f "$dossier/core/management/commands/reappliquer_effacements.py" ]]; then
+        attention "Cette version ne relit pas la liste des effacements ($SENIORS_EFFACEMENTS) : après le passage à une \
+version qui la relit, lancez « seniors-manage reappliquer_effacements »."
+        return 0
+    fi
+    info "Effacements demandés par les personnes : réapplication"
+    gerer reappliquer_effacements \
+        || echec "Effacements non réappliqués : l'application reste arrêtée. Corrigez, puis relancez « seniors-manage \
+reappliquer_effacements » et « systemctl start ${SENIORS_UNITES[*]} »."
 }
 
 nom_du_site() {
