@@ -19,6 +19,7 @@ from core.models import (
     Niveau,
     Parametres,
 )
+from core.models.parametres import liste_adresses
 from core.permissions import acces_pointage_seul
 from core.services import emails, emails_automatiques
 
@@ -216,7 +217,7 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "contact_technique", "suppleant_technique", "telephone_service",
+            "nom_service", "adresse_service", "adresses_alertes", "contact_technique", "suppleant_technique", "telephone_service",
             "horaires_service", "adresse_postale_service",
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
@@ -266,6 +267,13 @@ class ParametresForm(forms.ModelForm):
                 "Page du site de la collectivité où est publié son schéma pluriannuel de mise en accessibilité."
             ),
             "accessibilite_plan_url": "Page du plan d’action de l’année, s’il est publié à part.",
+            "adresses_alertes": (
+                "Reçoivent un e-mail quand le site, la sauvegarde de la nuit, l’envoi des e-mails ou les tâches de la "
+                "nuit tombent en panne, ou quand un contrôle de la nuit trouve un problème (sauvegarde trop "
+                "ancienne, copie hors du serveur de plus de 8 jours, e-mails bloqués, disque presque plein, "
+                "certificat bientôt expiré). Par exemple la boîte de la personne qui gère le serveur et celle de la "
+                "DSI. Plusieurs adresses : séparées par des virgules."
+            ),
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
@@ -331,6 +339,8 @@ class ParametresForm(forms.ModelForm):
 
     def clean_accessibilite_etat(self):
         return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
+    def clean_adresses_alertes(self):
+        return ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
 
     def clean_domaines_autorises(self):
         lignes = [ligne.strip() for ligne in self.cleaned_data["domaines_autorises"].splitlines() if ligne.strip()]

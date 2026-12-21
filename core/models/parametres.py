@@ -8,7 +8,7 @@ import unicodedata
 import uuid
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, validate_email
 from django.db import models
 
 # Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
@@ -61,6 +61,30 @@ def valider_une_ligne(valeur):
     """Une seule ligne : ni caractère de contrôle, ni séparateur de ligne (U+0085, U+2028, U+2029)."""
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valeur):
         raise ValidationError("Une seule ligne, sans caractère spécial.")
+
+
+_SEPARATEURS = re.compile(r"[\s,;]+")
+
+
+def liste_adresses(texte):
+    """Adresses e-mail d'un champ qui en accepte plusieurs (séparées par des virgules, des points-virgules, des
+    espaces ou des retours à la ligne), sans doublon, dans l'ordre."""
+    vues = []
+    for adresse in _SEPARATEURS.split(texte or ""):
+        if adresse and adresse.lower() not in (a.lower() for a in vues):
+            vues.append(adresse)
+    return vues
+
+
+def valider_adresses(texte):
+    adresses = liste_adresses(texte)
+    for adresse in adresses:
+        try:
+            validate_email(adresse)
+        except ValidationError:
+            raise ValidationError(f"« {adresse} » n’est pas une adresse e-mail valide.") from None
+    if len(adresses) > 10:
+        raise ValidationError("10 adresses au plus.")
 
 
 class Parametres(models.Model):
@@ -123,6 +147,13 @@ class Parametres(models.Model):
     contact_technique = models.CharField("contact technique", max_length=200, blank=True, db_default="")
     suppleant_technique = models.CharField(
         "suppléant du contact technique", max_length=200, blank=True, db_default=""
+    )
+    # EXP-01 : alerte par e-mail quand le site, la copie de la nuit, les e-mails ou les tâches de la nuit tombent en
+    # panne (unité systemd seniors-alerte@, commande alerter_panne). Vide : l'alerte n'est écrite que dans le journal
+    # du système. db_default : une version antérieure remise en service écrit sans ce champ.
+    adresses_alertes = models.CharField(
+        "adresses qui reçoivent les alertes de panne", max_length=500, blank=True, default="", db_default="",
+        validators=[valider_adresses],
     )
     creation_rapide_pointage = models.BooleanField(
         "création rapide d'une fiche depuis le pointage", default=False

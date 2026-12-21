@@ -8,11 +8,15 @@ Documentation=file:///opt/seniors/current/docs/exploitation/supervision.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/seniors/seniors.env
+# Panne : alerte dans le journal du système et par e-mail (seniors-alerte@.service, EXP-01).
+OnFailure=seniors-alerte@%N.service
 
 [Service]
 Type=oneshot
 # Lancé en root : pg_dump sous l'utilisateur postgres, copie dans /var/backups/seniors (root seul).
 ExecStart=/opt/seniors/current/scripts/backup.sh
+# Puis, réussite ou échec, l'état lu par la supervision (EXP-01) ; son échec ne change pas le résultat de la sauvegarde.
+ExecStopPost=-/opt/seniors/current/scripts/etat-supervision.sh
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-sauvegarde
 NoNewPrivileges=yes

@@ -8,6 +8,8 @@ Documentation=file:///opt/seniors/current/docs/exploitation/supervision.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/seniors/seniors.env
+# Panne : alerte dans le journal du système et par e-mail (seniors-alerte@.service, EXP-01).
+OnFailure=seniors-alerte@%N.service
 
 [Service]
 Type=oneshot
@@ -17,6 +19,9 @@ WorkingDirectory=/opt/seniors/current
 EnvironmentFile=/etc/seniors/seniors.env
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ExecStart=/opt/seniors/current/venv/bin/python manage.py taches_quotidiennes --skip-checks
+# Puis, réussite ou échec, l'état lu par la supervision (EXP-01) : « + » = en root (sauvegardes, certificat), hors du
+# cloisonnement ci-dessous ; « - » = son échec ne change pas le résultat des tâches.
+ExecStopPost=-+/opt/seniors/current/scripts/etat-supervision.sh
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-quotidien
 NoNewPrivileges=yes
