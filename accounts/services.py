@@ -21,8 +21,10 @@ Mot de passe d'un compte rattaché à l'annuaire (comme Rendevo) : compteur prop
 compte Windows de l'agent dans l'annuaire de la collectivité. L'échec est compté AVANT l'envoi du mot de passe, sous
 un bail de quelques secondes (un seul essai à la fois par compte) ; au N-ième, la suspension est posée d'avance ;
 un sort inconnu (coupure, délai après l'envoi) compte comme un échec. N et la durée viennent de la politique de
-verrouillage de l'annuaire réglée par l'administrateur (politique_annuaire ; à défaut 3 essais, 30 minutes). Ce
-budget s'applique sur tous les appareils, reconnus compris.
+verrouillage de l'annuaire réglée par l'administrateur (politique_annuaire ; à défaut 3 essais, 30 minutes) : si
+elle est abaissée alors que la période compte déjà N essais, la suspension est posée sans rien envoyer. Ce budget
+s'applique sur tous les appareils, reconnus compris. Un mot de passe vide, fait seulement d'espaces ou contenant le
+caractère nul est refusé d'emblée, avant toute lecture de compte (verifier_mot_de_passe).
 
 Appareil reconnu (AUT-02, accounts/appareils.py) : sur l'appareil où l'agent s'est déjà connecté complètement, ni la
 suspension de son compte (codes ou mot de passe local faux), ni la limite par adresse IP, ni le frein global ne
@@ -125,14 +127,16 @@ class _BailAnnuaire:
     identifiant: str
     jusqua: dt.datetime
     suspend: bool
+    compteur: int
 
 
 def _prendre_bail_annuaire(agent):
     """Avant l'envoi du mot de passe : l'échec est compté D'AVANCE, et un bail est posé (un seul essai à la fois).
     Le compteur dit combien de mots de passe sont partis depuis la dernière suspension : dès qu'il atteint N, c'est la
     suspension qui est posée d'avance, à la place du bail (un processus arrêté pendant l'échange ne peut plus la faire
-    perdre ; un N abaissé entre deux essais s'applique aussitôt). None si un bail ou une suspension court encore, ou
-    si le compte n'est plus celui qui a été lu (désactivé, basculé, relié à une autre entrée) : aucun envoi."""
+    perdre). Si l'administrateur a abaissé N et que la période en compte déjà N ou plus, la suspension est posée sans
+    rien envoyer. None si un bail ou une suspension court encore, ou si le compte n'est plus celui qui a été lu
+    (désactivé, basculé, relié à une autre entrée) : aucun envoi."""
     nombre, minutes = politique_annuaire()
     with transaction.atomic():
         frais = Agent.objects.select_for_update().get(pk=agent.pk)
@@ -141,19 +145,27 @@ def _prendre_bail_annuaire(agent):
                     and frais.identifiant_externe == agent.identifiant_externe)
         if not inchange or annuaire_bloque(frais):
             return None
+        if frais.echecs_annuaire >= nombre:
+            # N abaissé entre deux essais : la période a déjà son compte, la suspension commence (nouvelle période).
+            frais.echecs_annuaire = 0
+            frais.annuaire_bloque_jusqua = maintenant + dt.timedelta(minutes=minutes)
+            frais.save(update_fields=["echecs_annuaire", "annuaire_bloque_jusqua"])
+            return None
         frais.echecs_annuaire += 1
         suspend = frais.echecs_annuaire >= nombre
         frais.annuaire_bloque_jusqua = maintenant + (dt.timedelta(minutes=minutes) if suspend else BAIL_ANNUAIRE)
         frais.save(update_fields=["echecs_annuaire", "annuaire_bloque_jusqua"])
-    return _BailAnnuaire(frais.identifiant_externe, frais.annuaire_bloque_jusqua, suspend)
+    return _BailAnnuaire(frais.identifiant_externe, frais.annuaire_bloque_jusqua, suspend, frais.echecs_annuaire)
 
 
 def _rendre_bail_annuaire(agent, bail, resultat):
     """Après l'échange : mot de passe accepté = compteur remis à zéro ; parti sans être accepté (refus ou sort
     inconnu, resultat.compte) = échec gardé, et au N-ième la suspension posée d'avance reste (le compteur repart de
-    zéro pour la période suivante) ; erreur certainement antérieure à l'envoi = échec rendu. Le bail (ou la
-    suspension d'un N-ième mot de passe accepté ou jamais parti) est levé : le nôtre seulement, jamais une suspension
-    plus longue ni le bail d'un essai plus récent. Renvoie False si le compte a été désactivé, basculé ou relié à une
+    zéro pour la période suivante) ; erreur certainement antérieure à l'envoi = échec rendu, mais seulement si le
+    compteur et le bail (ou la suspension) sont restés tels qu'ils ont été posés (après « Débloquer » pendant
+    l'échange, qui a déjà rendu un essai, rien de plus n'est rendu). Le bail (ou la suspension d'un N-ième mot de
+    passe accepté ou jamais parti) est levé : le nôtre seulement, jamais une suspension plus longue ni le bail d'un
+    essai plus récent. Renvoie False si le compte a été désactivé, basculé ou relié à une
     autre entrée pendant l'échange (rien n'est alors touché, et la connexion est refusée)."""
     with transaction.atomic():
         frais = Agent.objects.select_for_update().get(pk=agent.pk)
@@ -166,7 +178,7 @@ def _rendre_bail_annuaire(agent, bail, resultat):
             garder = bail.suspend
             if garder:
                 frais.echecs_annuaire = 0
-        else:
+        elif frais.echecs_annuaire == bail.compteur and frais.annuaire_bloque_jusqua == bail.jusqua:
             frais.echecs_annuaire = max(frais.echecs_annuaire - 1, 0)
         if garder:
             # Suspension levée par un administrateur pendant l'échange : reposée, jamais raccourcie.
@@ -227,7 +239,10 @@ def _compter_refus(request, agent):
 
 def verifier_mot_de_passe(request, email, mot_de_passe):
     """(issue, agent). L'agent n'est renvoyé qu'en cas de succès. Issue REFUSE pour tout refus, quel que soit le compte
-    (AUT-05) ; ANNUAIRE_INDISPONIBLE seulement quand l'annuaire ne répond pas."""
+    (AUT-05) ; ANNUAIRE_INDISPONIBLE seulement quand l'annuaire ne répond pas. Mot de passe vide, fait seulement
+    d'espaces ou contenant le caractère nul : refusé d'emblée, avant toute lecture de compte et tout bail."""
+    if directory.mot_de_passe_impossible(mot_de_passe):
+        return _refus_sans_compte(request, mot_de_passe)
     agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
     if agent is None or agent.mode_connexion == ModeConnexion.OIDC:
         return _refus_sans_compte(request, mot_de_passe)
@@ -373,12 +388,15 @@ def debloquer(agent, par=None):
     (comme Rendevo) : la suspension est levée mais UN seul essai est rendu, pour que l'annuaire ne voie jamais plus de
     N mots de passe faux dans sa fenêtre ; un échange en cours (bail) n'est pas touché."""
     nombre, _minutes = politique_annuaire()
+    annuaire = False
     with transaction.atomic():
         frais = Agent.objects.select_for_update().get(pk=agent.pk)
         frais.echecs_connexion, frais.verrouille_jusqua = 0, None
         if frais.annuaire_bloque_jusqua is not None and frais.annuaire_bloque_jusqua > timeutils.now() + BAIL_ANNUAIRE:
             frais.annuaire_bloque_jusqua = None
             frais.echecs_annuaire = nombre - 1
+            annuaire = True
         frais.save(update_fields=["echecs_connexion", "verrouille_jusqua", "echecs_annuaire", "annuaire_bloque_jusqua"])
-    journal.noter(par, C.COMPTE, "compte_debloque", "Compte débloqué (essais de connexion remis à zéro)",
-                  cible_agent=agent)
+    resume = ("Compte débloqué (suspension levée ; annuaire : un seul essai rendu)" if annuaire
+              else "Compte débloqué (suspension levée, essais faux remis à zéro)")
+    journal.noter(par, C.COMPTE, "compte_debloque", resume, cible_agent=agent)

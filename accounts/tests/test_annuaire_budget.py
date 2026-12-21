@@ -131,8 +131,10 @@ class BudgetDeLAnnuaire(TestCase):
         with mock.patch.object(directory, "authentifier", side_effect=annuaire):
             self.essai()
             self.essai()
-        self.assertEqual(len(envoyes), 1)  # 3 mots de passe faux au total, jamais 4
-        self.assertGreater(self.relu().annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
+        self.assertEqual(len(envoyes), 0)  # le compteur est déjà au nouveau N : suspension sans rien envoyer
+        agent = self.relu()
+        self.assertEqual(agent.echecs_annuaire, 0)
+        self.assertGreater(agent.annuaire_bloque_jusqua, timeutils.now() + dt.timedelta(minutes=29))
 
     def test_nieme_mot_de_passe_accepte_suspension_levee(self):
         regler_politique(3, 10)  # N = 1

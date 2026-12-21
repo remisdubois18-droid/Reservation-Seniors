@@ -416,11 +416,18 @@ def rechercher(login):
 
 
 @sensitive_variables("mot_de_passe")
+def mot_de_passe_impossible(mot_de_passe):
+    """Vrai pour un mot de passe vide (jamais de liaison anonyme), fait seulement d'espaces ou contenant le caractère
+    nul : il n'est jamais envoyé à l'annuaire. La page de connexion le refuse dès le début
+    (accounts.services.verifier_mot_de_passe) ; authentifier le refuse encore, par précaution."""
+    return not isinstance(mot_de_passe, str) or not mot_de_passe.strip() or "\x00" in mot_de_passe
+
+
+@sensitive_variables("mot_de_passe")
 def authentifier(login, mot_de_passe, identifiant_attendu):
     """Vérifie le mot de passe d'annuaire d'un agent rattaché (identifiant épinglé `identifiant_attendu`).
     `compte` du résultat : le mot de passe a pu partir sans être accepté (voir Resultat)."""
-    if not isinstance(mot_de_passe, str) or not mot_de_passe.strip() or "\x00" in mot_de_passe:
-        # Vide (jamais de liaison anonyme), fait d'espaces ou avec le caractère nul : refusé avant tout échange.
+    if mot_de_passe_impossible(mot_de_passe):
         return Resultat(MAUVAIS_MOT_DE_PASSE)
     if not est_active():
         return Resultat(MAL_CONFIGURE)
