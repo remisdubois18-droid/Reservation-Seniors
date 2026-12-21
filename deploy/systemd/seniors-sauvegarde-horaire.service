@@ -13,7 +13,8 @@ ConditionPathExists=/etc/seniors/seniors.env
 Type=oneshot
 # Lancé en root : pg_dump sous l'utilisateur postgres, copie dans /var/backups/seniors (root seul), gardée 48 heures.
 ExecStart=/opt/seniors/current/scripts/backup.sh --horaire
-TimeoutStartSec=30min
+# Attente d'une autre copie (30 minutes au plus, scripts/backup.sh) comprise.
+TimeoutStartSec=90min
 SyslogIdentifier=seniors-sauvegarde
 NoNewPrivileges=yes
 PrivateTmp=yes
