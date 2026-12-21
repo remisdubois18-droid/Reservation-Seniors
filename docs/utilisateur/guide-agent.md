@@ -98,6 +98,9 @@ Dans la séance, onglet **Inscrits**, touchez **« Retirer »** à côté du nom
 - Plus de 24 heures avant la séance : le retrait est simplement noté.
 - **Moins de 24 heures avant** : choisissez **« Justifié »** ou **« Non justifié »**. Un retrait non justifié compte
   comme une absence. Ce choix peut être changé plus tard depuis la fiche de la personne.
+- Le **motif** est facultatif. **Ne notez jamais de raison médicale** (maladie, hospitalisation…) : écrivez plutôt
+  « Empêchement » ou laissez vide. Le motif n'est visible que des collègues qui voient le téléphone et l'e-mail de la
+  personne.
 
 La place libérée est donnée **automatiquement** à la première personne de la liste d'attente, qui reçoit un e-mail.
 Si elle n'a pas d'e-mail, elle apparaît dans la liste **« À contacter »**.
@@ -110,7 +113,9 @@ n'est pas choisi, elle ne compte pas comme une absence.
 ## 6. La séance : modifier ou annuler
 
 Onglet **« La séance »** : **Modifier** (horaire, lieu, intervenant, nombre de places — jamais moins que le nombre
-d'inscrits) ou **Annuler la séance**. Les inscrits sont prévenus par e-mail, ou ajoutés à « À contacter ».
+d'inscrits) ou **Annuler la séance**. Les inscrits sont prévenus par e-mail, ou ajoutés à « À contacter ». Le motif
+de l'annulation est écrit dans l'e-mail : n'y notez jamais de raison médicale, même celle de l'intervenant (par
+exemple « Intervenant indisponible »). Il est effacé avec les noms des personnes, à la fin de la durée de conservation.
 
 ## 7. Les participants
 

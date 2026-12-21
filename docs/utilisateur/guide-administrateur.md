@@ -305,10 +305,17 @@ inscription, présence, adhésion ni modification depuis 24 mois est supprimée.
 carte, l'application annonce ce qui sera effacé la nuit suivante ; si vous baissez la durée, un message le redit
 après l'enregistrement. Le journal peut aussi être vidé après une durée (facultatif ; vide : rien n'est supprimé).
 
-**Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données, modifiable
-dans la même carte (une ligne qui finit par « ? » devient un titre). Elle est en lien en bas de chaque e-mail aux
-participants et de la page d'annulation. Le lien « Voir la page » l'ouvre : bouton **Imprimer**, pour la remettre à
-l'adhésion. Si la durée de conservation change, changez-la aussi dans ce texte.
+**Page « Vos données personnelles »** : le texte d'information du délégué à la protection des données. Seuls les
+comptes qui ont « Données personnelles » (profil DPO, administrateur) le modifient : « Je veux… » → **Modifier le
+texte « Vos données personnelles »** (une ligne qui finit par « ? » devient un titre). L'écran rappelle ce que la
+page « Mes données personnelles » du lien personnel annonce à chaque personne : les deux pages doivent dire la même
+chose. La page est en lien en bas de chaque e-mail aux participants et de la page d'annulation. Le lien « Voir la
+page » l'ouvre : bouton **Imprimer**, pour la remettre à l'adhésion. Si la durée de conservation change, changez-la
+aussi dans ce texte.
+
+**Motifs en texte libre** : le motif d'un retrait n'est montré qu'aux comptes qui voient le téléphone et l'e-mail de
+la personne ; il est effacé quand la fiche est anonymisée. Le motif d'annulation d'une séance est effacé quand la
+séance perd les noms des personnes. Sous chaque champ « Motif », un rappel : ne jamais noter de raison médicale.
 
 ## Liste d'attente, fiches et renouvellement
 
