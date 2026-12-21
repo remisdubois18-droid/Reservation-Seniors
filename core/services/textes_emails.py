@@ -7,7 +7,7 @@
 - Les administrateurs (comptes actifs qui ont tous les droits) et le délégué à la protection des données (adresse
   réglée dans « Texte « Vos données personnelles » », vide : seulement les administrateurs) reçoivent un avis par la
   file d'envoi (core/services/emails_agents.py), avec l'ancien et le nouveau texte : le DPO n'a pas le journal.
-- « Rétablir le texte d'origine » : les cinq e-mails du service reprennent le texte livré avec l'application
+- « Rétablir le texte d'origine » : les e-mails du service reprennent le texte livré avec l'application
   (TEXTES_D_ORIGINE, le même que celui posé par les migrations ; un test le vérifie).
 """
 
@@ -54,6 +54,13 @@ TEXTES_D_ORIGINE = {
         "Bonjour {prenom} {nom},\n\n"
         "La séance de {activite} prévue le {date} à {heure} est annulée.\n{motif}\n\n"
         "Nous vous prions de nous en excuser. Pour toute question, contactez le {service}.\n\n{service}",
+    ),
+    "annulation_par_lien": (
+        "Annulation enregistrée : {activite} du {date}",
+        "Bonjour {prenom},\n\n"
+        "Votre annulation est bien enregistrée pour la séance suivante :\n{seances}\n\n"
+        "Si vous n’êtes pas à l’origine de cette annulation, ou pour vous inscrire à nouveau, contactez le {service}."
+        "\n\n{service}",
     ),
 }
 
