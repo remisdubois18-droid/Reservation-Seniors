@@ -70,14 +70,19 @@ class Reglages(TestCase):
             "caractère de contrôle dans le compte de service": {"SENIORS_LDAP_BIND_DN": "cn=svc\x00,dc=ex,dc=fr"},
             "filtre sans parenthèses": {"SENIORS_LDAP_USER_FILTER": "objectClass=person"},
             "filtre déséquilibré": {"SENIORS_LDAP_USER_FILTER": "(&(objectClass=person)"},
-            "deux filtres à la suite": {"SENIORS_LDAP_USER_FILTER": "(objectClass=person)(mail=*)"},
+            "texte entre deux filtres": {"SENIORS_LDAP_USER_FILTER": "(objectClass=person)|(mail=*)"},
             "filtre avec caractère de contrôle": {"SENIORS_LDAP_USER_FILTER": "(objectClass=person\n)"},
         }
         for nom, reglages in cas.items():
             with self.subTest(nom), override_settings(**{**LDAP, **reglages}):
                 self.assertFalse(directory.est_active(), nom)
 
-    def test_filtre_avec_groupe_accepte(self):
-        filtre = "(&(objectClass=person)(memberOf=cn=Seniors \\28service\\29,ou=groupes,dc=ex,dc=fr))"
-        with override_settings(**{**LDAP, "SENIORS_LDAP_USER_FILTER": filtre}):
-            self.assertTrue(directory.est_active())
+    def test_filtres_acceptes(self):
+        for filtre in (
+            "(&(objectClass=person)(memberOf=cn=Seniors \\28service\\29,ou=groupes,dc=ex,dc=fr))",
+            "(&(objectClass=user)(memberOf:1.2.840.113556.1.4.1941:=cn=Seniors,dc=ex,dc=fr))",
+            "(objectClass=user)(memberOf=cn=Seniors,dc=ex,dc=fr)",  # réunis par « & » à la recherche
+            "(objectClass=user) \n",  # espaces autour, comme lus dans le fichier d'environnement
+        ):
+            with self.subTest(filtre), override_settings(**{**LDAP, "SENIORS_LDAP_USER_FILTER": filtre}):
+                self.assertTrue(directory.est_active())
