@@ -26,6 +26,7 @@ from core.tests.fabriques import (
     creer_participant,
     creer_seance,
     inscrire_direct,
+    ouvrir_lien,
 )
 
 T = DemandeDonnees.Type
@@ -168,13 +169,15 @@ class Rgp13LimitationEtOpposition(TestAvecHeure):
         self.adresse = f"/administration/donnees-personnelles/{self.rose.uuid}/"
 
     def test_rgp13_demandes_par_le_lien_personnel(self):
-        adresse = f"/annuler/{self.rose.jeton_annulation}/mes-donnees/"
+        ouvrir_lien(self.client, self.rose)
+        adresse = "/annuler/mes-donnees/"
         page = self.client.get(adresse)
         self.assertContains(page, "Limiter l’utilisation de mes données")
         self.assertContains(page, "M’opposer à l’utilisation de mes données")
         for type_demande in (T.LIMITATION, T.OPPOSITION):
             with self.captureOnCommitCallbacks(execute=True):
-                self.assertEqual(self.client.post(adresse, {"type": type_demande}).status_code, 302)
+                reponse = self.client.post(adresse, {"type": type_demande, "personne": str(self.rose.uuid)})
+                self.assertEqual(reponse.status_code, 302)
         self.assertEqual(set(DemandeDonnees.objects.values_list("type", flat=True)), {T.LIMITATION, T.OPPOSITION})
 
     def test_rgp13_limiter_puis_lever(self):
