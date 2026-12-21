@@ -34,7 +34,10 @@ exiger_root() {{ :; }}
 sleep() {{ :; }}
 controle_sante() {{ return 0; }}
 pg_restore() {{ return 0; }}
-systemctl() {{ echo "systemctl $*" >> "$JOURNAL"; }}
+systemctl() {{
+    echo "systemctl $*" >> "$JOURNAL"
+    if [[ "$1" == is-active ]]; then [[ " ${{FAUX_ACTIFS:-seniors-sauvegarde.timer}} " == *" ${{@: -1}} "* ]]; fi
+}}
 pg_admin() {{
     echo "pg_admin $*" >> "$JOURNAL"
     if [[ -n "${{FAUX_PG_ECHEC:-}}" && "$*" == *"$FAUX_PG_ECHEC"* ]]; then return 1; fi
@@ -44,13 +47,15 @@ pg_admin() {{
 runuser() {{ echo "runuser $*" >> "$JOURNAL"; cat > /dev/null; return "${{FAUX_RESTAURATION:-0}}"; }}
 gerer() {{
     echo "gerer $*" >> "$JOURNAL"
+    # Terminal fermé pendant cette étape : plus aucun message ne peut s'écrire.
+    if [[ -n "${{FAUX_FERMER:-}}" && "$*" == "$FAUX_FERMER"* ]]; then exec 2>&-; return 1; fi
     if [[ -n "${{FAUX_GERER_ECHEC:-}}" && "$*" == "$FAUX_GERER_ECHEC"* ]]; then return 1; fi
     return 0
 }}
 """
 
 
-class RestaurationEssai(SimpleTestCase):
+class _Restauration(SimpleTestCase):
     """restore.sh lancé dans un dossier de travail, avec les fausses fonctions ci-dessus."""
 
     def setUp(self):
@@ -90,6 +95,8 @@ class RestaurationEssai(SimpleTestCase):
     def premiere(lignes, morceau):
         return next(i for i, ligne in enumerate(lignes) if morceau in ligne)
 
+
+class RestaurationEssai(_Restauration):
     def test_exp04_copie_de_precaution_impossible_rien_n_est_change(self):
         resultat, lignes = self.restaurer(str(self.copie), FAUX_COPIE="1")
         self.assertNotEqual(resultat.returncode, 0)
@@ -97,7 +104,7 @@ class RestaurationEssai(SimpleTestCase):
         self.assertFalse([ligne for ligne in lignes if "CREATE DATABASE" in ligne or "RENAME" in ligne
                           or "DROP" in ligne or ligne.startswith("runuser")], lignes)
         # Application relancée sur sa base.
-        self.assertIn("systemctl start", lignes[-1])
+        self.assertTrue([ligne for ligne in lignes if ligne.startswith("systemctl start seniors.service")])
 
     def test_exp04_option_explicite_pour_continuer_sans_copie(self):
         resultat, lignes = self.restaurer(str(self.copie), "--sans-copie-prealable", FAUX_COPIE="1")
@@ -141,7 +148,7 @@ class RestaurationEssai(SimpleTestCase):
         self.assertFalse([ligne for ligne in lignes if "RENAME" in ligne])
         self.assertTrue([ligne for ligne in lignes if "DROP DATABASE IF EXISTS \"seniors_restauration_" in ligne])
         self.assertFalse([ligne for ligne in lignes if ligne.startswith("gerer")])
-        self.assertIn("systemctl start", lignes[-1])
+        self.assertTrue([ligne for ligne in lignes if ligne.startswith("systemctl start seniors.service")])
 
     def test_exp04_echec_de_l_echange_base_en_service_intacte(self):
         resultat, lignes = self.restaurer(str(self.copie), FAUX_PG_ECHEC="RENAME")
@@ -194,7 +201,9 @@ class RestaurationEssai(SimpleTestCase):
         resultat, lignes = self.restaurer(str(self.copie), "--sans-redemarrage")
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         self.assertTrue([ligne for ligne in lignes if "RENAME" in ligne])
-        self.assertFalse([ligne for ligne in lignes if ligne.startswith("gerer") or "systemctl start" in ligne])
+        self.assertFalse([ligne for ligne in lignes if ligne.startswith("gerer") or "start seniors.service" in ligne])
+        # Les copies de la base suspendues pendant la restauration repartent.
+        self.assertIn("systemctl start seniors-sauvegarde.timer", lignes)
 
     def test_options_et_arguments_verifies(self):
         resultat, _ = self.restaurer("--inconnue")
@@ -287,3 +296,71 @@ class VerifierCle(TestCase):
             agent.save()
         with self.assertRaisesRegex(CommandError, "1 secret\\(s\\) de double authentification sur 1 illisible"):
             call_command("verifier_cle")
+
+
+class RestaurationInterrompue(_Restauration):
+    """Relecture séparée : la sortie remet l'état d'avant selon l'étape atteinte, même terminal fermé ou Ctrl-C."""
+
+    def test_copies_de_la_base_suspendues_puis_relancees(self):
+        resultat, lignes = self.restaurer(str(self.copie), FAUX_ACTIFS="seniors-sauvegarde.timer")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        arret = lignes.index("systemctl stop seniors-sauvegarde.timer")
+        self.assertLess(arret, self.premiere(lignes, "backup.sh"))
+        self.assertGreater(lignes.index("systemctl start seniors-sauvegarde.timer"), self.premiere(lignes, "RENAME"))
+        # Copie de la journée non active : ni arrêtée, ni lancée.
+        self.assertNotIn("systemctl start seniors-sauvegarde-horaire.timer", lignes)
+
+    def test_echec_de_la_copie_de_precaution_relance_aussi_les_copies(self):
+        resultat, lignes = self.restaurer(str(self.copie), FAUX_COPIE="1")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("systemctl start seniors-sauvegarde.timer", lignes)
+
+    def test_terminal_ferme_pendant_la_suite_l_ancienne_base_revient(self):
+        # Plus aucun message ne peut s'écrire : la sortie doit quand même remettre l'ancienne base.
+        resultat, lignes = self.restaurer(str(self.copie), FAUX_FERMER="reappliquer_effacements")
+        self.assertNotEqual(resultat.returncode, 0)
+        echanges = [ligne for ligne in lignes if "RENAME" in ligne]
+        self.assertEqual(len(echanges), 2, lignes)
+        self.assertRegex(echanges[1], r"ALTER DATABASE \"seniors_avant_restauration_\d{14}\" RENAME TO \"seniors\"")
+        self.assertTrue([ligne for ligne in lignes if ligne.startswith("systemctl start seniors.service")])
+
+    def test_retour_impossible_service_desactive(self):
+        resultat, lignes = self.restaurer(str(self.copie), FAUX_GERER_ECHEC="reappliquer_effacements",
+                                          FAUX_PG_ECHEC="RENAME TO \"seniors_restauration_")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("systemctl disable seniors.service", lignes)
+        self.assertFalse([ligne for ligne in lignes if ligne.startswith("systemctl start seniors.service")])
+        self.assertIn("ne redémarrera pas seule", resultat.stderr)
+
+    def test_interruption_pendant_la_restauration_base_temporaire_supprimee(self):
+        commun = self.dossier / "scripts" / "lib" / "commun.sh"
+        # pg_restore « long » : le script reçoit SIGTERM pendant qu'il tourne.
+        commun.write_text(commun.read_text(encoding="utf-8").replace(
+            'runuser() { echo "runuser $*" >> "$JOURNAL"; cat > /dev/null; return "${FAUX_RESTAURATION:-0}"; }',
+            'runuser() { echo "runuser $*" >> "$JOURNAL"; kill -TERM $$; sleep 5; }'), encoding="utf-8")
+        resultat, lignes = self.restaurer(str(self.copie))
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertFalse([ligne for ligne in lignes if "RENAME" in ligne])
+        self.assertTrue([ligne for ligne in lignes
+                         if "DROP DATABASE IF EXISTS \"seniors_restauration_" in ligne and "WITH (FORCE)" in ligne])
+        self.assertTrue([ligne for ligne in lignes if ligne.startswith("systemctl start seniors.service")])
+
+    def test_copie_purgee_par_la_copie_de_precaution_reste_lisible(self):
+        # backup.sh purge les copies anciennes du dossier : celle que l'on restaure est déjà ouverte.
+        (self.dossier / "scripts" / "backup.sh").write_text(
+            f'#!/usr/bin/env bash\nrm -f "{self.copie}"\nexit 0\n', encoding="utf-8")
+        commun = self.dossier / "scripts" / "lib" / "commun.sh"
+        commun.write_text(commun.read_text(encoding="utf-8").replace(
+            'cat > /dev/null; return "${FAUX_RESTAURATION:-0}"',
+            'grep -q "PGDMP copie" || return 1; return 0'), encoding="utf-8")
+        resultat, lignes = self.restaurer(str(self.copie))
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertFalse(self.copie.exists())
+
+
+class DesinstallationEtJournauxAnciens(SimpleTestCase):
+    def test_desinstallation_supprime_les_bases_gardees(self):
+        texte = (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8")
+        boucle = texte.split("bases_mises_de_cote 2>/dev/null")[0].rsplit("while IFS=", 1)[1]
+        self.assertIn('nom_de_base_mise_de_cote "$nom" || continue', boucle)
+        self.assertIn('dropdb --if-exists --force "$nom"', boucle)

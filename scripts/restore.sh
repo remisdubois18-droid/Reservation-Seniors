@@ -120,15 +120,82 @@ attention "La base « $SENIORS_BASE » va être remplacée par $FICHIER : ce qui
 attention "L'ancienne base sera gardée sous le nom « $ANCIENNE_BASE » (à supprimer après quelques jours : --nettoyer)."
 confirmer "Confirmez-vous la restauration ?" || exit 0
 
+# Copie ouverte dès maintenant : la copie de précaution (backup.sh) purge les copies anciennes du dossier des
+# sauvegardes ; celle que l'on restaure reste lisible même si elle en fait partie.
+exec 3<"$FICHIER"
+
+# Étape atteinte, pour la sortie (a_la_sortie) : avant (rien de changé), arret (application arrêtée), temporaire (base
+# temporaire créée), echange (base restaurée en service, suite pas finie), fini.
+PHASE="avant"
+PID_PRINCIPAL=$BASHPID
+SAUVEGARDES_ARRETEES=()
+
+dire() {
+    # Message qui ne peut pas faire échouer la sortie (terminal fermé, tuyau coupé).
+    attention "$@" || true
+}
+
 relancer_si_demande() {
-    # Remet l'application en route quand rien n'a été changé (sauf --sans-redemarrage : l'appelant s'en charge).
+    # Remet l'application en route (sauf --sans-redemarrage : l'appelant s'en charge) et les copies de la base.
     if [[ "$REDEMARRER" == "1" ]]; then
         systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer 2>/dev/null || true
     fi
+    relancer_sauvegardes
 }
 
+relancer_sauvegardes() {
+    local minuteur
+    for minuteur in "${SAUVEGARDES_ARRETEES[@]}"; do
+        systemctl start "$minuteur" 2>/dev/null || true
+    done
+    SAUVEGARDES_ARRETEES=()
+}
+
+a_la_sortie() {
+    # Toute sortie avant la fin (echec, erreur, Ctrl-C, terminal fermé) : remet l'état d'avant selon l'étape atteinte.
+    # Ni « set -e » ni signal ne doivent l'interrompre : elle va jusqu'au bout.
+    local code=$?
+    [[ "$BASHPID" == "$PID_PRINCIPAL" ]] || return 0
+    set +e
+    trap '' HUP INT TERM PIPE
+    trap - EXIT
+    case "$PHASE" in
+        arret)
+            relancer_si_demande ;;
+        temporaire)
+            pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\" WITH (FORCE)" >/dev/null 2>&1
+            relancer_si_demande ;;
+        echange)
+            # La base restaurée peut contenir des personnes à anonymiser de nouveau : jamais laissée en service.
+            dire "Restauration interrompue : retour à la base d'avant."
+            systemctl stop seniors.service 2>/dev/null
+            if remettre_ancienne_base "$ANCIENNE_BASE" "$BASE_TEMPORAIRE" 2>/dev/null; then
+                relancer_si_demande
+                dire "L'ancienne base est de nouveau en service : rien n'a été changé. Corrigez la cause (message plus \
+haut), puis relancez la restauration."
+            else
+                # Le service ne doit pas repartir seul (redémarrage du serveur) sur la base restaurée.
+                systemctl disable seniors.service >/dev/null 2>&1
+                dire "Retour impossible : l'application reste arrêtée et ne redémarrera pas seule. Vérifiez à la main \
+les bases « $SENIORS_BASE » et « $ANCIENNE_BASE » (runuser -u postgres -- psql -l), puis « systemctl enable --now \
+seniors.service »."
+            fi ;;
+    esac
+    if [[ "$PHASE" != "avant" && "$PHASE" != "fini" && "$code" == "0" ]]; then code=1; fi
+    exit "$code"
+}
+trap a_la_sortie EXIT
+
+PHASE="arret"
 systemctl stop seniors.service seniors-emails.timer seniors-quotidien.timer \
     seniors-emails.service seniors-quotidien.service 2>/dev/null || true
+# Copies de la nuit et de la journée suspendues pendant la restauration : une copie lancée pendant l'échange serait
+# coupée, ou copierait la base restaurée avant que les effacements soient refaits.
+for minuteur in seniors-sauvegarde.timer seniors-sauvegarde-horaire.timer; do
+    if systemctl is-active --quiet "$minuteur" 2>/dev/null; then
+        systemctl stop "$minuteur" 2>/dev/null && SAUVEGARDES_ARRETEES+=("$minuteur")
+    fi
+done
 
 # =============================================================================
 # Copie de précaution de l'état actuel
@@ -139,7 +206,6 @@ if ! "$SCRIPTS_DIR/backup.sh" --prefixe avant-restauration >/dev/null; then
         attention "Copie de précaution impossible : restauration poursuivie (--sans-copie-prealable). L'ancienne base \
 reste gardée sous le nom « $ANCIENNE_BASE »."
     else
-        relancer_si_demande
         echec "Copie de précaution impossible (message plus haut : place libre ?) : rien n'a été changé. Corrigez la \
 cause, ou relancez avec --sans-copie-prealable (l'ancienne base reste de toute façon gardée sous un autre nom)."
     fi
@@ -149,66 +215,41 @@ fi
 # Restauration dans une base temporaire (la base en service n'est pas touchée)
 # =============================================================================
 info "Restauration dans la base temporaire « $BASE_TEMPORAIRE »"
-if ! creer_base_fermee "$BASE_TEMPORAIRE" "base temporaire d'une restauration du $(date +%d/%m/%Y)"; then
-    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
-    relancer_si_demande
-    echec "Base temporaire impossible à créer : rien n'a été changé."
-fi
+PHASE="temporaire"
+creer_base_fermee "$BASE_TEMPORAIRE" "base temporaire d'une restauration du $(date +%d/%m/%Y)" \
+    || echec "Base temporaire impossible à créer : rien n'a été changé."
 # Compte de l'application (jamais « postgres ») : une copie fabriquée ne peut rien faire de plus que l'application.
 # Une seule transaction, arrêt à la première erreur : une copie abîmée ne laisse pas une base à moitié remplie.
 if ! runuser -u "$SENIORS_UTILISATEUR" -- pg_restore --no-owner --no-acl --single-transaction --exit-on-error \
-    --dbname="$BASE_TEMPORAIRE" < "$FICHIER"; then
-    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
-    relancer_si_demande
+    --dbname="$BASE_TEMPORAIRE" <&3; then
     echec "Restauration impossible (message plus haut) : la base en service « $SENIORS_BASE » n'a pas été touchée, \
 la base temporaire est supprimée. Prenez une autre copie."
 fi
+exec 3<&-
 ok "Copie restaurée dans la base temporaire."
 
 # =============================================================================
 # Échange des noms
 # =============================================================================
 info "Mise en service de la base restaurée"
-if ! echanger_bases "$BASE_TEMPORAIRE" "$ANCIENNE_BASE"; then
-    pg_admin -c "DROP DATABASE IF EXISTS \"$BASE_TEMPORAIRE\"" >/dev/null 2>&1 || true
-    relancer_si_demande
-    echec "Échange des bases impossible (base encore utilisée ?) : la base en service « $SENIORS_BASE » n'a pas été \
+echanger_bases "$BASE_TEMPORAIRE" "$ANCIENNE_BASE" \
+    || echec "Échange des bases impossible (base encore utilisée ?) : la base en service « $SENIORS_BASE » n'a pas été \
 touchée."
-fi
+PHASE="echange"
 ok "Base restaurée. Ancienne base gardée sous le nom « $ANCIENNE_BASE »."
 
 if [[ "$REDEMARRER" == "0" ]]; then
-    # Retour arrière : deploy/rollback.sh réapplique les effacements avec la version remise en service.
+    # Retour arrière : deploy/rollback.sh réapplique les effacements avec la version remise en service, puis redémarre.
+    PHASE="fini"
+    relancer_sauvegardes
     attention "Effacements pas encore réappliqués : avant de redémarrer l'application, lancez « seniors-manage \
 reappliquer_effacements » (deploy/rollback.sh le fait lui-même)."
     exit 0
 fi
 
 # =============================================================================
-# Suite : migrations, effacements, clé du serveur. Un échec remet l'ancienne base en service.
+# Suite : migrations, effacements, clé du serveur. Un échec remet l'ancienne base en service (a_la_sortie).
 # =============================================================================
-ETAPES_FINIES=0
-PID_PRINCIPAL=$BASHPID
-revenir_a_l_ancienne_base() {
-    # Sortie avant la fin des étapes (echec, erreur) : l'ancienne base reprend sa place, la base restaurée (qui peut
-    # contenir des personnes à anonymiser de nouveau) est supprimée ; la copie reste dans /var/backups/seniors.
-    local code=$?
-    [[ "$BASHPID" == "$PID_PRINCIPAL" && "$ETAPES_FINIES" == "0" ]] || return 0
-    trap - EXIT
-    attention "Restauration interrompue : retour à la base d'avant."
-    systemctl stop seniors.service 2>/dev/null || true
-    if remettre_ancienne_base "$ANCIENNE_BASE" "$BASE_TEMPORAIRE"; then
-        relancer_si_demande
-        attention "L'ancienne base est de nouveau en service : rien n'a été changé. Corrigez la cause (message plus \
-haut), puis relancez la restauration."
-    else
-        attention "Retour impossible : vérifiez à la main les bases « $SENIORS_BASE » et « $ANCIENNE_BASE » \
-(runuser -u postgres -- psql -l). L'application reste arrêtée."
-    fi
-    exit "$((code == 0 ? 1 : code))"
-}
-trap revenir_a_l_ancienne_base EXIT
-
 gerer migrate --noinput -v 0 || echec "Migrations impossibles (message plus haut)."
 info "Effacements demandés par les personnes : réapplication"
 gerer reappliquer_effacements || echec "Effacements non réappliqués (message plus haut) : la base restaurée n'est pas \
@@ -219,10 +260,11 @@ if [[ -f "$SENIORS_COURANTE/core/management/commands/verifier_cle.py" ]]; then
     # Ne bloque pas : la base restaurée reste utilisable, la bonne clé peut être remise ensuite.
     gerer verifier_cle || CLE_ILLISIBLE=1
 fi
-ETAPES_FINIES=1
+PHASE="fini"
 trap - EXIT
 
 systemctl start seniors.service seniors-emails.timer seniors-quotidien.timer
+relancer_sauvegardes
 if controle_sante; then
     ok "L'application répond."
 else

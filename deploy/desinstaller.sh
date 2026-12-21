@@ -12,7 +12,7 @@
 # Supprime ensuite, après confirmation (taper le nom du site) :
 #   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
 #   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
-#     agents, journal, e-mails… ;
+#     agents, journal, e-mails… ; et les bases gardées par une restauration (seniors_avant_restauration_…) ;
 #   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais,
 #     seniors-mise-a-jour-systeme, seniors-copie-hors-serveur et seniors-controle-supervision, l'utilisateur
 #     système « seniors » ;
@@ -257,6 +257,17 @@ main() {
     info "3. Base de données"
     if [[ "$base" == "1" ]]; then
         runuser -u postgres -- dropdb --if-exists --force "$SENIORS_BASE"
+    fi
+    # Bases gardées par une restauration (ancienne base, base temporaire interrompue) : mêmes données personnelles.
+    if command -v psql >/dev/null && systemctl is-active --quiet postgresql; then
+        while IFS='|' read -r nom _; do
+            nom_de_base_mise_de_cote "$nom" || continue
+            if runuser -u postgres -- dropdb --if-exists --force "$nom"; then
+                ok "Base gardée par une restauration « $nom » supprimée."
+            else
+                attention "Base « $nom » non supprimée : runuser -u postgres -- dropdb --force $nom"
+            fi
+        done < <(bases_mises_de_cote 2>/dev/null)
     fi
     if command -v psql >/dev/null && systemctl is-active --quiet postgresql; then
         runuser -u postgres -- dropuser --if-exists "$SENIORS_UTILISATEUR" 2>/dev/null \
