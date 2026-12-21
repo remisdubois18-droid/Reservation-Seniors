@@ -364,6 +364,7 @@ liaison_du_site() {
 site_filtre_le_relais() {
     # site_filtre_le_relais FICHIER : vrai si le site nginx du mode relais ne sert que le relais et ce serveur (un site
     # écrit par une version plus ancienne servait toute machine du réseau).
+    # shellcheck disable=SC2016  # « $seniors_depuis_relais » : texte cherché dans le site, pas une variable du script
     [[ -r "$1" ]] && grep -qE '^[[:space:]]*if \(\$seniors_depuis_relais = 0\)' "$1"
 }
 
