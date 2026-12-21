@@ -2,6 +2,45 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.16.0] — 2026-12-21
+
+**Droits des personnes** (audit du 21 décembre 2026, constats RGP-10, RGP-11 et RGP-13). **Une migration de la base**
+(`core 0040` : état « utilisation limitée » de la fiche, deux types de demande ajoutés) ; l'ancienne version
+fonctionne avec. Le texte d'information validé par le DPO et la base légale ne changent pas.
+
+- **Fiche vue par un animateur (RGP-10).** Un animateur qui n'a pas accès aux fiches ne voit plus, sur la fiche de
+  ses inscrits, que ce qui concerne les activités qu'il anime : séances à venir, historique, présences, absences,
+  motifs de retrait et lignes « À contacter ». La fiche le dit (« Seulement les activités que vous animez »). Un
+  compte qui a accès aux fiches voit tout, comme avant. Le seuil des absences répétées compte toujours toutes les
+  activités. La collectivité doit revoir le profil « Animateur » livré.
+- **Copie des données lisible (RGP-11).** « Préparer la copie de ses données » produit une page en français simple,
+  à imprimer ou à enregistrer en PDF : fiche, adhésions, inscriptions, présences, e-mails reçus, demandes de contact,
+  demandes sur ses données, historique, avec des dates lisibles. Le jeton et toute adresse de lien personnel sont
+  retirés (y compris dans le texte des e-mails reçus) : la copie ne permet pas d'agir au nom de la personne. Un
+  fichier JSON sans lien reste disponible pour le service seulement (« Fichier pour un autre logiciel »,
+  réversibilité prévue par la convention de mise à disposition).
+- **Actions par formulaire.** Sur la page « Données personnelles » d'une fiche, toutes les actions (copie, fichier,
+  anonymisation, réponse, limitation) sont envoyées par formulaire : une adresse ouverte ou rechargée ne fait rien.
+  Préparer la copie ne traite plus la demande d'elle-même : bouton séparé **« Réponse envoyée »** (qui remplace
+  « Marquer comme traitée »), noté au journal.
+- **Identité vérifiée avant l'anonymisation.** La case « J'ai vérifié l'identité de la personne » est obligatoire ;
+  la vérification est notée au journal. La page rappelle de vérifier l'identité avant toute réponse. La procédure
+  de vérification est fixée par le DPO.
+- **Absences répétées (RGP-10).** Le même animateur ne voit dans « Absences répétées » que ses inscrits (« Seuil
+  atteint », sans le nombre d'absences prises ailleurs) et, dans le détail, leurs absences dans ses activités ; le
+  détail d'une autre personne lui est refusé.
+- **Limitation et opposition (RGP-13).** Deux demandes ajoutées sur la page « Mes données » du lien personnel :
+  « Limiter l'utilisation de mes données » et « M'opposer à l'utilisation de mes données ». Nouvel état
+  **« Utilisation limitée »** d'une fiche, posé et levé par le DPO ou un administrateur seulement, noté au journal :
+  fiche en lecture seule (ni modification, ni renouvellement, ni réactivation), aucun e-mail (ceux en attente ne
+  partent pas ; un message d'information passe par « À contacter »), aucune nouvelle inscription (ni depuis la liste
+  d'attente, ni sur place ; elle n'est plus proposée dans les listes). Ses inscriptions déjà faites restent ; la
+  bascule du 1er janvier ne la désactive pas ; les rappels et e-mails automatiques attendent la levée. Un
+  enregistrement de la fiche fait en même temps ne peut pas effacer la limitation. La copie et le fichier des
+  données indiquent la limitation. Le texte d'information n'est pas modifié : le DPO
+  l'adapte lui-même dans l'outil s'il le souhaite.
+- Guides de l'administrateur et du DPO, exigences ; procédures et procédure d'exploitation (Word) : version 1.16.0.
+
 ## [1.15.0] — 2026-12-21
 
 **Scripts d'exploitation plus sûrs, export complet, fins de support** (audit du 21 décembre 2026, constats EXP-09 à

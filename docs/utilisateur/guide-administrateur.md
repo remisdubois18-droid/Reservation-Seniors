@@ -394,7 +394,7 @@ crée un compte DPO.
 **Demandes des personnes** (version 1.4.2, même principe que pour le conservatoire) : la personne ouvre le **lien
 personnel** de ses e-mails (confirmation ou rappel d'une activité), puis « Demander mes données ou leur effacement ».
 Elle choisit une copie de ses données, la correction d'une information (précision obligatoire), leur effacement, la
-**limitation** de leur utilisation ou l'**opposition** à leur utilisation (version 1.11.0). Les comptes qui ont
+**limitation** de leur utilisation ou l'**opposition** à leur utilisation (version 1.16.0). Les comptes qui ont
 « Données personnelles » (DPO, administrateur) reçoivent un e-mail **sans nom ni coordonnée** (type de demande, date,
 date limite de réponse : un mois). Une même demande encore en attente n'est enregistrée qu'une fois ; cinq demandes
 par heure et par personne au plus. Les demandes à traiter sont en haut de « Répondre à une demande sur les données
