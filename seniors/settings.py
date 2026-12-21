@@ -36,6 +36,12 @@ if SENIORS_ENV not in {"production", "recette", "dev", "test"}:
 IS_PRODUCTION_LIKE = SENIORS_ENV in {"production", "recette"}
 
 DEBUG = env_bool("SENIORS_DEBUG", SENIORS_ENV == "dev")
+# Le mode débogage affiche le détail des erreurs (réglages, requêtes, extraits de code) à tout visiteur : jamais sur
+# un serveur ouvert. Refusé au démarrage plutôt que signalé par un simple avertissement de « check --deploy ».
+if DEBUG and IS_PRODUCTION_LIKE:
+    raise ImproperlyConfigured(
+        "SENIORS_DEBUG est interdit en production et en recette : retirez-le de /etc/seniors/seniors.env."
+    )
 
 SECRET_KEY = env("SENIORS_SECRET_KEY")
 if not SECRET_KEY:
