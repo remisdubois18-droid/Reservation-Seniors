@@ -10,7 +10,8 @@
   de l'application d'authentification (première session) ou un code de secours (les suivantes : un même code ne
   sert qu'une fois).
 
-Écrit SENIORS_SESSION, SENIORS_SESSION_2… (valeur du cookie « seniors_session ») sur la sortie, ou dans le fichier
+Écrit SENIORS_SESSION, SENIORS_SESSION_2… (valeur du cookie « seniors_session ») et SENIORS_SEANCE (une des deux
+séances) sur la sortie, ou dans le fichier
 --env-fichier (droits 0600, ajouté à la fin : $GITHUB_ENV dans l'intégration continue, où les valeurs sont aussi
 masquées dans le journal). Refuse tout sauf une base locale dédiée dont le nom finit par « _e2e »
 (SENIORS_DB_NAME=seniors_e2e), en développement.
@@ -122,10 +123,13 @@ class Command(BaseCommand):
             code = totp.current_code(agent.totp_secret) if rang == 0 else codes[rang]
             nom = "SENIORS_SESSION" if rang == 0 else f"SENIORS_SESSION_{rang + 1}"
             valeurs.append(f"{nom}={ouvrir_session(agent, mot_de_passe, code)}")
+        # Séance du jour pour l'écran de pointage de e2e/fin_de_session.js.
+        valeurs.append(f"SENIORS_SEANCE={seances[-1].uuid}")
         if os.environ.get("GITHUB_ACTIONS") == "true":
             # Intégration continue : les valeurs n'apparaissent pas dans le journal des étapes suivantes.
             for ligne in valeurs:
-                self.stdout.write(f"::add-mask::{ligne.split('=', 1)[1]}")
+                if ligne.startswith("SENIORS_SESSION"):
+                    self.stdout.write(f"::add-mask::{ligne.split('=', 1)[1]}")
         if options["env_fichier"]:
             descripteur = os.open(options["env_fichier"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             with os.fdopen(descripteur, "a", encoding="utf-8") as fichier:

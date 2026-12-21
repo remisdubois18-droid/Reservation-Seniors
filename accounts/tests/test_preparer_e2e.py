@@ -48,7 +48,8 @@ class PreparerE2E(TestCase):
             self.lancer("--env-fichier", chemin)
             self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o600)
             with open(chemin, encoding="utf-8") as fichier:
-                self.assertEqual([ligne.split("=")[0] for ligne in fichier], ["SENIORS_SESSION", "SENIORS_SESSION_2"])
+                self.assertEqual([ligne.split("=")[0] for ligne in fichier],
+                                 ["SENIORS_SESSION", "SENIORS_SESSION_2", "SENIORS_SEANCE"])
 
     def test_cod05_refusee_hors_copie_locale(self):
         from django.conf import settings

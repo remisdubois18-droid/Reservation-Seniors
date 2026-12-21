@@ -99,17 +99,26 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
       - run: .venv/bin/python manage.py migrate
-      - run: .venv/bin/python manage.py seed_demo > /dev/null
-      - run: .venv/bin/python manage.py preparer_e2e --env-fichier "$GITHUB_ENV"
       - name: Lancer l'application (127.0.0.1:8000)
         run: |
           nohup .venv/bin/python manage.py runserver --noreload 127.0.0.1:8000 > "$RUNNER_TEMP/serveur.log" 2>&1 &
           for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8000/sante > /dev/null && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/serveur.log"; exit 1
+      # Tablette partagée d'abord, sur la base encore vide : ses deux agents et ses deux séances seulement.
+      - name: Tablette partagée (deux agents, une tablette)
+        run: |
+          .venv/bin/python manage.py shell < e2e/tablette_partagee_donnees.py | grep '^SENIORS_SESSION_' > "$RUNNER_TEMP/tablette.env"
+          while IFS= read -r ligne; do echo "::add-mask::${ligne#*=}"; done < "$RUNNER_TEMP/tablette.env"
+          set -a; . "$RUNNER_TEMP/tablette.env"; set +a
+          SENIORS_URL=http://127.0.0.1:8000 SORTIE="$RUNNER_TEMP" node e2e/tablette_partagee.js
+      - run: .venv/bin/python manage.py seed_demo > /dev/null
+      - run: .venv/bin/python manage.py preparer_e2e --env-fichier "$GITHUB_ENV"
       - name: Accessibilité de 15 pages (axe-core, 1280 et 800 px)
         run: node e2e/accessibilite.js
       - name: Menu sur tablette (axe-core, 800 px)
         run: node e2e/menu_tablette.js
+      - name: Écran « Session terminée »
+        run: node e2e/fin_de_session.js
       - name: Pointage hors connexion
         run: SORTIE="$RUNNER_TEMP" node e2e/hors_connexion.js
       - name: Journal de l'application en cas d'échec
