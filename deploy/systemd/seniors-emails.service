@@ -37,6 +37,8 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
+# Aucune page mémoire à la fois modifiable et exécutable (essai fait avec argon2-cffi, psycopg et gunicorn).
+MemoryDenyWriteExecute=yes
 RemoveIPC=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

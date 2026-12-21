@@ -650,6 +650,99 @@ activer_taches_apt() {
     systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1
 }
 
+# --- Adresses jointes par l'application (facultatif : ./deploy/regler-systeme.sh --filtrer-sorties) ---------------
+# systemd ne laisse alors l'application joindre que le serveur lui-même, le relais d'envoi des e-mails, les serveurs
+# de l'annuaire et les serveurs de noms (IPAddressDeny=any, IPAddressAllow=…). Impossible avec la connexion par le
+# compte Microsoft, dont les adresses changent sans cesse. Réglages propres au serveur : fichiers à part
+# (« drop-in » systemd), jamais dans les unités livrées.
+SENIORS_SYSTEMD_DIR="${SENIORS_SYSTEMD_DIR:-/etc/systemd/system}"
+SENIORS_RESOLV="${SENIORS_RESOLV:-/etc/resolv.conf}"
+SENIORS_UNITES_APPLI=(seniors.service seniors-emails.service seniors-quotidien.service)
+SENIORS_FILTRE_SORTIES="seniors-sorties.conf"
+
+filtrage_sorties_actif() { [[ -f "$SENIORS_SYSTEMD_DIR/seniors.service.d/$SENIORS_FILTRE_SORTIES" ]]; }
+
+connexion_microsoft_reglee() {
+    # connexion_microsoft_reglee FICHIER_ENV : vrai si la connexion par le compte Microsoft est réglée.
+    [[ -n "$(valeur_dans "$1" SENIORS_OIDC_CLIENT_ID)" ]]
+}
+
+hotes_sorties_application() {
+    # hotes_sorties_application FICHIER_ENV : noms (ou adresses) du relais d'envoi des e-mails et des serveurs de
+    # l'annuaire, un par ligne.
+    local uri hote
+    hote="$(valeur_dans "$1" SENIORS_SMTP_HOST)"
+    if [[ -n "$hote" ]]; then printf '%s\n' "$hote"; fi
+    for uri in $(valeur_dans "$1" SENIORS_LDAP_URI); do
+        hote="${uri#*://}"
+        hote="${hote%%/*}"
+        if [[ "$hote" == \[* ]]; then hote="${hote#[}"; hote="${hote%%]*}"; else hote="${hote%%:*}"; fi
+        if [[ -n "$hote" ]]; then printf '%s\n' "$hote"; fi
+    done
+}
+
+ecrire_filtrage_sorties() {
+    # ecrire_filtrage_sorties FICHIER_ENV ORIGINE : écrit (ou met à jour) le filtrage des adresses jointes par
+    # l'application. Faux, sans rien écrire, si un nom ne se traduit pas en adresse (le filtrer bloquerait les envois).
+    local env="$1" origine="$2" hote trouvees unite dossier
+    local -a hotes=() adresses=()
+    mapfile -t hotes < <(hotes_sorties_application "$env")
+    for hote in "${hotes[@]}"; do
+        if [[ "$hote" == *:* || "$hote" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+            trouvees="$hote"  # déjà une adresse IP
+        else
+            trouvees="$(getent ahosts "$hote" | awk '{ print $1 }' | sort -u)" || true
+        fi
+        if [[ -z "$trouvees" ]]; then
+            attention "Adresse de « $hote » introuvable : filtrage des sorties non écrit."
+            return 1
+        fi
+        mapfile -t -O "${#adresses[@]}" adresses <<< "$trouvees"
+    done
+    mapfile -t -O "${#adresses[@]}" adresses < <(awk '$1 == "nameserver" { print $2 }' "$SENIORS_RESOLV" 2>/dev/null)
+    mapfile -t adresses < <(printf '%s\n' "${adresses[@]}" | grep -v '^$' | sort -u)
+    for unite in "${SENIORS_UNITES_APPLI[@]}"; do
+        dossier="$SENIORS_SYSTEMD_DIR/$unite.d"
+        install -d -m 755 "$dossier"
+        {
+            cat <<FIN
+# Activités Seniors ($origine) : l'application ne joint que ce serveur, le relais d'envoi des
+# e-mails, les serveurs de l'annuaire et les serveurs de noms. Mis à jour par install.sh (--messagerie,
+# --annuaire) et ./deploy/regler-systeme.sh ; retiré par ./deploy/regler-systeme.sh --sans-filtrer-sorties.
+[Service]
+IPAddressDeny=any
+IPAddressAllow=localhost
+FIN
+            if (( ${#adresses[@]} )); then printf 'IPAddressAllow=%s\n' "${adresses[@]}"; fi
+        } > "$dossier/$SENIORS_FILTRE_SORTIES"
+        chmod 644 "$dossier/$SENIORS_FILTRE_SORTIES"
+    done
+}
+
+retirer_filtrage_sorties() {
+    local unite
+    for unite in "${SENIORS_UNITES_APPLI[@]}"; do
+        rm -f "$SENIORS_SYSTEMD_DIR/$unite.d/$SENIORS_FILTRE_SORTIES"
+        rmdir "$SENIORS_SYSTEMD_DIR/$unite.d" 2>/dev/null || true
+    done
+}
+
+rafraichir_filtrage_sorties() {
+    # rafraichir_filtrage_sorties ORIGINE : après un changement de messagerie ou d'annuaire, remet le filtrage (s'il
+    # est actif) à jour ; le retire si la connexion Microsoft a été réglée entre-temps. Faux s'il n'a pas pu être
+    # mis à jour (l'ancien reste alors en place).
+    filtrage_sorties_actif || return 0
+    local resultat=0
+    if connexion_microsoft_reglee "$SENIORS_ENV_FICHIER"; then
+        retirer_filtrage_sorties
+        attention "Filtrage des adresses jointes par l'application retiré : la connexion Microsoft est réglée."
+    else
+        ecrire_filtrage_sorties "$SENIORS_ENV_FICHIER" "$1" || resultat=1
+    fi
+    if [[ -d /run/systemd/system ]]; then systemctl daemon-reload; fi
+    return "$resultat"
+}
+
 lire_simulation_apt() {
     # Lit la sortie de « apt-get -s upgrade » : une ligne par paquet à mettre à jour, son nom suivi de « * » quand la
     # nouvelle version vient du dépôt des correctifs de sécurité de Debian.
