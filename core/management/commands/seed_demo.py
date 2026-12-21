@@ -26,7 +26,6 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from accounts import activation
 from accounts.services import reinitialiser_double_authentification
 from core import journal, timeutils
 from core.feries import ferie
@@ -47,6 +46,7 @@ from core.models import (
     Participant,
     Seance,
 )
+from core.services import activation
 
 PARTICIPANTS = [
     ("Bernard", "Dupont"), ("Marie", "Colin"), ("Lucien", "Garnier"), ("Monique", "Leclerc"), ("Paul", "Petit"),

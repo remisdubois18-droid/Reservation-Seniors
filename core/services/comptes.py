@@ -6,13 +6,6 @@ personne ne pourrait corriger une erreur de réglage sans passer par le serveur)
 
 from django.db import transaction
 
-from accounts import activation
-from accounts.mails import (
-    avertir_compte,
-    envoyer_bienvenue_externe,
-    envoyer_lien_activation,
-    envoyer_lien_mot_de_passe,
-)
 from core import journal
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
@@ -23,6 +16,13 @@ from core.permissions import (
     peut_gerer_compte,
     peut_modifier_profil,
     refus_gestion,
+)
+from core.services import activation
+from core.services.emails_agents import (
+    avertir_compte,
+    envoyer_bienvenue_externe,
+    envoyer_lien_activation,
+    envoyer_lien_mot_de_passe,
 )
 from core.services.sessions import fermer_toutes_les_sessions
 
@@ -109,9 +109,9 @@ def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant
 
 def envoyer_acces(agent):
     """Met en file l'e-mail d'accès (il part dans la minute) ; renvoie l'EmailEnFile. Si la double authentification
-    n'est pas encore activée, l'activation est ouverte pour 72 heures (accounts/activation.py) : invitation à choisir
-    son mot de passe, lien d'activation seul si le mot de passe est déjà choisi, ou accès par l'annuaire ou Microsoft
-    avec le lien d'activation."""
+    n'est pas encore activée, l'activation est ouverte pour 72 heures (core/services/activation.py) : invitation à
+    choisir son mot de passe, lien d'activation seul si le mot de passe est déjà choisi, ou accès par l'annuaire ou
+    Microsoft avec le lien d'activation."""
     if not agent.a_double_authentification:
         activation.ouvrir(agent)
     if agent.mode_connexion == ModeConnexion.LOCAL:

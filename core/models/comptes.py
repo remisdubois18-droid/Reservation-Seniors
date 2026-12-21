@@ -312,7 +312,7 @@ class FreinReseau(models.Model):
 class DemandeMotDePasse(models.Model):
     """« Mot de passe oublié » en attente : seulement l'empreinte (HMAC) de l'adresse tapée, jamais l'adresse. La page
     enregistre une ligne pour toute demande, que l'adresse soit celle d'un compte ou non ; la minuterie d'envoi cherche
-    le compte, applique les limites, met l'e-mail en file et efface la ligne (accounts/mails.py)."""
+    le compte, applique les limites, met l'e-mail en file et efface la ligne (core/services/emails_agents.py)."""
 
     empreinte = models.CharField(max_length=64)
     demandee_le = models.DateTimeField(auto_now_add=True)

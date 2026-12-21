@@ -13,11 +13,11 @@ import logging
 
 from django.core.management.base import BaseCommand, CommandError
 
-from accounts.mails import traiter_demandes
 from core import verrous
 from core.models.parametres import parametres_en_memoire
 from core.services import emails_automatiques
 from core.services.emails import envoyer_file, preparer_rappels
+from core.services.emails_agents import traiter_demandes
 
 logger = logging.getLogger("seniors.emails")
 

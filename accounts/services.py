@@ -40,7 +40,6 @@ from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts import activation, appareils, codes_secours, directory, totp
-from accounts.mails import avertir_compte
 from core import journal, timeutils
 from core.journal import C
 from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA, SESSION_SANS_CODE
@@ -48,6 +47,7 @@ from core.models import Agent, ModeConnexion
 from core.permissions import double_authentification_exigee
 from core.security import dans_reseau_collectivite, noter_echec_ip, reseau_de
 from core.services import sessions
+from core.services.emails_agents import avertir_compte
 
 SESSION_AGENT = "pre_mfa_agent"
 SESSION_DEBUT = "pre_mfa_debut"
@@ -244,7 +244,7 @@ def activer_double_authentification(agent, secret):
 def reinitialiser_double_authentification(agent, par=None):
     """Efface le téléphone et les codes de secours, ferme toutes les sessions du compte, ouvre l'activation pour
     72 heures et envoie à l'agent un avertissement et le lien d'activation (accounts/activation.py)."""
-    from accounts.mails import envoyer_lien_activation
+    from core.services.emails_agents import envoyer_lien_activation
 
     with transaction.atomic():
         agent.totp_secret = ""
