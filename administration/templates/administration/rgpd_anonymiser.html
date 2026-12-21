@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% comment %}Confirmation de l'anonymisation : la vérification de l'identité de la personne est obligatoire (RGP-11).{% endcomment %}
+{% block titre %}Anonymiser la fiche de {{ participant.nom_affiche }} ?{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="done">
+  <div class="done-ico r">{% ic 'trash' %}</div>
+  <h1>Anonymiser la fiche de {{ participant.nom_affiche }} ?</h1>
+  <p class="lead">Le nom, le prénom, l’e-mail, le téléphone, la note et les motifs de retrait seront effacés définitivement. Les statistiques sont conservées. Cette action ne peut pas être annulée.</p>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="anonymiser">
+    <div class="card pad-lg mb20 gauche">
+      <p class="mb16">Avant d’effacer, assurez-vous que la demande vient bien de cette personne : par exemple en la rappelant au numéro de sa fiche, ou en vérifiant une pièce d’identité si elle se présente au service.</p>
+      <label class="check"><input type="checkbox" name="identite_verifiee" value="1" required{% if erreur %} aria-invalid="true" aria-describedby="erreur-identite"{% endif %}> J’ai vérifié l’identité de la personne</label>
+      {% if erreur %}<span class="erreur" id="erreur-identite">Cochez cette case après avoir vérifié l’identité de la personne.</span>{% endif %}
+    </div>
+    <div class="done-actions">
+      <a class="btn btn-quiet btn-lg" href="{% url 'administration:rgpd_fiche' participant.uuid %}">{% ic 'arrowL' %}Non, revenir</a>
+      <button class="btn btn-red btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, anonymiser</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

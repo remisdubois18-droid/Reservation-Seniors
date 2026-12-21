@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% comment %}Copie des données remise à la personne (droit d'accès, RGP-11) : page à imprimer, sans lien personnel.{% endcomment %}
+{% block titre %}Copie des données de {{ participant.nom_affiche }}{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="no-print">
+  <a class="back" href="{% url 'administration:rgpd_fiche' participant.uuid %}">{% ic 'arrowL' %}Données personnelles de {{ participant.nom_affiche }}</a>
+  <div class="notice p mb20">{% ic 'note' %}<div class="grow">Imprimez cette copie, ou enregistrez-la en PDF (bouton « Imprimer », puis « Enregistrer au format PDF »). Remettez-la à la personne elle-même, après avoir vérifié son identité. Revenez ensuite sur la page « Données personnelles » et cliquez sur « Réponse envoyée ».</div></div>
+  <div class="btns mb20"><button class="btn btn-primary btn-lg" type="button" data-imprimer>{% ic 'note' %}Imprimer</button></div>
+</div>
+<article class="copie" aria-labelledby="titre-copie">
+  <h1 id="titre-copie">Vos données personnelles</h1>
+  <p class="lead">Copie préparée le {{ preparee_le|date:"d/m/Y" }} par le {{ service }}, à votre demande. Elle contient tout ce que le service garde sur vous dans l’outil de gestion des activités.</p>
+  <p>Le lien personnel de vos e-mails (pour annuler votre venue) n’est pas reproduit : cette copie ne permet pas d’agir en votre nom.</p>
+  {% for rubrique in rubriques %}
+  <section>
+    <h2>{{ rubrique.titre }}</h2>
+    {% for ligne in rubrique.lignes %}<dl>{% for libelle, valeur in ligne %}<dt>{{ libelle|default:"Information" }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl>
+    {% empty %}<p class="muted">Aucune.</p>{% endfor %}
+  </section>
+  {% endfor %}
+</article>
+{% endblock %}

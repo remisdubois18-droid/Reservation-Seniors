@@ -65,7 +65,8 @@ class FormulesForm(forms.Form):
 
 
 class DemandeDonneesForm(forms.Form):
-    """Demande d'une personne sur ses données (lien personnel) : copie, correction ou effacement."""
+    """Demande d'une personne sur ses données (lien personnel) : copie, correction, effacement, limitation ou
+    opposition."""
 
     type = forms.ChoiceField(
         label="Que souhaitez-vous ?",
@@ -73,6 +74,8 @@ class DemandeDonneesForm(forms.Form):
             (DemandeDonnees.Type.COPIE, "Recevoir une copie de mes données"),
             (DemandeDonnees.Type.CORRECTION, "Faire corriger une information"),
             (DemandeDonnees.Type.EFFACEMENT, "Faire effacer mes données"),
+            (DemandeDonnees.Type.LIMITATION, "Limiter l’utilisation de mes données"),
+            (DemandeDonnees.Type.OPPOSITION, "M’opposer à l’utilisation de mes données"),
         ],
         widget=forms.RadioSelect,
         error_messages={"required": "Choisissez votre demande.", "invalid_choice": "Choisissez votre demande."},

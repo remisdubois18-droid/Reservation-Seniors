@@ -28,6 +28,10 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
+    # Utilisation des données limitée (droit à la limitation, RGP-13) : la fiche reste en lecture seule, aucun
+    # e-mail ne part et la personne n'est plus inscrite, jusqu'à ce que le DPO ou un administrateur lève la limitation.
+    # Écrit seulement par core/services/limitation.py.
+    limitee_le = models.DateTimeField("utilisation limitée le", null=True, blank=True)
     # Lien personnel des e-mails (annuler sa venue, « Mes données ») : créé avec la fiche (jamais vide, pour qu'un
     # enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué ou expiré, effacé à l'anonymisation.
     # Écrit seulement par core/services/lien_personnel.py.
@@ -106,10 +110,10 @@ class DemandeDonnees(models.Model):
     """Demande d'une personne sur ses données personnelles, envoyée depuis son lien personnel (version 1.4.2).
 
     Comme dans l'outil du conservatoire : la personne ouvre le lien de ses e-mails et demande une copie de ses
-    données, la correction d'une information ou leur effacement, avec des précisions (obligatoires pour une
-    correction). Les comptes qui ont « Données personnelles » (profil DPO, administrateur) la voient dans
-    « Répondre à une demande sur les données personnelles » et en sont prévenus par un e-mail sans nom ni
-    coordonnée (core/services/demandes_donnees.py).
+    données, la correction d'une information, leur effacement, la limitation de leur utilisation ou s'oppose à leur
+    utilisation, avec des précisions (obligatoires pour une correction). Les comptes qui ont « Données personnelles »
+    (profil DPO, administrateur) la voient dans « Répondre à une demande sur les données personnelles » et en sont
+    prévenus par un e-mail sans nom ni coordonnée (core/services/demandes_donnees.py).
 
     Les précisions sont un texte libre de la personne : effacées dès que la demande est traitée. La demande disparaît
     avec la fiche (anonymisation, suppression) et au bout de la durée de conservation des données des participants.
@@ -119,6 +123,8 @@ class DemandeDonnees(models.Model):
         COPIE = "copie", "Copie de ses données"
         CORRECTION = "correction", "Correction d’une information"
         EFFACEMENT = "effacement", "Effacement de ses données"
+        LIMITATION = "limitation", "Limitation de l’utilisation de ses données"
+        OPPOSITION = "opposition", "Opposition à l’utilisation de ses données"
 
     PRECISIONS_MAX = 1000
 
