@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 
 from accounts import directory, oidc, totp
 from core import timeutils
-from core.models import Agent, ModeConnexion
+from core.models import Agent, Evenement, ModeConnexion
 
 LDAP = {
     "SENIORS_LDAP_URI": "ldaps://annuaire.exemple.fr",
@@ -99,7 +99,10 @@ class Annuaire(TestCase):
         )
         with mock.patch.object(directory, "_serveur", side_effect=OSError("réseau")):
             reponse = Client().post("/connexion/", {"email": "jean@ex.fr", "mot_de_passe": "Annuaire-1"})
-        self.assertContains(reponse, "L’annuaire de la collectivité ne répond pas")
+        # Même message que tout autre refus (AUT-05) ; l'administrateur voit la panne au journal.
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
+        self.assertContains(reponse, "l’annuaire ne répond peut-être pas")
+        self.assertTrue(Evenement.objects.filter(action="annuaire_indisponible").exists())
 
 
 # --- OpenID Connect ---------------------------------------------------------------------------------

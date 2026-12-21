@@ -124,10 +124,13 @@ class ScriptMiseAJourSysteme(SimpleTestCase):
 
     def test_commande_installee_mise_a_jour_et_retiree(self):
         commande = "/usr/local/bin/seniors-mise-a-jour-systeme"
-        for script in ("deploy/install.sh", "deploy/upgrade.sh"):
-            with self.subTest(script=script):
-                self.assertIn(f'"$SOURCE/scripts/mettre-a-jour-systeme.sh" {commande}',
-                              (RACINE / script).read_text(encoding="utf-8"))
+        self.assertIn(f'"$SOURCE/scripts/mettre-a-jour-systeme.sh" {commande}',
+                      (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8"))
+        # Mise à jour et retour arrière : commandes de la version mise en service (scripts/lib/commun.sh).
+        self.assertIn('installer_unites_et_commandes "$SOURCE"',
+                      (RACINE / "deploy" / "upgrade.sh").read_text(encoding="utf-8"))
+        self.assertIn('"$dossier/scripts/mettre-a-jour-systeme.sh" "$commandes/seniors-mise-a-jour-systeme"',
+                      (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8"))
         self.assertIn(commande, (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
 
     def test_verification_lit_les_reglages_comme_le_script(self):

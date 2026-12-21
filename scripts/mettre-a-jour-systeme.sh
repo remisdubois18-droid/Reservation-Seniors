@@ -18,6 +18,9 @@
 # Relançable à tout moment (par exemple chaque mois) : sans mise à jour en attente, il ne fait que les contrôles.
 # L'application et ses bibliothèques Python ne changent pas ici : elles changent avec une nouvelle version
 # (deploy/upgrade.sh).
+# Les mises à jour restent à l'intérieur de la version de Debian en service (Debian 13, PostgreSQL 17) : le passage à
+# Debian 14 et à la version suivante de PostgreSQL se prépare à part, avant la fin de support (calendrier et étapes :
+# partie G de la procédure d'exploitation, docs/exploitation/dossier-exploitation.md).
 # Détail de chaque commande : /var/log/seniors-mise-a-jour-systeme.log.
 # Options :
 #   --oui                 sans question

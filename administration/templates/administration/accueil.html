@@ -6,6 +6,9 @@
 {% include "core/_bandeau_renouvellement.html" %}
 {% if contact_technique %}<div class="notice mb20" role="note">{% ic 'phone' %}<div class="grow"><b>En cas de panne ou de faille de sécurité</b> : {{ contact_technique }}{% if suppleant_technique %} ; en son absence, {{ suppleant_technique }}{% endif %}.</div></div>
 {% elif rappel_contacts %}<div class="notice a mb20" role="status">{% ic 'phone' %}<div class="grow">Le contact technique n’est pas renseigné : indiquez qui appeler en cas de panne ou de faille de sécurité.</div><a class="btn btn-secondary" href="{% url 'administration:parametres' %}">Le renseigner</a></div>{% endif %}
+{% if annuaire_en_clair %}{% if annuaire_en_clair.coupee %}<div class="notice r mb20" role="status">{% ic 'alert' %}<div class="grow"><b>Connexion par l’annuaire coupée.</b> La liaison sans chiffrement avec l’annuaire de la collectivité n’est permise qu’avec des réglages complets et une date de fin pas encore passée, à trois mois au plus{% if annuaire_en_clair.fin %} (date réglée : {{ annuaire_en_clair.fin|date:"d/m/Y" }}){% endif %} : les collègues rattachés à l’annuaire ne peuvent plus se connecter. Demandez à la DSI de passer à une liaison chiffrée (StartTLS ou LDAPS).</div></div>
+{% else %}<div class="notice a mb20" role="status">{% ic 'shield' %}<div class="grow"><b>Connexion par l’annuaire sans chiffrement</b> : les mots de passe Windows des collègues passent en clair sur le réseau. Elle sera coupée après le {{ annuaire_en_clair.fin|date:"d/m/Y" }}. Demandez à la DSI de passer avant cette date à une liaison chiffrée (StartTLS ou LDAPS).</div></div>
+{% endif %}{% endif %}
 {% if themes|length > 1 %}
 <nav class="admin-sommaire" aria-label="Thèmes de l’administration">
   {% for code, titre, sous_titre, icone, couleur, taches in themes %}

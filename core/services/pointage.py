@@ -197,6 +197,8 @@ def ajouter_sur_place(agent, seance, participant, depasser=False):
     seance = _verrouiller(seance)
     if not ouvert(seance):
         raise ErreurPointage("ferme", "Le pointage de cette séance n’est pas ouvert.")
+    # Fiche relue : une désactivation ou une limitation (RGP-13) faite pendant que l'écran était ouvert compte.
+    participant.refresh_from_db(fields=["actif", "limitee_le"])
     if not participant.actif:
         raise ErreurPointage("fiche_desactivee", "Cette fiche est désactivée.")
     if seance.inscriptions.filter(participant=participant, statut=Statut.INSCRIT).exists():

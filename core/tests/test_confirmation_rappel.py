@@ -674,7 +674,7 @@ class ConnexionEnAccueil(TestAvecHeure):
         self.assertEqual(noms, {"racine", "sante", "confidentialite", "accessibilite", "security_txt"})
         avant = Agent.objects.count()
         reponse = Client().post("/connexion/", {"email": "nouveau@exemple.fr", "mot_de_passe": "Nimporte-quoi-12"})
-        self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect.")
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
         self.assertEqual(Agent.objects.count(), avant)
 
     def test_le_premier_compte_par_la_commande_d_installation(self):

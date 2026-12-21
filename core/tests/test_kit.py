@@ -109,8 +109,7 @@ MESSAGES = [
     "Corriger les réglages de l'annuaire et réessayer ?",
     "L'annuaire ne répond pas",
     "Annuaire de la collectivité (mot de passe Windows)",
-    "Adresse e-mail ou mot de passe incorrect.",
-    "L’annuaire de la collectivité ne répond pas.",
+    "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.",
     "Votre accès à Activités Seniors",
     "Votre mot de passe est enregistré",
     "Réinitialiser la double authentification",
@@ -123,6 +122,13 @@ MESSAGES = [
     "La sauvegarde de l'instant a échoué",
     "OK - Activités Seniors : site, sauvegarde (",
     "CRITICAL - Activités Seniors : ",
+    "MISE À JOUR ARRÊTÉE pendant",
+    "a modifié la base de données",
+    "Revenir quand même au code seul, sans restaurer la base ?",
+    "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) :",
+    "La même phrase, une seconde fois :",
+    "Dernière copie chiffrée :",
+    "Place insuffisante dans",
 ]
 
 

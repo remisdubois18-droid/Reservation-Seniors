@@ -12,14 +12,31 @@
       <div class="t2">Reçue le {{ d.recue_le|date:"d/m/Y" }} par son lien personnel.{% if d.traitee_le %} Traitée le {{ d.traitee_le|date:"d/m/Y" }}{% if d.traitee_par_nom %} par {{ d.traitee_par_nom }}{% endif %}.{% else %} Réponse au plus tard le {{ d.repondre_avant|date:"d/m/Y" }}.{% endif %}</div>
       {% if d.precisions %}<p class="mt8">« {{ d.precisions|linebreaksbr }} »</p>{% endif %}</div>
       {% if d.traitee_le %}<span class="pill pill-green">Traitée</span>{% else %}{% if d.en_retard %}<span class="pill pill-red">En retard</span>{% else %}<span class="pill pill-amber">À traiter</span>{% endif %}
-      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="demandes_traitees"><input type="hidden" name="demande" value="{{ d.uuid }}"><button class="btn btn-secondary btn-sm" type="submit">{% ic 'check' %}Marquer comme traitée</button></form>{% endif %}</div>
+      <form method="post" class="inline" data-confirmer="La réponse est-elle envoyée ?" data-confirmer-texte="La demande passe en « Traitée » et ses précisions sont effacées." data-confirmer-bouton="Oui, réponse envoyée">{% csrf_token %}<input type="hidden" name="action" value="reponse_envoyee"><input type="hidden" name="demande" value="{{ d.uuid }}"><button class="btn btn-secondary btn-sm" type="submit">{% ic 'check' %}Réponse envoyée</button></form>{% endif %}</div>
   {% endfor %}</div>
-  {% if en_attente %}<p class="muted mt16">Une demande de copie est traitée d’elle-même quand vous exportez les données ; une demande d’effacement disparaît quand vous anonymisez la fiche. Une correction est faite sur la fiche par une personne qui a les fiches en modification (le service). Une fois la personne répondue, marquez la demande comme traitée : ses précisions sont alors effacées.</p>{% endif %}
+  {% if en_attente %}<div class="muted mt16">
+    <p>Avant de répondre, vérifiez que la demande vient bien de la personne (par exemple en la rappelant au numéro de sa fiche).</p>
+    <ul class="mt8">
+      <li><b>Copie</b> : « Préparer la copie de ses données », imprimez-la ou enregistrez-la en PDF et remettez-la à la personne.</li>
+      <li><b>Correction</b> : faite sur la fiche par une personne qui a les fiches en modification (le service).</li>
+      <li><b>Effacement</b> : « Anonymiser la fiche » ; la demande disparaît avec l’identité.</li>
+      <li><b>Limitation</b> : « Limiter l’utilisation de ses données » ci-dessous.</li>
+      <li><b>Opposition</b> : selon votre décision, limitez l’utilisation, anonymisez la fiche, ou expliquez à la personne pourquoi ses données restent utilisées.</li>
+    </ul>
+    <p class="mt8">Une fois la réponse donnée à la personne, cliquez sur « Réponse envoyée » : ses précisions sont alors effacées.</p>
+  </div>{% endif %}
 </div>
 {% endif %}
 <div class="grid g2">
-  <a class="bigact" href="?action=exporter"><span class="ico b">{% ic 'download' %}</span><span><b>Exporter ses données</b><span class="d">Droit d’accès : un fichier avec la fiche, les adhésions, les inscriptions, les présences, les e-mails reçus, les demandes de contact et l’historique.</span></span></a>
-  <a class="bigact" href="?action=anonymiser"><span class="ico r">{% ic 'trash' %}</span><span><b>Anonymiser la fiche</b><span class="d">Droit à l’effacement : nom, coordonnées, note et motifs de retrait effacés définitivement ; les statistiques restent.</span></span></a>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="copie"><button class="bigact" type="submit"><span class="ico b">{% ic 'download' %}</span><span><b>Préparer la copie de ses données</b><span class="d">Droit d’accès : une page à imprimer, en français simple, avec la fiche, les adhésions, les inscriptions, les présences, les e-mails reçus, les demandes de contact et l’historique. Sans le lien personnel de la personne.</span></span></button></form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="anonymiser"><button class="bigact" type="submit"><span class="ico r">{% ic 'trash' %}</span><span><b>Anonymiser la fiche</b><span class="d">Droit à l’effacement : nom, coordonnées, note et motifs de retrait effacés définitivement ; les statistiques restent. Après vérification de l’identité de la personne.</span></span></button></form>
+</div>
+<form method="post" class="mt12">{% csrf_token %}<input type="hidden" name="action" value="fichier"><button class="btn btn-quiet btn-sm" type="submit">{% ic 'download' %}Fichier pour un autre logiciel (format JSON)</button><span class="muted small"> Pour le service seulement : à ne pas remettre à la personne.</span></form>
+<div class="card pad-lg mt24"><h2 class="h2">{% ic 'lock' %}Limitation de l’utilisation</h2>
+  {% if participant.limitee_le %}<p class="mb16">L’utilisation des données est limitée depuis le {{ participant.limitee_le|date:"d/m/Y" }} : la fiche est en lecture seule, aucun e-mail n’est envoyé à la personne et elle ne peut pas être inscrite. Ses inscriptions déjà faites restent.</p>
+  <form method="post" data-confirmer="Lever la limitation ?" data-confirmer-texte="La fiche redevient modifiable, les e-mails et les inscriptions reprennent." data-confirmer-bouton="Oui, lever la limitation">{% csrf_token %}<input type="hidden" name="action" value="lever_limitation"><button class="btn btn-secondary" type="submit">{% ic 'refresh' %}Lever la limitation</button></form>
+  {% else %}<p class="mb16">À la demande de la personne (ou le temps de vérifier une information contestée), les données sont gardées mais ne sont plus utilisées : fiche en lecture seule, plus d’e-mail, plus de nouvelle inscription. Vous pourrez lever la limitation à tout moment.</p>
+  <form method="post" data-confirmer="Limiter l’utilisation de ses données ?" data-confirmer-texte="La fiche passe en lecture seule, les e-mails en attente ne partiront pas et la personne ne pourra plus être inscrite." data-confirmer-bouton="Oui, limiter">{% csrf_token %}<input type="hidden" name="action" value="limiter"><button class="btn btn-secondary" type="submit">{% ic 'lock' %}Limiter l’utilisation de ses données</button></form>{% endif %}
 </div>
 <div class="card pad-lg mt24"><h2 class="h2">{% ic 'mail' %}Lien personnel d’annulation</h2>
   {% if participant.jeton_annulation %}<p class="mb16">{% if lien_envoye %}La personne a reçu par e-mail un lien pour annuler sa venue sans compte.{% elif lien_en_file %}Un e-mail contenant son lien d’annulation est en cours d’envoi.{% else %}Aucun e-mail contenant son lien d’annulation n’a été envoyé pour l’instant.{% endif %}{% if not lien_envoye and not lien_en_file %}{% elif lien_valable %} Il fonctionne jusqu’au {{ lien_valable_jusquau|date:"d/m/Y" }}.{% elif lien_valable_jusquau %} Il ne fonctionne plus depuis le {{ lien_valable_jusquau|date:"d/m/Y" }} : un nouveau partira avec son prochain e-mail.{% endif %} Si le lien a pu être transféré à quelqu’un d’autre, rendez-le inutilisable : un nouveau lien partira avec son prochain e-mail.</p>

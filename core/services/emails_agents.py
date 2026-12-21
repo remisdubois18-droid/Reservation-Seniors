@@ -43,10 +43,17 @@ def _externe_actif(agent):
     return agent.is_active and agent.mode_connexion != ModeConnexion.LOCAL
 
 
-def _lien_mot_de_passe(agent):
+def _lien_invitation(agent):
     from accounts.mails import lien_mot_de_passe
 
     return lien_mot_de_passe(agent)
+
+
+def _lien_oubli(agent):
+    """« Mot de passe oublié » : lien valable 1 heure, à compter de l'envoi (AUT-06)."""
+    from accounts.mails import lien_mot_de_passe
+
+    return lien_mot_de_passe(agent, oubli=True)
 
 
 def _lien_activation(agent):
@@ -77,8 +84,8 @@ class Genre:
 
 
 GENRES = {
-    MOT_DE_PASSE: Genre("Nouveau mot de passe (collègue)", _local_actif, _lien_mot_de_passe),
-    INVITATION: Genre("Invitation (collègue)", _local_actif, _lien_mot_de_passe),
+    MOT_DE_PASSE: Genre("Nouveau mot de passe (collègue)", _local_actif, _lien_oubli),
+    INVITATION: Genre("Invitation (collègue)", _local_actif, _lien_invitation),
     BIENVENUE: Genre("Accès par l’annuaire ou Microsoft (collègue)", _externe_actif, _lien_activation,
                      lien_facultatif=True),
     DEMANDE_DONNEES: Genre("Demande sur les données personnelles (collègue habilité)",

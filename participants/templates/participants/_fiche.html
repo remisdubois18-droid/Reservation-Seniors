@@ -4,6 +4,7 @@
     <div class="spacer"><h2>{{ participant.nom_affiche }}</h2>
       <div class="pills">
         {% if not participant.actif %}<span class="pill pill-grey pill-lg">{% ic 'lock' %}Désactivée{% if participant.desactive_le %} le {{ participant.desactive_le|date:"d/m/Y" }}{% endif %}</span>{% endif %}
+        {% if participant.limitee_le %}<span class="pill pill-amber pill-lg">{% ic 'lock' %}Utilisation limitée</span>{% endif %}
         {% if adhesion and adhesion.valide %}<span class="pill pill-green pill-lg">{% ic 'card' %}Adhésion {{ adhesion.annee }} : {% for f in adhesion.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
         {% elif participant.actif %}<span class="pill pill-red pill-lg">{% ic 'card' %}Pas d’adhésion {{ annee }}</span>{% endif %}
         {% for a in activites_suivies %}<span class="pill pill-plum pill-lg">{{ a.nom }}</span>{% endfor %}
@@ -20,6 +21,7 @@
     {% if request.droits.peut_voir_a_contacter %}<a class="btn btn-quiet" href="{% url 'administration:suivi_emails' %}?personne={{ participant.uuid }}">{% ic 'mail' %}E-mails envoyés</a>{% endif %}
     {% if request.droits.peut_gerer_donnees_personnelles %}<a class="btn btn-quiet" href="{% url 'administration:rgpd_fiche' participant.uuid %}">{% ic 'shield' %}Données personnelles</a>{% endif %}
   </div>
+  {% if participant.limitee_le %}<div class="notice a mt20">{% ic 'lock' %}<div class="grow"><b>Utilisation des données limitée depuis le {{ participant.limitee_le|date:"d/m/Y" }}.</b> La fiche est en lecture seule, aucun e-mail n’est envoyé à la personne et elle ne peut pas être inscrite. Seul le délégué à la protection des données ou un administrateur peut lever la limitation.</div></div>{% endif %}
   {% for ligne in a_contacter %}<div class="notice a mt20">{% ic 'phone' %}<div class="grow">À contacter : {{ ligne.get_raison_display }}{% if ligne.seance %} — {{ ligne.seance.activite.nom }} du {{ ligne.seance.date|date:"d/m" }}{% endif %}.{% if ligne.raison == 'email_non_remis' %} {{ ligne.detail }}{% endif %}</div><a class="btn btn-secondary btn-sm" href="{% url 'participants:a_contacter' %}">Voir</a></div>{% endfor %}
 
   <div class="grid g2 mt24 al-start">
@@ -30,7 +32,7 @@
       {% else %}<p class="muted">Rien de prévu.</p>{% endif %}</div>
     <div><div class="card-title">{% ic 'check' %}Présences</div>
       <div class="bign"><div class="g"><b>{{ nb_presences }}</b><span>{{ nb_presences|pluriel:"présence,présences" }}</span></div><div class="r"><b>{{ nb_absences }}</b><span>{{ nb_absences|pluriel:"absence,absences" }}</span></div></div>
-      <p class="muted mt12 small">Du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}. Les absences comprennent les retraits tardifs non justifiés.</p></div>
+      <p class="muted mt12 small">Du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}. Les absences comprennent les retraits tardifs non justifiés.{% if limite_a_ses_activites %} Seules les activités que vous animez sont prises en compte.{% endif %}</p></div>
   </div>
 
   <div class="mt24"><div class="card-title">{% ic 'phone' %}Coordonnées</div>
@@ -43,6 +45,7 @@
   </div>
 
   <div class="mt24"><div class="card-title">{% ic 'history' %}Historique</div>
+    {% if limite_a_ses_activites %}<p class="muted small mb16">Seulement les activités que vous animez.</p>{% endif %}
     {% if historique %}<ul class="hist">{% for h in historique %}
       <li class="hist-item"><time>{{ h.date|date:"d/m/Y" }} {{ h.heure|heure }}</time><div class="grow"><b>{{ h.activite.nom }}</b></div>
         {% if h.type == 'present' %}<span class="pill pill-green">{% ic 'check' %}Présent(e)</span>

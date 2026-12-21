@@ -3,7 +3,7 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'participants:absences' %}">{% ic 'arrowL' %}Absences répétées</a>
-<div class="page-head"><div><h1>{{ participant.nom_affiche }}</h1><div class="sub">{{ absences|length }} {{ absences|length|pluriel:"absence,absences" }} du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}</div></div>
+<div class="page-head"><div><h1>{{ participant.nom_affiche }}</h1><div class="sub">{{ absences|length }} {{ absences|length|pluriel:"absence,absences" }} du {{ periode.0|date:"d/m/Y" }} au {{ periode.1|date:"d/m/Y" }}{% if limite_a_ses_activites %} · seulement les activités que vous animez{% endif %}</div></div>
   {% if voir_fiche %}<a class="btn btn-secondary" href="{% url 'participants:fiche' participant.uuid %}">{% ic 'user' %}Voir la fiche</a>{% endif %}</div>
 <div class="rows">{% for a in absences %}
   <div class="prow">{% aico a.seance.activite 'sm' %}<div class="nm">{{ a.seance.activite.nom }}<small>{{ a.seance.date|date_longue }} {{ a.seance.date.year }} · {{ a.seance.heure_debut|heure }}</small></div><span class="pill pill-red">{{ a.nature }}</span></div>

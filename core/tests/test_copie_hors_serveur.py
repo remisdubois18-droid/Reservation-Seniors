@@ -213,10 +213,12 @@ class ScriptCopieHorsServeur(SimpleTestCase):
                         "8 jours", "SENIORS_COPIE_PHRASE"):
             self.assertIn(attendu, sortie)
         commande = "/usr/local/bin/seniors-copie-hors-serveur"
-        for script in ("deploy/install.sh", "deploy/upgrade.sh"):
-            with self.subTest(script=script):
-                self.assertIn(f'"$SOURCE/scripts/copie-hors-serveur.sh" {commande}',
-                              (RACINE / script).read_text(encoding="utf-8"))
+        self.assertIn(f'"$SOURCE/scripts/copie-hors-serveur.sh" {commande}',
+                      (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8"))
+        # Mise à jour et retour arrière : commandes de la version mise en service (scripts/lib/commun.sh).
+        self.assertIn('installer_unites_et_commandes "$SOURCE"', (RACINE / "deploy" / "upgrade.sh").read_text(encoding="utf-8"))
+        self.assertIn('"$dossier/scripts/copie-hors-serveur.sh" "$commandes/seniors-copie-hors-serveur"',
+                      (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8"))
         self.assertIn(commande, (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
         # Sauvegardes gardées à la désinstallation : la date de la dernière copie ne masque pas l'alerte après.
         self.assertIn('rm -f "$SENIORS_SAUVEGARDES/derniere-copie-hors-serveur"',

@@ -235,11 +235,12 @@ class ParametresEtJournal(TestAvecHeure):
 
     def test_donnees_personnelles_export_et_anonymisation(self):
         p = creer_participant(nom="Dupont", prenom="Bernard")
-        export = self.client.get(f"/administration/donnees-personnelles/{p.uuid}/?action=exporter")
-        self.assertEqual(export["Content-Type"], "application/json; charset=utf-8")
-        self.assertIn("Dupont", export.content.decode())
-        confirmation = self.client.get(f"/administration/donnees-personnelles/{p.uuid}/?action=anonymiser")
+        copie = self.client.post(f"/administration/donnees-personnelles/{p.uuid}/", {"action": "copie"})
+        self.assertEqual(copie["Content-Type"], "text/html; charset=utf-8")
+        self.assertContains(copie, "Dupont")
+        confirmation = self.client.post(f"/administration/donnees-personnelles/{p.uuid}/", {"action": "anonymiser"})
         self.assertContains(confirmation, "ne peut pas être annulée")
-        self.client.post(f"/administration/donnees-personnelles/{p.uuid}/", {"action": "anonymiser", "confirme": "1"})
+        self.client.post(f"/administration/donnees-personnelles/{p.uuid}/",
+                         {"action": "anonymiser", "confirme": "1", "identite_verifiee": "1"})
         p.refresh_from_db()
         self.assertEqual(p.nom, "Anonyme")

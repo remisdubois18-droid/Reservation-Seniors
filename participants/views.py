@@ -65,7 +65,13 @@ def liste(request):
     return render(request, "participants/liste.html", _contexte_liste(request, vue))
 
 
-def _historique(participant):
+def _historique(participant, activites=None):
+    """40 dernières lignes (présences, absences, retraits) ; `activites` limite aux activités de l'animateur."""
+    pointages = LignePointage.objects.filter(participant=participant)
+    inscriptions = participant.inscriptions.all()
+    if activites is not None:
+        pointages = pointages.filter(feuille__seance__activite_id__in=activites)
+        inscriptions = inscriptions.filter(seance__activite_id__in=activites)
     lignes = [
         {
             "date": ligne.feuille.seance.date,
@@ -74,17 +80,14 @@ def _historique(participant):
             "type": "present" if ligne.present else "absent",
             "seance": ligne.feuille.seance,
         }
-        for ligne in LignePointage.objects.filter(participant=participant)
-        .select_related("feuille__seance__activite")
-        .order_by("-feuille__seance__date")[:40]
+        for ligne in pointages.select_related("feuille__seance__activite").order_by("-feuille__seance__date")[:40]
     ]
     # Séances où la personne est finalement venue ou réinscrite : un retrait tardif n'y compte jamais (RG-21).
     sans_effet = set(
-        participant.inscriptions.filter(statut=Statut.INSCRIT).values_list("seance_id", flat=True)
-    ) | set(LignePointage.objects.filter(participant=participant, present=True).values_list("feuille__seance_id",
-                                                                                           flat=True))
+        inscriptions.filter(statut=Statut.INSCRIT).values_list("seance_id", flat=True)
+    ) | set(pointages.filter(present=True).values_list("feuille__seance_id", flat=True))
     for inscription in (
-        participant.inscriptions.filter(statut=Statut.RETIRE)
+        inscriptions.filter(statut=Statut.RETIRE)
         .exclude(motif_retrait="Séance annulée")
         .select_related("seance__activite")
         .order_by("-seance__date")[:40]
@@ -110,8 +113,17 @@ def contexte_fiche(request, participant):
     annee = services.annee_courante()
     debut, fin = absences.periode()
     droits = request.droits
+    # Animateur sans accès aux fiches : seulement ce qui se passe dans les activités qu'il anime (RGP-10).
+    activites = droits.activites_de_la_fiche()
+    inscriptions = participant.inscriptions.all()
+    pointages = LignePointage.objects.filter(participant=participant)
+    a_contacter = participant.a_contacter.filter(prevenu_le__isnull=True)
+    if activites is not None:
+        inscriptions = inscriptions.filter(seance__activite_id__in=activites)
+        pointages = pointages.filter(feuille__seance__activite_id__in=activites)
+        a_contacter = a_contacter.filter(seance__activite_id__in=activites)
     a_venir = list(
-        participant.inscriptions.exclude(statut=Statut.RETIRE)
+        inscriptions.exclude(statut=Statut.RETIRE)
         .filter(seance__date__gte=timeutils.today())
         .select_related("seance__activite")
         .order_by("seance__date", "seance__heure_debut")
@@ -120,7 +132,7 @@ def contexte_fiche(request, participant):
         inscription.lien = droits.peut_voir_activites() and droits.peut_voir_seance(inscription.seance)
     # Activités suivies (étiquettes sous le nom, comme le prototype) et les 3 prochaines séances, le reste replié.
     activites_suivies = list(dict.fromkeys(i.seance.activite for i in a_venir))
-    historique = _historique(participant)
+    historique = _historique(participant, activites)
     for ligne in historique:
         if ligne["type"] == "retrait":
             ligne["peut_justifier"] = droits.peut_gerer_seance(ligne["seance"])
@@ -132,28 +144,34 @@ def contexte_fiche(request, participant):
         "a_venir": a_venir[:3],
         "a_venir_suite": a_venir[3:],
         "activites_suivies": activites_suivies,
-        "nb_presences": LignePointage.objects.filter(
-            participant=participant, present=True, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
+        "nb_presences": pointages.filter(
+            present=True, feuille__seance__date__gte=debut, feuille__seance__date__lte=fin
         ).count(),
-        "nb_absences": absences.nombre_absences(participant),
+        "nb_absences": absences.nombre_absences(participant, activites=activites),
         "periode": (debut, fin),
+        "limite_a_ses_activites": activites is not None,
         "historique": historique,
         "coordonnees": request.droits.peut_voir_coordonnees(participant),
-        "peut_modifier": request.droits.peut_modifier_participants() and participant.actif,
+        # Utilisation des données limitée (RGP-13) : fiche en lecture seule.
+        "peut_modifier": request.droits.peut_modifier_participants() and participant.actif
+        and participant.limitee_le is None,
         "peut_reactiver": request.droits.peut_modifier_participants()
         and Parametres.charger().reactivation_fiches  # désactivé par défaut
         and not participant.actif
-        and not participant.anonymise_le,
+        and not participant.anonymise_le
+        and participant.limitee_le is None,
         "renouvellement_ouvert": services.renouvellement_ouvert(),
         "ouverture_renouvellement": services.date_ouverture_renouvellement(),
-        "a_contacter": participant.a_contacter.filter(prevenu_le__isnull=True).select_related("seance__activite"),
+        "a_contacter": a_contacter.select_related("seance__activite"),
     }
 
 
-def _participant(request, uuid):
+def _participant(request, uuid, modification=False):
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
     if not request.droits.peut_voir_fiche(participant):
         raise PermissionDenied
+    if modification and participant.limitee_le is not None:
+        raise PermissionDenied  # utilisation des données limitée (RGP-13) : fiche en lecture seule
     return participant
 
 
@@ -187,7 +205,7 @@ def creer(request):
 @exige(lambda d: d.peut_modifier_participants())
 def modifier(request, uuid):
     _section(request)
-    participant = _participant(request, uuid)
+    participant = _participant(request, uuid, modification=True)
     if not participant.actif:
         raise PermissionDenied
     annee = services.annee_courante()
@@ -216,7 +234,7 @@ def modifier(request, uuid):
 def renouveler(request, uuid):
     """RG-25 : renouveler une fiche pour l'année suivante (à partir de mi-décembre)."""
     _section(request)
-    participant = _participant(request, uuid)
+    participant = _participant(request, uuid, modification=True)
     if not participant.actif or not services.renouvellement_ouvert():
         raise PermissionDenied
     annee = services.annee_courante()
@@ -243,7 +261,7 @@ def renouveler(request, uuid):
 @exige(lambda d: d.peut_modifier_participants())
 def reactiver(request, uuid):
     _section(request)
-    participant = _participant(request, uuid)
+    participant = _participant(request, uuid, modification=True)
     if participant.actif:
         return redirect("participants:fiche", uuid=participant.uuid)
     if not Parametres.charger().reactivation_fiches:
@@ -271,11 +289,21 @@ def absences_repetees(request):
     a_qualifier = list(absences.retraits_a_qualifier(request.droits))
     for inscription in a_qualifier:
         inscription.peut_justifier = request.droits.peut_gerer_seance(inscription.seance)
+    personnes = absences.personnes_au_seuil()
+    activites = request.droits.activites_de_la_fiche()
+    if activites is not None:
+        # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, sans le nombre d'absences prises
+        # ailleurs ; leurs inscriptions à confirmer dans ses activités.
+        animes = request.droits.participants_animes
+        personnes = [p for p in personnes if p.participant.pk in animes]
+        for personne in personnes:
+            personne.a_confirmer = [i for i in personne.a_confirmer if i.seance.activite_id in activites]
     return render(
         request,
         "participants/absences.html",
         {
-            "personnes": absences.personnes_au_seuil(),
+            "personnes": personnes,
+            "limite_a_ses_activites": activites is not None,
             "seuil": parametres.seuil_absences,
             "periode": (debut, fin),
             "voir_fiches": request.droits.peut_voir_participants(),
@@ -289,11 +317,17 @@ def absences_repetees(request):
 def absence_detail(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    activites = request.droits.activites_de_la_fiche()
     a_confirmer = (
         participant.inscriptions.filter(statut=Statut.A_CONFIRMER)
         .select_related("seance__activite")
         .order_by("seance__date")
     )
+    if activites is not None:
+        # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, et leurs absences dans ses activités.
+        if not request.droits.peut_voir_fiche(participant):
+            raise PermissionDenied
+        a_confirmer = a_confirmer.filter(seance__activite_id__in=activites)
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
     return render(
@@ -301,7 +335,8 @@ def absence_detail(request, uuid):
         "participants/absence_detail.html",
         {
             "participant": participant,
-            "absences": absences.detail(participant),
+            "absences": absences.detail(participant, activites=activites),
+            "limite_a_ses_activites": activites is not None,
             "a_confirmer": a_confirmer,
             "periode": absences.periode(),
             "voir_fiche": request.droits.peut_voir_fiche(participant),
@@ -355,7 +390,8 @@ def preparer_renouvellement(request):
     annee = services.annee_courante()
     suivante = annee + 1
     personnes = list(
-        Participant.objects.filter(actif=True, anonymise_le__isnull=True)
+        # Fiches limitées (RGP-13) : en lecture seule, ni renouvelées ni retirées du renouvellement ici.
+        Participant.objects.filter(actif=True, anonymise_le__isnull=True, limitee_le__isnull=True)
         .prefetch_related(
             Prefetch("adhesions", queryset=Adhesion.objects.filter(annee__in=[annee, suivante])
                      .prefetch_related("formules"), to_attr="adhesions_utiles")

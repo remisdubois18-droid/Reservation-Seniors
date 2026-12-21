@@ -136,10 +136,12 @@ def bascule_annuelle(jour=None, forcer=False):
 
 def fiches_a_renouveler(annee_suivante):
     """Fiches actives qui seront désactivées au 1er janvier de `annee_suivante` si rien n'est fait (la règle même de
-    bascule_annuelle)."""
+    bascule_annuelle). Une fiche dont l'utilisation est limitée (RGP-13) n'en fait pas partie : elle ne peut pas être
+    renouvelée et reste telle quelle (ni désactivée, ni inscriptions annulées) jusqu'à la levée de la limitation."""
     a_garder = (Adhesion.objects.filter(annee=annee_suivante).exclude(statut=Adhesion.Statut.DESACTIVEE)
                 .values("participant"))
-    return Participant.objects.filter(actif=True, anonymise_le__isnull=True).exclude(pk__in=a_garder)
+    return Participant.objects.filter(actif=True, anonymise_le__isnull=True, limitee_le__isnull=True).exclude(
+        pk__in=a_garder)
 
 
 def date_rappel(annee, parametres=None):

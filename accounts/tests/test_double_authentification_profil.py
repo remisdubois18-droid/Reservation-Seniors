@@ -75,7 +75,7 @@ class ConnexionSansCode(TestCase):
 
     def test_mauvais_mot_de_passe_toujours_refuse(self):
         reponse = self.client.post("/connexion/", {"email": "lea@exemple.fr", "mot_de_passe": "faux"})
-        self.assertContains(reponse, "Adresse e-mail ou mot de passe incorrect")
+        self.assertContains(reponse, "Connexion refusée : vérifiez l’adresse e-mail et le mot de passe.")
         self.assertEqual(self.client.get("/accueil/").status_code, 302)
 
     def test_droits_elargis_session_fermee(self):

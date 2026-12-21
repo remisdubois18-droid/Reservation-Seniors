@@ -1,5 +1,6 @@
 """Connexion par l'annuaire SANS chiffrement (SENIORS_LDAP_TLS=non), sur décision de la DSI, comme Rendevo 0.7.0-rc9 :
-réglages acceptés et refusés, serveur ldap3 sans TLS, contrôle pas à pas qui avertit sans échouer."""
+réglages acceptés et refusés, serveur ldap3 sans TLS, contrôle pas à pas qui avertit sans échouer. Depuis l'audit du
+21 décembre 2026 (AUT-07), avec une date de fin obligatoire : test_annuaire_starttls.py."""
 
 from io import StringIO
 from unittest import mock
@@ -9,12 +10,24 @@ from django.test import SimpleTestCase, override_settings
 
 from accounts import directory
 from accounts.tests.test_tester_annuaire import LDAP, annuaire_simule
+from core.tests.fabriques import MAINTENANT
 
-EN_CLAIR = {**LDAP, "SENIORS_LDAP_URI": "ldap://dc01.ex.fr:389", "SENIORS_LDAP_TLS": "non"}
+EN_CLAIR = {**LDAP, "SENIORS_LDAP_URI": "ldap://dc01.ex.fr:389", "SENIORS_LDAP_TLS": "non",
+            "SENIORS_LDAP_EN_CLAIR_JUSQUAU": "2026-12-31"}
+
+
+class HeureFigee(SimpleTestCase):
+    """Le 10 novembre 2026 : la date de fin de la liaison en clair (31 décembre) est à moins de trois mois."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch("core.timeutils.now", return_value=MAINTENANT)
+        patch.start()
+        self.addCleanup(patch.stop)
 
 
 @override_settings(**EN_CLAIR)
-class Reglages(SimpleTestCase):
+class Reglages(HeureFigee):
     def test_ldap_accepte_avec_tls_non(self):
         self.assertEqual(directory.problemes_config(), [])
         self.assertTrue(directory.est_active())
@@ -62,8 +75,9 @@ class Reglages(SimpleTestCase):
 
 
 @override_settings(**EN_CLAIR)
-class Diagnostic(SimpleTestCase):
+class Diagnostic(HeureFigee):
     def setUp(self):
+        super().setUp()
         from ldap3 import MOCK_SYNC
 
         for cible, valeur in (("_serveur", annuaire_simule()), ("_strategie", MOCK_SYNC)):
@@ -76,8 +90,9 @@ class Diagnostic(SimpleTestCase):
         self.assertTrue(all(e.reussi for e in etapes), etapes)
         avertissements = [e for e in etapes if e.avertissement]
         self.assertEqual(len(avertissements), 1)
-        self.assertIn("SANS chiffrement", avertissements[0].libelle)
+        self.assertIn("SANS chiffrement jusqu'au 31/12/2026", avertissements[0].libelle)
         self.assertIn("EN CLAIR", avertissements[0].conseil)
+        self.assertIn("Le 31/12/2026 au soir, la connexion par l'annuaire sera coupée", avertissements[0].conseil)
         self.assertIn("Connexion établie SANS chiffrement", [e.libelle for e in etapes])
 
     def test_commande_affiche_attention_et_reussit(self):

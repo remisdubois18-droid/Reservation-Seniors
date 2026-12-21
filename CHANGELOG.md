@@ -2,6 +2,112 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.17.0] — 2026-12-21
+
+**Connexion sans indice sur les comptes, liens de mot de passe plus courts, annuaire chiffré** (audit du 21 décembre
+2026, constats AUT-05, AUT-06 et AUT-07). **Aucune migration de la base.**
+
+- **La page de connexion ne dit plus si un compte existe (AUT-05)** : un seul message, « Connexion refusée : vérifiez
+  l’adresse e-mail et le mot de passe… », pour une adresse inconnue, un compte désactivé, un compte suspendu (même avec
+  le bon mot de passe), un compte relié à Microsoft ou à l'annuaire, un mauvais mot de passe et un annuaire qui ne
+  répond pas (la panne reste notée au journal pour l'administrateur). Même travail dans tous les cas : un mot de passe
+  vérifié contre une empreinte et l'essai compté pour l'adresse IP (sur l'appareil reconnu du compte, pour l'appareil).
+  Le message renvoie, pour tous, vers le bouton Microsoft quand il existe. Le mot de passe d'un compte suspendu n'est
+  pas vérifié (jamais envoyé à l'annuaire) et sa suspension ne s'allonge pas.
+- **Lien « mot de passe oublié » valable 1 heure (AUT-06)**, invitation toujours 3 jours : deux générateurs de jetons
+  distincts (`accounts/jetons.py`), un lien de l'un ne passe jamais pour l'autre. Les invitations déjà envoyées restent
+  valables jusqu'à leur terme. Déjà en place : un lien par compte toutes les 15 minutes et trois par heure, lien hors
+  des journaux de nginx et masqué dans ceux de l'application. `docs/securite/mesures.md` corrigé.
+- **Annuaire : StartTLS, et liaison en clair limitée dans le temps (AUT-07)**. `SENIORS_LDAP_TLS=starttls` (adresses
+  `ldap://`, port 389) : la liaison passe en chiffré, certificat et nom du serveur vérifiés, avant tout envoi d'un nom
+  ou d'un mot de passe ; refus de StartTLS ou certificat inconnu : rien n'est envoyé, jamais de repli en clair. Question
+  ajoutée à l'installation et à `./deploy/regler-annuaire.sh` ; les réglages StartTLS de Rendevo sont repris tels quels
+  (ils devenaient LDAPS). `SENIORS_LDAP_TLS=non` exige désormais `SENIORS_LDAP_EN_CLAIR_JUSQUAU` (AAAA-MM-JJ, trois mois
+  au plus) : sans elle ou passé cette date, la connexion par l'annuaire est fermée. La mise à jour fixe cette date à
+  90 jours pour une installation déjà réglée sans chiffrement, et l'annonce ; l'accueil de l'administration la rappelle
+  à qui gère les comptes ou les paramètres. Fichier de réponses : `LDAP_STARTTLS`, `LDAP_EN_CLAIR_JUSQUAU` ; un fichier
+  avec `LDAP_SANS_CHIFFREMENT=oui` sans date fait s'arrêter `install.sh --oui` (date à ajouter), et un serveur écrit
+  `ldap://` sans autre réponse est réglé en StartTLS. Essais faits sur un annuaire local de test (slapd) : connexion
+  StartTLS, certificat d'une autre autorité et nom de serveur différent refusés, aucun mot de passe lisible sur le fil.
+
+## [1.16.0] — 2026-12-21
+
+**Droits des personnes** (audit du 21 décembre 2026, constats RGP-10, RGP-11 et RGP-13). **Une migration de la base**
+(`core 0040` : état « utilisation limitée » de la fiche, deux types de demande ajoutés) ; l'ancienne version
+fonctionne avec. Le texte d'information validé par le DPO et la base légale ne changent pas.
+
+- **Fiche vue par un animateur (RGP-10).** Un animateur qui n'a pas accès aux fiches ne voit plus, sur la fiche de
+  ses inscrits, que ce qui concerne les activités qu'il anime : séances à venir, historique, présences, absences,
+  motifs de retrait et lignes « À contacter ». La fiche le dit (« Seulement les activités que vous animez »). Un
+  compte qui a accès aux fiches voit tout, comme avant. Le seuil des absences répétées compte toujours toutes les
+  activités. La collectivité doit revoir le profil « Animateur » livré.
+- **Copie des données lisible (RGP-11).** « Préparer la copie de ses données » produit une page en français simple,
+  à imprimer ou à enregistrer en PDF : fiche, adhésions, inscriptions, présences, e-mails reçus, demandes de contact,
+  demandes sur ses données, historique, avec des dates lisibles. Le jeton et toute adresse de lien personnel sont
+  retirés (y compris dans le texte des e-mails reçus) : la copie ne permet pas d'agir au nom de la personne. Un
+  fichier JSON sans lien reste disponible pour le service seulement (« Fichier pour un autre logiciel »,
+  réversibilité prévue par la convention de mise à disposition).
+- **Actions par formulaire.** Sur la page « Données personnelles » d'une fiche, toutes les actions (copie, fichier,
+  anonymisation, réponse, limitation) sont envoyées par formulaire : une adresse ouverte ou rechargée ne fait rien.
+  Préparer la copie ne traite plus la demande d'elle-même : bouton séparé **« Réponse envoyée »** (qui remplace
+  « Marquer comme traitée »), noté au journal.
+- **Identité vérifiée avant l'anonymisation.** La case « J'ai vérifié l'identité de la personne » est obligatoire ;
+  la vérification est notée au journal. La page rappelle de vérifier l'identité avant toute réponse. La procédure
+  de vérification est fixée par le DPO.
+- **Absences répétées (RGP-10).** Le même animateur ne voit dans « Absences répétées » que ses inscrits (« Seuil
+  atteint », sans le nombre d'absences prises ailleurs) et, dans le détail, leurs absences dans ses activités ; le
+  détail d'une autre personne lui est refusé.
+- **Limitation et opposition (RGP-13).** Deux demandes ajoutées sur la page « Mes données » du lien personnel :
+  « Limiter l'utilisation de mes données » et « M'opposer à l'utilisation de mes données ». Nouvel état
+  **« Utilisation limitée »** d'une fiche, posé et levé par le DPO ou un administrateur seulement, noté au journal :
+  fiche en lecture seule (ni modification, ni renouvellement, ni réactivation), aucun e-mail (ceux en attente ne
+  partent pas ; un message d'information passe par « À contacter »), aucune nouvelle inscription (ni depuis la liste
+  d'attente, ni sur place ; elle n'est plus proposée dans les listes). Ses inscriptions déjà faites restent ; la
+  bascule du 1er janvier ne la désactive pas ; les rappels et e-mails automatiques attendent la levée. Un
+  enregistrement de la fiche fait en même temps ne peut pas effacer la limitation. La copie et le fichier des
+  données indiquent la limitation. Le texte d'information n'est pas modifié : le DPO
+  l'adapte lui-même dans l'outil s'il le souhaite.
+- Guides de l'administrateur et du DPO, exigences ; procédures et procédure d'exploitation (Word) : version 1.16.0.
+
+## [1.15.0] — 2026-12-21
+
+**Scripts d'exploitation plus sûrs, export complet, fins de support** (audit du 21 décembre 2026, constats EXP-09 à
+EXP-13). **Aucune migration**, aucun changement des écrans.
+
+- **Mise à jour** (EXP-09) : si `deploy/upgrade.sh` s'arrête en cours de route, il affiche `MISE À JOUR ARRÊTÉE
+  pendant : …`, la version en service et la commande à lancer (`rollback.sh --restaurer-base` seulement si les
+  migrations de ce lancement ont commencé). L'envoi des e-mails et les tâches de la nuit sont arrêtés pendant les
+  migrations, puis remis en route. Une version qui ne démarre pas suit le retour automatique ; le retour remet aussi
+  les services systemd et les commandes de l'ancienne version. Les 3 dernières versions installées sont gardées dans
+  `/opt/seniors/releases`, les plus anciennes retirées.
+- **Retour arrière** : `rollback.sh` prévient quand la mise à jour a modifié la base et demande confirmation avant de
+  revenir au code seul ; il remet les services et les commandes de la version remise en service.
+- **Tout effacer** (EXP-10) : `desinstaller.sh` arrête l'application puis fait une **dernière copie chiffrée** de la
+  base dans `/root/seniors-derniere-copie-<date>.dump.chiffre` (phrase de passe tapée deux fois, openssl AES-256,
+  relue en entier) avant toute suppression ; si elle échoue, rien n'est supprimé. Les sauvegardes du serveur sont
+  gardées par défaut (`--supprimer-sauvegardes` pour les effacer). Procédure : vérifier d'abord qu'une copie hors du
+  serveur de moins de 24 heures existe (`seniors-copie-hors-serveur --etat`).
+- **Export complet des données** (EXP-11, réversibilité) : `seniors-manage exporter_tout > fichier.zip` (root), une
+  archive ZIP avec un fichier CSV par table métier (séparateur « ; », UTF-8, en-têtes en français) et un
+  `LISEZMOI.txt` ; sans mot de passe, double authentification, jeton ni adresse IP ; cellules qui ressembleraient à
+  une formule de tableur neutralisées ; export noté au journal.
+- **Copie de la nuit** (EXP-12) : place libre vérifiée avant de commencer (500 Mo, ou deux fois la dernière copie),
+  restes d'une copie interrompue retirés, une seule copie à la fois, copie gardée seulement si elle contient des
+  données. Copie **toutes les heures** pendant les heures d'ouverture possible, désactivée par défaut :
+  `./deploy/regler-sauvegarde.sh --activer` (heures et jours réglables ; copies gardées 48 heures ; alerte de panne et durcissement systemd comme la copie de la nuit).
+- **Fins de support** (EXP-13) : partie G de la procédure d'exploitation, avec le calendrier vérifié sur les pages
+  officielles, en section 12 (Django 5.2 : avril 2028 ; Debian 13 : 9 août 2028, LTS jusqu'au 30 juin 2030 ; PostgreSQL 17 :
+  8 novembre 2029 ; Python 3.13 : octobre 2029) et le passage à Debian 14 et à la version suivante de PostgreSQL
+  (`pg_upgradecluster`), à essayer d'abord sur la machine de recette. DAT, section 5 : renvoi vers cette partie.
+- Procédure d'exploitation : la base de données décrite juste (versions qui la changent), retour arrière, partie B,
+  partie F, section 10 (export), annexe 2. Procédure Word : partie 3 (dernière copie, copie hors du serveur de moins
+  de 24 heures) et numéro 1.15.0.
+- Retour arrière : seuls les services qui lancent un programme de l'application sont retirés quand la version remise
+  en service ne les connaît pas ; le pare-feu local (`seniors-parefeu.service`) reste en place.
+- Procédure de mise à jour, « Revenir à la version précédente » : liste des versions qui changent la base remise
+  juste (numéros changés avec celui de la version) ; la ligne `Site nginx` apparaît à la première mise à jour vers
+  1.5.2 ou après.
+
 ## [1.14.0] — 2026-12-21
 
 **Sécurité des connexions** (audit du 21 décembre 2026, constats AUT-01, AUT-02, AUT-03, AUT-04, DRO-04, DRO-10 et

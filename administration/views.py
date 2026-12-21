@@ -64,9 +64,11 @@ from core.services import (
     annee,
     comptes,
     conservation,
+    copie_donnees,
     demandes_donnees,
     emails_automatiques,
     lien_personnel,
+    limitation,
     rgpd,
     sessions,
 )
@@ -175,7 +177,18 @@ def accueil(request):
         "themes": themes, "a_renouveler": annee.bandeau(d),
         "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
         "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
+        "annuaire_en_clair": _rappel_annuaire_en_clair(d),
     })
+
+
+def _rappel_annuaire_en_clair(d):
+    """Rappel aux administrateurs (comptes ou paramètres) quand la connexion par l'annuaire passe sans chiffrement
+    (AUT-07) : (« jusqu'au » ou « coupée », date) ; None sinon."""
+    from accounts import directory
+
+    if not (d.peut_gerer_comptes() or d.peut_gerer_parametres()) or not directory.est_en_clair():
+        return None
+    return {"coupee": not directory.est_active(), "fin": directory.fin_en_clair()}
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------
@@ -723,41 +736,54 @@ def rgpd_recherche(request):
 def rgpd_fiche(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
-    action = request.POST.get("action") if request.method == "POST" else request.GET.get("action")
-    if action == "exporter":
-        journal.noter(request, C.RGPD, "fiche_exportee", "Export des données de la fiche (droit d’accès)",
+    # Toutes les actions sont envoyées par formulaire (POST) : une adresse ouverte ou rechargée n'exporte rien.
+    action = request.POST.get("action") if request.method == "POST" else None
+    if action == "copie":
+        # Copie remise à la personne (RGP-11) : page lisible à imprimer, sans lien personnel. La demande de copie
+        # reste « à traiter » jusqu'au bouton « Réponse envoyée ».
+        journal.noter(request, C.RGPD, "copie_donnees_preparee", "Copie des données préparée (droit d’accès)",
                       participant=participant)
-        # Le fichier contient les demandes encore en attente (et leurs précisions) : marquées traitées après.
-        contenu = rgpd.exporter_json(participant)
-        demandes_donnees.traiter_copie(participant, request.user)
-        reponse = HttpResponse(contenu, content_type="application/json; charset=utf-8")
+        return render(request, "administration/rgpd_copie.html", copie_donnees.copie(participant))
+    if action == "fichier":
+        # Fichier pour un autre logiciel (réversibilité), sans lien personnel ; pas la copie remise à la personne.
+        journal.noter(request, C.RGPD, "fiche_exportee",
+                      "Fichier des données de la fiche téléchargé (format JSON, pour un autre logiciel)",
+                      participant=participant)
+        reponse = HttpResponse(copie_donnees.fichier_json(participant), content_type="application/json; charset=utf-8")
         reponse["Content-Disposition"] = f'attachment; filename="donnees-{participant.uuid}.json"'
         return reponse
     if action == "anonymiser":
-        if request.method == "POST" and request.POST.get("confirme") == "1":
+        identite = request.POST.get("identite_verifiee") == "1"
+        if request.POST.get("confirme") == "1" and identite:
+            # Vérification de l'identité notée avant l'anonymisation, sur la fiche (RGP-11).
+            journal.noter(request, C.RGPD, "identite_verifiee",
+                          "Identité de la personne vérifiée avant l’anonymisation", participant=participant)
             rgpd.anonymiser(request.user, participant)
             messages.success(request, "Fiche anonymisée.")
             if request.droits.peut_voir_participants():
                 return redirect("participants:liste")
             return redirect("administration:rgpd_recherche")
-        return render(request, "core/confirmer.html", {
-            "question": f"Anonymiser la fiche de {participant.nom_affiche} ?",
-            "texte": "Le nom, le prénom, l’e-mail, le téléphone, la note et les motifs de retrait seront effacés "
-                     "définitivement. Les "
-                     "statistiques sont conservées. Cette action ne peut pas être annulée.",
-            "bouton": "Oui, anonymiser", "icone": "trash", "couleur": "r", "classe_bouton": "btn-red",
-            "retour": reverse("administration:rgpd_fiche", args=[participant.uuid]),
-            "champs": [("action", "anonymiser")],
-        })
-    if action == "demandes_traitees" and request.method == "POST":
+        return render(request, "administration/rgpd_anonymiser.html", {
+            "participant": participant,
+            "erreur": request.POST.get("confirme") == "1" and not identite,
+        }, status=400 if request.POST.get("confirme") == "1" else 200)
+    if action == "reponse_envoyee":
         choisie = _uuid_ou_none(request.POST.get("demande"))
         demande = participant.demandes_donnees.filter(uuid=choisie).first() if choisie else None
         if demande is not None and demandes_donnees.marquer_traitees(
                 participant.demandes_donnees.filter(pk=demande.pk), request.user):
             journal.noter(request, C.RGPD, "demande_donnees_traitee",
-                          f"Demande sur les données marquée comme traitée : {demande.get_type_display().lower()}",
+                          f"Réponse envoyée à la personne : {demande.get_type_display().lower()}",
                           participant=participant)
-            messages.success(request, "Demande marquée comme traitée.")
+            messages.success(request, "Réponse notée comme envoyée.")
+        return redirect("administration:rgpd_fiche", uuid=participant.uuid)
+    if action == "limiter":
+        if limitation.limiter(request, participant):
+            messages.success(request, "Utilisation des données limitée.")
+        return redirect("administration:rgpd_fiche", uuid=participant.uuid)
+    if action == "lever_limitation":
+        if limitation.lever(request, participant):
+            messages.success(request, "Limitation levée.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans

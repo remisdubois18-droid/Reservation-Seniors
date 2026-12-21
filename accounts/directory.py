@@ -10,11 +10,15 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
 - `rechercher` et `authentifier` ne lèvent JAMAIS d'exception ; tout ce qui n'est pas prévu est un refus ;
 - un serveur de secours peut suivre le premier (SENIORS_LDAP_URI : adresses séparées par des espaces) : il sert
   seulement quand le précédent ne répond pas (réseau, certificat), jamais pour refaire un essai refusé ;
-- liaison chiffrée obligatoire (ldaps://), certificat vérifié. Seule exception, sur décision de la DSI (version 1.0.0,
-  comme Rendevo 0.7.0-rc9) : SENIORS_LDAP_TLS=non, liaison EN CLAIR vers des adresses ldap:// (ni LDAPS, ni StartTLS,
-  ni certificat) ; les mots de passe circulent alors en clair sur le réseau. Jamais de liaison anonyme (mot de passe
-  vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID / entryUUID) doit être relu
-  identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
+- liaison chiffrée obligatoire, certificat vérifié : LDAPS (ldaps://, port 636, par défaut) ou StartTLS
+  (SENIORS_LDAP_TLS=starttls, adresses ldap://, port 389 : la liaison passe en chiffré AVANT tout envoi d'un nom ou
+  d'un mot de passe ; si l'annuaire refuse StartTLS ou si son certificat n'est pas reconnu, rien n'est envoyé, jamais
+  de repli en clair). Seule exception, sur décision de la DSI (version 1.0.0, comme Rendevo 0.7.0-rc9) :
+  SENIORS_LDAP_TLS=non, liaison EN CLAIR vers des adresses ldap:// ; les mots de passe circulent alors en clair sur
+  le réseau. Depuis l'audit du 21 décembre 2026 (AUT-07), elle exige une date de fin (SENIORS_LDAP_EN_CLAIR_JUSQUAU,
+  trois mois au plus) : passé cette date, ou sans elle, la connexion par l'annuaire est fermée. Jamais de liaison
+  anonyme (mot de passe vide refusé avant tout échange) ; l'identifiant épinglé au rattachement (objectGUID /
+  entryUUID) doit être relu identique : un compte recréé dans l'annuaire avec la même adresse n'hérite pas des droits ;
 - le mot de passe est transmis tel que saisi, sans normalisation ;
 - contrôles repris de Rendevo (constat COD-02 de l'audit du 21 décembre 2026) : rien n'est envoyé si le
   journal interne de ldap3 (qui écrit les mots de passe) est allumé ; aucune référence vers un autre serveur ni aucun
@@ -25,6 +29,7 @@ Conception reprise de Rendevo (accounts/directory.py), en plus court :
 jamais d'exception non plus.
 """
 
+import datetime as dt
 import re
 import ssl
 import unicodedata
@@ -55,6 +60,13 @@ IDENTITE_DIFFERENTE = "identite_differente"
 INDISPONIBLE = "indisponible"
 MAL_CONFIGURE = "mal_configure"
 
+# Liaison avec l'annuaire (SENIORS_LDAP_TLS) : vide ou « oui » = LDAPS ; « starttls » = StartTLS ; « non » = en clair.
+LDAPS = "ldaps"
+STARTTLS = "starttls"
+EN_CLAIR = "en_clair"
+# Liaison en clair : date de fin obligatoire, au plus tant de jours plus tard (AUT-07).
+EN_CLAIR_JOURS_MAX = 92
+
 
 @dataclass(frozen=True)
 class Resultat:
@@ -73,20 +85,67 @@ def _hote(uri):
 
 
 def _choix_chiffrement():
-    """SENIORS_LDAP_TLS : vide ou « oui » = liaison chiffrée obligatoire (True) ; « non » = liaison en clair, sur
-    décision de la DSI (False) ; toute autre valeur = None (réglage fautif : la fonction reste fermée)."""
+    """SENIORS_LDAP_TLS : vide ou « oui » = LDAPS ; « starttls » = StartTLS ; « non » = liaison en clair, sur décision
+    de la DSI et jusqu'à une date de fin ; toute autre valeur = None (réglage fautif : la fonction reste fermée)."""
     valeur = (settings.SENIORS_LDAP_TLS or "").strip().lower()
     if valeur in ("", "oui"):
-        return True
+        return LDAPS
+    if valeur == STARTTLS:
+        return STARTTLS
     if valeur == "non":
-        return False
+        return EN_CLAIR
     return None
 
 
 def est_en_clair():
     """Vrai si la connexion par l'annuaire est réglée SANS chiffrement (SENIORS_LDAP_TLS=non). Ne lève jamais."""
     try:
-        return bool(adresses()) and _choix_chiffrement() is False
+        return bool(adresses()) and _choix_chiffrement() == EN_CLAIR
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def fin_en_clair():
+    """Dernier jour où la liaison en clair est permise (SENIORS_LDAP_EN_CLAIR_JUSQUAU, AAAA-MM-JJ), ou None si la date
+    manque ou n'est pas lisible. Ne lève jamais."""
+    try:
+        return dt.date.fromisoformat((settings.SENIORS_LDAP_EN_CLAIR_JUSQUAU or "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _jour(date):
+    return date.strftime("%d/%m/%Y")
+
+
+def _probleme_en_clair():
+    """Pourquoi la liaison en clair n'est pas (ou plus) permise, ou "" : date de fin manquante, illisible, dépassée,
+    ou plus de trois mois après aujourd'hui."""
+    from core import timeutils
+
+    brute = (settings.SENIORS_LDAP_EN_CLAIR_JUSQUAU or "").strip()
+    if not brute:
+        return ("SENIORS_LDAP_EN_CLAIR_JUSQUAU manquant : la liaison sans chiffrement exige une date de fin "
+                "(AAAA-MM-JJ, trois mois au plus) ; mieux, passez en StartTLS ou en LDAPS")
+    fin = fin_en_clair()
+    if fin is None:
+        return "SENIORS_LDAP_EN_CLAIR_JUSQUAU doit être une date écrite AAAA-MM-JJ (ex. 2027-03-31)"
+    aujourdhui = timeutils.today()
+    if fin < aujourdhui:
+        return (f"liaison sans chiffrement permise jusqu'au {_jour(fin)} seulement : date dépassée, connexion par "
+                "l'annuaire fermée ; passez en StartTLS ou en LDAPS (./deploy/regler-annuaire.sh)")
+    limite = aujourdhui + dt.timedelta(days=EN_CLAIR_JOURS_MAX)
+    if fin > limite:
+        return (f"SENIORS_LDAP_EN_CLAIR_JUSQUAU : trois mois au plus (le {_jour(limite)} au plus tard) ; la liaison "
+                "sans chiffrement doit rester limitée dans le temps")
+    return ""
+
+
+def en_clair_ferme():
+    """Vrai si la liaison en clair est réglée mais n'est pas (ou plus) permise : date de fin manquante, dépassée…
+    Rappel aux administrateurs (page d'accueil de l'administration). Ne lève jamais."""
+    try:
+        return est_en_clair() and bool(_probleme_en_clair())
     except Exception:  # noqa: BLE001
         return False
 
@@ -97,19 +156,30 @@ def problemes_config():
     uris = adresses()
     if not uris:
         return ["SENIORS_LDAP_URI vide"]
-    chiffre = _choix_chiffrement()
-    if chiffre is None:
-        problemes.append("SENIORS_LDAP_TLS doit rester vide (liaison chiffrée) ou valoir non (liaison en clair)")
-    elif chiffre and not all(uri.lower().startswith("ldaps://") for uri in uris):
+    mode = _choix_chiffrement()
+    if mode is None:
+        problemes.append("SENIORS_LDAP_TLS doit rester vide (LDAPS), valoir starttls (StartTLS) ou non (liaison en "
+                         "clair)")
+    elif mode == LDAPS and not all(uri.lower().startswith("ldaps://") for uri in uris):
         problemes.append(
-            "SENIORS_LDAP_URI doit commencer par ldaps:// (liaison chiffrée obligatoire ; liaison en clair vers "
-            "ldap:// seulement avec SENIORS_LDAP_TLS=non, sur décision de la DSI)"
+            "SENIORS_LDAP_URI doit commencer par ldaps:// (liaison chiffrée obligatoire ; adresses ldap:// avec "
+            "SENIORS_LDAP_TLS=starttls pour StartTLS, ou SENIORS_LDAP_TLS=non pour une liaison en clair décidée par "
+            "la DSI)"
         )
-    elif not chiffre and not all(uri.lower().startswith("ldap://") for uri in uris):
+    elif mode == STARTTLS and not all(uri.lower().startswith("ldap://") for uri in uris):
+        problemes.append(
+            "SENIORS_LDAP_TLS=starttls va avec des adresses ldap://nom:389, jamais ldaps:// : pour LDAPS, laissez "
+            "SENIORS_LDAP_TLS vide"
+        )
+    elif mode == EN_CLAIR and not all(uri.lower().startswith("ldap://") for uri in uris):
         problemes.append(
             "SENIORS_LDAP_TLS=non va avec des adresses ldap://nom:389, jamais ldaps:// : pour une liaison chiffrée, "
             "laissez SENIORS_LDAP_TLS vide"
         )
+    if mode == EN_CLAIR:
+        probleme = _probleme_en_clair()
+        if probleme:
+            problemes.append(probleme)
     if not settings.SENIORS_LDAP_BASE_DN:
         problemes.append("SENIORS_LDAP_BASE_DN manquant")
     elif _caracteres_de_controle(settings.SENIORS_LDAP_BASE_DN):
@@ -127,7 +197,7 @@ def problemes_config():
     if attribut not in ATTRIBUTS_CONNEXION:
         problemes.append("SENIORS_LDAP_LOGIN_ATTRIBUTE doit valoir mail ou userPrincipalName")
     ca = settings.SENIORS_LDAP_CA_FILE
-    if ca and chiffre is not False and not Path(ca).is_file():
+    if ca and mode in (LDAPS, STARTTLS) and not Path(ca).is_file():
         problemes.append("SENIORS_LDAP_CA_FILE introuvable")
     return problemes
 
@@ -176,9 +246,10 @@ def _ldap3():
 
 def _serveur(uri):
     ldap3 = _ldap3()
+    mode = _choix_chiffrement()
     # Aucune référence vers un autre serveur n'est suivie (allowed_referral_hosts vide).
-    if _choix_chiffrement() is False:
-        # SENIORS_LDAP_TLS=non (décision de la DSI) : ni LDAPS ni StartTLS, aucun certificat.
+    if mode == EN_CLAIR:
+        # SENIORS_LDAP_TLS=non (décision de la DSI, jusqu'à la date de fin) : ni LDAPS ni StartTLS, aucun certificat.
         return ldap3.Server(
             uri, use_ssl=False, connect_timeout=DELAI, get_info=ldap3.NONE, allowed_referral_hosts=[]
         )
@@ -188,9 +259,31 @@ def _serveur(uri):
         ca_certs_file=settings.SENIORS_LDAP_CA_FILE or None,
         sni=_hote(uri),
     )
+    # LDAPS : chiffré dès l'ouverture. StartTLS : ouvert en clair, chiffré par _lier avant tout envoi.
     return ldap3.Server(
-        uri, use_ssl=True, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE, allowed_referral_hosts=[]
+        uri, use_ssl=mode == LDAPS, tls=tls, connect_timeout=DELAI, get_info=ldap3.NONE, allowed_referral_hosts=[]
     )
+
+
+def _lier(connexion):
+    """Liaison (bind) d'une connexion de _connexion. En StartTLS, la liaison passe d'abord en chiffré (certificat et
+    nom du serveur vérifiés) : si l'annuaire refuse ou si le certificat n'est pas reconnu, exception (comme un
+    serveur injoignable) et ni nom ni mot de passe ne sont envoyés. Jamais de repli en clair."""
+    if _choix_chiffrement() == STARTTLS:
+        try:
+            connexion.open(read_server_info=False)
+            if not connexion.start_tls(read_server_info=False) or not connexion.tls_started:
+                raise ConnectionError("StartTLS refusé par l'annuaire")
+            # bind() rouvrirait en clair une connexion fermée : jamais sans chiffrement établi.
+            if connexion.closed:
+                raise ConnectionError("connexion à l'annuaire fermée après StartTLS")
+        except Exception:
+            try:
+                connexion.unbind()
+            except Exception:  # noqa: BLE001, S110 — fermeture : rien à faire de plus
+                pass
+            raise
+    return connexion.bind()
 
 
 @sensitive_variables("secrets")
@@ -266,7 +359,7 @@ def _chercher(serveur, login):
     import ldap3
 
     service = _connexion(serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD)
-    if not service.bind():
+    if not _lier(service):
         return Resultat(MAL_CONFIGURE), None
     try:
         attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
@@ -331,7 +424,7 @@ def authentifier(login, mot_de_passe, identifiant_attendu):
         if not identifiant_attendu or trouve.identifiant != identifiant_attendu.strip("{}").lower():
             return Resultat(IDENTITE_DIFFERENTE)
         agent = _connexion(serveur, dn, mot_de_passe)
-        if agent.bind():
+        if _lier(agent):
             agent.unbind()
             return Resultat(OK, trouve.identifiant, trouve.nom)
         if (agent.result or {}).get("result") == 49:
@@ -363,9 +456,18 @@ class Etape:
 
 AVERTISSEMENT_EN_CLAIR = (
     "Le mot de passe du compte de service, et celui de chaque agent qui se connecte (son mot de passe Windows), "
-    "circulent EN CLAIR entre ce serveur et l'annuaire. Dès que l'annuaire a un certificat valable, passez en ldaps:// "
-    "et videz SENIORS_LDAP_TLS (./deploy/regler-annuaire.sh)."
+    "circulent EN CLAIR entre ce serveur et l'annuaire. Passez dès que possible en StartTLS (port 389, certificat "
+    "vérifié) ou en LDAPS (port 636) : ./deploy/regler-annuaire.sh."
 )
+
+
+def avertissement_en_clair():
+    """Texte de l'avertissement affiché à chaque contrôle d'une liaison en clair, avec sa date de fin."""
+    fin = fin_en_clair()
+    if fin is None:
+        return AVERTISSEMENT_EN_CLAIR
+    return (f"{AVERTISSEMENT_EN_CLAIR} Le {_jour(fin)} au soir, la connexion par l'annuaire sera coupée si rien n'a "
+            "changé.")
 
 
 def groupe_du_filtre(filtre):
@@ -381,9 +483,10 @@ def groupe_du_filtre(filtre):
 
 
 def _echec_connexion(erreur):
-    """Étape en échec, en clair, pour une connexion impossible (réseau, certificat)."""
+    """Étape en échec, en clair, pour une connexion impossible (réseau, certificat, StartTLS refusé)."""
     texte = str(erreur).lower()
-    if _choix_chiffrement() is False:
+    mode = _choix_chiffrement()
+    if mode == EN_CLAIR:
         if "timed out" in texte or "timeout" in texte:
             return Etape(False, "L'annuaire ne répond pas (délai dépassé)",
                          "Vérifiez le port (389 en général, liaison sans chiffrement) et que le pare-feu laisse ce "
@@ -392,6 +495,11 @@ def _echec_connexion(erreur):
             return Etape(False, "Connexion refusée par le serveur de l'annuaire",
                          "Le serveur ne répond pas sur ce port : vérifiez le port (389 en général, liaison sans "
                          "chiffrement).")
+    port, liaison = ("389", "StartTLS") if mode == STARTTLS else ("636", "LDAPS")
+    if mode == STARTTLS and ("starttls" in texte or "start tls" in texte):
+        return Etape(False, "L'annuaire refuse de chiffrer la liaison (StartTLS)",
+                     "Le serveur de l'annuaire doit avoir un certificat installé pour accepter StartTLS : voyez avec "
+                     "la DSI, ou passez en LDAPS (port 636). Rien n'a été envoyé en clair.")
     if "doesn't match" in texte or "does not match" in texte or "hostname mismatch" in texte:
         return Etape(False, "Le nom du serveur ne correspond pas au certificat de l'annuaire",
                      "Indiquez le nom complet du serveur tel qu'il figure dans son certificat (ex. "
@@ -399,11 +507,11 @@ def _echec_connexion(erreur):
     if "certificate" in texte or "certificat" in texte or "ssl" in texte or "tls" in texte:
         return Etape(False, "Certificat de l'annuaire non reconnu",
                      "Le fichier du certificat de l'autorité (SENIORS_LDAP_CA_FILE) doit être celui de l'autorité qui "
-                     "a signé le certificat de l'annuaire : demandez-le à la DSI. Vérifiez aussi que la connexion "
-                     "chiffrée (LDAPS) est bien activée sur ce port.")
+                     f"a signé le certificat de l'annuaire : demandez-le à la DSI. Vérifiez aussi que {liaison} est "
+                     "bien activé sur ce port.")
     if "timed out" in texte or "timeout" in texte:
         return Etape(False, "L'annuaire ne répond pas (délai dépassé)",
-                     "Vérifiez le port (636 en général) et que le pare-feu laisse ce serveur joindre l'annuaire.")
+                     f"Vérifiez le port ({port} en général) et que le pare-feu laisse ce serveur joindre l'annuaire.")
     inconnu = ("not known", "getaddrinfo", "nodename", "no address", "invalid server address")
     if any(signe in texte for signe in inconnu):
         return Etape(False, "Nom du serveur de l'annuaire inconnu",
@@ -411,8 +519,8 @@ def _echec_connexion(erreur):
                      "utiliser le DNS de la collectivité pour le trouver.")
     if "refused" in texte:
         return Etape(False, "Connexion refusée par le serveur de l'annuaire",
-                     "Le serveur ne répond pas sur ce port : vérifiez le port (636 en général) et que la connexion "
-                     "chiffrée (LDAPS) est activée.")
+                     f"Le serveur ne répond pas sur ce port : vérifiez le port ({port} en général) et que {liaison} "
+                     "est activé.")
     return Etape(False, f"Annuaire injoignable ({type(erreur).__name__})",
                  "Vérifiez le nom du serveur, le port et le pare-feu. Détail : " + str(erreur)[:200])
 
@@ -473,11 +581,11 @@ def _refus_du_compte_de_service(service):
         return Etape(False, "Compte de service refusé par l'annuaire",
                      "Vérifiez son nom (SENIORS_LDAP_BIND_DN) et son mot de passe : compte actif, mot de passe ni "
                      "expiré ni à changer.")
-    if code == 8 and _choix_chiffrement() is False:
+    if code == 8 and _choix_chiffrement() == EN_CLAIR:
         return Etape(False, "L'annuaire refuse la liaison sans chiffrement (code 8)",
                      "Le serveur de l'annuaire exige une connexion signée ou chiffrée (stratégie « exigences de "
-                     "signature du serveur LDAP » de la DSI). Il faut alors un certificat valable sur l'annuaire et "
-                     "des adresses ldaps:// (SENIORS_LDAP_TLS vide).")
+                     "signature du serveur LDAP » de la DSI). Il faut alors un certificat valable sur l'annuaire, et "
+                     "StartTLS (SENIORS_LDAP_TLS=starttls) ou LDAPS (adresses ldaps://, SENIORS_LDAP_TLS vide).")
     return Etape(False, f"Connexion du compte de service impossible (code {code})",
                  "Voyez avec la DSI ; détail : " + str((service.result or {}).get("description", "")))
 
@@ -492,13 +600,15 @@ def diagnostic(adresse=""):
         return [Etape(False, "Réglages de l'annuaire incomplets", " ; ".join(problemes) + ".")]
     uris = adresses()
     plusieurs = len(uris) > 1
-    en_clair = _choix_chiffrement() is False
+    mode = _choix_chiffrement()
     etapes = [Etape(True, f"Réglages complets ({', '.join(uris)})")]
-    if en_clair:
-        etapes.append(Etape(True, "Liaison SANS chiffrement (SENIORS_LDAP_TLS=non, décision de la DSI)",
-                            AVERTISSEMENT_EN_CLAIR, avertissement=True))
+    if mode == EN_CLAIR:
+        etapes.append(Etape(True, f"Liaison SANS chiffrement jusqu'au {_jour(fin_en_clair())} (SENIORS_LDAP_TLS=non, "
+                                  "décision de la DSI)", avertissement_en_clair(), avertissement=True))
     etablie = "connexion chiffrée établie, certificat de l'annuaire reconnu"
-    if en_clair:
+    if mode == STARTTLS:
+        etablie = "connexion chiffrée par StartTLS établie, certificat de l'annuaire reconnu"
+    elif mode == EN_CLAIR:
         etablie = "connexion établie SANS chiffrement"
     serveur = service = None
     for uri in uris:
@@ -507,7 +617,7 @@ def diagnostic(adresse=""):
             essai_serveur = _serveur(uri)
             essai = _connexion(essai_serveur, settings.SENIORS_LDAP_BIND_DN, settings.SENIORS_LDAP_BIND_PASSWORD,
                                delai=DELAI_DIAGNOSTIC)
-            lie = essai.bind()
+            lie = _lier(essai)
         except Exception as erreur:  # noqa: BLE001 — réseau, certificat : expliqué en clair
             echec = _echec_connexion(erreur)
             etapes.append(Etape(False, prefixe + echec.libelle, echec.conseil))

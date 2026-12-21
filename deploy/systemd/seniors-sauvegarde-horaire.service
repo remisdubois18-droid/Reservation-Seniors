@@ -1,0 +1,51 @@
+# =============================================================================
+# Activités Seniors — copie de sécurité de la base dans la journée (facultative)
+# Lancé par seniors-sauvegarde-horaire.timer, seulement s'il est activé : ./deploy/regler-sauvegarde.sh
+# =============================================================================
+[Unit]
+Description=Activités Seniors — copie de sécurité de la base dans la journée
+Documentation=file:///opt/seniors/current/docs/exploitation/sauvegarde-restauration.md
+After=network.target postgresql.service
+Wants=postgresql.service
+ConditionPathExists=/etc/seniors/seniors.env
+# Échec : alerte de panne (journal du système et e-mail aux adresses réglées), comme la copie de la nuit.
+OnFailure=seniors-alerte@%N.service
+
+[Service]
+Type=oneshot
+# Lancé en root : pg_dump sous l'utilisateur postgres (runuser), copie dans /var/backups/seniors (root seul).
+# Le dossier est créé d'abord sans restriction : c'est le seul endroit où le script écrit ensuite.
+ExecStartPre=+/usr/bin/install -d -m 700 /var/backups/seniors
+ExecStart=/opt/seniors/current/scripts/backup.sh --horaire
+# Copie gardée 48 heures. L'état lu par la supervision n'est écrit qu'après la copie de la nuit.
+# Attente d'une autre copie (30 minutes au plus, scripts/backup.sh) comprise.
+TimeoutStartSec=90min
+SyslogIdentifier=seniors-sauvegarde
+# --- Durcissement : root, mais seulement ce qu'il faut pour passer à l'utilisateur postgres ----------------------
+# runuser a besoin de changer d'utilisateur et de groupe (CAP_SETUID, CAP_SETGID) ; CAP_DAC_OVERRIDE pour lire et
+# écrire le dossier des copies quels que soient ses droits. Tout le reste du disque est en lecture seule, la base
+# n'est jointe que par sa socket locale (AF_UNIX), aucune adresse réseau n'est permise.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/backups/seniors
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077

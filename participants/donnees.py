@@ -1,9 +1,9 @@
 """Page « Mes données personnelles » du lien personnel (version 1.4.2), comme dans l'outil du conservatoire.
 
 La personne qui a ouvert le lien de ses e-mails voit ce que le service garde sur elle, ses demandes déjà envoyées,
-et peut demander une copie de ses données, la correction d'une information ou leur effacement
-(core/services/demandes_donnees.py). Rien n'est modifié dans sa fiche : le DPO (ou l'administrateur) traite la
-demande depuis l'administration.
+et peut demander une copie de ses données, la correction d'une information, leur effacement ou la limitation de leur
+utilisation, ou s'y opposer (core/services/demandes_donnees.py). Rien n'est modifié dans sa fiche : le DPO (ou
+l'administrateur) traite la demande depuis l'administration.
 
 Elle reste ouverte pour une fiche désactivée (non anonymisée) et même si l'annulation par lien est désactivée : le
 droit sur ses données n'en dépend pas. Mêmes protections que la page d'annulation (participants/annulation.py) :
@@ -33,6 +33,10 @@ AIDES = {
     demandes_donnees.Type.CORRECTION: "Par exemple un nom mal écrit, ou un numéro de téléphone qui a changé.",
     demandes_donnees.Type.EFFACEMENT: "Vos informations sont effacées : il ne reste que des statistiques sans nom. "
                                       "Vos inscriptions à venir sont annulées.",
+    demandes_donnees.Type.LIMITATION: "Le service garde vos informations mais ne s’en sert plus : plus d’e-mail, "
+                                      "plus de nouvelle inscription, jusqu’à ce que vous le redemandiez.",
+    demandes_donnees.Type.OPPOSITION: "Vous ne voulez plus que le service utilise vos informations. Dites-nous "
+                                      "pourquoi dans les précisions : le service étudie votre demande et vous répond.",
 }
 
 

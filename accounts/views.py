@@ -6,7 +6,6 @@ import segno
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
-from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -25,6 +24,7 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
+from accounts.jetons import jeton_valable
 from accounts.mails import avertir_compte, enregistrer_demande
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
@@ -48,11 +48,8 @@ CONTEXTE_SECRET = b"session.totp_en_activation"
 MOT_DE_PASSE = TentativeConnexion.Objet.MOT_DE_PASSE
 
 MESSAGES = {
-    services.REFUSE: "Adresse e-mail ou mot de passe incorrect.",
+    # Pages où l'agent est déjà identifié (code, changement de mot de passe) : jamais sur la page de connexion.
     services.SUSPENDU: "Trop d’essais pour ce compte. Patientez quelques minutes, puis réessayez.",
-    services.ANNUAIRE_INDISPONIBLE: "L’annuaire de la collectivité ne répond pas. Réessayez dans un instant.",
-    services.UTILISER_MICROSOFT: "Ce compte se connecte avec le compte Microsoft de la collectivité : "
-    "utilisez le bouton ci-dessous.",
 }
 TROP_D_ESSAIS_IP = "Trop d’essais depuis cet appareil. Réessayez dans un quart d’heure."
 FREIN = ("Beaucoup d’essais de connexion en ce moment sur l’application : patientez quelques secondes, puis "
@@ -74,6 +71,21 @@ def _apres_mot_de_passe(request, agent, suite=None, mfa_externe=False):
     if mfa_externe and settings.SENIORS_OIDC_TRUST_MFA:
         return redirect(services.terminer_connexion(request, agent) or "accueil:jour")
     return redirect("accounts:code" if agent.a_double_authentification else "accounts:activation")
+
+
+def message_refus():
+    """Seul message de refus de la page de connexion (AUT-05) : le même pour une adresse inconnue, un compte
+    désactivé, suspendu ou qui se connecte avec Microsoft, un mauvais mot de passe et un annuaire qui ne répond pas.
+    Il ne dépend que des réglages du site, jamais du compte."""
+    texte = ("Connexion refusée : vérifiez l’adresse e-mail et le mot de passe. Après plusieurs essais faux, le "
+             "compte est bloqué quelques minutes.")
+    if directory.est_active():
+        texte += (" Pour un compte relié à l’annuaire de la collectivité, si cela continue, l’annuaire ne répond "
+                  "peut-être pas : réessayez dans un instant.")
+    if oidc.est_active():
+        texte += (" Si votre compte utilise le compte Microsoft de la collectivité, passez par le bouton « Se "
+                  "connecter avec le compte Microsoft ».")
+    return texte
 
 
 def _contexte_connexion(**extra):
@@ -107,7 +119,7 @@ def connexion(request):
             )
             if issue == services.OK:
                 return _apres_mot_de_passe(request, agent, suite)
-            erreur = MESSAGES[issue]
+            erreur = message_refus()
     return render(
         request,
         "accounts/connexion.html",
@@ -240,7 +252,7 @@ def _agent_du_lien(uid, jeton):
     agent = None
     if _uuid_ok(uid):
         agent = Agent.objects.filter(uuid=uid, is_active=True, mode_connexion=ModeConnexion.LOCAL).first()
-    if agent is None or not default_token_generator.check_token(agent, jeton):
+    if agent is None or not jeton_valable(agent, jeton):
         return None
     return agent
 

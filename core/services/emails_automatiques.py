@@ -252,6 +252,8 @@ def _preparer_avant(maintenant, limite):
                     continue
                 if not Inscription.objects.filter(pk=inscription.pk, statut=Inscription.Statut.INSCRIT).exists():
                     continue
+                if inscription.participant.limitee_le is not None:
+                    continue  # utilisation limitée (RGP-13) : rien de réservé, l'e-mail part si elle est levée à temps
                 if not _reserver(email, inscription.participant, seance, maintenant):
                     continue
                 if emails.mettre_en_file(inscription.participant, seance, email.code, modele=email):
@@ -292,6 +294,8 @@ def _preparer_apres(maintenant, limite):
             seance = ligne.seance if chemin == "seance" else ligne.feuille.seance
             if not depuis <= _utc(seance.fin) + delai <= maintenant:
                 continue
+            if ligne.participant.limitee_le is not None:
+                continue  # utilisation limitée (RGP-13) : rien de réservé
             with transaction.atomic():
                 if not _reserver(email, ligne.participant, seance, maintenant):
                     continue

@@ -791,10 +791,11 @@ schema_annuaire() {
 }
 
 uri_annuaire() {
-    # uri_annuaire SERVEUR PORT [SECOURS] [SANS_CHIFFREMENT] : valeur de SENIORS_LDAP_URI, une adresse par serveur,
+    # uri_annuaire SERVEUR PORT [SECOURS] [LDAP] : valeur de SENIORS_LDAP_URI, une adresse par serveur,
     # séparées par une espace (ldaps://dc01.ville.local:636 ldaps://dc02.ville.local:636). SECOURS : nom du serveur de
-    # secours, suivi de « :port » s'il n'écoute pas sur le même port que le premier. SANS_CHIFFREMENT=oui (décision
-    # de la DSI, SENIORS_LDAP_TLS=non) : adresses ldap://, port 389 par défaut.
+    # secours, suivi de « :port » s'il n'écoute pas sur le même port que le premier. LDAP=oui (StartTLS,
+    # SENIORS_LDAP_TLS=starttls, ou liaison en clair décidée par la DSI, SENIORS_LDAP_TLS=non) : adresses ldap://, port
+    # 389 par défaut.
     local schema=ldaps defaut=636 port uri hote_port
     if [[ "${4:-}" == oui ]]; then schema=ldap; defaut=389; fi
     port="${2:-$defaut}"
@@ -804,6 +805,20 @@ uri_annuaire() {
         if [[ -n "${hote_port#* }" ]]; then uri+="${hote_port#* }"; else uri+="$port"; fi
     fi
     printf '%s\n' "$uri"
+}
+
+date_fin_en_clair_valide() {
+    # date_fin_en_clair_valide TEXTE : date AAAA-MM-JJ entre aujourd'hui et 92 jours plus tard (fin de la liaison en
+    # clair avec l'annuaire, AUT-07 ; même règle que accounts/directory.py).
+    local fin
+    [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+    fin="$(date -d "$1" +%F 2>/dev/null)" && [[ "$fin" == "$1" ]] || return 1
+    [[ ! "$fin" < "$(date +%F)" && ! "$fin" > "$(date -d '+92 days' +%F)" ]]
+}
+
+jour_francais() {
+    # jour_francais AAAA-MM-JJ : JJ/MM/AAAA.
+    printf '%s\n' "${1:8:2}/${1:5:2}/${1:0:4}"
 }
 
 est_adresse_ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
@@ -1195,4 +1210,228 @@ copie_hors_serveur_etat() {
     depuis="$(date -u -d "$jour" +%s 2>/dev/null)" || { printf 'date illisible'; return 1; }
     printf 'dernière le %s' "$(date -u -d "$jour" +%d/%m/%Y)"
     (( ($(date -u +%s) - depuis) / 86400 <= SENIORS_COPIE_MAX_JOURS ))
+}
+
+# =============================================================================
+# Copies de sécurité de la base (scripts/backup.sh) et dernière copie chiffrée (deploy/desinstaller.sh).
+# =============================================================================
+
+place_libre_mo() {
+    # place_libre_mo DOSSIER : place libre (en Mo) sur le disque de DOSSIER.
+    df -Pm "$1" | awk 'NR == 2 { print $4 }'
+}
+
+place_exigee_mo() {
+    # place_exigee_mo DOSSIER_DES_COPIES MINIMUM : place à garder libre (en Mo) avant une copie de la base : MINIMUM, ou
+    # deux fois la dernière copie si c'est plus (la base grossit, et une copie à moitié écrite ne sert à rien).
+    local dossier="$1" minimum="$2" derniere taille=0
+    derniere="$(find "$dossier" -maxdepth 1 -type f -name 'seniors-*.dump' -printf '%T@ %s\n' 2>/dev/null \
+        | sort -rn | head -n 1 | cut -d' ' -f2)"
+    [[ -n "$derniere" ]] && taille=$(( (derniere * 2 + 1048575) / 1048576 ))
+    if [[ "$taille" -gt "$minimum" ]]; then echo "$taille"; else echo "$minimum"; fi
+}
+
+retirer_copies_partielles() {
+    # retirer_copies_partielles DOSSIER : supprime les restes d'une copie interrompue (*.partiel) et écrit leurs noms.
+    # À appeler seulement quand aucune autre copie n'est en cours (verrou de scripts/backup.sh).
+    find "$1" -maxdepth 1 -type f -name '*.partiel' -print -delete 2>/dev/null || true
+}
+
+purger_copies_horaires() {
+    # purger_copies_horaires DOSSIER HEURES : supprime les copies faites dans la journée (seniors-horaire-…) de plus
+    # de HEURES heures. Les copies de la nuit et d'avant une mise à jour suivent la durée générale (35 jours).
+    find "$1" -maxdepth 1 -type f -name 'seniors-horaire-*.dump' -mmin +"$(( $2 * 60 ))" -print -delete \
+        2>/dev/null || true
+}
+
+plage_sauvegarde_horaire() {
+    # plage_sauvegarde_horaire JOURS DE A : écrit la ligne OnCalendar= de systemd pour une copie à la 5e minute de
+    # chaque heure, de DE heures à A heures, les JOURS (lun-ven, lun-sam ou tous). Code ≠ 0 si la plage est invalide.
+    local jours="$1" de="$2" a="$3" calendrier
+    [[ "$de" =~ ^[0-9]{1,2}$ && "$a" =~ ^[0-9]{1,2}$ ]] || return 1
+    de=$((10#$de)); a=$((10#$a))
+    [[ "$de" -le 23 && "$a" -le 23 && "$de" -le "$a" ]] || return 1
+    case "$jours" in
+        lun-ven) calendrier="Mon..Fri " ;;
+        lun-sam) calendrier="Mon..Sat " ;;
+        tous) calendrier="" ;;
+        *) return 1 ;;
+    esac
+    printf 'OnCalendar=%s*-*-* %02d..%02d:05:00\n' "$calendrier" "$de" "$a"
+}
+
+# Chiffrement d'une copie : openssl (AES-256, clé dérivée de la phrase de passe par PBKDF2), comme la copie hors du
+# serveur de Rendevo. Pour ouvrir une copie :
+#     openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in COPIE.chiffre -out COPIE.dump
+SENIORS_CHIFFREMENT=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
+
+demander_phrase_de_passe() {
+    # demander_phrase_de_passe : écrit la phrase de passe d'une copie chiffrée (12 caractères au moins), tapée deux
+    # fois à l'écran, ou prise dans la variable SENIORS_COPIE_PHRASE (essais, scripts). Code ≠ 0 si elle manque.
+    local phrase seconde essai
+    if [[ -n "${SENIORS_COPIE_PHRASE:-}" ]]; then
+        if [[ ${#SENIORS_COPIE_PHRASE} -lt 12 ]]; then
+            attention "Phrase de passe trop courte (${#SENIORS_COPIE_PHRASE} caractères) : 12 au moins."
+            return 1
+        fi
+        printf '%s' "$SENIORS_COPIE_PHRASE"
+        return 0
+    fi
+    [[ -r /dev/tty ]] || { attention "Aucun écran pour taper la phrase de passe."; return 1; }
+    for essai in 1 2 3; do
+        IFS= read -r -s -p "Phrase de passe de la dernière copie (12 caractères au moins, rien ne s'affiche) : " phrase \
+            </dev/tty || phrase=""
+        printf '\n' >&2
+        if [[ ${#phrase} -lt 12 ]]; then
+            attention "Trop courte (${#phrase} caractères) : 12 au moins, par exemple quatre mots. Recommencez ($essai sur 3)."
+            continue
+        fi
+        IFS= read -r -s -p "La même phrase, une seconde fois : " seconde </dev/tty || seconde=""
+        printf '\n' >&2
+        if [[ "$phrase" == "$seconde" ]]; then
+            printf '%s' "$phrase"
+            return 0
+        fi
+        attention "Les deux saisies diffèrent. Recommencez ($essai sur 3)."
+    done
+    return 1
+}
+
+chiffrer_vers() {
+    # chiffrer_vers SORTIE PHRASE : chiffre l'entrée standard dans SORTIE. La phrase passe par un descripteur, jamais
+    # par la ligne de commande (visible des autres comptes du serveur).
+    openssl enc -e "${SENIORS_CHIFFREMENT[@]}" -salt -pass fd:3 -out "$1" 3<<<"$2"
+}
+
+dechiffrer() {
+    # dechiffrer FICHIER PHRASE : écrit le contenu déchiffré de FICHIER sur la sortie standard.
+    openssl enc -d "${SENIORS_CHIFFREMENT[@]}" -pass fd:3 -in "$1" 3<<<"$2"
+}
+
+copie_chiffree_lisible() {
+    # copie_chiffree_lisible FICHIER PHRASE : vrai si FICHIER se déchiffre EN ENTIER avec PHRASE et contient une copie
+    # lisible par pg_restore. pg_restore ne lit que la table des matières, au début : la suite est lue jusqu'au bout,
+    # sinon openssl échouerait à écrire dans un tuyau fermé (et la fin du fichier ne serait pas contrôlée).
+    # Les deux côtés du tuyau doivent réussir, que l'appelant ait réglé « pipefail » ou non.
+    local etats
+    dechiffrer "$1" "$2" | { pg_restore --list >/dev/null 2>&1 && cat >/dev/null; }
+    etats=("${PIPESTATUS[@]}")
+    [[ "${etats[0]}" == 0 && "${etats[1]}" == 0 ]]
+}
+
+# =============================================================================
+# Mise à jour et retour arrière (deploy/upgrade.sh, deploy/rollback.sh).
+# =============================================================================
+
+arreter_taches_de_fond() {
+    # arreter_taches_de_fond : arrête l'envoi des e-mails (chaque minute) et les tâches de la nuit, et attend la fin
+    # d'un passage en cours (10 minutes au plus, puis il est arrêté) : rien ne doit écrire dans la base pendant les
+    # migrations.
+    local unite attente
+    systemctl stop seniors-emails.timer seniors-quotidien.timer
+    for unite in seniors-emails.service seniors-quotidien.service; do
+        for attente in $(seq 1 600); do
+            systemctl is-active --quiet "$unite" || break
+            [[ "$attente" == 1 ]] && info "Attente de la fin de $unite (10 minutes au plus)"
+            sleep 1
+        done
+        systemctl is-active --quiet "$unite" && systemctl stop "$unite"
+    done
+    return 0
+}
+
+relancer_taches_de_fond() {
+    # relancer_taches_de_fond : remet en route l'envoi des e-mails et les tâches de la nuit.
+    systemctl start seniors-emails.timer seniors-quotidien.timer
+}
+
+unite_lance_l_application() {
+    # unite_lance_l_application FICHIER : vrai si ce service systemd (ou le service lancé par ce minuteur) lance un
+    # programme de l'application (/opt/seniors/…).
+    local fichier="$1" service
+    if [[ "$fichier" == *.timer ]]; then
+        service="$(sed -n 's/^Unit=[[:space:]]*//p' "$fichier" | head -n 1)"
+        fichier="$(dirname "$fichier")/${service:-$(basename "${fichier%.timer}").service}"
+    fi
+    [[ -f "$fichier" ]] && grep -qE '^Exec[A-Za-z]*=.*/opt/seniors/' "$fichier"
+}
+
+installer_unites_et_commandes() {
+    # installer_unites_et_commandes DOSSIER [DOSSIER_SYSTEMD] [DOSSIER_COMMANDES] : met en place les services
+    # systemd et les commandes (seniors-manage…) de la version DOSSIER. Un service qui n'existe pas dans cette version
+    # (ajouté par une version plus récente, retour arrière) et qui lance un programme de l'application
+    # (/opt/seniors/…) est arrêté et retiré : il lancerait un script qui ne le connaît pas. Un service qui ne dépend pas
+    # de l'application (pare-feu local : nft) reste en place. Les réglages locaux (dossiers seniors*.d) ne sont pas
+    # touchés.
+    local dossier="$1" systemd="${2:-/etc/systemd/system}" commandes="${3:-/usr/local/bin}" unite nom
+    local -a a_retirer=()
+    # D'abord la liste (un minuteur se juge par le service qu'il lance), puis le retrait.
+    for unite in "$systemd"/seniors*.service "$systemd"/seniors*.timer; do
+        [[ -f "$unite" ]] || continue
+        nom="$(basename "$unite")"
+        if [[ ! -f "$dossier/deploy/systemd/$nom" ]] && unite_lance_l_application "$unite"; then
+            a_retirer+=("$unite")
+        fi
+    done
+    for unite in "${a_retirer[@]}"; do
+        nom="$(basename "$unite")"
+        systemctl disable --now "$nom" >/dev/null 2>&1 || true
+        rm -f -- "$unite"
+        info "Service $nom retiré (absent de la version $(version_de "$dossier"))."
+    done
+    install -m 644 "$dossier"/deploy/systemd/*.service "$dossier"/deploy/systemd/*.timer "$systemd"/
+    install -m 755 "$dossier/scripts/manage.sh" "$commandes/seniors-manage"
+    # Commandes apparues après la 1.0.0 : une version plus ancienne remise en service garde celles déjà posées.
+    if [[ -f "$dossier/scripts/infos-relais.sh" ]]; then
+        install -m 755 "$dossier/scripts/infos-relais.sh" "$commandes/seniors-infos-relais"
+    fi
+    if [[ -f "$dossier/scripts/mettre-a-jour-systeme.sh" ]]; then
+        install -m 755 "$dossier/scripts/mettre-a-jour-systeme.sh" "$commandes/seniors-mise-a-jour-systeme"
+    fi
+    if [[ -f "$dossier/scripts/copie-hors-serveur.sh" ]]; then
+        install -m 755 "$dossier/scripts/copie-hors-serveur.sh" "$commandes/seniors-copie-hors-serveur"
+    fi
+    if [[ -f "$dossier/scripts/controle-supervision.sh" ]]; then
+        install -m 755 "$dossier/scripts/controle-supervision.sh" "$commandes/seniors-controle-supervision"
+    fi
+    systemctl daemon-reload
+    # Copie toutes les heures réglée (deploy/regler-sauvegarde.sh) mais retirée par un retour à une version qui ne la
+    # connaissait pas : remise en route dès que le service revient.
+    if [[ -f "$systemd/seniors-sauvegarde-horaire.timer" && -f "$systemd/seniors-sauvegarde-horaire.timer.d/plage.conf" ]]
+    then
+        systemctl enable --now seniors-sauvegarde-horaire.timer >/dev/null 2>&1 || true
+    fi
+}
+
+nettoyer_versions() {
+    # nettoyer_versions DOSSIER_VERSIONS GARDER [DOSSIER…] : garde les GARDER versions installées les plus récentes
+    # (ordre d'installation), et toujours les DOSSIER donnés (version en service, version précédente) ; supprime les
+    # autres, chacune avec son environnement Python.
+    local versions="$1" garder="$2" dossier vrai p
+    shift 2
+    local -a proteges=() gardes=() liste=()
+    for p in "$@"; do
+        [[ -n "$p" && -d "$p" ]] || continue
+        p="$(readlink -f "$p")"
+        [[ " ${proteges[*]} " == *" $p "* ]] || proteges+=("$p")
+    done
+    gardes=("${proteges[@]}")
+    mapfile -t liste < <(
+        find "$versions" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | while IFS= read -r dossier; do
+            printf '%s %s\n' "$(stat -c %Y "$dossier/.empreinte-code" 2>/dev/null || stat -c %Y "$dossier")" "$dossier"
+        done | sort -rn | cut -d' ' -f2-
+    )
+    for dossier in "${liste[@]}"; do
+        [[ -n "$dossier" ]] || continue
+        vrai="$(readlink -f "$dossier")"
+        [[ " ${gardes[*]} " == *" $vrai "* ]] && continue
+        if [[ "${#gardes[@]}" -lt "$garder" ]]; then
+            gardes+=("$vrai")
+            continue
+        fi
+        # Jamais en dehors du dossier des versions, jamais par un lien.
+        [[ "$vrai" == "$(readlink -f "$versions")"/* && ! -L "$dossier" ]] || continue
+        rm -rf -- "$vrai"
+        info "Ancienne version retirée : $vrai"
+    done
 }

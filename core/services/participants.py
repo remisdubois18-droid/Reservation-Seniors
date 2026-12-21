@@ -78,12 +78,20 @@ def _e_mails_en_file_vers_la_nouvelle_adresse(participant):
                                       raison=emails.RAISON_DU_CODE[message.code], detail="Adresse e-mail retirée")
 
 
+def _refuser_si_limitee(participant):
+    """Utilisation des données limitée (RGP-13) : fiche en lecture seule. Relu en base après le verrou de la fiche :
+    une limitation posée pendant que l'écran était ouvert compte."""
+    if Participant.objects.filter(pk=participant.pk, limitee_le__isnull=False).exists():
+        raise ValueError("Utilisation des données limitée : fiche en lecture seule.")
+
+
 @transaction.atomic
 def modifier(agent, participant, donnees, formules=None):
     """Modifie la fiche (et les formules de l'adhésion de l'année) ; journalise avant / après."""
     regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     if not participant.actif:
         raise ValueError("Fiche désactivée : lecture seule.")
+    _refuser_si_limitee(participant)
     avant_apres = {}
     for champ in CHAMPS_FICHE:
         if champ not in donnees:  # champ non présenté à l'agent (coordonnées masquées) : inchangé
@@ -124,6 +132,7 @@ def renouveler(agent, participant, formules, annee_suivante=None):
     """RG-25 : marque la fiche « renouvelée pour l'année suivante » ; l'adhésion en cours reste active."""
     regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     annee_suivante = annee_suivante or annee_courante() + 1
+    _refuser_si_limitee(participant)
     if not participant.actif:
         raise ValueError("Fiche désactivée.")
     suivante, _ = Adhesion.objects.get_or_create(participant=participant, annee=annee_suivante)
@@ -159,6 +168,7 @@ def reactiver(agent, participant, formules):
     regles.verrouiller_personnes([participant.pk], attentes=True)  # avant relancer_attentes (ordre des verrous)
     if participant.anonymise_le:
         raise ValueError("Fiche anonymisée.")
+    _refuser_si_limitee(participant)
     participant.actif = True
     participant.desactive_le = None
     participant.save()
