@@ -1,7 +1,11 @@
-"""E-mails aux agents (invitation, mot de passe oublié) : envoyés tout de suite, sans file d'attente.
+"""E-mails aux agents.
 
-Le lien qu'ils contiennent ouvre le compte : ils ne sont jamais gardés en base. Un échec est noté au journal (sans le
-lien) et renvoyé à l'appelant, qui le signale à l'écran.
+- Invitation, mot de passe oublié : envoyés tout de suite, sans file d'attente. Le lien qu'ils contiennent ouvre le
+  compte : ils ne sont jamais gardés en base. Un échec est noté au journal (sans le lien) et renvoyé à l'appelant,
+  qui le signale à l'écran.
+- Avis de sécurité sur un compte (audit du 21 décembre 2026, DRO-02) : changement d'adresse e-mail, de mode de
+  connexion, réinitialisation de la double authentification. Ils ne contiennent aucun lien et passent par la file
+  d'envoi (EmailEnFile), jamais pendant la requête.
 """
 
 import logging
@@ -69,3 +73,36 @@ def _envoyer(agent, sujet, corps):
                       f"E-mail « {sujet} » non envoyé : {explication_erreur(resume)[1]}", cible_agent=agent)
         return False
     return True
+
+
+CODE_AVIS_COMPTE = "avis_compte"
+
+
+def avertir_compte(agent, changements, par=None, adresse=None):
+    """Met dans la file d'envoi un avis à l'adresse du compte (ou à `adresse`, l'ancienne adresse quand elle vient de
+    changer) : `changements`, liste de phrases (« l'adresse e-mail de votre compte a été remplacée par … »). Aucun
+    lien : la personne qui n'est pas au courant prévient l'administrateur. Renvoie l'EmailEnFile, ou None."""
+    from core import timeutils
+    from core.models import EmailEnFile, Parametres
+
+    destinataire = (adresse or agent.email or "").strip()
+    if not destinataire or not changements:
+        return None
+    maintenant = timeutils.now()
+    auteur = getattr(par, "nom_complet", "") or getattr(getattr(par, "user", None), "nom_complet", "")
+    service = Parametres.charger().nom_service
+    lignes = "\n".join(f"- {phrase}" for phrase in changements)
+    corps = (
+        f"Bonjour {agent.nom_complet},\n\n"
+        f"Le {timeutils.date_heure(maintenant)}, sur votre compte de l'application Activités Seniors"
+        + (f", {auteur} a fait ces changements" if auteur else ", ces changements ont été faits") + " :\n"
+        f"{lignes}\n\n"
+        "Si vous étiez au courant, vous n'avez rien à faire.\n"
+        "Sinon, prévenez sans attendre l'administrateur de l'application ou votre responsable : quelqu'un pourrait "
+        "essayer d'utiliser votre compte.\n\n"
+        + (f"— {service}\n" if service else "")
+        + "(Avis de sécurité envoyé automatiquement, sans lien.)"
+    )
+    return EmailEnFile.objects.create(code=CODE_AVIS_COMPTE, destinataire=destinataire,
+                                      sujet="Avis de sécurité : votre compte Activités Seniors a changé", corps=corps,
+                                      prochaine_tentative=maintenant)

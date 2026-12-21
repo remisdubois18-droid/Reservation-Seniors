@@ -412,7 +412,7 @@ def envoyer_file(limite=100):
                                       f"({_libelle(message.code)}) : vérifier l’adresse du service"
                                       + (" (la personne a reçu son e-mail)" if recu else ""),
                                       participant=message.participant)
-                    elif message.code == "rappel_renouvellement":
+                    elif message.code in CODES_AUX_AGENTS:
                         journal.noter(None, C.EMAIL, "email_abandonne",
                                       f"E-mail abandonné après {message.tentatives} tentatives "
                                       f"({_libelle(message.code)}) : vérifier l’adresse {message.destinataire}")
@@ -453,7 +453,10 @@ _EXPLICATIONS = (
     (("SMTPDataError",), AUTRE, "message refusé par la messagerie"),
 )
 LIBELLES_CODE = {**dict(Code.choices), "lien_pointage": "Lien de pointage (intervenant extérieur)",
-                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)"}
+                 "rappel_renouvellement": "Rappel du renouvellement (aux collègues)",
+                 "avis_compte": "Avis de sécurité sur un compte (à un collègue)"}
+# E-mails aux collègues (pas aux participants) : un abandon ne met personne dans « À contacter ».
+CODES_AUX_AGENTS = ("rappel_renouvellement", "avis_compte")
 _LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage)/\S*")
 
 

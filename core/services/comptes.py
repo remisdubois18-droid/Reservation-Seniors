@@ -6,7 +6,7 @@ personne ne pourrait corriger une erreur de réglage sans passer par le serveur)
 
 from django.db import transaction
 
-from accounts.mails import envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
+from accounts.mails import avertir_compte, envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
 from core import journal
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
@@ -28,9 +28,10 @@ class ErreurCompte(Exception):
 # Garde-fous « qui règle qui » (core/permissions.py, version 1.4.2), revérifiés ici quelle que soit la page. `par`
 # vaut None pour une commande lancée sur le serveur (createadmin…) : pas de contrôle.
 REFUS_DROITS = ("Vous ne pouvez pas donner ces droits : seul l’administrateur donne des droits que vous n’avez pas, "
-                "ou les données personnelles (DPO).")
-REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits que vous n’avez pas, ou les données "
-                "personnelles (DPO).")
+                "la gestion des comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
+REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits que vous n’avez pas, la gestion des "
+                "comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
+REFUS_EMAIL = "Seul l’administrateur change l’adresse e-mail d’un compte."
 
 
 def _acteur(par):
@@ -174,10 +175,20 @@ def activer(par, agent, actif):
                   "Compte réactivé" if actif else "Compte désactivé", cible_agent=agent)
 
 
+def peut_changer_email(par):
+    """Seul l'administrateur change l'adresse e-mail d'un compte (audit du 21 décembre 2026, DRO-02) : sinon une
+    personne qui gère les comptes pourrait prendre la place d'un collègue (nouvelle adresse, puis lien d'accès).
+    `par` vaut None pour une commande lancée sur le serveur."""
+    acteur = _acteur(par)
+    return acteur is None or est_administrateur(acteur)
+
+
 @transaction.atomic
 def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe):
     _verifier_compte(par, agent)
     email = email.strip().lower()
+    if email != agent.email.strip().lower() and not peut_changer_email(par):
+        raise ErreurCompte(REFUS_EMAIL)
     if Agent.objects.filter(email__iexact=email).exclude(pk=agent.pk).exists():
         raise ErreurCompte("Un autre compte utilise déjà cette adresse e-mail.")
     if mode != ModeConnexion.LOCAL and not identifiant_externe:
@@ -194,7 +205,24 @@ def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe)
     if changements:
         journal.noter(par, C.COMPTE, "compte_modifie", "Identité ou mode de connexion modifié", cible_agent=agent,
                       details=changements)
+    _avertir_identite(par, agent, changements)
     return changements
+
+
+def _avertir_identite(par, agent, changements):
+    """Avis à l'ancienne adresse (par la file d'envoi) d'un changement d'adresse ou de mode de connexion."""
+    phrases = []
+    if "email" in changements:
+        phrases.append(f"l'adresse e-mail de votre compte a été remplacée par {changements['email']['apres']} : les "
+                       "prochains e-mails de l'application partiront à cette nouvelle adresse.")
+    if "mode_connexion" in changements:
+        phrases.append("le mode de connexion de votre compte a changé : "
+                       f"{agent.get_mode_connexion_display()}. L'ancien mot de passe ne fonctionne plus.")
+    elif "identifiant_externe" in changements:
+        phrases.append("le compte de l'annuaire ou de Microsoft rattaché à votre compte a changé.")
+    if phrases:
+        ancienne = changements["email"]["avant"] if "email" in changements else agent.email
+        avertir_compte(agent, phrases, par=par, adresse=ancienne)
 
 
 PROFILS_PROTEGES = {"administrateur"}  # le premier compte est créé avec ce profil (createadmin)

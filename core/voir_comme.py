@@ -30,8 +30,8 @@ from django.template.loader import get_template
 from django.urls import Resolver404, resolve
 
 from core import journal, timeutils
-from core.models import ORDRE_NIVEAU, Agent, ModeleDroits
-from core.permissions import Droits
+from core.models import ORDRE_NIVEAU, Agent, ModeleDroits, Niveau
+from core.permissions import Droits, anime_des_activites
 
 SESSION_VOIR_COMME = "voir_comme"
 DUREE_SECONDES = 30 * 60
@@ -132,22 +132,33 @@ def _niveau(valeur):
     return ORDRE_NIVEAU.get(valeur, 0)
 
 
-def _niveaux_secteurs(agent):
-    """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré."""
+def _niveaux_secteurs(agent, avec_animation=False):
+    """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré. Avec
+    `avec_animation`, une activité animée compte comme un droit de lecture sur cette activité (DRO-01)."""
     niveaux = [agent.niveau_general]
     if agent.pk is not None and not getattr(agent, "transitoire", False):
         niveaux += list(agent.droits_secteurs.values_list("niveau", flat=True))
+    if avec_animation and anime_des_activites(agent):
+        niveaux.append(Niveau.LECTURE)
     return [_niveau(n) for n in niveaux]
 
 
 def droits_en_plus(agent_reel, cible):
-    """Ce que la cible pourrait voir ou faire et que l'agent réel ne peut pas : [libellé]. Vide si rien."""
+    """Ce que la cible pourrait voir ou faire et que l'agent réel ne peut pas : [libellé]. Vide si rien.
+
+    L'animation d'une activité compte (audit du 21 décembre 2026, DRO-01) : l'animateur lit les séances de ses
+    activités, les pointe et voit en lecture la fiche de leurs inscrits."""
     en_plus = []
-    if max(_niveaux_secteurs(cible)) > min(_niveaux_secteurs(agent_reel)):
+    if max(_niveaux_secteurs(cible, avec_animation=True)) > min(_niveaux_secteurs(agent_reel)):
         en_plus.append("les activités de certains secteurs")
+    anime = anime_des_activites(cible)
     for champ, texte in DROITS_COMPARES:
         valeur, reel = getattr(cible, champ), getattr(agent_reel, champ)
         plus = _niveau(valeur) > _niveau(reel) if champ == "participants" else bool(valeur) and not reel
+        if anime and champ == "participants":
+            plus = plus or reel == Niveau.AUCUN
+        elif anime and champ == "peut_pointer":
+            plus = plus or not reel
         if plus:
             en_plus.append(texte)
     return en_plus

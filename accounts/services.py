@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts import codes_secours, directory, totp
+from accounts.mails import avertir_compte
 from core import journal, timeutils
 from core.journal import C
 from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA, SESSION_SANS_CODE
@@ -183,3 +184,5 @@ def reinitialiser_double_authentification(agent, par=None):
     agent.save(update_fields=["totp_secret", "totp_confirme_le", "totp_dernier_pas"])
     agent.codes_secours.all().delete()
     journal.noter(par, C.COMPTE, "mfa_reinitialisee", "Double authentification réinitialisée", cible_agent=agent)
+    avertir_compte(agent, ["la double authentification a été réinitialisée : à la prochaine connexion, il faudra "
+                           "réinstaller l'application d'authentification sur le téléphone."], par=par)

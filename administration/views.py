@@ -50,6 +50,7 @@ from core.models.participants import nouveau_jeton
 from core.permissions import (
     acces_pointage_seul,
     double_authentification_exigee,
+    est_administrateur,
     peut_donner_droits,
     peut_gerer_compte,
     peut_modifier_profil,
@@ -273,7 +274,8 @@ def compte_identite(request, uuid):
     _section(request)
     agent = _agent_gerable(request, uuid)
     initial = {"nom_complet": agent.nom_complet, "email": agent.email, "mode_connexion": agent.mode_connexion}
-    form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion)
+    form = IdentiteForm(request.POST or None, initial=initial, actuel=agent.mode_connexion,
+                        email_modifiable=comptes.peut_changer_email(request.user))
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         meme_mode = d["mode_connexion"] == agent.mode_connexion
@@ -485,7 +487,7 @@ def _uuid_ou_none(valeur):
 def parametres(request):
     _section(request)
     instance = Parametres.charger()
-    form = ParametresForm(request.POST or None, instance=instance)
+    form = ParametresForm(request.POST or None, instance=instance, administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
         changes = {champ: str(form.cleaned_data[champ]) for champ in form.changed_data}
         form.save()
@@ -544,7 +546,8 @@ def email(request, code):
     parametres = Parametres.charger()
     avant = {champ: getattr(instance, champ) for champ in (*REGLAGES_EMAIL, "sujet", "corps")}
     form = ModeleEmailForm(request.POST or None, instance=instance,
-                           information=code in services_emails.INFORMATION, adresse_service=parametres.adresse_service)
+                           information=code in services_emails.INFORMATION, adresse_service=parametres.adresse_service,
+                           administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
         objet = form.save(commit=False)
         reglages = {champ: [avant[champ], getattr(objet, champ)] for champ in REGLAGES_EMAIL

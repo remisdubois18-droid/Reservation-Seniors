@@ -5,6 +5,7 @@ from django.db.models import Q
 
 from core import timeutils
 from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu, Niveau
+from core.permissions import Droits, peut_gerer_compte
 from core.services.seances import seances_a_venir
 
 
@@ -44,8 +45,11 @@ class ActiviteForm(forms.ModelForm):
             "animateurs": forms.CheckboxSelectMultiple,
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, acteur=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Personne connectée (audit du 21 décembre 2026, DRO-01) : elle ne choisit comme animateurs que des comptes
+        # qu'elle peut régler, et seulement sur des activités qu'elle peut modifier.
+        self.acteur = acteur
         self.fields["ensemble"].queryset = Ensemble.objects.filter(actif=True)
         self.fields["ensemble"].empty_label = None
         self.fields["ensemble"].label = "Site"
@@ -68,15 +72,30 @@ class ActiviteForm(forms.ModelForm):
         # Un compte DPO (données personnelles, sans séance ni fiche) ne devient jamais animateur : il verrait alors
         # des séances et des fiches (version 1.4.2). Les animateurs déjà choisis restent proposés.
         dpo = Q(donnees_personnelles=True, niveau_general=Niveau.AUCUN, participants=Niveau.AUCUN)
-        deja = Q(pk__in=self.instance.animateurs.values("pk")) if self.instance.pk else Q(pk__in=[])
-        self.fields["animateurs"].queryset = (Agent.objects.filter(is_active=True).filter(~dpo | deja)
-                                              .order_by("nom_complet"))
+        self.animateurs_avant = set(self.instance.animateurs.values_list("pk", flat=True)) if self.instance.pk \
+            else set()
+        candidats = Agent.objects.filter(is_active=True).exclude(dpo)
+        if acteur is not None:
+            candidats = candidats.filter(pk__in=[a.pk for a in candidats if peut_gerer_compte(acteur, a)])
+        self.fields["animateurs"].queryset = (candidats | Agent.objects.filter(pk__in=self.animateurs_avant)) \
+            .distinct().order_by("nom_complet")
         self.fields["animateurs"].label = "Animateurs (collègues qui ont un compte)"
         self.fields["animateurs"].help_text = (
-            "Tout compte actif peut être choisi, quel que soit son rôle. Les animateurs s’affichent sur chaque séance, "
-            "en voient les inscrits, font le pointage et peuvent ajouter une personne arrivée sur place, sur cette "
-            "activité seulement."
+            "Les animateurs s’affichent sur chaque séance, en voient les inscrits, font le pointage et peuvent ajouter "
+            "une personne arrivée sur place, sur cette activité seulement. Seuls les comptes que vous pouvez régler "
+            "(« Comptes et droits ») sont proposés."
         )
+        if acteur is not None and not Droits(acteur).peut_gerer_comptes():
+            self.fields["animateurs"].help_text = (
+                "Les animateurs s’affichent sur chaque séance, en voient les inscrits et font le pointage. Ils sont "
+                "choisis par l’administrateur ou par un responsable (« Comptes et droits »)."
+            )
+        if acteur is not None and self.instance.pk and not self._peut_modifier(self.instance):
+            self.fields["animateurs"].disabled = True
+            self.fields["animateurs"].help_text = (
+                "Vous ne pouvez pas modifier les séances de cette activité : ses animateurs sont choisis par une "
+                "personne qui le peut."
+            )
 
     def clean_formules(self):
         formules = self.cleaned_data["formules"]
@@ -94,8 +113,36 @@ class ActiviteForm(forms.ModelForm):
                 )
         return actif
 
+    def _peut_modifier(self, activite):
+        return Droits(self.acteur).peut_modifier_activite(activite)
+
+    def _verifier_cloisonnement(self, donnees):
+        """DRO-01 : ni animateur choisi hors de ses droits, ni activité ramenée d'un autre site vers le sien."""
+        site = donnees.get("ensemble")
+        if self.instance.pk and site and site.pk != self.instance.ensemble_id and not (
+                self._peut_modifier(self.instance) and self._peut_modifier(Activite(ensemble=site))):
+            self.add_error("ensemble", "Vous ne pouvez changer de site que les activités que vous pouvez modifier, et "
+                                       "seulement vers un site où vous pouvez modifier les activités.")
+        if "animateurs" not in donnees:
+            return
+        apres = {a.pk for a in donnees["animateurs"]}
+        if apres == self.animateurs_avant:
+            return
+        activite = self.instance if self.instance.pk else Activite(ensemble=site)
+        if site is not None and not self._peut_modifier(activite):
+            self.add_error("animateurs", "Vous ne pouvez choisir les animateurs que des activités dont vous pouvez "
+                                         "modifier les séances.")
+            return
+        ajoutes = Agent.objects.filter(pk__in=apres - self.animateurs_avant)
+        refuses = [a.nom_complet for a in ajoutes if not peut_gerer_compte(self.acteur, a)]
+        if refuses:
+            self.add_error("animateurs", f"Vous ne pouvez pas régler le compte de {', '.join(refuses)} : seule une "
+                                         "personne qui peut le régler le choisit comme animateur.")
+
     def clean(self):
         donnees = super().clean()
+        if self.acteur is not None:
+            self._verifier_cloisonnement(donnees)
         site, lieu = donnees.get("ensemble"), donnees.get("lieu_defaut")
         inchange = self.instance.pk and self.instance.lieu_defaut_id == getattr(lieu, "pk", None) \
             and self.instance.ensemble_id == getattr(site, "pk", None)
@@ -184,7 +231,9 @@ class IntervenantForm(forms.ModelForm):
             "lien_valable_jusqu_au": "Après cette date, le lien ne fonctionne plus.",
         }
 
-    def __init__(self, *args, base=True, lien=True, **kwargs):
+    def __init__(self, *args, base=True, lien=True, modifiables=None, **kwargs):
+        """`modifiables` : identifiants des activités que la personne connectée peut modifier ; le lien ne s'ouvre que
+        sur elles (audit du 21 décembre 2026, DRO-01). None : pas de limite (commande lancée sur le serveur)."""
         super().__init__(*args, **kwargs)
         for champ in (() if base else self.CHAMPS_BASE) + (() if lien else self.CHAMPS_LIEN):
             del self.fields[champ]
@@ -192,7 +241,11 @@ class IntervenantForm(forms.ModelForm):
             actives = Activite.objects.filter(actif=True)
             if self.instance.pk:
                 actives = actives | Activite.objects.filter(pk__in=self.instance.activites_pointees.values("pk"))
-            self.fields["activites_pointees"].queryset = actives.distinct().order_by("nom")
+            if modifiables is not None:
+                actives = actives.filter(pk__in=modifiables)
+            self.fields["activites_pointees"].queryset = actives.distinct().select_related("ensemble") \
+                .order_by("nom")
+            self.fields["activites_pointees"].label_from_instance = lambda a: f"{a.nom} – {a.ensemble.nom}"
         if "lien_valable_jusqu_au" in self.fields and not self.initial.get("lien_valable_jusqu_au"):
             # Date de fin proposée : le 31 décembre (les adhésions vont du 1er janvier au 31 décembre).
             self.initial["lien_valable_jusqu_au"] = timeutils.fin_annee(timeutils.today().year)
