@@ -27,7 +27,7 @@ rédigés avec l'aide d'un outil d'IA, ne constituent pas un avis juridique et d
 | Document | Fichier | Rôle |
 |---|---|---|
 | Licence d'utilisation | [`LICENSE`](../../LICENSE) | Détail des droits : ce que la collectivité peut faire et ne pas faire, durée, responsabilité. Identifiant : `LicenseRef-ActivitesSeniors-Usage-Collectivite`. |
-| Convention de mise à disposition | [`convention-mise-a-disposition.md`](convention-mise-a-disposition.md) | Cadre en 12 articles : propriété, gratuité, hébergement, code source et versions, données, sécurité et RGPD, continuité, durée, résiliation. La licence en est l'annexe 1 ; le bordereau de remise d'une version l'annexe 2. |
+| Convention de mise à disposition | [`convention-mise-a-disposition.md`](convention-mise-a-disposition.md) | Cadre en 12 articles (et un article 7 bis, délai de réaction pour les failles de sécurité, à fixer par les signataires) : propriété, gratuité, hébergement, code source et versions, données, sécurité et RGPD, continuité, durée, résiliation. La licence en est l'annexe 1 ; le bordereau de remise d'une version l'annexe 2. |
 | Composants tiers | [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) | Django et les autres bibliothèques gardent leur propre licence ; obligations à respecter lors de la livraison. |
 
 ## Qui relit quoi

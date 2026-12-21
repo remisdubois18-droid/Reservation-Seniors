@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Activités Seniors — vérification d'une installation et rapport à envoyer à l'auteur.
+# Activités Seniors — vérification d'une installation et rapport à envoyer au contact technique.
 #
 #     sudo bash verifier-installation.sh            (le nom du site est lu dans /etc/seniors/seniors.env)
 #     sudo bash verifier-installation.sh seniors.ville.fr
@@ -185,4 +185,4 @@ echo "Vérifications réussies : $OK   Échecs : $KO"
 
 chmod 600 "$RAPPORT"
 echo
-echo "Rapport écrit dans : $RAPPORT  (à envoyer à l'auteur, il ne contient aucun secret)"
+echo "Rapport écrit dans : $RAPPORT  (à envoyer au contact technique, il ne contient aucun secret)"
