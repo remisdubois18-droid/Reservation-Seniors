@@ -122,3 +122,50 @@ class MotsDePasseDeDemonstration(TestAvecHeure):
                     "https://172.32.0.1", "https://0.0.0.0", "", "https://", "https://localhost.ville.fr",
                     "https://[2a00:1450:4007:80e::200e]"):
             self.assertFalse(adresse_interne(url), url)
+
+
+class MigrationDesComptesDeDemonstration(TestCase):
+    """CHA-07, bases déjà chargées : la migration core 0031 retire aux trois comptes de démonstration leur ancien mot
+    de passe public et leur double authentification, sans toucher aux autres comptes ni à une base de production."""
+
+    def neutraliser(self):
+        import importlib
+
+        from django.apps import apps
+
+        module = importlib.import_module("core.migrations.0031_comptes_demo_sans_mot_de_passe_connu")
+        module.neutraliser(apps, None)
+
+    def preparer(self):
+        from core.models import Agent, CodeSecours
+        from core.tests.fabriques import creer_agent
+
+        demo = creer_agent("administrateur", email="admin@exemple.fr")
+        demo.set_password("Demo-Seniors-2026!")
+        demo.totp_secret = "JBSWY3DPEHPK3PXP"
+        demo.save()
+        CodeSecours.objects.create(agent=demo, empreinte="x" * 64)
+        autre = creer_agent("administrateur", email="vraie.personne@ville.fr")
+        autre.set_password("Un-Autre-Mot-2026!")
+        autre.save()
+        return Agent.objects.get(pk=demo.pk), Agent.objects.get(pk=autre.pk)
+
+    def test_base_de_demonstration(self):
+        from core.models import Agent
+
+        demo, autre = self.preparer()
+        Parametres.objects.filter(pk=Parametres.charger().pk).update(donnees_demo=True)
+        self.neutraliser()
+        demo = Agent.objects.get(pk=demo.pk)
+        self.assertFalse(demo.check_password("Demo-Seniors-2026!"))
+        self.assertFalse(demo.has_usable_password())
+        self.assertEqual(demo.totp_secret, "")
+        self.assertFalse(demo.codes_secours.exists())
+        self.assertTrue(Agent.objects.get(pk=autre.pk).check_password("Un-Autre-Mot-2026!"))
+
+    def test_base_sans_donnees_de_demonstration_inchangee(self):
+        from core.models import Agent
+
+        demo, _ = self.preparer()
+        self.neutraliser()
+        self.assertTrue(Agent.objects.get(pk=demo.pk).check_password("Demo-Seniors-2026!"))

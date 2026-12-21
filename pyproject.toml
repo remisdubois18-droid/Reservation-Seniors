@@ -1,7 +1,7 @@
 # Configuration des outils de développement d'Activités Seniors.
 #
 # Pas de section [project] : le dépôt n'est pas un paquet à installer avec pip. Dépendances d'exécution :
-# requirements.in / requirements.txt ; de développement : requirements-dev.txt.
+# requirements.in / requirements.txt ; de développement : requirements-dev.in / requirements-dev.txt.
 #
 # Licence du code : PROPRIÉTAIRE, avec droit d'utilisation gratuit concédé à la collectivité (ni libre, ni
 # cédé). Texte : LICENSE ; convention : docs/juridique/. L'identifiant SPDX est déclaré dans une table libre.

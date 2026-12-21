@@ -346,8 +346,43 @@ class RepriseDuConservatoire(SimpleTestCase):
         fichier.write_text("RESCO_LDAP_URI=\n", encoding="utf-8")
         self.assertFalse(vrai("reponses_depuis_conservatoire", str(fichier)))
 
+    def exporter(self, *options):
+        """Fichier de réglages de Rendevo (avec un mot de passe), exporté dans un dossier neuf ; renvoie ce dossier."""
+        resco = self.dossier / "resco-export.env"
+        resco.write_text(
+            "RESCO_LDAP_URI=ldaps://dc1.ville.local:636\nRESCO_LDAP_BIND_DN=svc@ville.local\n"
+            "RESCO_LDAP_BIND_PASSWORD=Mdp$#1\nRESCO_LDAP_BASE_DN=DC=ville,DC=local\n",
+            encoding="utf-8",
+        )
+        sortie = Path(tempfile.mkdtemp(dir=self.dossier))
+        resultat = subprocess.run(  # noqa: S603
+            [BASH, "scripts/exporter-annuaire-conservatoire.sh", *options], cwd=RACINE, check=True,
+            capture_output=True, text=True,
+            env={"PATH": "/usr/bin:/bin", "RESCO_ENV_FILE": str(resco), "EXPORT_DOSSIER": str(sortie)},
+        )
+        return sortie, resultat.stdout
+
+    def test_export_sans_mot_de_passe_par_defaut(self):
+        """CHA-06 : le mot de passe du compte de service partagé n'est plus recopié dans un fichier, sauf demande."""
+        sortie, message = self.exporter()
+        texte = (sortie / "annuaire-conservatoire.conf").read_text(encoding="utf-8")
+        self.assertNotIn("Mdp$#1", texte)
+        self.assertNotIn("RESCO_LDAP_BIND_PASSWORD", texte)
+        self.assertIn("RESCO_LDAP_BIND_DN=svc@ville.local", texte)
+        self.assertIn("non compris", message)
+        self.assertIn("compte propre à Activités Seniors", message)
+        # Relu ici : le mot de passe reste à taper (vide), le compte est repris.
+        valeurs = bash(
+            f'SENIORS_HOSTS=/dev/null; LDAP_MDP=""; reponses_depuis_conservatoire "{sortie}/annuaire-conservatoire.conf"'
+            ' 2>/dev/null; printf "%s|" "$R_LDAP_COMPTE" "$LDAP_MDP"'
+        ).split("|")[:-1]
+        self.assertEqual(valeurs, ["svc@ville.local", ""])
+        sortie, _ = self.exporter("--sans-mot-de-passe")
+        self.assertNotIn("Mdp$#1", (sortie / "annuaire-conservatoire.conf").read_text(encoding="utf-8"))
+
     def test_export_du_serveur_du_conservatoire(self):
-        """scripts/exporter-annuaire-conservatoire.sh écrit un fichier relu à l'identique (mot de passe compris)."""
+        """scripts/exporter-annuaire-conservatoire.sh --avec-mot-de-passe écrit un fichier relu à l'identique (mot de
+        passe compris, sur demande expresse seulement)."""
         resco = self.dossier / "resco.env"
         ca = self.dossier / "ldap-ca.pem"
         ca.write_text("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", encoding="utf-8")
@@ -363,7 +398,8 @@ class RepriseDuConservatoire(SimpleTestCase):
         (sortie / "annuaire-conservatoire.conf").write_text("ancien\n", encoding="utf-8")
         (sortie / "annuaire-conservatoire.conf").chmod(0o644)
         subprocess.run(  # noqa: S603
-            [BASH, "scripts/exporter-annuaire-conservatoire.sh"], cwd=RACINE, check=True, capture_output=True,
+            [BASH, "scripts/exporter-annuaire-conservatoire.sh", "--avec-mot-de-passe"], cwd=RACINE, check=True,
+            capture_output=True,
             env={"PATH": "/usr/bin:/bin", "RESCO_ENV_FILE": str(resco), "EXPORT_DOSSIER": str(sortie)},
         )
         texte = (sortie / "annuaire-conservatoire.conf").read_text(encoding="utf-8")

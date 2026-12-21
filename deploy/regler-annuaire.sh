@@ -15,7 +15,8 @@
 #   - Rendevo installé sur CE serveur : ./deploy/regler-annuaire.sh --depuis-conservatoire (lit /etc/resco/resco.env) ;
 #   - Rendevo sur un AUTRE serveur : là-bas, bash scripts/exporter-annuaire-conservatoire.sh, copier le fichier écrit
 #     ici dans /root/, puis ./deploy/regler-annuaire.sh --depuis-conservatoire /root/annuaire-conservatoire.conf
-#     (et l'effacer ensuite : il contient le mot de passe du compte de service).
+#     (et l'effacer ensuite ; le mot de passe du compte de service n'y est pas : il se tape ici).
+# Le compte de service du conservatoire est partagé : la DSI doit en créer un propre à Activités Seniors.
 # Les réglages repris sont proposés : Entrée les garde, chacun reste modifiable.
 # Liaison sans chiffrement (ldap://, SENIORS_LDAP_TLS=non) : seulement sur décision de la DSI (annuaire-ldap.md).
 #
