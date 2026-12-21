@@ -43,7 +43,8 @@ Règle de dépendance : les vues appellent les **services** (`core/services/*.py
 | `participants.py`, `annee.py`, `rgpd.py` | RG-24 à RG-26, droits des personnes |
 | `conservation.py` | RG-27 : durée de conservation (séances sans les noms, fiches, adhésions, e-mails et journal) |
 | `seances.py`, `emails.py` | séances (création, modification, annulation), file d'e-mails, confirmations et rappels, « À contacter » |
-| `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/`) |
+| `annulation.py` | annulation de sa venue par la personne avec le lien personnel de ses e-mails (page publique `participants/annulation.py`, `/annuler/<jeton>/` puis `/annuler/`), e-mail de confirmation |
+| `lien_personnel.py` | lien personnel des e-mails : seul module qui cherche ou remplace le jeton ; durée de validité (réglée par le DPO) ; échange du jeton contre une session, sans jeton dans l'adresse |
 | `lien_pointage.py` | lien de pointage d'un intervenant extérieur, sans compte (page publique `accueil/lien.py`, `/pointage/<jeton>/`) |
 | `comptes.py`, `hors_connexion.py` | comptes et droits ; pointage hors connexion |
 

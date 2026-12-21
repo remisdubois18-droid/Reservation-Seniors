@@ -194,7 +194,12 @@ confirmer », déconnexion après inactivité. La carte **Données personnelles 
 - **Régler le lien d'annulation** : chaque personne a un lien personnel (dans la confirmation et le rappel) pour voir
   ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
-  justifiée d'office.
+  justifiée d'office. Après chaque annulation faite avec le lien, la personne reçoit l'e-mail « Confirmation d'une
+  annulation faite avec le lien » (texte et envoi réglables comme les autres).
+- **Durée de validité du lien** : le lien fonctionne jusqu'à 30 jours après la dernière séance citée dans l'e-mail
+  qui le contient ; chaque nouvel e-mail le prolonge. Un lien expiré ne fonctionne plus jamais : l'e-mail suivant en
+  contient un nouveau. Cette durée se règle dans **« Répondre à une demande sur les données personnelles »**, en bas
+  de l'écran, par le DPO ou l'administrateur seulement.
 
 Les e-mails partent dans la minute ; une personne sans adresse e-mail n'en reçoit pas. Quand le texte contient le
 lien personnel, la copie au service part dans un message à part, sans le lien (personne d'autre ne peut annuler à la
@@ -296,7 +301,10 @@ demandes de contact, historique) ou **anonymisez la fiche** (demande d'effacemen
 et motifs de retrait, lien personnel d'annulation). Le même écran s'ouvre depuis la fiche (bouton « Données
 personnelles »). Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre
 inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
-d'une fiche renouvelle aussi le lien automatiquement.
+d'une fiche renouvelle aussi le lien automatiquement. L'écran de la personne dit jusqu'à quand son lien fonctionne.
+En bas de la liste des personnes, **« Lien personnel des e-mails »** : nombre de jours pendant lesquels le lien
+fonctionne après la dernière séance citée dans l'e-mail (30 par défaut, de 1 à 365). Une nouvelle durée vaut aussi
+pour les liens déjà envoyés.
 
 **Durée de conservation** (« Régler les paramètres » → **Données personnelles (RGPD)**) : 24 mois, durée fixée par le
 délégué à la protection des données. Chaque nuit, une séance de plus de 24 mois perd les noms des personnes et ne
