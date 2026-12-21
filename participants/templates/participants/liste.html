@@ -1,22 +1,17 @@
 {% extends "core/base.html" %}
+{% load static %}
 {% block titre %}{% if participant %}{{ participant.nom_affiche }}{% else %}Participants{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'participants/recherche.js' %}" defer></script>{% endblock %}
 {% block contenu %}
-<div class="page-head"><div><h1>Participants</h1><div class="sub">{% if ses_inscrits %}Personnes inscrites à vos activités, en lecture seule : {% endif %}{{ personnes|length }} {% if vue == 'desactivees' %}{{ personnes|length|pluriel:"fiche désactivée,fiches désactivées" }}{% else %}{{ personnes|length|pluriel:"personne,personnes" }}{% endif %}</div></div>
+<div class="page-head"><div><h1>Participants</h1><div class="sub">{% if ses_inscrits %}Personnes inscrites à vos activités, en lecture seule : {% endif %}{{ total }} {% if vue == 'desactivees' %}{{ total|pluriel:"fiche désactivée,fiches désactivées" }}{% else %}{{ total|pluriel:"personne,personnes" }}{% endif %}</div></div>
   {% if peut_modifier %}<a class="btn btn-primary" href="{% url 'participants:creer' %}">{% ic 'userPlus' %}Créer une fiche</a>{% endif %}</div>
 {% include "participants/_onglets.html" %}
 <div class="md">
   <div>
-    <div class="search mb12"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-fiches" data-filtre-vide="#aucun-resultat"></div>
-    <p class="muted small mb12">Sous chaque nom : la ou les formules de l’adhésion de l’année, c’est-à-dire l’offre choisie.</p>
-    <ul class="md-list" id="liste-fiches">
-      {% for p in personnes %}
-      <li data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}"{% if p == selection %} aria-current="page"{% endif %}>
-        <span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
-        <span>{{ p.nom }} {{ p.prenom }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
-      </a></li>
-      {% endfor %}
-    </ul>
-    <p class="muted mt12" id="aucun-resultat" hidden>Aucun résultat.</p>
+    <form class="search mb12" id="recherche-fiches" method="post" action="{% url 'participants:liste' %}" role="search">{% csrf_token %}<input type="hidden" name="vue" value="{{ vue }}"><label class="sr" for="recherche">Chercher un nom ou un prénom (au moins {{ longueur_min }} lettres)</label>{% ic 'search' %}<input class="input" id="recherche" name="q" type="search" value="{{ q }}" placeholder="Chercher un nom…" autocomplete="off" maxlength="100"></form>
+    {% if personnes %}<p class="muted small mb12">Sous chaque nom : la ou les formules de l’adhésion de l’année, c’est-à-dire l’offre choisie.</p>{% endif %}
+    <div id="liste-fiches">{% if personnes is not None %}{% include "participants/_liste_fiches.html" %}{% else %}<p class="muted">Cherchez un nom pour ouvrir une autre fiche, ou <a href="{% url 'participants:liste' %}{% if vue == 'desactivees' %}?vue=desactivees{% endif %}">revenez à la liste</a>.</p>{% endif %}</div>
+    <p class="sr" role="status" id="annonce-fiches"></p>
   </div>
   <div>
     {% if participant %}{% include "participants/_fiche.html" %}

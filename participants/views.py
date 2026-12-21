@@ -1,16 +1,22 @@
 """Participants (7.5) : liste et fiche, création, modification, renouvellement, absences répétées, à contacter.
 
-Recherche par nom ou prénom : la liste complète est envoyée et filtrée sur l'appareil (aucun nom dans les adresses).
-Les fiches désactivées restent consultables, en lecture seule.
+Liste paginée (50 fiches par page) et recherche par nom ou prénom faite par le serveur, à partir de 2 lettres
+(MET-04) : seules les fiches montrées sont envoyées. Le texte cherché n'est jamais dans l'adresse (le journal du
+serveur web garde les adresses) : il part dans l'en-tête X-Recherche (recherche.js) ou dans un formulaire POST (sans
+JavaScript). Une fiche s'ouvre sans recharger la liste. Les fiches désactivées restent consultables, en lecture seule.
 """
+
+import unicodedata
+from urllib.parse import unquote
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from core import consultations, journal, timeutils
+from core import consultations, journal, saisie, timeutils
 from core.decorators import exige
 from core.journal import C
 from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant, Seance
@@ -25,24 +31,65 @@ def _section(request):
     request.section = "participants"
 
 
+PAR_PAGE = 50
+RESULTATS_MAX = 50
+LONGUEUR_MIN = 2
+
+
 def _liste(request, vue):
-    annee = services.annee_courante()
+    """Fiches que ce compte peut voir dans la liste (animateur sans accès aux fiches : ses inscrits seulement)."""
     qs = Participant.objects.filter(anonymise_le__isnull=True, actif=(vue != "desactivees"))
     if request.droits.voit_seulement_ses_inscrits():
         qs = qs.filter(id__in=request.droits.participants_animes)  # animateur : ses inscrits, en lecture
-    qs = qs.prefetch_related(
+    return qs.order_by("nom", "prenom", "pk")
+
+
+def _avec_adhesions(qs):
+    return qs.prefetch_related(
         Prefetch(
             "adhesions",
-            queryset=Adhesion.objects.filter(annee=annee).prefetch_related("formules"),
+            queryset=Adhesion.objects.filter(annee=services.annee_courante()).prefetch_related("formules"),
             to_attr="adhesion_annee",
         )
     )
-    return qs.order_by("nom", "prenom")
+
+
+def normaliser(texte):
+    """Sans accents ni majuscules, espaces simples : « Hélène  Dupré » → « helene dupre »."""
+    decompose = unicodedata.normalize("NFD", texte or "")
+    return " ".join("".join(c for c in decompose if not unicodedata.combining(c)).lower().split())
+
+
+def texte_cherche(request):
+    """Texte cherché : en-tête X-Recherche (encodé comme une adresse) ou champ « q » d'un formulaire POST."""
+    if request.method == "POST":
+        texte = request.POST.get("q", "")
+    else:
+        texte = unquote(request.headers.get("X-Recherche", ""))
+    return " ".join(texte.split())[:100]
+
+
+def chercher(qs, texte):
+    """Identifiants des fiches de `qs` dont « nom prénom » ou « prénom nom » contient le texte (sans tenir compte des
+    accents), dans l'ordre de `qs`. Seuls les noms sont lus, et ils restent sur le serveur."""
+    cle = normaliser(texte)
+    return [pk for pk, nom, prenom in qs.values_list("pk", "nom", "prenom")
+            if cle in normaliser(f"{nom} {prenom} {prenom} {nom}")]
+
+
+def _fiches_montrees(request, qs, texte):
+    """Fiches à montrer : résultats de la recherche (50 au plus), ou une page de la liste."""
+    if len(texte) >= LONGUEUR_MIN:
+        ids = chercher(qs, texte)
+        personnes = list(_avec_adhesions(qs.filter(pk__in=ids[:RESULTATS_MAX])))
+        return {"personnes": personnes, "q": texte, "nb_resultats": len(ids), "trop": len(ids) > RESULTATS_MAX,
+                "page": None}
+    page = Paginator(_avec_adhesions(qs), PAR_PAGE).get_page(request.GET.get("page"))
+    return {"personnes": list(page.object_list), "q": texte, "page": page}
 
 
 def _contexte_liste(request, vue="actives", selection=None):
     return {
-        "personnes": _liste(request, vue),
         "vue": vue,
         "selection": selection,
         "annee": services.annee_courante(),
@@ -51,7 +98,14 @@ def _contexte_liste(request, vue="actives", selection=None):
         else 0,
         "peut_modifier": request.droits.peut_modifier_participants(),
         "ses_inscrits": request.droits.voit_seulement_ses_inscrits(),
+        "total": _liste(request, vue).count(),
+        "longueur_min": LONGUEUR_MIN,
     }
+
+
+def _vue(request, ses_inscrits):
+    demandee = request.POST.get("vue") if request.method == "POST" else request.GET.get("vue")
+    return "desactivees" if demandee == "desactivees" and not ses_inscrits else "actives"
 
 
 def liste(request):
@@ -61,9 +115,12 @@ def liste(request):
         if request.droits.peut_voir_absences():
             return redirect("participants:absences")
         raise PermissionDenied
-    vue = "desactivees" if request.GET.get("vue") == "desactivees" and not ses_inscrits else "actives"
+    vue = _vue(request, ses_inscrits)
     contexte = _contexte_liste(request, vue)
-    consultations.noter(request, consultations.Type.LISTE, nombre=contexte["personnes"].count())
+    contexte.update(_fiches_montrees(request, _liste(request, vue), texte_cherche(request)))
+    consultations.noter(request, consultations.Type.LISTE, nombre=len(contexte["personnes"]))
+    if "X-Recherche" in request.headers or request.POST.get("fragment") == "1":
+        return render(request, "participants/_liste_fiches.html", contexte)  # recherche.js : la liste seule
     return render(request, "participants/liste.html", contexte)
 
 
@@ -182,6 +239,7 @@ def fiche(request, uuid):
     participant = _participant(request, uuid)
     vue = "actives" if participant.actif else "desactivees"
     contexte = _contexte_liste(request, vue, selection=participant)
+    contexte["personnes"] = None  # la liste n'est pas renvoyée avec la fiche (MET-04) : recherche seulement
     contexte.update(contexte_fiche(request, participant))
     consultations.noter(request, consultations.Type.FICHE, participant)
     return render(request, "participants/liste.html", contexte)
@@ -403,26 +461,37 @@ def marquer_prevenu(request, uuid):
 # --- Préparer le renouvellement de fin d'année (RG-25) -----------------------------------------------------
 
 
-@exige(lambda d: d.peut_preparer_renouvellement())
-def preparer_renouvellement(request):
-    """Liste des fiches actives, une case à cocher par personne : « renouvelée pour l'année suivante »."""
-    request.section = "administration"
-    annee = services.annee_courante()
-    suivante = annee + 1
-    personnes = list(
-        # Fiches limitées (RGP-13) : en lecture seule, ni renouvelées ni retirées du renouvellement ici.
-        Participant.objects.filter(actif=True, anonymise_le__isnull=True, limitee_le__isnull=True)
-        .prefetch_related(
-            Prefetch("adhesions", queryset=Adhesion.objects.filter(annee__in=[annee, suivante])
-                     .prefetch_related("formules"), to_attr="adhesions_utiles")
-        )
-        .order_by("nom", "prenom")
-    )
+def _fiches_renouvellement():
+    # Fiches limitées (RGP-13) : en lecture seule, ni renouvelées ni retirées du renouvellement ici.
+    return Participant.objects.filter(actif=True, anonymise_le__isnull=True, limitee_le__isnull=True).order_by(
+        "nom", "prenom", "pk")
+
+
+def _avec_adhesions_utiles(qs, annee, suivante):
+    personnes = list(qs.prefetch_related(
+        Prefetch("adhesions", queryset=Adhesion.objects.filter(annee__in=[annee, suivante])
+                 .prefetch_related("formules"), to_attr="adhesions_utiles")
+    ))
     for p in personnes:
         p.adh_actuelle = next((a for a in p.adhesions_utiles if a.annee == annee), None)
         p.adh_suivante = next((a for a in p.adhesions_utiles if a.annee == suivante), None)
+    return personnes
+
+
+@exige(lambda d: d.peut_preparer_renouvellement())
+def preparer_renouvellement(request):
+    """Fiches actives, une case à cocher par personne : « renouvelée pour l'année suivante ». Liste paginée (50 par
+    page) ou résultats d'une recherche (MET-04) : l'enregistrement ne concerne que les fiches affichées (champ
+    « affiches »), jamais celles des autres pages."""
+    request.section = "administration"
+    annee = services.annee_courante()
+    suivante = annee + 1
+    base = _fiches_renouvellement()
     ouvert = services.renouvellement_ouvert()
-    if request.method == "POST" and ouvert:
+    if request.method == "POST" and ouvert and "chercher" not in request.POST:
+        affiches = [u for u in (saisie.identifiant(v) for v in request.POST.getlist("affiches")[:RESULTATS_MAX * 2])
+                    if u is not None]
+        personnes = _avec_adhesions_utiles(base.filter(uuid__in=affiches), annee, suivante)
         coches = set(request.POST.getlist("renouveler"))
         a_renouveler = [p for p in personnes if str(p.uuid) in coches and p.adh_suivante is None]
         a_annuler = [p for p in personnes if str(p.uuid) not in coches and p.adh_suivante is not None]
@@ -435,17 +504,32 @@ def preparer_renouvellement(request):
                 services.annuler_renouvellement(request.user, p, suivante)
             messages.success(request, f"{len(a_renouveler) - len(sans_formule)} fiche(s) renouvelée(s), "
                                       f"{len(a_annuler)} renouvellement(s) annulé(s).")
-            return redirect("participants:renouvellement")
+            return redirect(reverse("participants:renouvellement") + (
+                f"?page={request.POST['page']}" if request.POST.get("page", "").isdigit() else ""))
         return render(request, "participants/renouvellement_recap.html", {
             "a_renouveler": a_renouveler, "a_annuler": a_annuler, "sans_formule": sans_formule,
-            "coches": coches, "suivante": suivante,
+            "coches": coches, "suivante": suivante, "affiches": [str(p.uuid) for p in personnes],
+            "page_retour": request.POST.get("page", "") if request.POST.get("page", "").isdigit() else "",
         })
+    texte = texte_cherche(request) if "chercher" in request.POST else ""
+    if len(texte) >= LONGUEUR_MIN:
+        ids = chercher(base, texte)
+        personnes = _avec_adhesions_utiles(base.filter(pk__in=ids[:RESULTATS_MAX]), annee, suivante)
+        page, recherche = None, {"q": texte, "nb_resultats": len(ids), "trop": len(ids) > RESULTATS_MAX}
+    else:
+        page = Paginator(base, PAR_PAGE).get_page(request.GET.get("page"))
+        personnes = _avec_adhesions_utiles(base.filter(pk__in=[p.pk for p in page.object_list]), annee, suivante)
+        recherche = {"q": texte}
     consultations.noter(request, consultations.Type.RENOUVELLEMENT, nombre=len(personnes))
     return render(request, "participants/renouvellement.html", {
         "personnes": personnes,
+        "page": page,
+        **recherche,
+        "longueur_min": LONGUEUR_MIN,
         "annee": annee,
         "suivante": suivante,
         "ouvert": ouvert,
         "ouverture": services.date_ouverture_renouvellement(),
-        "nb_renouvelees": sum(1 for p in personnes if p.adh_suivante),
+        "total": base.count(),
+        "nb_renouvelees": base.filter(adhesions__annee=suivante).distinct().count(),
     })

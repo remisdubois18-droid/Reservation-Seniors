@@ -4,22 +4,26 @@
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
 <div class="page-head"><div><h1>Préparer le renouvellement {{ suivante }}</h1>
-  <div class="sub">{{ personnes|length }} fiches actives · {{ nb_renouvelees }} déjà {{ nb_renouvelees|pluriel:"renouvelée,renouvelées" }}. Cochez les personnes qui continuent en {{ suivante }}.</div></div></div>
+  <div class="sub">{{ total }} {{ total|pluriel:"fiche active,fiches actives" }} · {{ nb_renouvelees }} déjà {{ nb_renouvelees|pluriel:"renouvelée,renouvelées" }}. Cochez les personnes qui continuent en {{ suivante }}.</div></div></div>
 {% if not ouvert %}<div class="notice a mb20">{% ic 'clock' %}<div class="grow">Le renouvellement s’ouvre le {{ ouverture|date:"d/m/Y" }}. D’ici là, cette liste est en lecture seule.</div></div>{% endif %}
 <div class="notice p mb20">{% ic 'info' %}<div class="grow">La formule {{ suivante }} reprend celle de {{ annee }}. Pour la changer, ouvrez la fiche et touchez « Modifier le renouvellement ». Au 1er janvier, les fiches non renouvelées seront désactivées et leurs inscriptions futures annulées.</div></div>
+<form class="search mb12" method="post" role="search">{% csrf_token %}<input type="hidden" name="chercher" value="1"><label class="sr" for="recherche">Chercher un nom ou un prénom (au moins {{ longueur_min }} lettres), puis Entrée</label>{% ic 'search' %}<input class="input" id="recherche" name="q" type="search" value="{{ q }}" placeholder="Chercher un nom, puis Entrée…" autocomplete="off" maxlength="100"></form>
+{% if q|length >= longueur_min %}<p class="muted small mb8" role="status">{{ nb_resultats }} {{ nb_resultats|pluriel:"résultat,résultats" }}{% if trop %} : seuls les {{ personnes|length }} premiers sont affichés, précisez la recherche{% endif %}. <a href="{% url 'participants:renouvellement' %}">Toute la liste</a></p>{% endif %}
 <form method="post">{% csrf_token %}
-  <div class="search mb12"><label class="sr" for="recherche">Chercher un nom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-renouvellement" data-filtre-vide="#aucun"></div>
+  {% if page %}<input type="hidden" name="page" value="{{ page.number }}">{% endif %}
   <div class="rows" id="liste-renouvellement">
     {% for p in personnes %}
-    <label class="lrow" data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}">
+    <label class="lrow">
+      <input type="hidden" name="affiches" value="{{ p.uuid }}">
       <input class="case" type="checkbox" name="renouveler" value="{{ p.uuid }}"{% if p.adh_suivante %} checked{% endif %}{% if not ouvert %} disabled{% endif %}>
       <div class="grow"><div class="t1">{{ p.nom }} {{ p.prenom }}</div>
         <div class="t2">{{ annee }} : {% if p.adh_actuelle %}{% for f in p.adh_actuelle.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% empty %}aucune formule{% endfor %}{% else %}pas d’adhésion{% endif %}{% if p.adh_suivante %} → {{ suivante }} : {% for f in p.adh_suivante.formules.all %}{{ f.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</div></div>
       {% if p.adh_suivante %}<span class="pill pill-blue">{% ic 'check' %}Renouvelée</span>{% endif %}
     </label>
+    {% empty %}<p class="muted">Aucun résultat.</p>
     {% endfor %}
   </div>
-  <p class="muted mt12" id="aucun" hidden>Aucun résultat.</p>
-  {% if ouvert %}<div class="pt-bar"><div class="pt-bar-in"><span class="lead">Vérifiez, puis enregistrez.</span><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div></div>{% endif %}
+  {% if page and page.has_other_pages %}<nav class="row mt12" aria-label="Pages de la liste">{% if page.has_previous %}<a class="btn btn-quiet btn-sm" href="?page={{ page.previous_page_number }}">{% ic 'chevL' %}Précédente</a>{% endif %}<span class="spacer"></span><span class="muted small">Page {{ page.number }} sur {{ page.paginator.num_pages }} · enregistrez avant de changer de page</span><span class="spacer"></span>{% if page.has_next %}<a class="btn btn-quiet btn-sm" href="?page={{ page.next_page_number }}">Suivante{% ic 'chevR' %}</a>{% endif %}</nav>{% endif %}
+  {% if ouvert and personnes %}<div class="pt-bar"><div class="pt-bar-in"><span class="lead">Vérifiez cette page, puis enregistrez.</span><button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div></div>{% endif %}
 </form>
 {% endblock %}

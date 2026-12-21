@@ -447,8 +447,7 @@ def corps_a_envoyer(message):
 
 # Ordre d'envoi d'une passe (MET-03) : d'abord les e-mails d'information qui changent ce que la personne va faire
 # (séance annulée ou modifiée, place obtenue depuis la liste d’attente, lien de pointage, alerte des absents, e-mails
-# aux collègues), puis les autres
-# (confirmations…), enfin les rappels.
+# aux collègues), puis les autres (confirmations…), enfin les rappels.
 _INFORMATION = (Code.SEANCE_ANNULEE, Code.INSCRIT_DEPUIS_ATTENTE, Code.SEANCE_MODIFIEE, CODE_LIEN_POINTAGE,
                 CODE_ALERTE_ABSENTS, *emails_agents.GENRES)
 _RAPPELS = (Code.RAPPEL_SEANCE, "rappel_renouvellement")
