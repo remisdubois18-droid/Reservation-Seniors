@@ -6,7 +6,6 @@ import segno
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
-from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -24,6 +23,7 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
+from accounts.jetons import jeton_valable
 from accounts.mails import enregistrer_demande
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
@@ -189,7 +189,7 @@ def _agent_du_lien(uid, jeton):
     agent = None
     if _uuid_ok(uid):
         agent = Agent.objects.filter(uuid=uid, is_active=True, mode_connexion=ModeConnexion.LOCAL).first()
-    if agent is None or not default_token_generator.check_token(agent, jeton):
+    if agent is None or not jeton_valable(agent, jeton):
         return None
     return agent
 

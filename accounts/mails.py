@@ -16,12 +16,12 @@ l'ancienne adresse quand elle vient de changer).
 import datetime as dt
 
 from django.conf import settings
-from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from accounts.jetons import jeton_invitation, jeton_oubli
 from core import journal
 from core.journal import C
 from core.models import Agent, DemandeMotDePasse, EmailEnFile, ModeConnexion
@@ -34,8 +34,10 @@ LIENS_PAR_HEURE = 3
 DEMANDE_VALABLE = dt.timedelta(minutes=30)
 
 
-def lien_mot_de_passe(agent):
-    jeton = default_token_generator.make_token(agent)
+def lien_mot_de_passe(agent, oubli=False):
+    """Lien pour choisir son mot de passe : invitation, valable 3 jours (par défaut), ou « mot de passe oublié »,
+    valable 1 heure (`oubli`). accounts/jetons.py."""
+    jeton = (jeton_oubli if oubli else jeton_invitation).make_token(agent)
     return settings.SENIORS_SITE_URL + reverse("accounts:choisir_mot_de_passe", args=[str(agent.uuid), jeton])
 
 
@@ -56,7 +58,7 @@ def envoyer_lien_mot_de_passe(agent, invitation):
         sujet = "Nouveau mot de passe — Activités Seniors"
         corps = (
             f"Bonjour {agent.nom_complet},\n\n"
-            f"Pour choisir un nouveau mot de passe, ouvrez ce lien (valable 3 jours) :\n{lien}\n\n"
+            f"Pour choisir un nouveau mot de passe, ouvrez ce lien (valable 1 heure) :\n{lien}\n\n"
             "Si vous n'avez rien demandé, ignorez ce message : votre mot de passe actuel reste valable.\n"
         )
         code = emails_agents.MOT_DE_PASSE
