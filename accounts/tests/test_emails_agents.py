@@ -353,7 +353,7 @@ class FileReutilisable(TestCase):
         with self.assertRaises(ValueError):
             emails_agents.mettre_en_file(agent, emails_agents.MOT_DE_PASSE, "Sujet", "Sans repère")
         with self.assertRaises(ValueError):
-            emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, "Sujet", emails_agents.LIEN)
+            emails_agents.mettre_en_file(agent, emails_agents.DEMANDE_DONNEES, "Sujet", emails_agents.LIEN)
 
     def test_retour_a_une_version_d_avant(self):
         from core.services import emails_agents
@@ -374,4 +374,6 @@ class FileReutilisable(TestCase):
         envoyer_la_file()
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("le mot de passe de l'annuaire", mail.outbox[0].body)
-        self.assertNotIn("/connexion/mot-de-passe/", mail.outbox[0].body)
+        # Pas de lien pour choisir un mot de passe ; seulement le lien d'activation de la double authentification.
+        self.assertNotRegex(mail.outbox[0].body, r"/connexion/mot-de-passe/[0-9a-f-]{36}/")
+        self.assertIn("/connexion/mot-de-passe/activer/", mail.outbox[0].body)

@@ -9,6 +9,6 @@
     {% if local %}<a class="btn btn-secondary" href="{% url 'accounts:changer_mot_de_passe' %}">{% ic 'edit' %}Changer mon mot de passe</a>{% endif %}</div>
   {% if double_exigee %}<div class="param"><div class="grow"><b>Codes de secours</b><span class="d">Il vous en reste {{ restants }}.</span></div>
     <a class="btn btn-secondary" href="{% url 'accounts:nouveaux_codes' %}">{% ic 'refresh' %}Créer de nouveaux codes</a></div>
-  {% else %}<div class="param"><div class="grow"><b>Double authentification</b><span class="d">Pas demandée pour votre profil : votre mot de passe suffit pour vous connecter. Gardez-le pour vous.</span></div></div>{% endif %}
+  {% else %}<div class="param"><div class="grow"><b>Double authentification</b><span class="d">Pas demandée pour votre profil : votre mot de passe suffit pour vous connecter depuis le réseau de la collectivité ou une tablette reconnue ; ailleurs, le code est demandé. Gardez votre mot de passe pour vous.</span></div></div>{% endif %}
 </div>
 {% endblock %}

@@ -7,15 +7,26 @@ from django.test import Client, TestCase, override_settings
 
 from accounts import oidc
 from accounts.tests.test_annuaire_microsoft import OID, OIDC, fournisseur, jeton
-from core.models import Agent, DroitSecteur, Ensemble, Evenement, ModeConnexion, ModeleDroits, Niveau
+from core.models import (
+    Agent,
+    DroitSecteur,
+    Ensemble,
+    Evenement,
+    ModeConnexion,
+    ModeleDroits,
+    Niveau,
+    Parametres,
+)
 from core.permissions import acces_pointage_seul, double_authentification_exigee
 from core.tests.fabriques import connecter, creer_agent
 
 MDP = "Mot-de-passe-Solide-1"
 
 
-def sans_double_authentification(code="animateur"):
+def sans_double_authentification(code="animateur", reseau="127.0.0.0/8"):
+    """Profil sans code ; par défaut, l'adresse du client de test (127.0.0.1) est dans le réseau de la collectivité."""
     ModeleDroits.objects.filter(code=code).update(double_authentification=False)
+    Parametres.objects.update_or_create(pk=1, defaults={"reseau_collectivite": reseau})
 
 
 class Regle(TestCase):

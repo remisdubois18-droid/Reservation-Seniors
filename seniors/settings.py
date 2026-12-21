@@ -93,6 +93,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.SecurityHeadersMiddleware",
+    # Cookie « appareil reconnu » posé après une connexion complète (accounts/appareils.py).
+    "accounts.appareils.AppareilReconnuMiddleware",
     "core.middleware.IdleTimeoutMiddleware",
     "core.middleware.LoginRequiredMiddleware",
     # Aperçu « Voir comme » (lecture seule) : après la vérification de connexion, sans effet hors aperçu.
@@ -161,7 +163,12 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     {"NAME": "accounts.validators.CharacterClassesValidator"},
+    # Mots de passe courants en français, mots du contexte, répétitions, mots de passe compromis connus (AUT-03).
+    {"NAME": "accounts.validators.MotDePasseCourantValidator"},
 ]
+# Fichier d'empreintes SHA-1 de mots de passe compromis (une par ligne) : celui livré avec l'application par défaut ;
+# la DSI peut en indiquer un plus complet, posé sur le serveur (aucun appel extérieur).
+SENIORS_EMPREINTES_COMPROMISES = env("SENIORS_EMPREINTES_COMPROMISES", "")
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"

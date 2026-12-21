@@ -11,13 +11,18 @@ ou sur l'ordinateur. Vous le retrouvez dans l'application : menu **Aide**.
 3. Ouvrez l'application d'authentification de votre téléphone et tapez le **code à 6 chiffres** affiché pour
    « Activités Seniors ».
 
-**La première fois** : l'application vous montre un code carré (QR). Installez une application d'authentification sur
-votre téléphone (Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, puis tapez le code à 6 chiffres. Notez
-ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone.
+**La première fois** : ouvrez d'abord le lien reçu par e-mail (« Votre accès à Activités Seniors » ou « Activez la
+double authentification »), **dans le navigateur où vous allez vous connecter**, dans les 3 jours. Puis connectez-vous :
+l'application vous montre un code carré (QR). Installez une application d'authentification sur votre téléphone
+(Microsoft Authenticator, FreeOTP ou Aegis), scannez le code, puis tapez le code à 6 chiffres. Notez ensuite vos
+**10 codes de secours** sur papier et rangez-les : ils servent si vous perdez votre téléphone. Vous recevez un e-mail
+qui confirme l'activation : si vous n'êtes pas à l'origine de cet e-mail, prévenez tout de suite l'administration.
+Lien expiré (plus de 3 jours) : demandez à l'administration de vous le renvoyer.
 
 **Compte limité au pointage** : si l'administration l'a réglé pour votre profil, le mot de passe suffit (pas de code
-ni de téléphone) ; « Mon compte » l'indique. Si vos droits s'élargissent ensuite, l'application vous déconnecte et vous
-demandera le code à la connexion suivante.
+ni de téléphone), mais seulement depuis le réseau de la collectivité ou une tablette reconnue (où un collègue s'est
+déjà connecté avec son code) ; ailleurs, le code est demandé. « Mon compte » l'indique. Si vos droits s'élargissent
+ensuite, l'application vous déconnecte et vous demandera le code à la connexion suivante.
 
 **Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
@@ -159,7 +164,13 @@ Une fiche d'une page, à lui remettre, l'explique : [fiche de l'intervenant ext�
 
 - **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
   authentification.
-- **« Trop d'essais »** : attendez quelques minutes.
+- **« Trop d'essais »** : attendez quelques minutes, ou demandez à l'administrateur de « Débloquer » votre compte. Sur
+  votre appareil habituel (celui où vous vous êtes déjà connecté avec votre code), les essais faux de quelqu'un
+  d'autre ne vous bloquent pas.
+- **« Beaucoup d'essais de connexion en ce moment »** : l'application ralentit les essais d'un appareil qu'elle ne
+  connaît pas pendant une attaque ; patientez quelques secondes et réessayez.
+- **Mot de passe refusé car trop simple** : choisissez une phrase de plusieurs mots à vous ; les mots de passe
+  courants, les mots comme Seniors, Montluçon, mairie ou l'année, et les répétitions sont refusés.
 - **Mot de passe oublié** : lien « Mot de passe oublié ? » sur la page de connexion. L'e-mail arrive dans les
   minutes qui suivent (regardez aussi les courriers indésirables) ; une nouvelle demande n'est possible qu'un
   quart d'heure plus tard.

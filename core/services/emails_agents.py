@@ -31,6 +31,8 @@ BIENVENUE = "agent_bienvenue"
 DEMANDE_DONNEES = "agent_demande_donnees"
 # Audit du 21 décembre 2026 (DRO-02) : avis de sécurité, sans lien, à l'adresse du compte (l'ancienne si elle change).
 AVIS_COMPTE = "agent_avis_compte"
+ACTIVATION = "agent_activation"
+ALERTE_SECURITE = "alerte_securite"
 
 
 def _local_actif(agent):
@@ -47,6 +49,18 @@ def _lien_mot_de_passe(agent):
     return lien_mot_de_passe(agent)
 
 
+def _lien_activation(agent):
+    from accounts import activation
+
+    return activation.lien(agent)
+
+
+def _activation_utile(agent):
+    from accounts import activation
+
+    return agent.is_active and not agent.a_double_authentification and activation.ouverte(agent)
+
+
 @dataclass(frozen=True)
 class Genre:
     libelle: str
@@ -56,15 +70,24 @@ class Genre:
     lien: object = None
     # L'adresse du compte doit-elle être restée celle de la file ? (Non pour l'avis envoyé à l'ancienne adresse.)
     meme_adresse: bool = True
+    # E-mail qui peut partir vers une adresse sans compte (adresse des alertes de sécurité).
+    vers_adresse: bool = False
+    # Lien facultatif (accès par l'annuaire ou Microsoft : lien d'activation seulement si elle reste à faire).
+    lien_facultatif: bool = False
 
 
 GENRES = {
     MOT_DE_PASSE: Genre("Nouveau mot de passe (collègue)", _local_actif, _lien_mot_de_passe),
     INVITATION: Genre("Invitation (collègue)", _local_actif, _lien_mot_de_passe),
-    BIENVENUE: Genre("Accès par l’annuaire ou Microsoft (collègue)", _externe_actif),
+    BIENVENUE: Genre("Accès par l’annuaire ou Microsoft (collègue)", _externe_actif, _lien_activation,
+                     lien_facultatif=True),
     DEMANDE_DONNEES: Genre("Demande sur les données personnelles (collègue habilité)",
                            lambda agent: agent.is_active and agent.donnees_personnelles),
     AVIS_COMPTE: Genre("Avis de sécurité sur un compte (collègue)", lambda agent: True, meme_adresse=False),
+    ACTIVATION: Genre("Lien d’activation de la double authentification (collègue)", _activation_utile,
+                      _lien_activation),
+    ALERTE_SECURITE: Genre("Alerte de sécurité : essais de connexion en série", lambda agent: agent.is_active,
+                           vers_adresse=True),
 }
 LIBELLES = {code: genre.libelle for code, genre in GENRES.items()}
 
@@ -78,7 +101,7 @@ def codes_visibles(droits):
     règle les comptes ; avis des demandes sur les données pour qui a « Données personnelles »."""
     codes = set()
     if droits.peut_gerer_comptes():
-        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, AVIS_COMPTE}
+        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, AVIS_COMPTE, ACTIVATION, ALERTE_SECURITE}
     if droits.peut_gerer_donnees_personnelles():
         codes.add(DEMANDE_DONNEES)
     return codes
@@ -93,7 +116,9 @@ def mettre_en_file(agent, code, sujet, corps, destinataire=None):
     LIEN (une fois) : le lien y sera mis au moment de l'envoi. `destinataire` : une autre adresse que celle du compte
     (l'ancienne adresse, pour l'avis de sécurité), seulement pour un e-mail sans lien."""
     genre = GENRES[code]
-    if (genre.lien is not None) != (corps.count(LIEN) == 1):
+    avec_lien = corps.count(LIEN) == 1
+    if corps.count(LIEN) > 1 or (genre.lien is None and avec_lien) or (
+            genre.lien is not None and not avec_lien and not genre.lien_facultatif):
         raise ValueError("Le repère du lien doit figurer une fois, et seulement dans un e-mail avec lien.")
     return EmailEnFile.objects.create(
         code=code, agent=agent, destinataire=destinataire if destinataire and genre.lien is None else agent.email,
@@ -102,18 +127,34 @@ def mettre_en_file(agent, code, sujet, corps, destinataire=None):
     )
 
 
+def mettre_en_file_adresse(adresse, code, sujet, corps):
+    """Met en file un e-mail sans lien vers une adresse qui n'est pas celle d'un compte (alerte de sécurité vers
+    l'adresse réglée par l'administrateur)."""
+    genre = GENRES[code]
+    if not genre.vers_adresse or LIEN in corps:
+        raise ValueError("Cet e-mail ne peut partir que vers un compte.")
+    return EmailEnFile.objects.create(
+        code=code, destinataire=adresse, sujet=" ".join(sujet.split())[:250], corps=corps,
+        prochaine_tentative=timeutils.now(),
+    )
+
+
 def encore_utile(message):
     """Le compte existe, a toujours la même adresse et doit toujours recevoir cet e-mail."""
     agent = message.agent
     genre = GENRES[message.code]
+    if agent is None and genre.vers_adresse:
+        return True
     if agent is None or (genre.meme_adresse and agent.email.lower() != message.destinataire.lower()):
         return False
+    if genre.lien_facultatif and LIEN in message.corps and not _activation_utile(agent):
+        return False  # lien d'activation devenu inutile (activée, ou plus de 72 heures)
     return bool(genre.encore_utile(agent))
 
 
 def corps_a_envoyer(message):
     """Texte envoyé : celui de la file, avec le lien fabriqué à l'instant s'il en a un (jamais enregistré)."""
     genre = GENRES.get(message.code)
-    if genre is None or genre.lien is None:
+    if genre is None or genre.lien is None or LIEN not in message.corps:
         return message.corps
     return message.corps.replace(LIEN, genre.lien(message.agent), 1)

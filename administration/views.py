@@ -16,7 +16,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from accounts.services import reinitialiser_double_authentification
+from accounts import activation
+from accounts.services import debloquer, est_suspendu, reinitialiser_double_authentification
 from administration.forms import (
     AnnulationParLienForm,
     DroitsForm,
@@ -58,7 +59,17 @@ from core.permissions import (
     reglages_differents,
     resume_reglages,
 )
-from core.services import annee, comptes, conservation, demandes_donnees, emails_automatiques, lien_personnel, rgpd
+from core.security import plages_collectivite
+from core.services import (
+    annee,
+    comptes,
+    conservation,
+    demandes_donnees,
+    emails_automatiques,
+    lien_personnel,
+    rgpd,
+    sessions,
+)
 from core.services import emails as services_emails
 
 
@@ -240,6 +251,9 @@ def compte(request, uuid):
         "double_exigee": double_authentification_exigee(agent),
         "voir_comme_refus": _refus_voir_comme(request.user, agent),
         "refus_gestion": refus_gestion(request.user, agent),
+        "sessions_ouvertes": sessions.sessions_ouvertes(agent),
+        "suspendu": est_suspendu(agent),
+        "activation_limite": activation.limite(agent) if activation.ouverte(agent) else None,
     })
 
 
@@ -308,11 +322,17 @@ def compte_identite(request, uuid):
 ACTIONS_COMPTE = {
     "renvoyer": ("Renvoyer le lien d’accès ?", "Un e-mail part vers l’adresse du compte.", "Oui, renvoyer", "mail"),
     "reinitialiser": ("Réinitialiser la double authentification ?",
-                      "À la prochaine connexion, la personne devra réinstaller l’application sur son téléphone. "
-                      "À faire si elle a perdu son téléphone et ses codes de secours.", "Oui, réinitialiser",
-                      "refresh"),
-    "desactiver": ("Désactiver ce compte ?", "La personne ne pourra plus se connecter. Rien n’est effacé.",
-                   "Oui, désactiver", "lock"),
+                      "Ses sessions ouvertes sont fermées. Elle reçoit un e-mail d’avertissement et un lien, valable "
+                      "3 jours, pour réinstaller l’application sur son téléphone. À faire si elle a perdu son "
+                      "téléphone et ses codes de secours.", "Oui, réinitialiser", "refresh"),
+    "desactiver": ("Désactiver ce compte ?", "La personne ne pourra plus se connecter et ses sessions ouvertes sont "
+                   "fermées. Rien n’est effacé.", "Oui, désactiver", "lock"),
+    "fermer-sessions": ("Fermer toutes ses sessions ?",
+                        "Elle est déconnectée sur tous ses appareils (tablettes, ordinateurs, téléphones) et devra se "
+                        "connecter de nouveau. Ses appareils ne sont plus reconnus.", "Oui, fermer les sessions",
+                        "logout"),
+    "debloquer": ("Débloquer ce compte ?", "Les essais de connexion faux sont remis à zéro : la personne peut se "
+                  "connecter tout de suite.", "Oui, débloquer", "check"),
     "reactiver": ("Réactiver ce compte ?", "La personne pourra de nouveau se connecter.", "Oui, réactiver", "check"),
 }
 
@@ -337,7 +357,14 @@ def compte_action(request, uuid, action):
                     messages.success(request, "E-mail mis en file : il part dans la minute.")
             elif action == "reinitialiser":
                 reinitialiser_double_authentification(agent, par=request)
-                messages.success(request, "Double authentification réinitialisée.")
+                messages.success(request, "Double authentification réinitialisée, sessions fermées. La personne "
+                                          "reçoit dans la minute le lien pour l’activer de nouveau (3 jours).")
+            elif action == "fermer-sessions":
+                nombre = sessions.fermer_toutes_les_sessions(agent, request, "« Fermer toutes les sessions »")
+                messages.success(request, f"Sessions fermées ({nombre} ouverte{'s' if nombre > 1 else ''}).")
+            elif action == "debloquer":
+                debloquer(agent, par=request)
+                messages.success(request, "Compte débloqué.")
             else:
                 comptes.activer(request.user, agent, action == "reactiver")
                 messages.success(request, "Compte réactivé." if action == "reactiver" else "Compte désactivé.")
@@ -346,7 +373,8 @@ def compte_action(request, uuid, action):
         return redirect(retour)
     return render(request, "core/confirmer.html", {
         "question": question, "texte": f"{agent.nom_complet} — {texte}", "bouton": bouton, "icone": icone,
-        "retour": retour, "classe_bouton": "btn-red" if action == "desactiver" else "btn-green",
+        "retour": retour,
+        "classe_bouton": "btn-red" if action in ("desactiver", "fermer-sessions") else "btn-green",
     })
 
 
@@ -396,6 +424,7 @@ def modele(request, code):
         "modele": instance, "form": form, "identite": identite,
         "supprimable": comptes.peut_supprimer_modele(instance),
         "nb_comptes": Agent.objects.filter(profil=instance).count(),
+        "plages_collectivite": plages_collectivite(),
     })
 
 
@@ -428,7 +457,7 @@ def modele_creer(request):
         return redirect("administration:modeles")
     return render(request, "administration/modele.html", {
         "modele": None, "form": form, "identite": identite, "depuis": depuis,
-        "modeles": ModeleDroits.objects.all(),
+        "modeles": ModeleDroits.objects.all(), "plages_collectivite": plages_collectivite(),
     })
 
 
@@ -525,7 +554,8 @@ def parametres(request):
         "expire": bool(instance.securite_expiration and instance.securite_expiration < timeutils.today()),
     }
     return render(request, "administration/parametres.html",
-                  {"form": form, "bilan": conservation.bilan(), "securite": securite})
+                  {"form": form, "bilan": conservation.bilan(), "securite": securite,
+                   "est_administrateur": est_administrateur(request.user)})
 
 
 @exige(lambda d: d.peut_gerer_donnees_personnelles())

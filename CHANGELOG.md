@@ -2,6 +2,54 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.14.0] — 2026-12-21
+
+**Sécurité des connexions** (audit du 21 décembre 2026, constats AUT-01, AUT-02, AUT-03, AUT-04, DRO-04, DRO-10 et
+INT-01). Qui connaissait le mot de passe d'un compte pas encore activé y installait son propre téléphone ; n'importe
+qui pouvait bloquer un agent en tapant de faux mots de passe ; des essais de mots de passe en série passaient sous
+toutes les limites ; les sessions survivaient à une désactivation suivie d'une réactivation. **Une migration de la
+base** (`core 0039` : colonnes et tables ajoutées, avec leur valeur en base) ; l'ancienne version fonctionne avec.
+**Après la mise à jour, chacun se reconnecte une fois.**
+
+- **Double authentification activée par un lien reçu par e-mail** (AUT-01) : le téléphone ne s'installe qu'après
+  avoir ouvert, dans le même navigateur, le lien d'activation (ou, compte local, le lien pour choisir son mot de
+  passe), dans les 72 heures qui suivent la création du compte, le renvoi du lien d'accès ou la réinitialisation ;
+  ensuite, l'administration renvoie le lien (« Renvoyer » sur la fiche, qui dit jusqu'à quand le lien est valable).
+  Lien à usage unique, jamais enregistré (fabriqué au moment de l'envoi, par la file d'envoi), hors des journaux.
+  Comptes de l'annuaire et Microsoft : le lien est joint à l'e-mail d'accès. Avis de sécurité à l'agent à chaque
+  activation (avec l'adresse IP) et à chaque réinitialisation ; activation notée au journal avec l'adresse IP.
+  `createadmin`, `lienmotdepasse`, `resetmfa` et `seed_demo` ouvrent l'activation (et affichent le lien). Comptes
+  créés depuis moins de 72 heures : l'activation reste ouverte ; les autres comptes pas encore activés ont besoin d'un
+  nouveau lien.
+- **Appareil reconnu** (AUT-02) : après une connexion complète (mot de passe et code), un cookie signé reconnaît
+  l'appareil pour 90 jours. Sur cet appareil, ni la suspension du compte, ni la limite par adresse, ni le frein
+  global ne s'appliquent ; l'appareil a son propre plafond (10 essais par quart d'heure, 30 par jour). Un compte
+  limité au pointage a la même protection sur une tablette reconnue. Un compte de l'annuaire reste suspendu après
+  3 échecs (protection de son compte Windows). Bouton **« Débloquer »** sur la fiche du collègue.
+- **Mots de passe faciles à deviner refusés** (AUT-03) : liste française de mots de passe courants, mots du contexte
+  (Seniors, Montluçon, mairie, l'année, azerty, motdepasse…), même déguisés (chiffres ou signes ajoutés, 0 pour o…),
+  répétitions et suites, et 10 702 mots de passe compromis connus (empreintes SHA-1 livrées, tirées de SecLists,
+  licence MIT ; la DSI peut en poser un fichier plus complet : `SENIORS_EMPREINTES_COMPROMISES`). Aucun appel
+  extérieur.
+- **Connexion sans code limitée** (AUT-04) : un profil limité au pointage dont la double authentification est
+  facultative ne s'en passe plus que depuis le réseau de la collectivité ou une tablette reconnue ; ailleurs, le code
+  est demandé. Avertissement rouge sur l'écran du profil.
+- **Sessions fermées** (DRO-04, DRO-10) : numéro de version des sessions sur chaque compte, vérifié à chaque page.
+  Toutes les sessions d'un compte (local, annuaire ou Microsoft) sont fermées à la désactivation, à la
+  réinitialisation de la double authentification ou du mot de passe par lien, au changement d'adresse ou de mode de
+  connexion et à la perte d'un droit. La fiche du collègue liste ses sessions ouvertes (date, dernière activité,
+  adresse IP, appareil) avec **« Fermer toutes les sessions »**. Procédure « Tablette perdue » dans le guide de
+  l'administrateur. Fonction unique à réutiliser : `core/services/sessions.py`, `fermer_toutes_les_sessions`.
+- **Frein aux essais en série** (INT-01) : les échecs de connexion de tout le site sont comptés sur une heure ; au-delà
+  de 30, chaque réseau (/24, /48 en IPv6) n'a plus droit qu'à un essai de mot de passe toutes les 3 à 30 secondes
+  depuis un appareil non reconnu. Jamais freinés : les appareils reconnus et le réseau de la collectivité. Alerte au
+  journal et par e-mail (au plus une par heure) à l'adresse réglée par l'administrateur, sinon à tous les
+  administrateurs. Mesuré sur une copie locale : 60 essais sur 30 comptes, aucun refusé avant ; ralentis et
+  l'administrateur prévenu après. Échecs comptés par réseau /64 en IPv6 ; un essai sur un compte suspendu compte.
+- **« Régler les paramètres » → « Sécurité des connexions »** (administrateur seul) : adresse des alertes de sécurité,
+  plages d'adresses du réseau de la collectivité (contrôlées : ni trop larges, ni locales, ni celle du frontal).
+- Guides de l'agent et de l'administrateur, mesures de sécurité, configuration, licences (SecLists), socle commun avec
+  Rendevo ; procédures et procédure d'exploitation (Word) : version 1.14.0.
 ## [1.13.1] — 2026-12-21
 
 **Contrôle des saisies, serveur durci** (audit du 21 décembre 2026, constats INJ-01, INJ-02, INJ-03, SRV-04, SRV-05,

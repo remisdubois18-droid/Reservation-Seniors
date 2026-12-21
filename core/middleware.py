@@ -13,6 +13,7 @@ from core import timeutils, voir_comme
 from core.models import Parametres
 from core.permissions import Droits, double_authentification_exigee
 from core.security import client_ip
+from core.services import sessions
 
 # Pages accessibles sans être connecté (tout le reste exige un agent actif passé par la double authentification).
 # La racine « / » est aussi publique : c'est la page de connexion (accounts.views.connexion).
@@ -57,8 +58,11 @@ def est_publique(path):
 
 
 def est_connecte(request):
+    """Agent actif, passé par la double authentification (ou dispensé), dans une session ouverte avec le numéro de
+    version actuel de son compte (core/services/sessions.py : « Fermer toutes les sessions », désactivation…)."""
     user = request.user
-    return bool(user.is_authenticated and user.is_active and request.session.get(SESSION_MFA) is True)
+    return bool(user.is_authenticated and user.is_active and request.session.get(SESSION_MFA) is True
+                and sessions.session_a_jour(request, user))
 
 
 def requete_automatique(request):
@@ -83,6 +87,7 @@ class IdleTimeoutMiddleware:
             if maintenant - derniere > limite or maintenant - connexion > settings.SESSION_COOKIE_AGE:
                 # Aperçu « Voir comme » en cours : sa fin est notée au journal.
                 voir_comme.terminer(request, "deconnexion")
+                sessions.retirer(request)
                 logout(request)
                 request.session[SESSION_EXPIREE] = True
                 if est_publique(request.path_info):
@@ -94,6 +99,7 @@ class IdleTimeoutMiddleware:
                 return redirect(f"{settings_login_url()}?suite={quote(request.path, safe='/')}")
             if maintenant - derniere >= ECRITURE_ACTIVITE_SECONDES and not requete_automatique(request):
                 session[SESSION_ACTIVITE] = maintenant
+                sessions.noter_activite(request)
         return self.get_response(request)
 
 
@@ -114,6 +120,7 @@ class LoginRequiredMiddleware:
         if not est_connecte(request):
             if request.user.is_authenticated:
                 voir_comme.terminer(request, "deconnexion")
+                sessions.retirer(request)
                 logout(request)
             if request.headers.get("Accept", "").startswith("application/json"):
                 return JsonResponse({"erreur": "non_connecte"}, status=401)
@@ -123,6 +130,7 @@ class LoginRequiredMiddleware:
         if request.session.get(SESSION_SANS_CODE) and double_authentification_exigee(request.user):
             # Droits élargis (ou profil changé) depuis une connexion sans code : nouvelle connexion, avec le code.
             voir_comme.terminer(request, "deconnexion")
+            sessions.retirer(request)
             logout(request)
             request.session[SESSION_CODE_DEMANDE] = True
             if request.headers.get("Accept", "").startswith("application/json"):

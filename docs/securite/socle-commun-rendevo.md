@@ -36,6 +36,16 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 **Double authentification** : `accounts/totp.py` est identique dans les deux solutions ; rien à reprendre.
 
+**Activation et appareil reconnu** (chantier 2, `accounts/activation.py`, `accounts/appareils.py`, tests
+`accounts/tests/test_securite_connexions.py`)
+
+- Téléphone enregistré seulement au bout d'un lien reçu par e-mail, ouvert dans le même navigateur, pendant les
+  72 heures où l'activation est ouverte, pour tous les modes de connexion (compte local, annuaire, Microsoft). Pour un
+  compte Microsoft, la connexion qui suit le lien passe par Microsoft (`prompt=login`, `max_age`, `auth_time` : voir
+  plus haut).
+- Cookie « appareil reconnu » (`accounts/devices.py` de Rendevo) : l'appareil habituel échappe au verrouillage du
+  compte, avec son propre plafond d'essais.
+
 **Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
 `core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :
 
@@ -50,12 +60,10 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 ## Reste à reprendre
 
-### Avec le chantier 2 (double authentification locale, mots de passe, essais en série)
+### Connexion par l’annuaire et Microsoft (le message de refus unique relève du chantier 13)
 
 | Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
 | --- | --- |
-| Enregistrement du téléphone d'un compte Microsoft seulement par le lien reçu par e-mail, après une authentification Microsoft faite pendant cette tentative (`auth_time`) | Aujourd'hui, un compte Microsoft sans double authentification l'active juste après la connexion Microsoft : une session Microsoft volée suffit pour enregistrer le téléphone du voleur. |
-| Même règle pour un compte d'annuaire (lien reçu par e-mail avant le premier enregistrement) | Un mot de passe Windows hameçonné suffit pour enregistrer le téléphone du voleur avant l'agent. |
 | Limite par adresse IP sur le départ et le retour Microsoft | Rejeux en série du retour Microsoft. |
 | Échecs d'annuaire comptés avant l'envoi du mot de passe, un seul essai à la fois par compte, issue inconnue comptée comme un échec | Plus de 3 mauvais mots de passe peuvent atteindre l'annuaire et verrouiller le compte Windows de l'agent. |
 | Pas de nouvel envoi du mot de passe au serveur de secours après une coupure pendant la vérification | Un essai compte double dans l'annuaire. |

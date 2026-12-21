@@ -20,7 +20,8 @@ createdb -h localhost -U postgres seniors
 ```
 
 Les comptes de démonstration demandent d'activer la double authentification à la première connexion (application
-d'authentification sur un téléphone, ou outil `oathtool --totp -b <clé>`).
+d'authentification sur un téléphone, ou outil `oathtool --totp -b <clé>`). Comme pour un vrai compte, il faut d'abord
+ouvrir, dans le même navigateur, le lien d'activation que `seed_demo` affiche pour chaque compte (valable 3 jours).
 
 ## Contrôles avant chaque validation
 

@@ -116,7 +116,8 @@ class ProfilForm(forms.Form):
         label="Double authentification obligatoire à la connexion", required=False, initial=True,
         help_text="Décochable seulement pour un profil limité au pointage : ni fiches, ni téléphone ni e-mail des "
                   "participants, ni modification des séances, ni statistiques, ni administration. La personne ne "
-                  "voit alors que le nom et le prénom des inscrits, et se connecte avec son seul mot de passe.",
+                  "voit alors que le nom et le prénom des inscrits, et se connecte avec son seul mot de passe, "
+                  "seulement depuis le réseau de la collectivité ou une tablette reconnue.",
     )
 
     def __init__(self, *args, instance=None, **kwargs):
@@ -634,3 +635,32 @@ class JournalFiltreForm(forms.Form):
 
     def clean_fin(self):
         return self._jour_borne("fin")
+
+class SecuriteConnexionsForm(forms.ModelForm):
+    """Sécurité des connexions : réglée par l'administrateur seul (administration/views_securite.py)."""
+
+    class Meta:
+        model = Parametres
+        fields = ["alerte_securite_email", "reseau_collectivite"]
+        widgets = {"reseau_collectivite": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"})}
+        help_texts = {
+            "alerte_securite_email": (
+                "Reçoit l’alerte quand beaucoup d’essais de connexion échouent (essais de mots de passe en série). "
+                "Vide : tous les administrateurs la reçoivent."
+            ),
+            "reseau_collectivite": (
+                "Une plage par ligne, par exemple 192.0.2.0/24 (adresses vues par l’application, à demander à la "
+                "DSI). Un profil dont la double authentification est facultative ne se connecte sans code que depuis "
+                "ces adresses ou depuis une tablette reconnue. Vide : seule la tablette reconnue le permet."
+            ),
+        }
+
+    def clean_reseau_collectivite(self):
+        from core.security import lire_plages
+
+        texte = self.cleaned_data["reseau_collectivite"].replace("\r\n", "\n").strip()
+        try:
+            plages = lire_plages(texte)
+        except ValueError as erreur:
+            raise forms.ValidationError(str(erreur)) from None
+        return "\n".join(str(p) for p in plages)

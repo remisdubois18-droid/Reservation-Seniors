@@ -8,6 +8,9 @@ urlpatterns = [
     path("connexion/", views.connexion, name="login"),
     path("connexion/code/", views.code, name="code"),
     path("connexion/activation/", views.activation, name="activation"),
+    # Lien d'activation : sous le préfixe des liens personnels (hors des journaux nginx, masqué dans ceux de
+    # l'application : core/logs.py, deploy/nginx/).
+    path("connexion/mot-de-passe/activer/<str:uid>/<str:jeton>/", views.activer, name="activer"),
     path("connexion/deconnexion/", views.deconnexion, name="logout"),
     path("connexion/mot-de-passe-oublie/", views.mot_de_passe_oublie, name="mot_de_passe_oublie"),
     path("connexion/mot-de-passe/<str:uid>/<str:jeton>/", views.choisir_mot_de_passe, name="choisir_mot_de_passe"),

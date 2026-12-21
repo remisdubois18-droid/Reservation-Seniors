@@ -22,7 +22,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from core import journal
+from core import journal, timeutils
 from core.journal import C
 from core.models import Agent, DemandeMotDePasse, EmailEnFile, ModeConnexion
 from core.services import emails_agents
@@ -48,8 +48,9 @@ def envoyer_lien_mot_de_passe(agent, invitation):
             f"Bonjour {agent.nom_complet},\n\n"
             "Un compte vient d'être créé pour vous dans l'application Activités Seniors.\n"
             f"Pour choisir votre mot de passe, ouvrez ce lien (valable 3 jours) :\n{lien}\n\n"
-            "À la première connexion, l'application vous demandera d'installer une application "
-            "d'authentification sur votre téléphone (double authentification).\n"
+            "Juste après, connectez-vous dans le même navigateur : l'application vous demandera d'installer une "
+            "application d'authentification sur votre téléphone (double authentification). Faites-le dans les 3 "
+            "jours ; ensuite, il faudra demander un nouveau lien à l'administration.\n"
         )
         code = emails_agents.INVITATION
     else:
@@ -74,7 +75,27 @@ def envoyer_bienvenue_externe(agent):
         f"Un compte vient d'être créé pour vous dans l'application Activités Seniors : {settings.SENIORS_SITE_URL}\n"
         f"Vous vous connecterez avec {mode}.\n"
     )
+    if not agent.a_double_authentification:
+        corps += (
+            "\nPour votre première connexion, ouvrez ce lien (valable 3 jours, une seule fois), puis connectez-vous "
+            "dans le même navigateur : l'application vous demandera d'installer une application d'authentification "
+            f"sur votre téléphone (double authentification).\n{emails_agents.LIEN}\n"
+        )
     return emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, sujet, corps)
+
+
+def envoyer_lien_activation(agent, reinitialisation=False):
+    """Met en file le lien d'activation de la double authentification (accounts/activation.py)."""
+    sujet = "Activez la double authentification — Activités Seniors"
+    debut = ("La double authentification de votre compte a été réinitialisée par l'administration.\n"
+             if reinitialisation else "")
+    corps = (
+        f"Bonjour {agent.nom_complet},\n\n{debut}"
+        "Pour installer l'application d'authentification sur votre téléphone, ouvrez ce lien (valable 3 jours, une "
+        f"seule fois), puis connectez-vous dans le même navigateur :\n{emails_agents.LIEN}\n\n"
+        "Passé ce délai, demandez un nouveau lien à l'administration.\n"
+    )
+    return emails_agents.mettre_en_file(agent, emails_agents.ACTIVATION, sujet, corps)
 
 
 def demander_lien_oublie(agent):
@@ -133,7 +154,6 @@ def avertir_compte(agent, changements, par=None, adresse=None):
     """Met dans la file d'envoi un avis à l'adresse du compte (ou à `adresse`, l'ancienne adresse quand elle vient de
     changer) : `changements`, liste de phrases (« l'adresse e-mail de votre compte a été remplacée par … »). Aucun
     lien : la personne qui n'est pas au courant prévient l'administrateur. Renvoie l'EmailEnFile, ou None."""
-    from core import timeutils
     from core.models import Parametres
 
     if not (adresse or agent.email) or not changements:

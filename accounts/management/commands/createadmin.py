@@ -2,6 +2,7 @@
 
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts import activation
 from accounts.mails import envoyer_lien_mot_de_passe, lien_mot_de_passe
 from core import journal
 from core.journal import C
@@ -25,6 +26,9 @@ class Command(BaseCommand):
         agent.set_unusable_password()
         agent.save()
         journal.noter(None, C.COMPTE, "compte_cree", "Compte administrateur créé (installation)", cible_agent=agent)
+        # Le lien ci-dessous (e-mail ou écran du serveur) prouve l'accès à la boîte : la double authentification
+        # pourra être activée dans les 3 jours, dans le navigateur qui l'ouvre (accounts/activation.py).
+        activation.ouvrir(agent)
         if not options["sans_email"]:
             # Mis en file : il part dans la minute (minuterie seniors-emails), avec nouvelles tentatives.
             envoyer_lien_mot_de_passe(agent, invitation=True)

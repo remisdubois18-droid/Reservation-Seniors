@@ -666,8 +666,8 @@ class ConnexionEnAccueil(TestAvecHeure):
 
         pages_de_connexion = {motif.name for motif in urlpatterns}
         self.assertEqual(pages_de_connexion, {
-            "login", "code", "activation", "logout", "mot_de_passe_oublie", "choisir_mot_de_passe", "oidc_depart",
-            "oidc_retour", "mon_compte", "changer_mot_de_passe", "nouveaux_codes"})
+            "login", "code", "activation", "activer", "logout", "mot_de_passe_oublie", "choisir_mot_de_passe",
+            "oidc_depart", "oidc_retour", "mon_compte", "changer_mot_de_passe", "nouveaux_codes"})
         noms = {motif.name for motif in get_resolver().url_patterns if getattr(motif, "name", None)}
         # Pages sans compte : connexion, santé, mention d’information des participants, déclaration
         # d’accessibilité et contact de sécurité (texte seul).

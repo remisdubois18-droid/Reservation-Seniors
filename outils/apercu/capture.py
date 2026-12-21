@@ -418,6 +418,7 @@ def ajouter_etats(client, pages):
 def etats_connexion(pages):
     from django.contrib.auth.tokens import default_token_generator
 
+    from accounts import activation as activation_par_lien
     from accounts import services as comptes_services
     from accounts import totp
     from core.middleware import SESSION_EXPIREE
@@ -432,9 +433,15 @@ def etats_connexion(pages):
                 s = c.session
                 s[comptes_services.SESSION_AGENT] = claire.pk
                 s[comptes_services.SESSION_DEBUT] = int(timeutils.now().timestamp())
+                s[comptes_services.SESSION_VERSION_ATTENTE] = claire.version_session
                 s.save()
                 return c
-            garder(pages, "/connexion/activation/", etape().get("/connexion/activation/"), "Première connexion : activation de la double authentification")
+            garder(pages, "/connexion/activation/?apercu=lien-requis", etape().get("/connexion/activation/"),
+                   "Première connexion : ouvrir d’abord le lien reçu par e-mail")
+            activation_par_lien.ouvrir(claire)
+            avec_lien = etape()
+            avec_lien.get(re.sub(r"^https?://[^/]+", "", activation_par_lien.lien(claire)))
+            garder(pages, "/connexion/activation/", avec_lien.get("/connexion/activation/"), "Première connexion : activation de la double authentification")
             lien = f"/connexion/mot-de-passe/{claire.uuid}/{default_token_generator.make_token(claire)}/"
             garder(pages, lien, anonyme.get(lien), "Choisir son mot de passe (lien reçu par e-mail)")
             garder(pages, "/connexion/mot-de-passe-oublie/?apercu=lien-envoye",

@@ -26,6 +26,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from accounts import activation
 from accounts.services import reinitialiser_double_authentification
 from core import journal, timeutils
 from core.feries import ferie
@@ -188,6 +189,13 @@ class Command(BaseCommand):
             "Double authentification à activer à la première connexion. Mot de passe perdu : "
             "seed_demo --nouveaux-mots-de-passe."
         )
+        self.stdout.write("Avant la première connexion d'un compte, ouvrez son lien d'activation de la double "
+                          "authentification (3 jours, dans le navigateur où vous vous connecterez) :")
+        for email, _nom, _profil in COMPTES:
+            agent = Agent.objects.filter(email=email).first()
+            if agent is not None and not agent.a_double_authentification:
+                activation.ouvrir(agent)
+                self.stdout.write(f"  lien d'activation de {email} : {activation.lien(agent)}")
 
     def preparer_comptes(self, seulement_existants=False):
         """Donne à chaque compte de démonstration un mot de passe neuf et remet sa double authentification à zéro.

@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}
+{% block titre %}Lien expiré{% endblock %}
+{% block contenu %}
+<div class="done"><div class="done-ico grey">{% ic 'clock' %}</div><h1>Ce lien ne fonctionne plus</h1>
+<p class="lead">Il a déjà servi, un lien plus récent a été envoyé, ou les 3 jours sont passés. Demandez à l’administration de l’application de vous renvoyer le lien d’accès.</p>
+<div class="done-actions"><a class="btn btn-secondary btn-lg" href="{% url 'accounts:login' %}">{% ic 'arrowL' %}Page de connexion</a></div></div>
+{% endblock %}

@@ -6,17 +6,25 @@ personne ne pourrait corriger une erreur de réglage sans passer par le serveur)
 
 from django.db import transaction
 
-from accounts.mails import avertir_compte, envoyer_bienvenue_externe, envoyer_lien_mot_de_passe
+from accounts import activation
+from accounts.mails import (
+    avertir_compte,
+    envoyer_bienvenue_externe,
+    envoyer_lien_activation,
+    envoyer_lien_mot_de_passe,
+)
 from core import journal
 from core.journal import C
 from core.models import CHAMPS_DROITS, Agent, DroitSecteur, ModeConnexion, ModeleDroits, Niveau
 from core.permissions import (
+    _rang,
     est_administrateur,
     peut_donner_droits,
     peut_gerer_compte,
     peut_modifier_profil,
     refus_gestion,
 )
+from core.services.sessions import fermer_toutes_les_sessions
 
 
 class ErreurCompte(Exception):
@@ -100,15 +108,29 @@ def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant
 
 
 def envoyer_acces(agent):
-    """Met en file l'e-mail d'accès (il part dans la minute) ; renvoie l'EmailEnFile."""
+    """Met en file l'e-mail d'accès (il part dans la minute) ; renvoie l'EmailEnFile. Si la double authentification
+    n'est pas encore activée, l'activation est ouverte pour 72 heures (accounts/activation.py) : invitation à choisir
+    son mot de passe, lien d'activation seul si le mot de passe est déjà choisi, ou accès par l'annuaire ou Microsoft
+    avec le lien d'activation."""
+    if not agent.a_double_authentification:
+        activation.ouvrir(agent)
     if agent.mode_connexion == ModeConnexion.LOCAL:
+        if agent.has_usable_password() and not agent.a_double_authentification:
+            return envoyer_lien_activation(agent)
         return envoyer_lien_mot_de_passe(agent, invitation=True)
     return envoyer_bienvenue_externe(agent)
 
 
+def perd_des_droits(avant, apres):
+    """Vrai si un droit au moins baisse (droits « sensibles » : leur perte ferme les sessions ouvertes)."""
+    return any(_rang(champ, apres[champ]) < _rang(champ, avant[champ]) for champ in CHAMPS_DROITS)
+
+
 @transaction.atomic
-def regler_droits(par, agent, droits, secteurs, modele=None):
-    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None}."""
+def regler_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=False):
+    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None} ;
+    `secteurs_retires` : des exceptions par secteur plus hautes que le nouveau niveau ont été effacées juste avant
+    (appliquer_modele) : c'est une perte de droits."""
     agent = Agent.objects.select_for_update().get(pk=agent.pk)
     _verifier_compte(par, agent)
     if _acteur(par) is not None:
@@ -138,15 +160,22 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
                    if avant[c] != getattr(agent, c)}
     anciens = {(("ensemble", d.ensemble_id) if d.ensemble_id else ("activite", d.activite_id)): d.niveau
                for d in agent.droits_secteurs.all()}
+    baisse_secteur = False
     for (genre, pk), niveau in secteurs.items():
         if anciens.get((genre, pk)) == niveau:
             continue
+        # Niveau réel sur ce secteur avant et après (sans exception : le niveau général).
+        reel_avant = anciens.get((genre, pk)) or avant["niveau_general"]
+        reel_apres = niveau if niveau in Niveau.values else agent.niveau_general
+        baisse_secteur |= _rang("niveau_general", reel_apres) < _rang("niveau_general", reel_avant)
         DroitSecteur.objects.filter(agent=agent, **{f"{genre}_id": pk}).delete()
         if niveau in Niveau.values:
             DroitSecteur.objects.create(agent=agent, niveau=niveau, **{f"{genre}_id": pk})
         changements[f"secteur {genre} {pk}"] = {"avant": anciens.get((genre, pk)), "apres": niveau}
     if changements:
         journal.noter(par, C.COMPTE, "droits_modifies", "Droits modifiés", cible_agent=agent, details=changements)
+    if perd_des_droits(avant, agent.droits_dict()) or baisse_secteur or secteurs_retires:
+        fermer_toutes_les_sessions(agent, par, "droits retirés")
     return changements
 
 
@@ -156,8 +185,11 @@ def appliquer_modele(par, agent, modele):
     _verifier_compte(par, agent)
     _verifier_droits(par, modele)
     droits = modele.droits_dict()
+    nouveau = _rang("niveau_general", droits["niveau_general"])
+    retires = any(_rang("niveau_general", niveau) > nouveau
+                  for niveau in agent.droits_secteurs.values_list("niveau", flat=True))
     agent.droits_secteurs.all().delete()
-    return regler_droits(par, agent, droits, {}, modele=modele)
+    return regler_droits(par, agent, droits, {}, modele=modele, secteurs_retires=retires)
 
 
 @transaction.atomic
@@ -174,6 +206,9 @@ def activer(par, agent, actif):
     agent.save(update_fields=["is_active"])
     journal.noter(par, C.COMPTE, "compte_active" if actif else "compte_desactive",
                   "Compte réactivé" if actif else "Compte désactivé", cible_agent=agent)
+    if not actif:
+        # Une réactivation ne doit pas rouvrir les sessions d'avant (DRO-04).
+        fermer_toutes_les_sessions(agent, par, "compte désactivé")
 
 
 def peut_changer_email(par):
@@ -210,6 +245,8 @@ def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe)
         journal.noter(par, C.COMPTE, "compte_modifie", "Identité ou mode de connexion modifié", cible_agent=agent,
                       details=changements)
     _avertir_identite(par, agent, changements)
+    if {"email", "mode_connexion", "identifiant_externe"} & set(changements):
+        fermer_toutes_les_sessions(agent, par, "adresse ou mode de connexion modifié")
     return changements
 
 
