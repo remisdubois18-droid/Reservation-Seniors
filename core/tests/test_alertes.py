@@ -56,7 +56,7 @@ class UnitesSystemd(TestAvecHeure):
     def test_exp01_le_site_finit_par_etre_declare_en_panne(self):
         # Sans limite, Restart=on-failure redémarre sans fin : l'unité n'est jamais « failed » et l'alerte ne part pas.
         unite = section((SYSTEMD / "seniors.service").read_text(encoding="utf-8"), "Unit")
-        self.assertIn("StartLimitIntervalSec=10min", unite)
+        self.assertIn("StartLimitIntervalSec=15min", unite)
         self.assertIn("StartLimitBurst=10", unite)
 
 
@@ -149,7 +149,7 @@ class Alerter(TestAvecHeure):
         # Hors systemd, la priorité « <2> » n'est pas affichée.
         self.assertTrue(erreurs.getvalue().startswith("ALERTE : "))
         with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError), \
-                mock.patch.dict("os.environ", {"INVOCATION_ID": "x"}), self.assertRaises(CommandError):
+                mock.patch.dict("os.environ", {"JOURNAL_STREAM": "8:1234"}), self.assertRaises(CommandError):
             call_command("alerter_panne", "seniors", "--dossier-etat", str(self.dossier), stderr=erreurs)
         self.assertIn("<2>ALERTE NON ENVOYÉE", erreurs.getvalue())
 
@@ -184,6 +184,15 @@ class ReglageDesAdresses(TestAvecHeure):
         page = self.client.post("/administration/parametres/", {**self.DONNEES, "adresses_alertes": "dsi@, x@y.fr"})
         self.assertContains(page, "« dsi@ » n’est pas une adresse e-mail valide.")
         self.assertEqual(Parametres.charger().adresses_alertes, "")
+
+    def test_exp01_trop_long_apres_mise_en_forme_refuse(self):
+        connecter(self.client, creer_agent("administrateur"))
+        domaine = "d" * (49 - len("personne00@") - len(".fr")) + ".fr"
+        adresses = " ".join(f"personne{n:02d}@{domaine}" for n in range(10))
+        self.assertLessEqual(len(adresses), 500)
+        self.assertGreater(len(", ".join(adresses.split())), 500)
+        page = self.client.post("/administration/parametres/", {**self.DONNEES, "adresses_alertes": adresses})
+        self.assertContains(page, "500 caractères au plus")
 
     def test_exp01_rappel_absent_pour_qui_ne_regle_pas_les_parametres(self):
         connecter(self.client, creer_agent("agent", parametres=False))

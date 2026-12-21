@@ -21,7 +21,7 @@ SCRIPT = RACINE / "scripts" / "copie-hors-serveur.sh"
 PHRASE = "Phrase d'été très longue, avec « guillemets »"
 # Faux pg_dump : écrit ses arguments, puis des octets au hasard.
 FAUX_PG_DUMP = """#!/usr/bin/env bash
-echo "arguments : $*"
+echo "arguments : $* ; phrase dans l'environnement : ${SENIORS_COPIE_PHRASE:-non}"
 head -c 4096 /dev/urandom
 """
 
@@ -111,7 +111,8 @@ class CopieHorsServeur(SimpleTestCase):
         # La table des sessions n'est jamais copiée : pg_dump l'a reçue vide.
         ouvert = self.ouvert(sortie)
         dump = next(ouvert.glob("seniors-copie-*.dump")).read_bytes()
-        self.assertTrue(dump.startswith(b"arguments : --exclude-table-data=django_session\n"))
+        self.assertTrue(dump.startswith(
+            b"arguments : --exclude-table-data=django_session ; phrase dans l'environnement : non\n"))
         self.assertRegex(sortie, r"(?m)^    /opt/seniors/current/scripts/restore\.sh /.*seniors-copie-.*\.dump$")
         code, sortie = self.lancer("--ouvrir", str(cles), phrase="Une autre phrase assez longue")
         self.assertEqual(code, 1)
@@ -160,6 +161,17 @@ class CopieHorsServeur(SimpleTestCase):
         self.assertEqual(code, 0, sortie)
         self.assertIn("dernière le", sortie)
 
+    def test_exp02_dossier_renomme_par_le_compte_rien_retire(self):
+        self.lancer("--pour", "nobody")
+        renomme = self.dossier.with_name("autre-nom")
+        self.dossier.rename(renomme)
+        self.dossier.mkdir()
+        (self.dossier / "a-moi").write_text("x")
+        code, sortie = self.lancer("--fait")
+        self.assertEqual(code, 0, sortie)
+        self.assertIn("a été déplacé, renommé ou remplacé : rien n'a été retiré", sortie)
+        self.assertTrue((self.dossier / "a-moi").exists())
+
     def test_exp02_en_retard_au_dela_de_8_jours(self):
         temoin = self.sauvegardes / "derniere-copie-hors-serveur"
         for jours, attendu in ((8, 0), (9, 1)):
@@ -206,6 +218,9 @@ class ScriptCopieHorsServeur(SimpleTestCase):
                 self.assertIn(f'"$SOURCE/scripts/copie-hors-serveur.sh" {commande}',
                               (RACINE / script).read_text(encoding="utf-8"))
         self.assertIn(commande, (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
+        # Sauvegardes gardées à la désinstallation : la date de la dernière copie ne masque pas l'alerte après.
+        self.assertIn('rm -f "$SENIORS_SAUVEGARDES/derniere-copie-hors-serveur"',
+                      (RACINE / "deploy" / "desinstaller.sh").read_text(encoding="utf-8"))
 
     def test_exp02_la_phrase_ne_passe_jamais_par_la_ligne_de_commande(self):
         texte = SCRIPT.read_text(encoding="utf-8")

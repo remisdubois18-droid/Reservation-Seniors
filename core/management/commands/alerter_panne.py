@@ -2,7 +2,7 @@
 l'application) ou par le contrôle de la nuit (« etat »). Écrit l'alerte dans le journal du système et l'envoie par
 e-mail aux adresses réglées dans « Régler les paramètres » (core/services/alertes.py).
 
-    seniors-manage alerter_panne seniors-emails      (essai à la main : un vrai e-mail part)
+    systemctl start seniors-alerte@seniors-emails.service   (essai comme une vraie panne : journal et e-mail)
 """
 
 import os
@@ -24,8 +24,9 @@ class Command(BaseCommand):
         parser.add_argument("--dossier-etat", default=str(alertes.DOSSIER_ETAT), help="Dossier de l'état de la nuit.")
 
     def handle(self, *args, **options):
-        # Sous systemd, « <2> » en tête de ligne donne la priorité du message dans le journal ; à la main, il est ôté.
-        sous_systemd = bool(os.environ.get("INVOCATION_ID"))
+        # Sortie vers le journal du système (unité seniors-alerte@) : « <2> » en tête de ligne donne la priorité du
+        # message ; vers un écran (seniors-manage), il est ôté.
+        sous_systemd = bool(os.environ.get("JOURNAL_STREAM"))
 
         def ecrire(ligne):
             self.stderr.write(ligne if sous_systemd else _PRIORITE.sub("", ligne))

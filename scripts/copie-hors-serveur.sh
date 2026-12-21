@@ -22,8 +22,8 @@
 #     seniors-copie-hors-serveur --ouvrir FICHIER    déchiffre une copie (reconstruction du serveur, exercice annuel)
 #     seniors-copie-hors-serveur --aide              cette aide
 #
-# La phrase de passe (12 caractères au moins) est demandée deux fois à l'écran ; pour un script, variable
-# SENIORS_COPIE_PHRASE. Notez-la sur papier, rangée à l'abri : sans elle, les copies sont illisibles. Elle n'est
+# La phrase de passe (12 caractères au moins) est demandée deux fois à l'écran (variable SENIORS_COPIE_PHRASE : pour
+# les essais automatiques seulement). Notez-la sur papier, rangée à l'abri : sans elle, les copies sont illisibles. Elle n'est
 # écrite nulle part sur le serveur. Chiffrement : openssl (AES-256, clé dérivée de la phrase par PBKDF2, 600 000
 # tours), déjà installé sur le serveur.
 #
@@ -53,19 +53,23 @@ CONFIG="${SENIORS_ESSAI_CONFIG:-$SENIORS_CONFIG_DIR}"
 NOM_DOSSIER="seniors-a-copier"
 CHIFFRE=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
 EN_ATTENTE="$SAUVEGARDES/.copie-hors-serveur-en-attente"
+# Phrase des essais automatiques : retirée de l'environnement tout de suite, pour qu'aucun programme lancé ensuite
+# (pg_dump sous le compte postgres, tar, openssl…) ne la reçoive.
+PHRASE_ESSAI="${SENIORS_COPIE_PHRASE:-}"
+unset SENIORS_COPIE_PHRASE
 
 # phrase_de_passe CONFIRMER : la phrase (sortie standard), lue à l'écran (deux fois si CONFIRMER=1) ou dans
-# SENIORS_COPIE_PHRASE.
+# SENIORS_COPIE_PHRASE (essais automatiques).
 phrase_de_passe() {
     local confirmer="$1" phrase seconde essai
-    if [[ -n "${SENIORS_COPIE_PHRASE:-}" ]]; then
-        if [[ "$confirmer" == "1" && ${#SENIORS_COPIE_PHRASE} -lt 12 ]]; then
-            echec "Phrase de passe trop courte (${#SENIORS_COPIE_PHRASE} caractères) : 12 au moins."
+    if [[ -n "$PHRASE_ESSAI" ]]; then
+        if [[ "$confirmer" == "1" && ${#PHRASE_ESSAI} -lt 12 ]]; then
+            echec "Phrase de passe trop courte (${#PHRASE_ESSAI} caractères) : 12 au moins."
         fi
-        printf '%s' "$SENIORS_COPIE_PHRASE"
+        printf '%s' "$PHRASE_ESSAI"
         return 0
     fi
-    [[ -r /dev/tty ]] || echec "Aucun terminal pour taper la phrase de passe (ou variable SENIORS_COPIE_PHRASE)."
+    [[ -r /dev/tty ]] || echec "Aucun terminal pour taper la phrase de passe : lancez la commande dans une fenêtre de connexion au serveur."
     for essai in 1 2 3; do
         read -r -s -p "Phrase de passe des copies (12 caractères au moins, rien ne s'affiche) : " phrase </dev/tty || phrase=""
         printf '\n' >&2
@@ -190,6 +194,8 @@ preparer() {
         chgrp -- "$gid" . && chmod 00750 . || exit 2
         [[ "$(stat -c '%u:%g:%a' .)" == "0:$gid:750" ]] || exit 2
         mv -- "$TRAVAIL"/*.chiffre "$TRAVAIL"/*.sha256 ./ || exit 3
+        # Repère du dossier (périphérique:inode), vérifié par --fait avant de le retirer.
+        stat -c '%d:%i' . >"$TRAVAIL/repere" || exit 3
     ) || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         rm -rf -- "$dossier"
@@ -199,9 +205,9 @@ preparer() {
             *) echec "Le dossier $dossier a été modifié pendant la préparation : rien n'a été laissé. Relancez la commande." ;;
         esac
     fi
+    printf '%s\n%s\n' "$dossier" "$(cat "$TRAVAIL/repere")" >"$EN_ATTENTE"
     rm -rf -- "$TRAVAIL"
     trap - EXIT
-    printf '%s\n' "$dossier" >"$EN_ATTENTE"
 
     cat >&2 <<EOF
 
@@ -219,11 +225,21 @@ EOF
 }
 
 fait() {
-    local dossier=""
-    if [[ -r "$EN_ATTENTE" ]]; then dossier="$(head -n 1 "$EN_ATTENTE")"; fi
-    if [[ -n "$dossier" && "$(basename "$dossier")" == "$NOM_DOSSIER" && -d "$dossier" && ! -L "$dossier" ]]; then
-        rm -rf -- "$dossier"
-        ok "Fichiers retirés du serveur : $dossier"
+    local dossier="" repere=""
+    if [[ -r "$EN_ATTENTE" ]]; then
+        dossier="$(sed -n 1p "$EN_ATTENTE")"
+        repere="$(sed -n 2p "$EN_ATTENTE")"
+    fi
+    if [[ -n "$dossier" ]]; then
+        # Seulement le dossier préparé par root (même inode, toujours à root) : le compte choisi a pu le renommer ou
+        # le remplacer.
+        if [[ "$(basename "$dossier")" == "$NOM_DOSSIER" && -d "$dossier" && ! -L "$dossier" && -n "$repere" &&
+            "$(stat -c '%d:%i:%u' -- "$dossier")" == "$repere:0" ]]; then
+            rm -rf -- "$dossier"
+            ok "Fichiers retirés du serveur : $dossier"
+        else
+            attention "Le dossier $dossier a été déplacé, renommé ou remplacé : rien n'a été retiré. Supprimez vous-même les fichiers seniors-*.chiffre restés dans le dossier personnel."
+        fi
     fi
     rm -f -- "$EN_ATTENTE"
     date -u +%F >"$(copie_hors_serveur_temoin)"
@@ -263,7 +279,11 @@ ouvrir() {
     ok "Copie ouverte dans $dossier :"
     (cd "$dossier" && find . -type f | sed 's#^\./#  #' | sort) >&2
     if compgen -G "$dossier/seniors-*.dump" >/dev/null; then
-        (cd "$dossier" && sha256sum --check --quiet ./*.sha256) && ok "Empreinte de la sauvegarde conforme."
+        if ! (cd "$dossier" && sha256sum --check --quiet --strict ./*.sha256); then
+            rm -rf -- "$dossier"
+            echec "Empreinte de la sauvegarde différente de celle notée à la copie : copie abîmée, ne pas la restaurer. Prenez la copie d'une autre semaine."
+        fi
+        ok "Empreinte de la sauvegarde conforme."
         # Commande seule sur sa ligne, en retrait : copiée-collée telle quelle pendant une reconstruction.
         cat >&2 <<EOF
 Pour remettre ces données en service (application installée ; la base actuelle est remplacée), copiez-collez la

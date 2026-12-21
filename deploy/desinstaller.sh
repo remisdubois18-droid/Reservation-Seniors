@@ -191,6 +191,10 @@ main() {
         /usr/local/bin/seniors-controle-supervision "$SENIORS_ETAT_DIR" /var/lib/seniors-alertes
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
+    else
+        # Sauvegardes gardées : la date de la dernière copie hors du serveur, elle, ne vaut plus (nouvelles clés à la
+        # réinstallation) ; sans ce retrait, elle masquerait l'alerte de la copie à refaire.
+        rm -f "$SENIORS_SAUVEGARDES/derniere-copie-hors-serveur" "$SENIORS_SAUVEGARDES/.copie-hors-serveur-en-attente"
     fi
     if [[ "$supprimer_certificat" == "1" ]]; then
         rm -rf /etc/ssl/seniors

@@ -1550,8 +1550,6 @@ systemctl restart seniors.service
 systemctl start "${SENIORS_UNITES[@]}"
 controle_sante || echec "L'application ne répond pas : voir « journalctl -u seniors -n 50 »."
 ok "Application démarrée."
-# État lu par la supervision, tout de suite (ensuite : chaque nuit).
-"$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
 HTTPS_OK=0
 if [[ "$AVEC_NGINX" == "1" ]]; then
     installer_site_nginx
@@ -1619,6 +1617,8 @@ fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
 "$SOURCE/scripts/backup.sh" >/dev/null && ok "Sauvegarde faite dans $SENIORS_SAUVEGARDES."
+# État lu par la supervision, tout de suite après la première sauvegarde (ensuite : chaque nuit).
+"$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
 if [[ "$ADMIN_A_CREER" == "1" ]]; then
     if gerer createadmin --email "$R_ADMIN_EMAIL" --nom "$R_ADMIN_NOM"; then
         ok "Administrateur créé : $R_ADMIN_NOM <$R_ADMIN_EMAIL>."

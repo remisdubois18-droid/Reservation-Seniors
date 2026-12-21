@@ -25,7 +25,9 @@ FICHIER="/var/lib/seniors/etat-supervision.txt"
 SANTE=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --fichier) FICHIER="${2:-}"; shift 2 ;;
+        --fichier)
+            [[ $# -ge 2 && -n "$2" ]] || { echo "UNKNOWN - --fichier attend un chemin (voir --aide)"; exit 3; }
+            FICHIER="$2"; shift 2 ;;
         --sans-sante) SANTE=0; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "UNKNOWN - option inconnue : $1 (voir --aide)"; exit 3 ;;
@@ -47,8 +49,12 @@ if [[ ! "$ecrit" =~ ^[0-9]+$ ]]; then
 fi
 age=$(( ($(date +%s) - ecrit) / 3600 ))
 site="$(valeur site)"
-mesures="sauvegarde_age_heures=$(valeur sauvegarde_age_heures)h;26 emails_en_attente=$(valeur emails_en_attente_plus_1h);0"
-mesures+=" place_libre=$(valeur place_libre_pourcent)%;10"
+# Mesures pour les graphiques (« label=valeur[unité];avertissement;critique »), seulement celles qui ont une valeur.
+mesures=""
+mesure() { [[ "$2" =~ ^[0-9]+$ ]] && mesures+="${mesures:+ }$1=$2$3"; }
+mesure sauvegarde_age_heures "$(valeur sauvegarde_age_heures)" ";;26"
+mesure emails_en_attente "$(valeur emails_en_attente_plus_1h)" ";;0"
+mesure place_libre "$(valeur place_libre_pourcent)" "%;;10:"
 problemes=()
 if (( age > AGE_MAX_HEURES )); then
     problemes+=("état de la nuit vieux de $age heures (tâches de la nuit arrêtées ? systemctl status seniors-quotidien.timer)")
@@ -68,10 +74,10 @@ fi
 
 if (( ${#problemes[@]} > 0 )); then
     texte="$(printf '%s ; ' "${problemes[@]}")"
-    echo "CRITICAL - Activités Seniors : ${texte% ; } | $mesures"
+    echo "CRITICAL - Activités Seniors : ${texte% ; }${mesures:+ | $mesures}"
     exit 2
 fi
 echo "OK - Activités Seniors : site, sauvegarde ($(valeur sauvegarde_age_heures) h), copie hors du serveur" \
     "($(valeur copie_hors_serveur)), e-mails, place libre ($(valeur place_libre_pourcent) %), certificat" \
-    "($(valeur certificat_fin)) | $mesures"
+    "($(valeur certificat_fin))${mesures:+ | $mesures}"
 exit 0

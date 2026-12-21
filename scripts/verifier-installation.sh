@@ -88,14 +88,22 @@ done
 verifie "Dernier envoi d'e-mails sans erreur (seniors-emails.service)" pas systemctl is-failed --quiet seniors-emails.service
 systemctl list-timers 'seniors-*' --no-pager 2>/dev/null | head -6
 # Alertes de panne et état de la nuit lu par la supervision (docs/exploitation/supervision.md).
-for unite in seniors seniors-emails seniors-quotidien seniors-sauvegarde; do
-    systemctl show -p OnFailure --value "$unite.service" 2>/dev/null | grep -q 'seniors-alerte@'
-    resultat "Alerte en cas de panne de $unite.service (seniors-alerte@)" $?
-done
+alertes_branchees() {
+    local unite
+    for unite in seniors seniors-emails seniors-quotidien seniors-sauvegarde; do
+        systemctl show -p OnFailure --value "$unite.service" 2>/dev/null | grep -q 'seniors-alerte@' || return 1
+    done
+}
+verifie "Alerte en cas de panne du site, des e-mails, des tâches et de la sauvegarde de la nuit (seniors-alerte@)" alertes_branchees
+# Gestes d'exploitation (copie hors du serveur, adresse des alertes) : signalés « à faire », sans compter en échec
+# (une installation neuve ne les a pas encore faits).
 if command -v seniors-controle-supervision >/dev/null; then
-    CONTROLE=$(seniors-controle-supervision 2>&1)
-    echo "Supervision : ${CONTROLE%% | *}"
-    verifie "État de la nuit sans problème (seniors-controle-supervision)" test "${CONTROLE:0:2}" = OK
+    CONTROLE=$(seniors-controle-supervision --sans-sante 2>&1)
+    if [[ "${CONTROLE:0:2}" == OK ]]; then
+        resultat "État de la nuit sans problème (seniors-controle-supervision)" 0
+    else
+        echo "[À FAIRE] Supervision : ${CONTROLE%% | *}"
+    fi
 else
     resultat "Commande seniors-controle-supervision installée" 1
 fi
@@ -114,7 +122,11 @@ print('Sites :', Ensemble.objects.count(), '| Activités :', Activite.objects.co
 print('E-mails : envoyés', EmailEnFile.objects.filter(statut='envoye').count(), '| en attente', EmailEnFile.objects.filter(statut='a_envoyer').count(), '| en échec', EmailEnFile.objects.filter(statut='echec').count())
 " 2>&1 | tail -3
 ALERTES=$(seniors-manage shell -c "from core.models import Parametres; print(len(Parametres.charger().adresses_alertes))" 2>/dev/null | tail -n 1)
-verifie "Adresse des alertes de panne renseignée (Administration → « Régler les paramètres »)" nombre_positif "$ALERTES"
+if nombre_positif "$ALERTES"; then
+    resultat "Adresse des alertes de panne renseignée" 0
+else
+    echo "[À FAIRE] Adresse qui reçoit les alertes de panne : Administration → « Régler les paramètres »"
+fi
 
 titre "4. Configuration (sans aucun secret)"
 echo "SENIORS_ENV=$(valeur SENIORS_ENV)"

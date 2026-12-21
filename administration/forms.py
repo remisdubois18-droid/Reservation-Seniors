@@ -340,7 +340,10 @@ class ParametresForm(forms.ModelForm):
     def clean_accessibilite_etat(self):
         return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
     def clean_adresses_alertes(self):
-        return ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
+        texte = ", ".join(liste_adresses(self.cleaned_data.get("adresses_alertes", "")))
+        if len(texte) > Parametres._meta.get_field("adresses_alertes").max_length:
+            raise forms.ValidationError("Trop long : 500 caractères au plus, virgules comprises.")
+        return texte
 
     def clean_domaines_autorises(self):
         lignes = [ligne.strip() for ligne in self.cleaned_data["domaines_autorises"].splitlines() if ligne.strip()]
