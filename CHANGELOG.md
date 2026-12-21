@@ -2,6 +2,31 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.8.1] — 2026-12-21
+
+**Règles sous concurrence et tâches de la nuit** (audit du 21 décembre 2026, constats COD-08, MET-05 à MET-10).
+**Aucune migration.**
+
+- **Même personne, même créneau, au même moment** (MET-05) : inscrire, confirmer, retirer, modifier ou annuler une
+  séance, faire avancer une liste d'attente verrouillent d'abord, en une fois et toujours dans le même ordre, les
+  fiches des personnes concernées, puis la séance. Deux inscriptions simultanées sur deux séances qui se chevauchent
+  ne sont plus acceptées toutes les deux, et deux actions simultanées ne s'attendent pas l'une l'autre.
+- **Correction de pointage depuis deux appareils** (MET-10) : la version de la feuille est vérifiée au moment
+  d'enregistrer ; si un autre appareil l'a corrigée ou validée entre-temps, rien n'est écrasé et l'écran « Pointage
+  déjà validé sur un autre appareil » montre l'écart.
+- **Tâches de la nuit** (COD-08, MET-08) : chaque étape est indépendante ; une erreur est écrite dans le journal
+  technique, les étapes suivantes sont faites, puis la tâche se termine en erreur (visible dans la supervision). Les
+  tâches de la nuit, l'envoi des e-mails et la bascule annuelle ne tournent jamais deux fois en même temps (verrou
+  consultatif de PostgreSQL) : plus de double compte au journal.
+- **Bascule du 1er janvier** (MET-09) : fiche par fiche, chacune dans sa propre transaction ; l'application n'est plus
+  bloquée pendant la bascule. Une fiche en erreur est notée au journal et reprise la nuit suivante ; l'année n'est
+  notée comme basculée qu'une fois toutes les fiches traitées. Résultat inchangé.
+- **Paramètres lus une seule fois par requête** (MET-06), relus dès qu'ils sont enregistrés ; passés en argument dans
+  les boucles des règles d'inscription et d'absences.
+- **Écarts de pointage hors connexion** (MET-07) : tri en base, sans charger l'historique ni les données envoyées.
+- Procédure de mise à jour : les deux réglages ajoutés le sont par la 1.7.0 (la phrase citait la 1.7.1).
+- Tests à deux fils sur PostgreSQL (`core/tests/test_concurrence.py`).
+
 ## [1.8.0] — 2026-12-21
 
 **Aide en ligne et guides à jour** (audit du 21 décembre 2026, constat UTI-03). **Aucune migration** ; rien ne change
