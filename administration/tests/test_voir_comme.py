@@ -160,7 +160,10 @@ class LectureSeule(VoirCommeBase):
         reponse = self.client.get(f"/administration/donnees-personnelles/{p.uuid}/?action=exporter")
         self.assertContains(reponse, LECTURE_SEULE, status_code=403)
         self.assertFalse(reponse.has_header("Content-Disposition"))
-        self.assertFalse(Evenement.objects.filter(action__in=["export_statistiques", "fiche_exportee"]).exists())
+        copie = self.client.post(f"/administration/donnees-personnelles/{p.uuid}/", {"action": "copie"})
+        self.assertContains(copie, LECTURE_SEULE, status_code=403)
+        self.assertFalse(Evenement.objects.filter(
+            action__in=["export_statistiques", "fiche_exportee", "copie_donnees_preparee"]).exists())
         # La fiche elle-même reste visible.
         self.assertEqual(self.client.get(f"/administration/donnees-personnelles/{p.uuid}/").status_code, 200)
 
