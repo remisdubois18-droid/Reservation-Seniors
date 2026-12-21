@@ -80,7 +80,7 @@ scripts/              backup.sh, restore.sh, build_release.sh (kit-RESSE-<versio
                       mise-a-jour-automatique.sh, fabriquer-procedure-word.sh (procédure d'exploitation en Word, dossier/),
                       check_deploy.sh, manage.sh (seniors-manage), collecter-infos.sh, exporter-annuaire-conservatoire.sh,
                       seniors-fiche-infos.sh (fiche des valeurs propres à Montluçon, dans serveur/ du kit)
-e2e/                  tests de bout en bout : pointage hors connexion, menu sur tablette (Playwright, axe)
+e2e/                  tests de bout en bout : pointage hors connexion, menu sur tablette, contrôle axe de 15 pages (Playwright)
 outils/apercu/        aperçu navigable de l'application en un seul fichier HTML (hors archive de livraison)
 docs/                 exigences, architecture, exploitation, utilisateurs, sécurité et RGPD, juridique
 ```
