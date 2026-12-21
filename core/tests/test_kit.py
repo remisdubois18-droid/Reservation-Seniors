@@ -116,6 +116,13 @@ MESSAGES = [
     "Réinitialiser la double authentification",
     "Lien pour choisir le mot de passe",
     "Fiche écrite dans :",
+    "Phrase de passe des copies (12 caractères au moins, rien ne s'affiche) :",
+    "Deux fichiers chiffrés sont prêts dans",
+    "Copie hors du serveur notée le",
+    "Les deux saisies diffèrent",
+    "La sauvegarde de l'instant a échoué",
+    "OK - Activités Seniors : site, sauvegarde (",
+    "CRITICAL - Activités Seniors : ",
 ]
 
 

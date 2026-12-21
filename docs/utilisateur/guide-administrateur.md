@@ -223,6 +223,14 @@ dans ces e-mails et sur ces pages : nom, téléphone, horaires et adresse du ser
 noms des activités, des sites, des lieux et des intervenants, adresse des sites, motif d'annulation d'une séance. Un texte enregistré avant la mise à jour n'est vérifié qu'à son prochain
 enregistrement : relisez une fois les textes des e-mails après la mise à jour.
 
+**Adresses qui reçoivent les alertes de panne** (carte « Le service », sous « En cas de panne ou de faille de sécurité ») : une ou plusieurs adresses, séparées par des
+virgules, par exemple la boîte de la personne qui gère le serveur et celle de la DSI. Elles reçoivent un e-mail
+« [Activités Seniors] Alerte … » quand le site, la sauvegarde de la nuit, l'envoi des e-mails ou les tâches de la nuit
+tombent en panne, ou quand le contrôle de la nuit trouve un problème (sauvegarde trop ancienne, copie hors du serveur
+de plus de 8 jours, e-mails bloqués, disque presque plein, certificat bientôt expiré). Au plus un e-mail par heure pour
+la même panne ; aucune donnée de participant. Tant que la case est vide, « Je veux… » le rappelle sous « Régler les
+paramètres ». L'e-mail est à transmettre à la personne qui gère le serveur : il dit quoi faire en premier.
+
 ## E-mails aux participants
 
 « Je veux… » → **Choisir les e-mails envoyés aux participants et leur texte**. Pour chaque e-mail :
