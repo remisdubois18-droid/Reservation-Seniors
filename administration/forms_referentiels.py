@@ -3,7 +3,7 @@
 from django import forms
 from django.db.models import Q
 
-from core import timeutils
+from core import liens, timeutils
 from core.models import Activite, Agent, Ensemble, Formule, Intervenant, Lieu, Niveau
 from core.permissions import Droits, peut_gerer_compte
 from core.services.seances import seances_a_venir
@@ -141,6 +141,7 @@ class ActiviteForm(forms.ModelForm):
 
     def clean(self):
         donnees = super().clean()
+        liens.verifier_champs(self, ["nom"])  # repris dans les e-mails aux participants (DRO-03)
         if self.acteur is not None:
             self._verifier_cloisonnement(donnees)
         site, lieu = donnees.get("ensemble"), donnees.get("lieu_defaut")
@@ -188,6 +189,7 @@ class LieuForm(forms.ModelForm):
         nom, sites = donnees.get("nom"), donnees.get("sites")
         if not nom or not sites:
             return donnees
+        liens.verifier_champs(self, ["nom"])  # repris dans les e-mails aux participants (DRO-03)
         homonymes = Lieu.objects.filter(nom__iexact=nom).exclude(pk=self.instance.pk)
         for site in sites:
             autre = homonymes.filter(sites=site).first()
@@ -207,6 +209,11 @@ class EnsembleForm(forms.ModelForm):
         model = Ensemble
         fields = ["nom", "adresse", "ordre", "actif"]
         help_texts = {"ordre": "Les sites s’affichent du plus petit au plus grand nombre."}
+
+    def clean(self):
+        donnees = super().clean()
+        liens.verifier_champs(self, ["nom", "adresse"])  # repris dans les e-mails aux participants (DRO-03)
+        return donnees
 
 
 class IntervenantForm(forms.ModelForm):
@@ -252,3 +259,9 @@ class IntervenantForm(forms.ModelForm):
 
     def clean_email(self):
         return self.cleaned_data["email"].strip().lower()
+
+    def clean(self):
+        donnees = super().clean()
+        if "nom" in self.fields:
+            liens.verifier_champs(self, ["nom"])  # repris dans les e-mails aux participants (DRO-03)
+        return donnees

@@ -8,10 +8,10 @@ autorisés sont acceptés :
 - les domaines réglés par l'administrateur dans « Régler les paramètres » (domaine de la mairie…), sous-domaines
   compris.
 
-Une adresse est repérée sous toutes ses formes courantes : avec un protocole (« https://… », « ftp://… »), commençant
-par « www. », ou nom de domaine seul suivi d'un chemin (« site.com/page ») ou d'une terminaison courante
-(« site.com »). Les adresses e-mail ne sont pas des sites. Une adresse dont l'hôte est ambigu (identifiant avant
-« @ », barre oblique inversée, caractères inattendus) est refusée.
+Une adresse est repérée sous toutes ses formes courantes, même collée à un autre signe : avec un protocole
+(« https://… », « ftp://… »), commençant par « www. », ou nom de domaine seul suivi d'un chemin (« site.com/page »)
+ou d'une terminaison courante (« site.com »). Les adresses e-mail ne sont pas des sites. Une adresse dont l'hôte est
+ambigu (identifiant avant « @ », barre oblique inversée, caractères codés ou inattendus) est refusée.
 """
 
 import re
@@ -21,19 +21,21 @@ from django.conf import settings
 
 DOMAINES_TOUJOURS = ("cnil.fr",)
 
-# Terminaisons qu'une messagerie transforme d'elle-même en lien, même sans « www. » ni protocole.
+# Terminaisons qu'une messagerie transforme d'elle-même en lien, même sans « www. » ni protocole. Les terminaisons qui
+# sont aussi des mots courts du français (de, la, me, es…) n'y sont pas : « Av.de la Gare » n'est pas une adresse.
 TERMINAISONS = frozenset("""
-    fr com net org info biz eu be ch lu de uk us ca io co me ly ru cn tk ml ga cf gq xyz top site online app link
-    click shop store club live pro space website tech fun icu vip gl gd to tv cc ws im sh la gs es it nl pt pl re mc
-    ma tn dz sn ci cm nc pf gp mq yt pm wf bzh paris alsace corsica page dev cloud help support email news
+    fr com net org info biz eu be ch uk us io co ly ru cn tk ml ga cf gq xyz top site online app link click shop
+    store club live space website tech icu vip tv cc bzh paris cloud dev
 """.split())
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Protocole explicite : tout ce qui suit jusqu'à un blanc.
-_AVEC_PROTOCOLE = re.compile(r"(?<![\w.+-])[a-z][a-z0-9+.-]{1,15}://[^\s<>\"]*", re.IGNORECASE)
-# Nom de domaine sans protocole (« www.site.fr », « site.com/page »), avec son éventuelle suite.
+# Protocole explicite (« https:// », « ftp:// »…), où qu'il soit, même collé à un autre signe : tout ce qui suit jusqu'à
+# un blanc.
+_AVEC_PROTOCOLE = re.compile(r"[\w+.-]*://[^\s<>\"]*", re.IGNORECASE)
+# Nom de domaine sans protocole (« www.site.fr », « site.com/page »), avec son éventuelle suite ; pas la partie d'une
+# adresse e-mail qui suit « @ ».
 _SANS_PROTOCOLE = re.compile(
-    r"(?<![\w@./:-])(?P<hote>(?:[\w-]+\.)+(?P<fin>[^\W\d_]{2,63}))(?![\w-])(?P<suite>[/:?#][^\s<>\"]*)?",
+    r"(?<![\w@-])(?P<hote>(?:[\w-]+\.)+(?P<fin>[^\W\d_]{2,63}))(?![\w-])(?P<suite>[/:?#@\\][^\s<>\"]*)?",
     re.IGNORECASE,
 )
 _HOTE_VALIDE = re.compile(r"[\w-]+(?:\.[\w-]+)+")
@@ -93,35 +95,51 @@ def hote_autorise(hote, domaines):
     return any(hote == d or hote.endswith("." + d) for d in domaines)
 
 
-def _hote_avec_protocole(adresse):
-    """Hôte d'une adresse « protocole://… », ou None si l'hôte est ambigu (refusé)."""
-    reste = adresse.split("://", 1)[1]
-    autorite = re.split(r"[/?#]", reste, maxsplit=1)[0]
-    if "@" in autorite or "\\" in autorite or "%" in autorite:
-        return None  # « https://site-officiel@site-piege », « \\ » lu comme « / » par les navigateurs
+def _autorite_ambigue(autorite):
+    """« site-officiel@site-piege » (identifiant avant « @ »), « \\ » lu comme « / » par les navigateurs, caractères
+    codés : l'hôte réellement ouvert n'est pas celui qu'on lit. Refusé."""
+    return any(signe in autorite for signe in "@\\%")
+
+
+def _hote(autorite):
+    """Hôte d'une autorité « hôte[:port] », ou None s'il est ambigu ou mal formé."""
+    if _autorite_ambigue(autorite):
+        return None
     hote = autorite.rsplit(":", 1)[0] if re.search(r":\d*$", autorite) else autorite
     hote = hote.rstrip(PONCTUATION_FINALE)
     return hote if _HOTE_VALIDE.fullmatch(hote) else None
 
 
+def _hote_avec_protocole(adresse):
+    """Hôte d'une adresse « protocole://… », ou None si l'hôte est ambigu (refusé)."""
+    reste = adresse.split("://", 1)[1].rstrip(PONCTUATION_FINALE)
+    return _hote(re.split(r"[/?#]", reste, maxsplit=1)[0])
+
+
 def adresses(texte):
-    """Adresses de sites trouvées dans le texte : liste de (adresse telle qu'écrite, hôte ou None si ambigu)."""
-    texte = _EMAIL.sub(lambda m: " " * len(m.group()), texte or "")
+    """Adresses de sites trouvées dans le texte : liste de (adresse telle qu'écrite, hôte ou None si ambigu).
+
+    Le texte est lu tel quel (rien n'est effacé avant) : une adresse e-mail glissée dans une adresse de site
+    (« https://cnil.fr:x@site-piege ») ne masque jamais le vrai hôte."""
+    texte = texte or ""
     trouvees, masque = [], list(texte)
     for m in _AVEC_PROTOCOLE.finditer(texte):
+        if "://" == m.group():
+            continue
         adresse = m.group().rstrip(PONCTUATION_FINALE)
         trouvees.append((adresse, _hote_avec_protocole(m.group())))
         masque[m.start():m.end()] = " " * (m.end() - m.start())
-    texte = "".join(masque)
-    for m in _SANS_PROTOCOLE.finditer(texte):
-        hote = m["hote"]
-        if not (hote.lower().startswith("www.") or m["suite"] or m["fin"].lower() in TERMINAISONS):
-            continue  # « M.Dupont », « séance.Merci » : pas une adresse
-        suite = m["suite"] or ""
-        if "\\" in suite.split("/", 1)[0] or suite.startswith("@"):
-            trouvees.append((m.group(), None))
+    reste = "".join(masque)
+    # Parties d'adresses e-mail (« jean.dupont@ », « @mairie.fr ») : ce ne sont pas des sites.
+    emails = [(m.start(), m.end()) for m in _EMAIL.finditer(reste)]
+    for m in _SANS_PROTOCOLE.finditer(reste):
+        if any(debut <= m.start() < fin for debut, fin in emails):
             continue
-        trouvees.append(((hote + suite).rstrip(PONCTUATION_FINALE), hote))
+        hote, suite = m["hote"], m["suite"] or ""
+        if not (hote.lower().startswith("www.") or suite or m["fin"].lower() in TERMINAISONS):
+            continue  # « M.Dupont », « séance.Merci » : pas une adresse
+        autorite = hote + re.split(r"[/?#]", suite, maxsplit=1)[0]
+        trouvees.append(((hote + suite).rstrip(PONCTUATION_FINALE), _hote(autorite)))
     return trouvees
 
 
@@ -140,3 +158,15 @@ def message_refus(refusees, administrateur=False):
     if administrateur:
         return texte + " Ajoutez le domaine à cette liste (Régler les paramètres) s’il est sûr."
     return texte + " Seul l’administrateur peut ajouter un domaine à cette liste."
+
+
+def verifier_champs(form, champs, domaines=None, administrateur=False):
+    """Refuse, sous chaque champ nommé du formulaire (après son nettoyage), les adresses de sites hors des domaines
+    autorisés. Sert aux textes envoyés aux participants et aux noms ou adresses qui y sont repris (activité, lieu,
+    site, intervenant, nom du service, motif d'annulation)."""
+    if domaines is None:
+        domaines = domaines_autorises()
+    for champ in champs:
+        refusees = adresses_refusees(form.cleaned_data.get(champ) or "", domaines)
+        if refusees:
+            form.add_error(champ, message_refus(refusees, administrateur))

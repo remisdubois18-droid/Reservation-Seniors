@@ -31,6 +31,15 @@ PIEGES = [
     "Voir HTTPS://EVIL.EXAMPLE.COM",
     "https://xn--mairie-cyrillique.fr/",
     "https://wwwcnil.fr/",
+    # Relecture séparée : identifiant avant « @ » caché derrière un faux port, adresses collées à un signe.
+    "https://cnil.fr:x@evil.com/login",
+    "http://cnil.fr:1@evil.com",
+    "www.cnil.fr:x@evil.com",
+    "Liens :\n-https://evil.com",
+    "_https://evil.com", "+https://evil.com", "1https://evil.com", "éhttps://evil.com",
+    "a" * 30 + "https://evil.com",
+    "...www.evil.com", ".www.evil.com", "Voir...evil.com", "Site:evil.com",
+    "://evil.com/x",
 ]
 ACCEPTES = [
     "Vous pouvez saisir la CNIL (www.cnil.fr).",
@@ -40,6 +49,9 @@ ACCEPTES = [
     "Séance à 10 h. Merci.À bientôt",
     "Version 1.5.0 du 12.11.2026, M. Dupont",
     "https://seniors.mairie.example.fr/confidentialite/",
+    "Rendez-vous Av.de la Gare, etc.La séance commence à 10 h.",
+    "jean.dupont@mairie.example.fr ou M.Dupont@exemple.fr",
+    "contact@evil.example.com",  # une adresse e-mail n'est pas un site
 ]
 
 
@@ -130,8 +142,36 @@ class Dro03PagePublique(TestCase):
         self.assertNotIn('href="https://evil.example.com', html)
         self.assertIn("https://evil.example.com/rgpd", html)  # affichée comme simple texte
 
+    def test_dro03_page_publique_identifiant_avant_arobase(self):
+        html = avec_liens("Voir https://cnil.fr:x@evil.com/login et www.cnil.fr:x@evil.com")
+        self.assertNotIn("href", html)
+
     def test_dro03_page_publique_sans_lien_piege(self):
         Parametres.objects.filter(pk=1).update(mention_information="Qui ?\nVoir https://evil.example.com/rgpd")
         page = Client().get("/vos-donnees/")
         self.assertNotContains(page, 'href="https://evil.example.com')
         self.assertContains(page, "https://evil.example.com/rgpd")
+
+
+@override_settings(SENIORS_SITE_URL="https://seniors.mairie.example.fr")
+class Dro03TextesRepris(TestCase):
+    """Relecture séparée : d'autres textes saisis par un agent sont repris dans les e-mails aux participants."""
+
+    def test_dro03_motif_d_annulation(self):
+        from activites.forms import AnnulerSeanceForm
+
+        self.assertFalse(AnnulerSeanceForm({"motif": "Motif : https://evil.example.com"}).is_valid())
+        self.assertTrue(AnnulerSeanceForm({"motif": "Salle inondée"}).is_valid())
+
+    def test_dro03_noms_de_l_activite_du_site_et_du_lieu(self):
+        from administration.forms_referentiels import EnsembleForm, LieuForm
+
+        form = EnsembleForm({"nom": "Annexe", "adresse": "voir evil.com/plan", "ordre": "3", "actif": "on"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("adresse", form.errors)
+        from core.models import Ensemble
+
+        form = LieuForm({"nom": "www.evil.com", "sites": [Ensemble.objects.first().pk], "actif": "on"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("nom", form.errors)
+

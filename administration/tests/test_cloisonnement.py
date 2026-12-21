@@ -21,6 +21,7 @@ from core.models import (
     Agent,
     DroitSecteur,
     EmailEnFile,
+    Evenement,
     Intervenant,
     ModeConnexion,
     ModeleDroits,
@@ -188,11 +189,18 @@ class Dro01CompteDUnAnimateur(TestAvecHeure):
         gym_a = creer_activite("Gym A", ens=ensemble(SITE_A))
         autre = creer_agent("animateur", nom="Alix Animatrice", niveau_general=Niveau.AUCUN)
         gym_a.animateurs.add(autre)
-        # Lecture sur un seul site, au plus bas niveau ailleurs : la comparaison reste prudente (aucun ailleurs).
-        self.assertIn("niveau_general", droits_en_plus(autre, self.limite))
-        tout_voir = creer_agent("gestionnaire", comptes=True, nom="Théo Toutvoir")
-        self.assertNotIn("niveau_general", droits_en_plus(autre, tout_voir))
-        self.assertTrue(peut_gerer_compte(tout_voir, autre))
+        # Une activité animée que la personne connectée peut lire ne compte pas : elle règle les animateurs de son
+        # site, les voit comme eux, et peut les choisir pour une autre activité de son site.
+        self.assertEqual(droits_en_plus(autre, self.limite), [])
+        self.assertTrue(peut_gerer_compte(self.limite, autre))
+        voir_comme.verifier_compte(self.limite, autre)
+        from administration.forms_referentiels import ActiviteForm
+
+        self.assertIn(autre, ActiviteForm(instance=creer_activite(ens=ensemble(SITE_A)), acteur=self.limite)
+                      .fields["animateurs"].queryset)
+        # Dès qu'il anime aussi une activité de l'autre site, il n'est plus à sa portée.
+        self.chant_b.animateurs.add(autre)
+        self.assertFalse(peut_gerer_compte(self.limite, autre))
 
 
 class Dro02ProfilAgent(TestAvecHeure):
@@ -244,12 +252,27 @@ class Dro02ProfilAgent(TestAvecHeure):
         for champ in ("comptes", "parametres", "journal"):
             self.assertFalse(getattr(profil, champ), champ)
             self.assertFalse(getattr(agent, champ), champ)
-            self.assertTrue(getattr(ajuste, champ), champ)  # un compte ajusté à la main garde ses droits
+            # Un compte « Agent » ajusté (par exemple limité à un site) perd aussi ces droits, noté au journal.
+            self.assertFalse(getattr(ajuste, champ), champ)
         self.assertFalse(agent.profil_ajuste)
+        self.assertTrue(ajuste.profil_ajuste)
+        self.assertTrue(Evenement.objects.filter(action="droits_modifies", cible_agent=ajuste).exists())
         migration.rendre(apps_reelles, None)
         profil.refresh_from_db()
         agent.refresh_from_db()
         self.assertTrue(profil.comptes and agent.comptes and agent.parametres and agent.journal)
+
+    def test_dro02_migration_sans_administrateur_rien_ne_change_pour_les_comptes(self):
+        from importlib import import_module
+
+        migration = import_module("core.migrations.0030_droits_resserres")
+        ModeleDroits.objects.filter(code="agent").update(**migration.AGENT_AVANT)
+        Agent.objects.all().delete()
+        agent = creer_agent("agent")
+        migration.resserrer(apps_reelles, None)
+        agent.refresh_from_db()
+        self.assertTrue(agent.comptes and agent.parametres and agent.journal)
+        self.assertTrue(agent.profil_ajuste)
 
 
 class Dro02Identite(TestAvecHeure):
@@ -274,6 +297,29 @@ class Dro02Identite(TestAvecHeure):
         })
         self.assertEqual(Agent.objects.get(pk=self.agent.pk).nom_complet, "Claire Fabre-Martin")
 
+    def test_dro02_non_administrateur_ne_change_ni_le_mode_ni_le_compte_rattache(self):
+        # Passer un collègue en connexion Microsoft avec son propre « ID d'objet », puis réinitialiser sa double
+        # authentification : ce serait prendre sa place.
+        for mode, identifiant in ((ModeConnexion.OIDC, "11111111-2222-3333-4444-555555555555"),
+                                  (ModeConnexion.LDAP, "cn=moi")):
+            with self.assertRaises(comptes.ErreurCompte):
+                comptes.modifier_identite(self.chef, self.agent, "Claire Fabre", "claire@exemple.fr", mode,
+                                          identifiant)
+        Agent.objects.filter(pk=self.agent.pk).update(mode_connexion=ModeConnexion.OIDC, identifiant_externe="a-b")
+        self.agent.refresh_from_db()
+        with self.assertRaises(comptes.ErreurCompte):
+            comptes.modifier_identite(self.chef, self.agent, "Claire Fabre", "claire@exemple.fr", ModeConnexion.OIDC,
+                                      "11111111-2222-3333-4444-555555555555")
+        client = Client()
+        connecter(client, self.chef)
+        client.post(f"/administration/collegues/{self.agent.uuid}/identite/", {
+            "nom_complet": "Claire F.", "email": "moi@exemple.fr", "mode_connexion": "local",
+            "identifiant_microsoft": "11111111-2222-3333-4444-555555555555",
+        })
+        self.agent.refresh_from_db()
+        self.assertEqual((self.agent.nom_complet, self.agent.email, self.agent.mode_connexion,
+                          self.agent.identifiant_externe), ("Claire F.", "claire@exemple.fr", "oidc", "a-b"))
+
     def test_dro02_avis_a_l_ancienne_adresse_par_la_file(self):
         mail.outbox.clear()
         comptes.modifier_identite(self.admin, self.agent, "Claire Fabre", "claire.fabre@exemple.fr",
@@ -289,7 +335,7 @@ class Dro02Identite(TestAvecHeure):
         mail.outbox.clear()
         Agent.objects.filter(pk=self.agent.pk).update(mode_connexion=ModeConnexion.LDAP, identifiant_externe="cf")
         self.agent.refresh_from_db()
-        comptes.modifier_identite(self.chef, self.agent, "Claire Fabre", "claire@exemple.fr", ModeConnexion.LOCAL, "")
+        comptes.modifier_identite(self.admin, self.agent, "Claire Fabre", "claire@exemple.fr", ModeConnexion.LOCAL, "")
         reinitialiser_double_authentification(self.agent, par=self.chef)
         avis = list(EmailEnFile.objects.filter(code="avis_compte").order_by("cree_le", "pk"))
         self.assertEqual([a.destinataire for a in avis], ["claire@exemple.fr", "claire@exemple.fr"])

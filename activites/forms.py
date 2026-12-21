@@ -4,6 +4,7 @@ import datetime as dt
 
 from django import forms
 
+from core import liens
 from core.models import Intervenant, Lieu
 
 ATTR_DATE = {"type": "date"}
@@ -125,6 +126,11 @@ class ModifierSeanceForm(LieuxDuSiteMixin, HorairesMixin, forms.Form):
 
 class AnnulerSeanceForm(forms.Form):
     motif = forms.CharField(label="Motif (il sera indiqué aux inscrits)", required=False, max_length=250)
+
+    def clean(self):
+        donnees = super().clean()
+        liens.verifier_champs(self, ["motif"])  # repris dans l'e-mail aux inscrits (audit du 21/12/2026, DRO-03)
+        return donnees
 
 
 class RechercheForm(forms.Form):

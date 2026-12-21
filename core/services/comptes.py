@@ -31,7 +31,8 @@ REFUS_DROITS = ("Vous ne pouvez pas donner ces droits : seul l’administrateur 
                 "la gestion des comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
 REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits que vous n’avez pas, la gestion des "
                 "comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
-REFUS_EMAIL = "Seul l’administrateur change l’adresse e-mail d’un compte."
+REFUS_EMAIL = ("Seul l’administrateur change l’adresse e-mail d’un compte, son mode de connexion ou le compte de "
+               "l’annuaire ou de Microsoft qui lui est rattaché.")
 
 
 def _acteur(par):
@@ -176,9 +177,10 @@ def activer(par, agent, actif):
 
 
 def peut_changer_email(par):
-    """Seul l'administrateur change l'adresse e-mail d'un compte (audit du 21 décembre 2026, DRO-02) : sinon une
-    personne qui gère les comptes pourrait prendre la place d'un collègue (nouvelle adresse, puis lien d'accès).
-    `par` vaut None pour une commande lancée sur le serveur."""
+    """Seul l'administrateur change l'adresse e-mail d'un compte, son mode de connexion et le compte de l'annuaire ou
+    de Microsoft qui lui est rattaché (audit du 21 décembre 2026, DRO-02) : sinon une personne qui gère les comptes
+    pourrait prendre la place d'un collègue (nouvelle adresse puis lien d'accès, ou son propre « ID d'objet »
+    Microsoft). `par` vaut None pour une commande lancée sur le serveur."""
     acteur = _acteur(par)
     return acteur is None or est_administrateur(acteur)
 
@@ -187,7 +189,9 @@ def peut_changer_email(par):
 def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe):
     _verifier_compte(par, agent)
     email = email.strip().lower()
-    if email != agent.email.strip().lower() and not peut_changer_email(par):
+    identifiant = identifiant_externe if mode != ModeConnexion.LOCAL else ""
+    if not peut_changer_email(par) and (email != agent.email.strip().lower() or mode != agent.mode_connexion
+                                        or identifiant != agent.identifiant_externe):
         raise ErreurCompte(REFUS_EMAIL)
     if Agent.objects.filter(email__iexact=email).exclude(pk=agent.pk).exists():
         raise ErreurCompte("Un autre compte utilise déjà cette adresse e-mail.")

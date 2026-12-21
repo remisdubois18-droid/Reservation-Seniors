@@ -84,7 +84,8 @@ Touchez la personne, puis « Changer les droits » :
 Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la double authentification** (téléphone perdu),
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
-**Adresse e-mail d'un compte** : seul l'administrateur la change. Quand l'adresse, le mode de connexion ou la double
+**Adresse e-mail, mode de connexion et compte de l'annuaire ou de Microsoft rattaché** : seul l'administrateur les
+change (un responsable change seulement le nom). Quand l'adresse, le mode de connexion ou la double
 authentification d'un compte changent, un **avis de sécurité** part à l'adresse du compte (à l'ancienne adresse si
 elle vient de changer), par la file d'envoi, sans lien : la personne qui n'était pas au courant prévient
 l'administrateur. Ces avis sont visibles dans « Suivre les e-mails envoyés ».
@@ -199,7 +200,10 @@ l'administrateur seulement) : un domaine par ligne, par exemple celui de la mair
 partent de l'adresse officielle du service : pour qu'aucun lien piégé n'y soit glissé, un texte d'e-mail ou la page
 « Vos données personnelles » qui cite un site hors de cette liste n'est pas enregistré, avec un message qui dit
 quelle adresse pose problème. Toujours acceptés : cnil.fr et l'adresse de l'application. Sur la page publique, une
-adresse hors de la liste s'affiche comme simple texte, sans lien.
+adresse hors de la liste s'affiche comme simple texte, sans lien. La même vérification s'applique aux textes repris
+dans ces e-mails : nom du service, noms des activités, des sites, des lieux et des intervenants, adresse des sites,
+motif d'annulation d'une séance. Un texte enregistré avant la mise à jour n'est vérifié qu'à son prochain
+enregistrement : relisez une fois les textes des e-mails après la mise à jour.
 
 ## E-mails aux participants
 

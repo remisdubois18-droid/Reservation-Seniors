@@ -413,23 +413,37 @@ def _compte_enregistre(r):
     return isinstance(r, Agent) and r.pk is not None and not getattr(r, "transitoire", False)
 
 
+def activites_animees(r):
+    """Activités dont le compte enregistré `r` est animateur (vide pour un profil, un dict ou un agent transitoire)."""
+    if not _compte_enregistre(r):
+        return set()
+    return set(r.activites_animees.values_list("id", flat=True))
+
+
 def anime_des_activites(r):
     """Vrai si `r` est un compte enregistré animateur d'au moins une activité. L'animation est un accès implicite :
     lecture des séances de l'activité, pointage, et lecture des fiches de ses inscrits (classe Droits)."""
-    return _compte_enregistre(r) and r.activites_animees.exists()
+    return bool(activites_animees(r))
 
 
-def _niveaux_secteurs(r, secteurs=None, avec_animation=False):
+def animation_hors_de_portee(r, reference):
+    """Vrai si `r` anime une activité que `reference` ne peut pas lire (audit du 21 décembre 2026, DRO-01)."""
+    animees = activites_animees(r)
+    if not animees:
+        return False
+    if not _compte_enregistre(reference):
+        return _valeur(reference, "niveau_general") == Niveau.AUCUN
+    return not animees <= Droits(reference).activites_lisibles
+
+
+def _niveaux_secteurs(r, secteurs=None):
     """Niveaux sur les secteurs : le niveau général, plus les exceptions d'un compte enregistré (ou `secteurs`, les
-    exceptions demandées dans un formulaire : {(genre, id): niveau ou None}). Avec `avec_animation`, une activité
-    animée compte comme un droit de lecture sur cette activité (audit du 21 décembre 2026, DRO-01)."""
+    exceptions demandées dans un formulaire : {(genre, id): niveau ou None})."""
     niveaux = [_valeur(r, "niveau_general")]
     if secteurs is not None:
         niveaux += [niveau for niveau in secteurs.values() if niveau]
     elif _compte_enregistre(r):
         niveaux += list(DroitSecteur.objects.filter(agent=r).values_list("niveau", flat=True))
-    if avec_animation and anime_des_activites(r):
-        niveaux.append(Niveau.LECTURE)
     return [ORDRE_NIVEAU.get(niveau, 0) for niveau in niveaux]
 
 
@@ -439,10 +453,13 @@ def droits_en_plus(r, reference, secteurs=None):
 
     L'animation d'une activité compte aussi (DRO-01) : un animateur lit les séances de ses activités, les pointe et
     voit en lecture la fiche de leurs inscrits. Sinon, une personne limitée à un site réglerait (ou verrait comme) le
-    compte d'un animateur d'un autre site, et obtiendrait par lui les noms, les fiches et le pointage de ce site."""
+    compte d'un animateur d'un autre site, et obtiendrait par lui les noms, les fiches et le pointage de ce site. Une
+    activité animée que `reference` peut lire ne compte pas : un responsable de site règle les animateurs de son
+    site."""
     en_plus = [champ for champ in CHAMPS_DROITS if champ != "niveau_general"
                and _rang(champ, _valeur(r, champ)) > _rang(champ, _valeur(reference, champ))]
-    if max(_niveaux_secteurs(r, secteurs, avec_animation=True)) > min(_niveaux_secteurs(reference)):
+    if max(_niveaux_secteurs(r, secteurs)) > min(_niveaux_secteurs(reference)) \
+            or animation_hors_de_portee(r, reference):
         en_plus.insert(0, "niveau_general")
     if anime_des_activites(r):
         if not _valeur(reference, "peut_pointer") and "peut_pointer" not in en_plus:

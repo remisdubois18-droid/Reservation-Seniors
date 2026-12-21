@@ -44,19 +44,25 @@ class IdentiteForm(forms.Form):
 
     def __init__(self, *args, actuel=None, email_modifiable=True, **kwargs):
         super().__init__(*args, **kwargs)
-        if not email_modifiable:  # audit du 21 décembre 2026 (DRO-02)
-            self.fields["email"].disabled = True
-            self.fields["email"].help_text = "Seul l’administrateur change l’adresse e-mail d’un compte."
+        self.email_modifiable = email_modifiable
         self.fields["mode_connexion"].choices = modes_disponibles(actuel)
         self.fields["mode_connexion"].initial = ModeConnexion.LOCAL
         if len(self.fields["mode_connexion"].choices) == 1:
             self.fields["mode_connexion"].widget = forms.HiddenInput()
         if not oidc.est_active() and actuel != ModeConnexion.OIDC:
             del self.fields["identifiant_microsoft"]
+        if not email_modifiable:  # audit du 21 décembre 2026 (DRO-02) : le nom seulement
+            for champ in ("email", "mode_connexion", "identifiant_microsoft"):
+                if champ in self.fields:
+                    self.fields[champ].disabled = True
+            self.fields["email"].help_text = ("Seul l’administrateur change l’adresse e-mail, le mode de connexion et "
+                                              "le compte rattaché.")
         self.identifiant_externe = ""
 
     def clean(self):
         donnees = super().clean()
+        if not self.email_modifiable:
+            return donnees  # adresse, mode et compte rattaché inchangés : rien à revérifier
         mode = donnees.get("mode_connexion")
         if mode == ModeConnexion.LDAP and donnees.get("email"):
             resultat = directory.rechercher(donnees["email"])
@@ -201,12 +207,7 @@ class DroitsForm(forms.Form):
 def verifier_liens(form, champs, domaines=None, administrateur=False):
     """Refuse les adresses de sites hors des domaines autorisés (audit du 21 décembre 2026, DRO-03) dans les champs
     de texte nommés, avec un message sous chaque champ concerné."""
-    if domaines is None:
-        domaines = liens.domaines_autorises()
-    for champ in champs:
-        refusees = liens.adresses_refusees(form.cleaned_data.get(champ) or "", domaines)
-        if refusees:
-            form.add_error(champ, liens.message_refus(refusees, administrateur))
+    liens.verifier_champs(form, champs, domaines, administrateur)
 
 
 class ParametresForm(forms.ModelForm):
@@ -292,6 +293,9 @@ class ParametresForm(forms.ModelForm):
                                liens.domaines_autorises(regles=donnees["domaines_autorises"]), administrateur=True)
         else:
             verifier_liens(self, ["mention_information"], liens.domaines_autorises(self.instance))
+        verifier_liens(self, ["nom_service"], liens.domaines_autorises(
+            regles=donnees.get("domaines_autorises", self.instance.domaines_autorises)),
+            administrateur=self.administrateur)
         ouverture = (donnees.get("renouvellement_mois"), donnees.get("renouvellement_jour"))
         rappel = (donnees.get("rappel_renouvellement_mois"), donnees.get("rappel_renouvellement_jour"))
         if None not in ouverture and None not in rappel and rappel < ouverture:
