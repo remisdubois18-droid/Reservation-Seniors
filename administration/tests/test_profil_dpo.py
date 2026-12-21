@@ -280,21 +280,24 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         self.assertContains(liste, "Correction d’une information")
         fiche_url = f"/administration/donnees-personnelles/{self.rose.uuid}/"
         self.assertContains(client.get(fiche_url), "Nouveau téléphone")
-        client.post(fiche_url, {"action": "demandes_traitees", "demande": str(DemandeDonnees.objects.get().uuid)})
+        client.post(fiche_url, {"action": "reponse_envoyee", "demande": str(DemandeDonnees.objects.get().uuid)})
         demande = DemandeDonnees.objects.get()
         self.assertIsNotNone(demande.traitee_le)
         self.assertEqual((demande.traitee_par, demande.precisions), (self.dpo, ""))
         self.assertNotContains(client.get("/administration/donnees-personnelles/"), "Demandes reçues à traiter")
         self.assertContains(self.client.get(self.adresse), "Traitée le")
 
-    def test_export_traite_la_copie_anonymisation_efface(self):
+    def test_copie_puis_reponse_envoyee_anonymisation_efface(self):
         self.envoyer(T.COPIE)
         self.envoyer(T.EFFACEMENT)
         client = Client()
         connecter(client, self.dpo)
         fiche_url = f"/administration/donnees-personnelles/{self.rose.uuid}/"
-        export = client.get(f"{fiche_url}?action=exporter")
-        self.assertIn(b"demandes_sur_les_donnees", export.content)
+        copie = client.post(fiche_url, {"action": "copie"})
+        self.assertContains(copie, "Vos demandes sur vos données")
+        # Préparer la copie ne traite pas la demande : bouton « Réponse envoyée » une fois la copie remise (RGP-11).
+        self.assertIsNone(DemandeDonnees.objects.get(type=T.COPIE).traitee_le)
+        client.post(fiche_url, {"action": "reponse_envoyee", "demande": str(DemandeDonnees.objects.get(type=T.COPIE).uuid)})
         self.assertIsNotNone(DemandeDonnees.objects.get(type=T.COPIE).traitee_le)
         self.assertIsNone(DemandeDonnees.objects.get(type=T.EFFACEMENT).traitee_le)
         rgpd.anonymiser(self.dpo, self.rose)
@@ -325,7 +328,7 @@ class DemandesParLeLienPersonnel(TestAvecHeure):
         connecter(client, self.dpo)
         copie = DemandeDonnees.objects.get(type=T.COPIE)
         client.post(f"/administration/donnees-personnelles/{self.rose.uuid}/",
-                    {"action": "demandes_traitees", "demande": str(copie.uuid)})
+                    {"action": "reponse_envoyee", "demande": str(copie.uuid)})
         self.assertIsNotNone(DemandeDonnees.objects.get(type=T.COPIE).traitee_le)
         self.assertIsNone(DemandeDonnees.objects.get(type=T.EFFACEMENT).traitee_le)
 
@@ -352,6 +355,7 @@ class VoirCommeLeDpo(TestAvecHeure):
         fiche = f"/administration/donnees-personnelles/{personne.uuid}/"
         self.assertEqual(client.get(fiche).status_code, 200)
         self.assertEqual(client.get(f"{fiche}?action=exporter").status_code, 403)
+        self.assertEqual(client.post(fiche, {"action": "copie"}).status_code, 403)
 
     def test_un_gestionnaire_sans_donnees_personnelles_ne_voit_pas_comme_le_dpo(self):
         gestion = creer_agent("gestionnaire", comptes=True)

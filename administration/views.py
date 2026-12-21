@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -696,6 +697,14 @@ def rgpd_fiche(request, uuid):
         journal.noter(request, C.RGPD, "copie_donnees_preparee", "Copie des données préparée (droit d’accès)",
                       participant=participant)
         return render(request, "administration/rgpd_copie.html", copie_donnees.copie(participant))
+    if action == "fichier":
+        # Fichier pour un autre logiciel (réversibilité), sans lien personnel ; pas la copie remise à la personne.
+        journal.noter(request, C.RGPD, "fiche_exportee",
+                      "Fichier des données de la fiche téléchargé (format JSON, pour un autre logiciel)",
+                      participant=participant)
+        reponse = HttpResponse(copie_donnees.fichier_json(participant), content_type="application/json; charset=utf-8")
+        reponse["Content-Disposition"] = f'attachment; filename="donnees-{participant.uuid}.json"'
+        return reponse
     if action == "anonymiser":
         identite = request.POST.get("identite_verifiee") == "1"
         if request.POST.get("confirme") == "1" and identite:

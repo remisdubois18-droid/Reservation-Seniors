@@ -15,9 +15,12 @@ administrateur crée un compte DPO.
 
 ## Ce que vous faites au quotidien
 
-- **Répondre à une demande** : une personne a demandé une copie de ses données, la correction d'une information ou leur
-  effacement. Le délai de réponse est d'un mois ; la date limite est affichée.
-- **Exporter ou anonymiser une fiche**, sur demande seulement : l'effacement est définitif.
+- **Répondre à une demande** : une personne a demandé une copie de ses données, la correction d'une information, leur
+  effacement, la limitation de leur utilisation, ou s'y oppose. Le délai de réponse est d'un mois ; la date limite est
+  affichée. Vérifiez d'abord que la demande vient bien de la personne ; une fois la réponse donnée, cliquez sur
+  « Réponse envoyée ».
+- **Préparer la copie de ses données, limiter leur utilisation ou anonymiser une fiche**, sur demande seulement :
+  l'effacement est définitif, la limitation se lève à tout moment.
 - **Tenir à jour le texte d'information** « Vos données personnelles », lu par les participants.
 
 Le détail de chaque geste est dans la partie « Données personnelles » ci-dessous, reprise du guide de l'administrateur.

@@ -11,6 +11,7 @@ de la personne si elle est perdue ou transmise.
 """
 
 import datetime as dt
+import json
 import re
 
 from core import timeutils
@@ -80,6 +81,8 @@ LIBELLES = {
 def sans_lien_personnel(texte, jeton=None):
     """Le texte sans jeton ni adresse de lien personnel."""
     if jeton:
+        # Adresse entière d'abord (le jeton remplacé seul laisserait le début de l'adresse), puis le jeton seul.
+        texte = re.sub(rf"https?://[^\s<>\"']*?{re.escape(jeton)}[^\s<>\"']*", LIEN_RETIRE, texte)
         texte = texte.replace(jeton, LIEN_RETIRE)
     texte = _ADRESSE_AVEC_JETON.sub(LIEN_RETIRE, texte)
     return _JETON_SEUL.sub(LIEN_RETIRE, texte)
@@ -143,3 +146,20 @@ def copie(participant):
         "preparee_le": timeutils.now(),
         "rubriques": rubriques(participant),
     }
+
+
+def _nettoyer(valeur, jeton):
+    if isinstance(valeur, str):
+        return sans_lien_personnel(valeur, jeton)
+    if isinstance(valeur, list):
+        return [_nettoyer(v, jeton) for v in valeur]
+    if isinstance(valeur, dict):
+        return {k: _nettoyer(v, jeton) for k, v in valeur.items()}
+    return valeur
+
+
+def fichier_json(participant):
+    """Fichier des données de la fiche pour un autre logiciel (réversibilité : convention de mise à disposition,
+    6.2). Même contenu que la copie, sans lien personnel ; ce n'est pas la copie remise à la personne."""
+    contenu = _nettoyer(rgpd.exporter(participant), participant.jeton_annulation)
+    return json.dumps(contenu, ensure_ascii=False, indent=2)

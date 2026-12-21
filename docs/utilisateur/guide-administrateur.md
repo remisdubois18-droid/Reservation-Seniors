@@ -58,7 +58,7 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 | Paramètres et e-mails aux participants | Oui | Non | Non | Non | Non |
 | Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
 | Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Non | Non | Non |
-| Données personnelles : export et anonymisation d’une fiche | Oui | Non | Non | Non | Non |
+| Données personnelles : copie, limitation et anonymisation d’une fiche | Oui | Non | Non | Non | Non |
 | Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
 
 Le profil « Agent » livré est volontairement restreint (audit du 21 décembre 2026) : un administrateur peut toujours
@@ -185,7 +185,8 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
   s'efface).
 - **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés voient les séances de cette
   activité, en font le pointage, lisent la fiche de ses inscrits et peuvent ajouter une personne au pointage, même
-  sans accès aux fiches ; sur les autres activités, non. Comme c'est un droit, seuls **les comptes que vous pouvez
+  sans accès aux fiches ; sur les autres activités, non. Sur la fiche, un animateur sans accès aux fiches ne voit que
+  ce qui concerne **les activités qu'il anime** : séances à venir, historique, présences, absences et motifs. Comme c'est un droit, seuls **les comptes que vous pouvez
   régler** (« Comptes et droits ») sont proposés, et seulement sur **les activités dont vous pouvez modifier les
   séances**. Une activité ne change de site que si vous pouvez modifier ses séances, ici et sur le nouveau site.
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
@@ -336,23 +337,41 @@ crée un compte DPO.
 
 **Demandes des personnes** (version 1.4.2, même principe que pour le conservatoire) : la personne ouvre le **lien
 personnel** de ses e-mails (confirmation ou rappel d'une activité), puis « Demander mes données ou leur effacement ».
-Elle choisit une copie de ses données, la correction d'une information (précision obligatoire) ou leur effacement. Les
-comptes qui ont « Données personnelles » (DPO, administrateur) reçoivent un e-mail **sans nom ni coordonnée** (type de
-demande, date, date limite de réponse : un mois). Une même demande encore en attente n'est enregistrée qu'une fois ;
-cinq demandes par heure et par personne au plus. Les demandes à traiter sont en haut de « Répondre à une demande sur
-les données personnelles », avec la date limite (« En retard » une fois passée) ; sur la fiche, elles s'affichent avec
-les précisions de la personne. Une copie est traitée d'elle-même quand vous exportez les données, un effacement quand
-vous anonymisez la fiche ; sinon (correction faite par le service, réponse donnée) : **« Marquer comme traitée »**
-sur la demande. Une demande en attente (et sa fiche) n'est jamais effacée par la durée de conservation. Les précisions
-sont effacées dès que la demande est traitée. La personne voit l'état de ses demandes sur la même page de son lien.
+Elle choisit une copie de ses données, la correction d'une information (précision obligatoire), leur effacement, la
+**limitation** de leur utilisation ou l'**opposition** à leur utilisation (version 1.11.0). Les comptes qui ont
+« Données personnelles » (DPO, administrateur) reçoivent un e-mail **sans nom ni coordonnée** (type de demande, date,
+date limite de réponse : un mois). Une même demande encore en attente n'est enregistrée qu'une fois ; cinq demandes
+par heure et par personne au plus. Les demandes à traiter sont en haut de « Répondre à une demande sur les données
+personnelles », avec la date limite (« En retard » une fois passée) ; sur la fiche, elles s'affichent avec les
+précisions de la personne. **Avant de répondre, vérifiez que la demande vient bien de la personne** (par exemple en la
+rappelant au numéro de sa fiche). Une fois la réponse donnée : **« Réponse envoyée »** sur la demande (un effacement
+se traite de lui-même quand vous anonymisez la fiche). Une demande en attente (et sa fiche) n'est jamais effacée par
+la durée de conservation. Les précisions sont effacées dès que la demande est traitée. La personne voit l'état de ses
+demandes sur la même page de son lien.
 
 « Je veux… » → **Répondre à une demande sur les données personnelles** : cherchez la personne (fiche active ou
-désactivée), puis **exportez ses données** (demande d'accès : fiche, adhésions, inscriptions, présences, e-mails reçus,
-demandes de contact, historique) ou **anonymisez la fiche** (demande d'effacement, définitif : nom, coordonnées, note
-et motifs de retrait, lien personnel d'annulation). Le même écran s'ouvre depuis la fiche (bouton « Données
-personnelles »). Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre
-inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
-d'une fiche renouvelle aussi le lien automatiquement.
+désactivée). Le même écran s'ouvre depuis la fiche (bouton « Données personnelles »). Tous les boutons de cet écran
+agissent seulement quand vous cliquez dessus : une adresse ouverte ou rechargée ne fait rien.
+
+- **« Préparer la copie de ses données »** (demande d'accès) : une page en français simple, à imprimer ou à
+  enregistrer en PDF (bouton « Imprimer », puis « Enregistrer au format PDF ») : fiche, adhésions, inscriptions,
+  présences, e-mails reçus, demandes de contact, demandes sur ses données, historique. Le lien personnel de la
+  personne n'y figure pas : la copie ne permet pas d'agir en son nom. Remettez-la à la personne elle-même, puis
+  cliquez sur « Réponse envoyée ».
+- **« Anonymiser la fiche »** (demande d'effacement, définitif : nom, coordonnées, note et motifs de retrait, lien
+  personnel d'annulation). La case **« J'ai vérifié l'identité de la personne »** est obligatoire ; la vérification
+  est notée au journal.
+- **« Limiter l'utilisation de ses données »** (demande de limitation, ou le temps de vérifier une information
+  contestée) : la fiche passe en **lecture seule**, **aucun e-mail** ne lui est plus envoyé (ceux en attente ne
+  partent pas ; un message d'information, comme une séance annulée, passe par « À contacter ») et elle ne peut plus
+  être **inscrite** (ni depuis la liste d'attente, ni sur place). Ses inscriptions déjà faites restent. La fiche
+  affiche « Utilisation limitée ». **« Lever la limitation »** remet tout comme avant. Seuls le DPO et
+  l'administrateur limitent et lèvent ; chaque geste est noté au journal.
+- **Opposition** : selon votre décision, limitez l'utilisation, anonymisez la fiche, ou expliquez à la personne
+  pourquoi ses données restent utilisées ; puis « Réponse envoyée ».
+- Si le lien d'annulation d'une personne a pu être transféré à quelqu'un d'autre : **« Rendre inutilisable son lien
+  d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail d'une fiche renouvelle
+  aussi le lien automatiquement.
 
 **Durée de conservation** (« Régler les paramètres » → **Données personnelles (RGPD)**) : 24 mois, durée fixée par le
 délégué à la protection des données. Chaque nuit, une séance de plus de 24 mois perd les noms des personnes et ne
