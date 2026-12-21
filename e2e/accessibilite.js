@@ -1,11 +1,12 @@
 /* Contrôle automatique d'accessibilité (axe-core) de 15 pages, à 1280 et à 800 px de large, avec Playwright et
    Chromium. Échoue au moindre défaut « grave » ou « critique ».
 
-   Sur une copie locale seulement (jamais sur le vrai site) :
+   Lancé par l'intégration continue (travail « e2e »). Sur une copie locale seulement (jamais sur le vrai site) :
+     (cd e2e && npm ci --ignore-scripts)
      SENIORS_ENV=dev .venv/bin/python manage.py seed_demo
+     SENIORS_ENV=dev .venv/bin/python manage.py preparer_e2e --env-fichier /tmp/e2e.env   # session administrateur
      SENIORS_ENV=dev .venv/bin/python manage.py runserver 8000
-     SENIORS_ENV=dev .venv/bin/python manage.py shell < e2e/session_demo.py     # affiche SESSION=<valeur>
-     SENIORS_URL=http://localhost:8000 SENIORS_SESSION=<valeur> AXE=<chemin de axe.min.js> node e2e/accessibilite.js
+     set -a; . /tmp/e2e.env; set +a; SENIORS_URL=http://localhost:8000 node e2e/accessibilite.js
 
    Le compte de la session doit être administrateur pour voir toutes les pages. Les deux pages de la liste qui portent
    un identifiant (une séance, une fiche participant) sont trouvées par le premier lien de la page parente. */

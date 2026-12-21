@@ -1,0 +1,10 @@
+{
+  "name": "seniors-e2e",
+  "private": true,
+  "description": "Tests de bout en bout d'Activités Seniors (Playwright, Chromium, axe-core) : outils de test, non livrés au serveur.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.63.0"
+  }
+}
