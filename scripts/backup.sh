@@ -4,7 +4,11 @@
 #
 #     sudo /opt/seniors/current/scripts/backup.sh          (lancé aussi chaque nuit par seniors-sauvegarde.timer)
 #
-# Écrit /var/backups/seniors/seniors-AAAAMMJJ-HHMMSS.dump (lisible par root seul) et affiche son chemin.
+# Écrit /var/backups/seniors/seniors-AAAAMMJJ-HHMMSS.dump (lisible par root seul) et son empreinte SHA-256
+# (seniors-….dump.sha256, à vérifier avant une restauration : sha256sum -c), puis affiche le chemin de la copie.
+# Jamais copiés : les sessions ouvertes (table django_session : des sessions déjà passées par la double
+# authentification, qu'une copie volée ou une restauration ferait revivre) et leur reflet core_sessionagent (adresse
+# IP et appareil, gardés seulement le temps de la session). Les agents se reconnectent après une restauration.
 # Avant de commencer : retire les restes d'une copie interrompue (*.partiel) et vérifie la place libre (500 Mo au
 # moins, ou deux fois la dernière copie si c'est plus ; variable SENIORS_SAUVEGARDE_MIN_LIBRE_MO). Une seule copie à
 # la fois : une copie demandée pendant une autre attend sa fin.
@@ -58,11 +62,15 @@ fi
 FICHIER="$SENIORS_SAUVEGARDES/$PREFIXE-$(date +%Y%m%d-%H%M%S).dump"
 PARTIEL="$FICHIER.partiel"
 trap 'rm -f -- "$PARTIEL"' EXIT
-runuser -u postgres -- pg_dump --format=custom --no-owner --dbname="$SENIORS_BASE" > "$PARTIEL"
+runuser -u postgres -- pg_dump --format=custom --no-owner --exclude-table-data=django_session \
+    --exclude-table-data=core_sessionagent --dbname="$SENIORS_BASE" > "$PARTIEL"
 # Vérification avant de lui donner son nom définitif : lisible par pg_restore, avec des données.
 TABLE_DES_MATIERES="$(pg_restore --list "$PARTIEL" 2>/dev/null)" || echec "Copie illisible : aucune copie faite."
 grep -q 'TABLE DATA' <<<"$TABLE_DES_MATIERES" || echec "Copie sans aucune donnée : aucune copie faite."
+EMPREINTE="$(sha256sum < "$PARTIEL" | cut -c1-64)"
 mv -- "$PARTIEL" "$FICHIER"
+printf '%s  %s\n' "$EMPREINTE" "$(basename "$FICHIER")" > "$FICHIER.sha256"
 find "$SENIORS_SAUVEGARDES" -maxdepth 1 -name 'seniors-*.dump' -mtime +"$GARDER_JOURS" -delete
 purger_copies_horaires "$SENIORS_SAUVEGARDES" 48 >/dev/null
+retirer_empreintes_orphelines "$SENIORS_SAUVEGARDES"
 echo "$FICHIER"

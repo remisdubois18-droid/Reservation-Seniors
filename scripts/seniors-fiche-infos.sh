@@ -145,7 +145,7 @@ base_val() { sed -n "s/^$1=//p" <<<"$BASE_INFOS" | head -n 1; }
     fi
 
     titre "Copies et contacts"
-    derniere="$(find /var/backups/seniors -maxdepth 1 -type f -printf '%TY-%Tm-%Td %TH:%TM  %f\n' 2>/dev/null | sort | tail -n 1)"
+    derniere="$(find /var/backups/seniors -maxdepth 1 -type f -name '*.dump' -printf '%TY-%Tm-%Td %TH:%TM  %f\n' 2>/dev/null | sort | tail -n 1)"
     ligne "Dernière sauvegarde de la base sur le serveur" "${derniere:-aucune}"
     ligne "Coffre de la DSI où est copiée la configuration (/etc/seniors)" ""
     ligne "Référent de la DSI (nom, téléphone)" ""
