@@ -72,14 +72,18 @@ def fin_de_session(request):
 
 
 def donnees_pour_l_appareil(request):
-    """Données du jour (donnees_du_jour), avec la date limite de leur usage sans réseau et son jeton signé."""
+    """Données du jour (donnees_du_jour), avec la date limite de leur usage sans réseau (pour la journée et pour
+    chaque séance) et son jeton signé, lié à l'agent, au jour, à la session et à l'identifiant de la tablette."""
     donnees = donnees_du_jour(request.droits)
-    limite = fin_de_session(request)
+    fin_session = fin_de_session(request)
+    limite = fin_session
+    for seance in donnees["seances"]:
+        seance["limite"] = min(fin_session, dt.datetime.fromisoformat(seance["fin"]) + marge_hors_reseau()).isoformat()
     if donnees["seances"]:
-        derniere_fin = max(dt.datetime.fromisoformat(s["fin"]) for s in donnees["seances"])
-        limite = min(limite, derniere_fin + marge_hors_reseau())
+        limite = max(dt.datetime.fromisoformat(s["limite"]) for s in donnees["seances"])
+    appareil = request.GET.get("appareil", "")
     contenu = {"a": str(request.user.uuid), "j": donnees["jour"], "l": int(limite.timestamp()),
-               "s": empreinte_session(request)}
+               "s": empreinte_session(request), "d": appareil if _IDENTIFIANT.fullmatch(appareil) else ""}
     donnees["limite"] = limite.isoformat()
     donnees["jeton_limite"] = signing.dumps(contenu, salt=SEL_LIMITE, compress=False)
     return donnees
@@ -94,7 +98,7 @@ def lire_jeton(texte):
     except signing.BadSignature:
         return None
     if not isinstance(contenu, dict) or not all(isinstance(contenu.get(c), t) for c, t in (
-            ("a", str), ("j", str), ("l", int), ("s", str))):
+            ("a", str), ("j", str), ("l", int), ("s", str), ("d", str))):
         return None
     return contenu
 
@@ -188,8 +192,13 @@ def recevoir(agent, droits, corps, requete=None):
     identifiant, seance_uuid, presences_uuid, valide_le = _lire(corps)
     appareil, origine_uuid = _facultatifs(corps)
     jeton = lire_jeton(corps.get("jeton"))
-    deja = EnvoiHorsConnexion.objects.filter(identifiant_client=identifiant).first()
+    deja = EnvoiHorsConnexion.objects.select_related("seance", "agent").filter(identifiant_client=identifiant).first()
     if deja is not None:
+        # Même envoi reçu de nouveau (réponse perdue) : seulement pour la même séance, et de son auteur (ou de l'agent
+        # qui l'a envoyé à son nom). Sinon, la tablette lui donne un nouvel identifiant.
+        auteurs = {str(deja.agent.uuid) if deja.agent else "", (deja.donnees.get("agent_origine") or {}).get("uuid")}
+        if str(deja.seance.uuid) != seance_uuid or not ({str(agent.uuid), origine_uuid} & (auteurs - {"", None})):
+            raise EnvoiInvalide("identifiant")
         return deja
     seance = Seance.objects.select_related("activite").filter(uuid=seance_uuid).first()
     if seance is None or not droits.peut_pointer(seance):
@@ -197,13 +206,18 @@ def recevoir(agent, droits, corps, requete=None):
     if seance.anonymisee_le is not None:
         raise EnvoiInvalide("conservation")  # durée de conservation dépassée : rien n'est gardé
     collegue = origine_uuid is not None and origine_uuid != str(agent.uuid)
-    if jeton is not None and (jeton["j"] != seance.date.isoformat()
-                              or jeton["a"] != (origine_uuid if collegue else str(agent.uuid))):
+    if jeton is not None and jeton["a"] != (origine_uuid if collegue else str(agent.uuid)):
         raise EnvoiInvalide("jeton")
+    # Jeton d'un autre jour (séance d'un jour passé pointée sur l'écran habituel, réseau qui ne répond pas) : sa
+    # limite ne vaut pas pour cette séance ; il sert seulement à reconnaître la session.
+    jeton_du_jour = jeton is not None and jeton["j"] == seance.date.isoformat()
     origine = None
     if collegue:
-        # Pointage d'un collègue envoyé par l'agent connecté : seulement avec le jeton du collègue.
-        origine = Agent.objects.filter(uuid=origine_uuid).first() if jeton is not None else None
+        # Pointage d'un collègue envoyé par l'agent connecté : seulement avec le jeton du collègue, de ce jour, donné
+        # à cette même tablette.
+        if not jeton_du_jour or not appareil or jeton["d"] != appareil:
+            raise EnvoiInvalide("jeton")
+        origine = Agent.objects.filter(uuid=origine_uuid).first()
         if origine is None:
             raise EnvoiInvalide("jeton")
     presences = _par_identifiant(presences_uuid)
@@ -220,7 +234,7 @@ def recevoir(agent, droits, corps, requete=None):
     hors_delai = False
     if not meme_session:
         limite = seance.fin + marge_hors_reseau()
-        if jeton is not None:
+        if jeton_du_jour:
             limite = min(limite, dt.datetime.fromtimestamp(jeton["l"], tz=dt.UTC))
         donnees["limite"] = limite.isoformat()
         hors_delai = valide_le > limite
@@ -290,8 +304,8 @@ def _noter_reception(acteur, envoi, origine, appareil):
                       f"{libelle_seance(seance)}", seance=seance, details=details)
         return
     if origine is not None:
-        resume = (f"Pointage hors connexion de {origine.nom_complet} envoyé par un collègue depuis la même tablette "
-                  f"— {libelle_seance(seance)}")
+        resume = (f"Pointage hors connexion laissé sur la tablette au nom de {origine.nom_complet}, envoyé par un "
+                  f"collègue depuis cette tablette — {libelle_seance(seance)}")
     else:
         resume = f"Pointage hors connexion reçu — {libelle_seance(seance)}"
     journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_recu", resume, seance=seance, details=details)
