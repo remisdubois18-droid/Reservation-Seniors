@@ -24,7 +24,9 @@ ni de téléphone), mais seulement depuis le réseau de la collectivité ou une 
 déjà connecté avec son code) ; ailleurs, le code est demandé. « Mon compte » l'indique. Si vos droits s'élargissent
 ensuite, l'application vous déconnecte et vous demandera le code à la connexion suivante.
 
-**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
+**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Un écran
+resté ouvert se masque alors derrière « Session terminée » : touchez « Se reconnecter ». Les pointages pas encore
+envoyés restent gardés sur la tablette. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 
 ## 2. Faire le pointage
@@ -128,7 +130,9 @@ Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fi
 
 - **Créer une fiche** : nom, prénom, formule ; téléphone et e-mail si la personne le souhaite.
 - **Modifier** : depuis la fiche.
-- **Absences répétées** : les personnes qui ont atteint le seuil, avec « Voir le détail ».
+- **Absences répétées** : les personnes qui ont atteint le seuil, avec « Voir le détail ». Vous n'y voyez que les
+  personnes et les séances des activités que vous voyez ; le nombre d'absences, lui, compte toutes les activités.
+  « Voir le détail » demande l'accès à la fiche de la personne.
 - **À contacter** : les personnes sans e-mail à prévenir par téléphone. Après l'appel, touchez **« Prévenu(e) »**.
 - Si le téléphone et l'e-mail ne s'affichent pas, c'est que votre profil ne le permet pas.
 
