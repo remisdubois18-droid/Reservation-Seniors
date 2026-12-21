@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.9.1] — 2026-12-21
+
+**Accessibilité de finition** (audit du 21 décembre 2026, constats ACC-09 à ACC-13). **Aucune migration** ; rien ne
+change dans la base.
+
+- **Petits écrans (ACC-09)** : à 320 px, plus de débordement sur les statistiques (les cartes et les chiffres passent
+  sur une colonne sous 480 px) ni sur la fiche d'un participant. `overflow-x:hidden` du corps de page remplacé par
+  `overflow-x:clip`.
+- **Boutons « Je ne pourrai pas venir » distincts (ACC-10)** sur la page publique d'annulation : chacun annonce
+  l'activité et la date pour le lecteur d'écran (texte masqué), sans rien changer à l'écran. Seul le bouton est touché.
+- **Structure lisible au lecteur d'écran (ACC-11)** : séances du jour, liste des participants et historique de la fiche
+  deviennent de vraies listes (rendu inchangé) ; les noms d'activités sont des titres de niveau 3 (séances du jour,
+  statistiques, page d'annulation) ; un seul titre de niveau 1 sur la fiche d'un participant.
+- **Fenêtre de confirmation (ACC-12)** : le récapitulatif (par exemple la liste des absents) est lu avec la fenêtre.
+- **Contrôle automatique (ACC-13)** : `e2e/accessibilite.js` passe axe-core sur 15 pages, à 1280 et à 800 px, et
+  échoue au moindre défaut grave ou critique (mode d'emploi en tête du fichier ; `e2e/session_demo.py` prépare la
+  session sur une copie locale). Premier passage : un seul défaut, répété sur toutes les pages — le lien « Mon compte »
+  de l'en-tête dont le nom ne reprenait pas le texte affiché ; corrigé (il annonce maintenant les initiales, le nom et
+  le profil, puis « mon compte »). Pas de contrôle dans l'intégration continue pour l'instant : il demande une copie
+  locale préparée.
+
 ## [1.9.0] — 2026-12-21
 
 **Dépendances maintenues, mot de passe de démonstration, comptes partagés, signalement des failles, chaîne de
