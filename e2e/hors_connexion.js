@@ -15,7 +15,10 @@
       /accueil/hors-connexion/) : la page hors connexion est remise en cache pour l'agent connecté.
    3. Réseau coupé, application rouverte : la page hors connexion s'affiche avec les séances du jour ; un pointage
       est validé avec l'ordre et l'affichage des noms mémorisés (bandeau « Hors connexion — 1 pointage en attente
-      d'envoi ») ; le réseau revient et l'envoi part tout seul. */
+      d'envoi ») ; le réseau revient et l'envoi part tout seul.
+   Chantier 20 : après l'envoi parti de l'Accueil, la page est rechargée et la séance montre « Voir le pointage »
+   (DES-01) ; un pointage refusé par le serveur (séance inconnue) reste sur la tablette avec « Réessayer » et
+   « Abandonner », et « Abandonner » le retire (MET-02). */
 'use strict';
 
 const { chromium } = require('playwright');
@@ -43,7 +46,8 @@ async function pageEnCache(page) {
 async function attendre(condition, texte, delai) {
   const fin = Date.now() + (delai || 15000);
   while (Date.now() < fin) {
-    if (await condition()) return;
+    // Page rechargée pendant l'attente (Accueil après un envoi, DES-01) : on essaie de nouveau.
+    if (await condition().catch(() => false)) return;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error('Délai dépassé : ' + texte);
@@ -106,6 +110,26 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.goto(BASE + '/accueil/');
     await attendre(async () => (await file(page)).length === 0, 'envoi de la file après le réseau faible');
+    // DES-01 : l'Accueil est rechargé, la séance montre le pointage fait.
+    await page.locator('#seances-du-jour a[href="' + cheminX + '"]', { hasText: 'Voir le pointage' })
+      .waitFor({ timeout: 10000 })
+      .catch(() => { throw new Error('après l’envoi, l’Accueil devait montrer « Voir le pointage »'); });
+    // MET-02 : un pointage refusé reste sur la tablette, avec « Réessayer » et « Abandonner ».
+    await page.evaluate(() => {
+      const f = JSON.parse(localStorage.getItem('seniors.hc.envois') || '[]');
+      f.push({ id_client: 'e2erefus0123456789', seance: '00000000-0000-4000-8000-000000000000', activite: 'Essai',
+               valide_le: new Date().toISOString(), presences: {}, agent: document.body.dataset.agent,
+               agent_nom: '', appareil: '', jeton: '' });
+      localStorage.setItem('seniors.hc.envois', JSON.stringify(f));
+    });
+    await page.goto(BASE + '/accueil/');
+    await page.locator('#hc-refus button', { hasText: 'Abandonner' }).waitFor({ timeout: 10000 })
+      .catch(() => { throw new Error('pointage refusé non gardé avec « Abandonner »'); });
+    verifier((await file(page)).length === 1, 'pointage refusé retiré de la tablette');
+    verifier(await page.locator('#hc-refus button', { hasText: 'Réessayer' }).count() === 1, '« Réessayer » absent');
+    await page.locator('#hc-refus button', { hasText: 'Abandonner' }).click();
+    await page.locator('#confirmation-oui').click();
+    await attendre(async () => (await file(page)).length === 0, 'pointage refusé abandonné');
     verifier(await page.evaluate((s) => sessionStorage.getItem('seniors.pointage.encours.' + s) === null, seanceX),
       'choix en cours non effacés après la réponse du serveur');
     await page.goto(BASE + cheminX);

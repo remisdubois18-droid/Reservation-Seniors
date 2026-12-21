@@ -238,7 +238,7 @@
     liste.forEach(function (e) {
       var ligne = el('div', 'offline-strip refus');
       var texte = (e.activite ? e.activite + ' : ' : '') +
-        (e.agent !== agent ? 'pointage de ' + nomDe(e) + ' — ' : '') + (e.refus.message || 'Envoi refusé.');
+        (e.agent !== agent ? 'Pointage de ' + nomDe(e) + ' — ' : '') + (e.refus.message || 'Envoi refusé.');
       ligne.appendChild(el('span', 'grow', texte));
       var reessayer = el('button', 'btn btn-sm', 'Réessayer');
       reessayer.type = 'button';
@@ -366,7 +366,7 @@
                   return;
                 }
                 var prefixe = (envoi.activite ? envoi.activite + ' : ' : '') +
-                  (envoi.agent !== agent ? 'pointage de ' + nomDe(envoi) + ' — ' : '');
+                  (envoi.agent !== agent ? 'Pointage de ' + nomDe(envoi) + ' — ' : '');
                 if (TERMINEES.indexOf(rep.issue) === -1 && rep.motif !== 'laisse') {
                   // Refusé (MET-02) : gardé sur la tablette, avec « Réessayer » et « Abandonner ».
                   marquerRefus(envoi.id_client, rep, r.ok && rep.garder);
