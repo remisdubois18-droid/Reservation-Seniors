@@ -9,7 +9,8 @@
 # version précédente (la base sauvegardée juste avant peut être restaurée avec deploy/rollback.sh).
 # Site nginx : seules les limites par adresse (débit des pages, connexions simultanées ; SENIORS_NGINX_REQUETES,
 # SENIORS_NGINX_CONNEXIONS dans seniors.env) et l'emplacement du lien de mot de passe hors journal y sont ajoutés ou
-# réglés ; ancien site gardé à côté.
+# réglés ; ancien site gardé à côté. Connexion par l'annuaire sans chiffrement réglée sans date de fin : date fixée à
+# 90 jours et annoncée (AUT-07).
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -19,6 +20,8 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 # shellcheck source=scripts/lib/commun.sh
 . "$SOURCE/scripts/lib/commun.sh"
+# shellcheck source=scripts/lib/reponses.sh
+. "$SOURCE/scripts/lib/reponses.sh"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -57,6 +60,7 @@ install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
+borner_annuaire_en_clair "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 activer_version "$CIBLE"
 systemctl restart seniors.service

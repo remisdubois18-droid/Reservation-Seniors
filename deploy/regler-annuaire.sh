@@ -18,7 +18,9 @@
 #     (et l'effacer ensuite ; le mot de passe du compte de service n'y est pas : il se tape ici).
 # Le compte de service du conservatoire est partagé : la DSI doit en créer un propre à Activités Seniors.
 # Les réglages repris sont proposés : Entrée les garde, chacun reste modifiable.
-# Liaison sans chiffrement (ldap://, SENIORS_LDAP_TLS=non) : seulement sur décision de la DSI (annuaire-ldap.md).
+# Liaison chiffrée : LDAPS (ldaps://, port 636) ou StartTLS (ldap://, port 389, certificat vérifié aussi). Liaison
+# sans chiffrement (ldap://, SENIORS_LDAP_TLS=non) : seulement sur décision de la DSI, avec une date de fin à trois
+# mois au plus, après laquelle la connexion par l'annuaire est coupée (annuaire-ldap.md).
 #
 # C'est ./deploy/install.sh --annuaire : mêmes questions, mêmes contrôles, mêmes options (--oui, --reponses FICHIER ;
 # ./deploy/install.sh --aide). Réponses gardées dans /root/seniors-installation.conf (jamais un mot de passe).

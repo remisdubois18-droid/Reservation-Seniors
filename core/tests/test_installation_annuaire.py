@@ -252,10 +252,59 @@ class SansChiffrementEtHosts(SimpleTestCase):
     def test_reglages_en_clair_relus(self):
         env = self.dossier / "seniors.env"
         env.write_text("SENIORS_LDAP_URI=ldap://dc09.ville.local:389\nSENIORS_LDAP_TLS=non\n"
+                       "SENIORS_LDAP_EN_CLAIR_JUSQUAU=2027-01-31\n"
                        "SENIORS_LDAP_CA_FILE=/etc/seniors/annuaire-ca.pem\n", encoding="utf-8")
         sortie = self.h('reponses_annuaire "$1"; printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" '
-                        '"$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_IP" "$R_LDAP_CERTIFICAT"', str(env))
-        self.assertEqual(sortie.split("|")[:-1], ["dc09.ville.local", "389", "oui", "10.9.9.9", ""])
+                        '"$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_IP" "$R_LDAP_CERTIFICAT" "$R_LDAP_EN_CLAIR_JUSQUAU" '
+                        '"$R_LDAP_STARTTLS"', str(env))
+        self.assertEqual(sortie.split("|")[:-1], ["dc09.ville.local", "389", "oui", "10.9.9.9", "", "2027-01-31", ""])
+
+    def test_aut07_starttls_relu(self):
+        env = self.dossier / "seniors.env"
+        env.write_text("SENIORS_LDAP_URI=ldap://dc09.ville.local:389 ldap://dc10.ville.local:389\n"
+                       "SENIORS_LDAP_TLS=starttls\nSENIORS_LDAP_CA_FILE=/etc/seniors/annuaire-ca.pem\n",
+                       encoding="utf-8")
+        sortie = self.h('reponses_annuaire "$1"; printf "%s|" "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS" '
+                        '"$R_LDAP_STARTTLS" "$R_LDAP_SANS_CHIFFREMENT" "$R_LDAP_CERTIFICAT"', str(env))
+        self.assertEqual(sortie.split("|")[:-1], ["dc09.ville.local", "389", "dc10.ville.local", "oui", "",
+                                                  "/etc/seniors/annuaire-ca.pem"])
+        self.assertEqual(bash('uri_annuaire dc09.ville.local 389 dc10.ville.local oui'),
+                         "ldap://dc09.ville.local:389 ldap://dc10.ville.local:389\n")
+
+    def test_aut07_date_de_fin_controlee(self):
+        aujourdhui = bash("date +%F").strip()
+        dans_92 = bash("date -d '+92 days' +%F").strip()
+        for valide in (aujourdhui, dans_92):
+            with self.subTest(valide):
+                self.assertTrue(vrai("date_fin_en_clair_valide", valide))
+        for invalide in ("", bash("date -d '-1 day' +%F").strip(), bash("date -d '+93 days' +%F").strip(),
+                         "2027-02-30", "31/12/2026", "2027-1-5", "demain"):
+            with self.subTest(invalide):
+                self.assertFalse(vrai("date_fin_en_clair_valide", invalide))
+        self.assertEqual(bash('jour_francais 2027-01-31'), "31/01/2027\n")
+
+    def test_aut07_mise_a_jour_fixe_une_date_de_fin(self):
+        """Liaison en clair réglée par une version d'avant, sans date : 90 jours, annoncés ; le reste n'est pas touché."""
+        env = self.dossier / "seniors.env"
+        cas = {
+            "en clair sans date": ("SENIORS_LDAP_URI=ldap://dc09.ville.local:389\nSENIORS_LDAP_TLS=non\n",
+                                   bash("date -d '+90 days' +%F").strip()),
+            "en clair avec date": ("SENIORS_LDAP_URI=ldap://dc09.ville.local:389\nSENIORS_LDAP_TLS=non\n"
+                                   "SENIORS_LDAP_EN_CLAIR_JUSQUAU=2027-01-31\n", "2027-01-31"),
+            "StartTLS": ("SENIORS_LDAP_URI=ldap://dc09.ville.local:389\nSENIORS_LDAP_TLS=starttls\n", ""),
+            "LDAPS": ("SENIORS_LDAP_URI=ldaps://dc09.ville.local:636\nSENIORS_LDAP_TLS=\n", ""),
+            "sans annuaire": ("SENIORS_LDAP_URI=\nSENIORS_LDAP_TLS=non\n", ""),
+        }
+        for nom, (texte, attendu) in cas.items():
+            with self.subTest(nom):
+                env.write_text(texte, encoding="utf-8")
+                sortie = subprocess.run(  # noqa: S603
+                    [BASH, "-c", '. scripts/lib/commun.sh; . scripts/lib/reponses.sh; borner_annuaire_en_clair "$1"; '
+                     'valeur_dans "$1" SENIORS_LDAP_EN_CLAIR_JUSQUAU', "bash", str(env)],
+                    cwd=RACINE, capture_output=True, text=True, timeout=30, check=True,
+                )
+                self.assertEqual(sortie.stdout.strip(), attendu)
+                self.assertEqual("coupée" in sortie.stderr, bool(attendu) and nom == "en clair sans date")
 
 
 class RepriseDuConservatoire(SimpleTestCase):
@@ -311,10 +360,14 @@ class RepriseDuConservatoire(SimpleTestCase):
             "", "mail", "",
         ])
 
-    def test_starttls_devient_ldaps(self):
-        valeurs = self.reprendre(["RESCO_LDAP_URI=ldap://dc1.ville.local:389", "RESCO_LDAP_TLS=",
-                                  "RESCO_LDAP_BIND_DN=svc@ville.local"])
-        self.assertEqual(valeurs[1:3], ["636", ""])
+    def test_starttls_repris_tel_quel(self):
+        """Rendevo en ldap:// chiffré = StartTLS : repris tel quel depuis l'audit du 21 décembre 2026 (AUT-07)."""
+        fichier = self.dossier / "resco.env"
+        fichier.write_text("RESCO_LDAP_URI=ldap://dc1.ville.local:389\nRESCO_LDAP_TLS=\n"
+                           "RESCO_LDAP_BIND_DN=svc@ville.local\n", encoding="utf-8")
+        sortie = bash('SENIORS_HOSTS=/dev/null; reponses_depuis_conservatoire "$1"; '
+                      'printf "%s|" "$R_LDAP_PORT" "$R_LDAP_STARTTLS" "$R_LDAP_SANS_CHIFFREMENT"', str(fichier))
+        self.assertEqual(sortie.split("|")[:-1], ["389", "oui", ""])
 
     def test_serveur_de_secours_repris(self):
         """Rendevo avec deux serveurs : le second devient le secours, avec son adresse IP exportée."""

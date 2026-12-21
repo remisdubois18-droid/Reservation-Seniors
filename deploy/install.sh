@@ -155,7 +155,9 @@ EXPEDITEUR_NOM=Service Seniors
 LDAP_SERVEUR=
 LDAP_SECOURS=
 LDAP_PORT=
+LDAP_STARTTLS=
 LDAP_SANS_CHIFFREMENT=
+LDAP_EN_CLAIR_JUSQUAU=
 LDAP_IP=
 LDAP_SECOURS_IP=
 LDAP_CERTIFICAT=
@@ -636,7 +638,8 @@ question_ip_annuaire() {
 poser_questions_annuaire() {
     # Remplit R_LDAP_* et LDAP_MDP (mot de passe du compte de service, jamais écrit ailleurs que dans seniors.env).
     # Nom du serveur vide : pas de connexion par l'annuaire.
-    local saisie defaut_port avant_clair="${R_LDAP_SANS_CHIFFREMENT:-}"
+    local saisie defaut_port avant_ldap=""
+    [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui || "${R_LDAP_STARTTLS:-}" == oui ]] && avant_ldap=oui
     local serveur_avant="${R_LDAP_SERVEUR:-}" secours_avant="${R_LDAP_SECOURS:-}"
     titre "Annuaire de la collectivité (Active Directory) : facultatif"
     explication "Pour que des agents se connectent avec leur identifiant et leur mot de passe Windows. Aucun compte" \
@@ -645,35 +648,58 @@ poser_questions_annuaire() {
         "(ce sont les mêmes que pour Rendevo, le site du conservatoire : ./deploy/regler-annuaire.sh --depuis-conservatoire)." \
         "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/regler-annuaire.sh)."
     explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP." \
-        "Liaison SANS chiffrement décidée par la DSI : écrire ldap://nom:389."
+        "Liaison chiffrée par StartTLS (port 389), ou sans chiffrement sur décision de la DSI : écrire ldap://nom:389."
     SCHEMA_TAPE=""
-    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui && -n "${R_LDAP_SERVEUR:-}" && "$R_LDAP_SERVEUR" != ldap://* ]]; then
+    if [[ ( "${R_LDAP_SANS_CHIFFREMENT:-}" == oui || "${R_LDAP_STARTTLS:-}" == oui ) && -n "${R_LDAP_SERVEUR:-}" \
+          && "$R_LDAP_SERVEUR" != ldap://* ]]; then
         R_LDAP_SERVEUR="ldap://$R_LDAP_SERVEUR${R_LDAP_PORT:+:$R_LDAP_PORT}"
     fi
     question_serveur_annuaire R_LDAP_SERVEUR "Serveur de l'annuaire"
-    if [[ -z "$R_LDAP_SERVEUR" ]]; then LDAP_MDP=""; R_LDAP_SANS_CHIFFREMENT=""; return 0; fi
+    if [[ -z "$R_LDAP_SERVEUR" ]]; then
+        LDAP_MDP=""; R_LDAP_SANS_CHIFFREMENT=""; R_LDAP_STARTTLS=""; R_LDAP_EN_CLAIR_JUSQUAU=""
+        return 0
+    fi
     if [[ "$R_LDAP_SERVEUR" == *:* ]]; then
         R_LDAP_PORT="${R_LDAP_SERVEUR##*:}"
         R_LDAP_SERVEUR="${R_LDAP_SERVEUR%:*}"
-    elif [[ "$SCHEMA_TAPE" == ldap && "${R_LDAP_SANS_CHIFFREMENT:-}" != oui ]]; then
+    elif [[ "$SCHEMA_TAPE" == ldap && "${R_LDAP_SANS_CHIFFREMENT:-}" != oui && "${R_LDAP_STARTTLS:-}" != oui ]]; then
         R_LDAP_PORT=""
     fi
     if [[ "$SCHEMA_TAPE" == ldap ]]; then
-        explication "Liaison SANS chiffrement : le mot de passe du compte de service, et celui de chaque agent qui se" \
-            "connecte, circuleront EN CLAIR entre ce serveur et l'annuaire. Seulement si la DSI l'a décidé (par" \
-            "exemple, annuaire sans certificat valable). Sinon : liaison chiffrée (LDAPS, port 636)."
-        if oui_non "Connexion SANS chiffrement, décidée par la DSI ?" "$([[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && echo o || echo n)"; then
-            R_LDAP_SANS_CHIFFREMENT=oui
-            attention "Connexion par l'annuaire SANS chiffrement : à remplacer par ldaps:// dès que l'annuaire aura" \
-                "un certificat valable (docs/exploitation/annuaire-ldap.md)."
-        else
+        explication "Adresse ldap:// : la liaison est chiffrée par StartTLS (port 389), avec le certificat de l'annuaire" \
+            "vérifié comme en LDAPS ; rien n'est envoyé si l'annuaire refuse de chiffrer. Sans chiffrement, seulement si" \
+            "la DSI l'a décidé (par exemple, annuaire sans certificat valable), et pour trois mois au plus."
+        if oui_non "Liaison chiffrée par StartTLS (conseillé) ?" "$([[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && echo n || echo o)"; then
+            R_LDAP_STARTTLS=oui
             R_LDAP_SANS_CHIFFREMENT=""
-            [[ "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+        else
+            R_LDAP_STARTTLS=""
+            explication "Liaison SANS chiffrement : le mot de passe du compte de service, et celui de chaque agent" \
+                "qui se connecte, circuleront EN CLAIR entre ce serveur et l'annuaire. Sinon : LDAPS (port 636)."
+            if oui_non "Connexion SANS chiffrement, décidée par la DSI ?" "$([[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && echo o || echo n)"; then
+                R_LDAP_SANS_CHIFFREMENT=oui
+                attention "Connexion par l'annuaire SANS chiffrement : à remplacer par StartTLS ou LDAPS dès que" \
+                    "l'annuaire aura un certificat valable (docs/exploitation/annuaire-ldap.md). Elle sera coupée à la" \
+                    "date de fin."
+            else
+                R_LDAP_SANS_CHIFFREMENT=""
+                [[ "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+            fi
         fi
     else
         R_LDAP_SANS_CHIFFREMENT=""
-        # Liaison en clair abandonnée : son port (389) n'est plus le bon.
-        [[ "$avant_clair" == oui && "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+        R_LDAP_STARTTLS=""
+        # Adresse ldap:// abandonnée (StartTLS ou en clair) : son port (389) n'est plus le bon.
+        [[ "$avant_ldap" == oui && "${R_LDAP_PORT:-}" == 389 ]] && R_LDAP_PORT=""
+    fi
+    if [[ "$R_LDAP_SANS_CHIFFREMENT" == oui ]]; then
+        explication "Date de fin de la liaison sans chiffrement, décidée avec la DSI : trois mois au plus. Ce jour-là au" \
+            "soir, la connexion par l'annuaire sera coupée si rien n'a changé (rappel sur l'accueil de l'administration)."
+        date_fin_en_clair_valide "${R_LDAP_EN_CLAIR_JUSQUAU:-}" || R_LDAP_EN_CLAIR_JUSQUAU=""
+        demander_valide R_LDAP_EN_CLAIR_JUSQUAU "Date de fin (AAAA-MM-JJ, au plus tard le $(date -d '+92 days' +%F))" \
+            date_fin_en_clair_valide "Date attendue : AAAA-MM-JJ, entre aujourd'hui et trois mois plus tard"
+    else
+        R_LDAP_EN_CLAIR_JUSQUAU=""
     fi
     # Adresse IP proposée seulement pour le serveur auquel elle se rapporte (autre serveur = autre adresse).
     [[ "${R_LDAP_SERVEUR,,}" == "${serveur_avant,,}" ]] || R_LDAP_IP=""
@@ -701,9 +727,15 @@ poser_questions_annuaire() {
         R_LDAP_CERTIFICAT=""
         rm -f "$TRAVAIL/annuaire-ca.pem"
     else
-        R_LDAP_PORT="${R_LDAP_PORT:-636}"
-        demander_valide R_LDAP_PORT "Port de la connexion chiffrée (LDAPS, 636 en général)" port_valide \
-            "Port invalide (en général 636)"
+        if [[ "$R_LDAP_STARTTLS" == oui ]]; then
+            R_LDAP_PORT="${R_LDAP_PORT:-389}"
+            demander_valide R_LDAP_PORT "Port de la connexion chiffrée par StartTLS (389 en général)" port_valide \
+                "Port invalide (en général 389)"
+        else
+            R_LDAP_PORT="${R_LDAP_PORT:-636}"
+            demander_valide R_LDAP_PORT "Port de la connexion chiffrée (LDAPS, 636 en général)" port_valide \
+                "Port invalide (en général 636)"
+        fi
         explication "Certificat de l'autorité qui a signé celui des serveurs de l'annuaire (fichier .cer ou .pem de la" \
             "DSI, déposé par exemple dans /root/). Entrée sans rien : autorités publiques reconnues par Debian."
         demander_valide R_LDAP_CERTIFICAT "Fichier du certificat de l'autorité" preparer_ca_annuaire \
@@ -749,7 +781,9 @@ poser_questions_annuaire() {
 
 uri_des_reponses() {
     # Valeur de SENIORS_LDAP_URI d'après les réponses.
-    uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS" "${R_LDAP_SANS_CHIFFREMENT:-}"
+    local ldap=""
+    [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui || "${R_LDAP_STARTTLS:-}" == oui ]] && ldap=oui
+    uri_annuaire "$R_LDAP_SERVEUR" "$R_LDAP_PORT" "$R_LDAP_SECOURS" "$ldap"
 }
 
 recapitulatif_annuaire() {
@@ -761,8 +795,10 @@ recapitulatif_annuaire() {
     fi
     printf '  Annuaire       : %s\n' "$(uri_des_reponses)" >&2
     if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]]; then
-        printf '  Chiffrement    : %s\n' "AUCUN, décidé par la DSI (mots de passe en clair sur le réseau)" >&2
+        printf '  Chiffrement    : %s\n' "AUCUN, décidé par la DSI (mots de passe en clair sur le réseau), jusqu'au $(
+            jour_francais "$R_LDAP_EN_CLAIR_JUSQUAU") au soir" >&2
     else
+        [[ "${R_LDAP_STARTTLS:-}" == oui ]] && printf '  Chiffrement    : %s\n' "StartTLS, certificat vérifié" >&2
         if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
             ligne="$(resume_autorite "$TRAVAIL/annuaire-ca.pem")"
         else
@@ -805,7 +841,7 @@ ecrire_annuaire() {
         retirer_de_hosts "$nom"
     done
     if [[ -z "$R_LDAP_SERVEUR" ]]; then
-        for nom in URI CA_FILE TLS BIND_DN BIND_PASSWORD BASE_DN USER_FILTER; do
+        for nom in URI CA_FILE TLS EN_CLAIR_JUSQUAU BIND_DN BIND_PASSWORD BASE_DN USER_FILTER; do
             regler "$SENIORS_ENV_FICHIER" "SENIORS_LDAP_$nom" ""
         done
         regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_LOGIN_ATTRIBUTE mail
@@ -825,9 +861,11 @@ ecrire_annuaire() {
     fi
     if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]]; then
         regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_TLS non
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_EN_CLAIR_JUSQUAU "$R_LDAP_EN_CLAIR_JUSQUAU"
         R_LDAP_CERTIFICAT=""
     else
-        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_TLS ""
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_TLS "$([[ "${R_LDAP_STARTTLS:-}" == oui ]] && echo starttls)"
+        regler "$SENIORS_ENV_FICHIER" SENIORS_LDAP_EN_CLAIR_JUSQUAU ""
         if [[ -s "$TRAVAIL/annuaire-ca.pem" ]]; then
             cmp -s "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA" \
                 || install -m 644 -o root -g root "$TRAVAIL/annuaire-ca.pem" "$SENIORS_ANNUAIRE_CA"
@@ -1053,9 +1091,11 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
             *) explication "Reprise des questions (Entrée garde la réponse déjà donnée)." ;;
         esac
     done
-    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}" == oui ]] && ! grep -q SENIORS_LDAP_TLS "$SENIORS_COURANTE/seniors/settings.py"; then
-        echec "La version installée ne sait pas se connecter à l'annuaire sans chiffrement : mettez-la d'abord à jour" \
-            "(./deploy/upgrade.sh), puis relancez ./deploy/regler-annuaire.sh."
+    if [[ "${R_LDAP_SANS_CHIFFREMENT:-}${R_LDAP_STARTTLS:-}" == *oui* ]] \
+            && ! grep -q SENIORS_LDAP_EN_CLAIR_JUSQUAU "$SENIORS_COURANTE/seniors/settings.py"; then
+        echec "La version installée ne sait pas se connecter à l'annuaire en StartTLS ni avec une date de fin pour la" \
+            "liaison sans chiffrement : mettez-la d'abord à jour (./deploy/upgrade.sh), puis relancez" \
+            "./deploy/regler-annuaire.sh."
     fi
     # Réglages d'avant gardés de côté : remis si l'essai échoue et qu'on le demande.
     cp -p "$SENIORS_ENV_FICHIER" "$TRAVAIL/seniors.env.avant"
