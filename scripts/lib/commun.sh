@@ -196,7 +196,7 @@ site_nginx() {
     done
     sed "s/seniors.exemple.fr/$nom/g" "$modele" | LIGNES="$lignes" awk '
         /^[[:space:]]*# @FRONTAUX@[[:space:]]*$/ { printf "%s", ENVIRON["LIGNES"]; next }
-        { print }' | limites_nginx
+        { print }' | limites_nginx | durcir_site_nginx
 }
 
 limite_nginx() {
@@ -274,8 +274,9 @@ FIN
         }
         z && /^server \{$/ { print ENVIRON["ZONES"]; print ""; z = 0 }
         md && /^    location \/connexion\/ \{$/ { cnx = 1; tampon = $0 "\n"; corps = ""; next }
+        # Juste avant client_max_body_size (bloc principal) : le bloc du port 80 a aussi son « server_tokens off ».
+        sv && /^    client_max_body_size / { print ENVIRON["SERVEUR"]; sv = 0 }
         { print }
-        sv && /^    server_tokens off;$/ { print ENVIRON["SERVEUR"]; sv = 0 }
         pg && /^    location \/ \{$/ { print "        limit_req zone=seniors_site burst=20 nodelay;" }
         END { if (cnx) printf "%s", tampon }' | sed -E \
         -e "s/(zone=seniors_site:10m rate=)[0-9]+r\/s;/\1${requetes}r\/s;/" \
@@ -294,6 +295,146 @@ FIN
     printf '%s\n' "$resultat"
 }
 
+durcir_site_nginx() {
+    # durcir_site_nginx : recopie le site nginx lu sur l'entrée, en y ajoutant ce qui lui manque des protections de la
+    # version 1.6.1 (chacune à part, sans rien changer d'autre) :
+    #   - délais courts pour recevoir la demande du visiteur (client_header_timeout, client_body_timeout : 15 s) ;
+    #   - version de nginx cachée aussi sur le port 80 (« server_tokens off » du bloc qui renvoie vers HTTPS) ;
+    #   - en-tête X-Forwarded-Proto plus envoyé en double (/etc/nginx/proxy_params l'envoie déjà) ;
+    #   - sans relais de la DSI : en-tête HSTS sur les réponses que nginx sert seul (fichiers statiques, refus), à la
+    #     durée de SENIORS_HSTS_SECONDS (1 an par défaut ; 0 : pas d'en-tête), jamais en double avec l'application.
+    # Un ajout qui ne trouve pas sa place (site modifié à la main) est signalé ; le reste est fait.
+    local contenu resultat hsts manque=()
+    contenu="$(cat)"
+    hsts="${SENIORS_HSTS_SECONDS:-}"
+    if [[ -z "$hsts" && -r "$SENIORS_ENV_FICHIER" ]]; then
+        hsts="$(sed -n 's/^SENIORS_HSTS_SECONDS=[[:space:]]*["'\'']\{0,1\}\([0-9]*\)["'\'']\{0,1\}[[:space:]]*$/\1/p' \
+            "$SENIORS_ENV_FICHIER" | head -n 1)"
+    fi
+    [[ "$hsts" =~ ^[0-9]{1,10}$ ]] || hsts=31536000
+    if (( 10#$hsts > 0 )); then hsts="\"max-age=$((10#$hsts))\""; else hsts='""'; fi
+    resultat="$(printf '%s\n' "$contenu" | \
+        AJ_DELAIS="$(grep -q 'client_header_timeout' <<< "$contenu" || echo 1)" \
+        AJ_HSTS="$(grep -q 'listen 443' <<< "$contenu" && ! grep -q 'seniors_hsts' <<< "$contenu" && echo 1)" awk '
+        BEGIN { dl = ENVIRON["AJ_DELAIS"]; hs = ENVIRON["AJ_HSTS"] }
+        /^server \{$/ {
+            jetons = 0
+        }
+        /^    server_tokens off;$/ { jetons = 1 }
+        /^    location \/\.well-known\/acme-challenge\// && !jetons { print "    server_tokens off;"; jetons = 1 }
+        /^        proxy_set_header X-Forwarded-Proto \$scheme;$/ && precedente ~ /include \/etc\/nginx\/proxy_params;/ {
+            next
+        }
+        hs && /^    # L.en-tête HSTS et la politique de sécurité du contenu sont posés par l.application\.$/ {
+            print "    # L'\''en-tête HSTS et la politique de sécurité du contenu sont posés par l'\''application ; nginx ajoute le premier"
+            print "    # seulement à ses propres réponses (voir « map » plus haut)."
+            next
+        }
+        { print; precedente = $0 }
+        hs && /^log_format seniors / {
+            print ""
+            print "# En-tête HSTS des réponses que nginx sert seul (fichiers statiques, refus « 429 », page d'\''erreur si l'\''application"
+            print "# ne répond pas). Les pages de l'\''application ont déjà le leur : rien n'\''est ajouté en double."
+            print "map $upstream_http_strict_transport_security $seniors_hsts {"
+            print "    \"\" \"max-age=31536000\";"
+            print "    default \"\";"
+            print "}"
+        }
+        dl && /^    client_max_body_size / {
+            print "    # Délais courts pour recevoir la demande du visiteur (en-têtes, puis contenu) : une connexion lente exprès ne"
+            print "    # garde pas longtemps une place (60 s par défaut)."
+            print "    client_header_timeout 15s;"
+            print "    client_body_timeout 15s;"
+        }
+        hs && /^    ssl_session_tickets off;$/ { print "    add_header Strict-Transport-Security $seniors_hsts always;" }
+        hs && /^        add_header X-Content-Type-Options nosniff always;$/ {
+            print "        add_header Strict-Transport-Security $seniors_hsts always;"
+        }' | sed -E "s/^(    \"\" )\"max-age=[0-9]+\";$|^(    \"\" )\"\";$/\1\2${hsts};/")"
+    grep -q 'client_header_timeout' <<< "$resultat" || manque+=("délais de réception")
+    if grep -q 'listen 443' <<< "$resultat"; then
+        [[ "$(grep -c 'Strict-Transport-Security .seniors_hsts' <<< "$resultat")" -ge 2 ]] || manque+=("HSTS de nginx")
+    fi
+    if [[ ${#manque[@]} -gt 0 ]]; then
+        attention "Site nginx modifié à la main : protections non ajoutées (${manque[*]}). Les ajouter d'après" \
+            "le modèle deploy/nginx/ de cette version."
+    fi
+    printf '%s\n' "$resultat"
+}
+
+SENIORS_NOMS_INCONNUS="/etc/nginx/sites-available/seniors-noms-inconnus"
+
+autre_serveur_par_defaut() {
+    # autre_serveur_par_defaut : premier site actif de nginx, autre que celui des noms inconnus d'Activités Seniors et
+    # le site par défaut livré par Debian, qui se déclare serveur par défaut (« default_server »), ou rien.
+    local fichier
+    for fichier in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+        [[ -e "$fichier" ]] || continue
+        [[ "$(readlink -f "$fichier")" == "$SENIORS_NOMS_INCONNUS" ]] && continue
+        [[ "$(readlink -f "$fichier")" == /etc/nginx/sites-available/default ]] && continue
+        if grep -qE '^[^#]*default_server' "$fichier"; then
+            printf '%s\n' "$fichier"
+            return 0
+        fi
+    done
+}
+
+installer_noms_inconnus() {
+    # installer_noms_inconnus MODÈLE [RELAIS] : serveur par défaut de nginx qui refuse les visites sans le nom du site
+    # (deploy/nginx/seniors-noms-inconnus.conf ; lignes du port 443 retirées derrière le relais de la DSI). Il
+    # remplace le site par défaut de Debian ; rien n'est fait si un autre site joue déjà ce rôle (Rendevo…). Retiré
+    # si nginx le refuse. nginx est rechargé s'il tourne et que quelque chose a changé.
+    local modele="$1" relais="${2:-}" lien=/etc/nginx/sites-enabled/seniors-noms-inconnus autre provisoire
+    local defaut_retire=0
+    autre="$(autre_serveur_par_defaut)"
+    if [[ -n "$autre" ]]; then
+        if [[ -e "$lien" ]]; then
+            rm -f "$lien"
+            attention "Serveur des noms inconnus d'Activités Seniors retiré : $autre joue déjà ce rôle."
+        else
+            info "Visites sans le nom du site : laissées à $autre (serveur par défaut d'un autre site)."
+            return 0
+        fi
+    else
+        provisoire="$(mktemp)"
+        if [[ -n "$relais" ]]; then
+            grep -v '# @HTTPS@' "$modele" > "$provisoire"
+        else
+            sed 's/  # @HTTPS@$//' "$modele" > "$provisoire"
+        fi
+        [[ -e /proc/net/if_inet6 ]] || sed -i '/listen \[::\]/d' "$provisoire"
+        if [[ -e "$lien" ]] && cmp -s "$provisoire" "$SENIORS_NOMS_INCONNUS"; then
+            rm -f "$provisoire"
+            return 0
+        fi
+        install -m 644 "$provisoire" "$SENIORS_NOMS_INCONNUS"
+        rm -f "$provisoire"
+        ln -sfn "$SENIORS_NOMS_INCONNUS" "$lien"
+        if [[ -L /etc/nginx/sites-enabled/default \
+            && "$(readlink -f /etc/nginx/sites-enabled/default)" == /etc/nginx/sites-available/default ]]; then
+            rm -f /etc/nginx/sites-enabled/default
+            defaut_retire=1
+        fi
+        if ! nginx -t >/dev/null 2>&1; then
+            # Est-ce lui que nginx refuse ? Essai sans lui : si nginx accepte alors, il est retiré.
+            rm -f "$lien"
+            if nginx -t >/dev/null 2>&1; then
+                if [[ "$defaut_retire" == "1" ]]; then
+                    ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+                fi
+                attention "nginx refuse le serveur des noms inconnus : retiré (« nginx -t » pour voir pourquoi)."
+                return 1
+            fi
+            # nginx refuse autre chose (certificat pas encore déposé…) : il reste en place.
+            ln -sfn "$SENIORS_NOMS_INCONNUS" "$lien"
+            return 0
+        fi
+        ok "Visites sans le nom du site refusées (serveur par défaut de nginx ; site par défaut de Debian désactivé)."
+    fi
+    if [[ -d /run/systemd/system ]] && systemctl is-active --quiet nginx && nginx -t >/dev/null 2>&1; then
+        systemctl reload nginx
+    fi
+}
+
 mettre_a_jour_site_nginx() {
     # mettre_a_jour_site_nginx : protections de limites_nginx ajoutées au site nginx en place (installé par une
     # version d'avant 1.5.2), limites réglées aux valeurs de seniors.env ; le reste du site ne change pas (relais de
@@ -301,7 +442,7 @@ mettre_a_jour_site_nginx() {
     local site=/etc/nginx/sites-available/seniors provisoire ancien
     [[ -f "$site" ]] || return 0
     provisoire="$(mktemp)"
-    if ! limites_nginx < "$site" > "$provisoire"; then
+    if ! limites_nginx < "$site" | durcir_site_nginx > "$provisoire"; then
         rm -f "$provisoire"
         return 1
     fi
@@ -317,7 +458,7 @@ mettre_a_jour_site_nginx() {
         if systemctl is-active --quiet nginx; then
             systemctl reload nginx
         fi
-        ok "Site nginx à jour (limites par adresse, lien de mot de passe hors journal) ; ancien site : $ancien"
+        ok "Site nginx à jour (protections de cette version ajoutées) ; ancien site : $ancien"
         return 0
     fi
     install -m 644 "$ancien" "$site"

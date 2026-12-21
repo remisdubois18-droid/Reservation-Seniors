@@ -132,7 +132,7 @@ class SiteModifieALaMain(SimpleTestCase):
 
     def test_ajout_impossible_rien_ne_change(self):
         ancien = sans_limites_generales(modele("seniors-frontal.conf"))
-        for retouche in (lambda t: t.replace("    server_tokens off;\n", ""),
+        for retouche in (lambda t: t.replace("    client_max_body_size 1m;\n", ""),
                          lambda t: t.replace("    location / {\n", "    location / {   # application\n"),
                          lambda t: t.replace("server {", "server{")):
             with self.subTest():

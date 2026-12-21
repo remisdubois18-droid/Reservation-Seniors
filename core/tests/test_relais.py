@@ -125,7 +125,9 @@ class ModeleNginxRelais(SimpleTestCase):
                       "proxy_headers_hash")
 
         def communes(texte):
-            return Counter(ligne for ligne in lignes(texte) if ligne.split()[0].startswith(directives))
+            # HSTS ajouté par nginx : seulement quand il gère lui-même HTTPS (derrière le relais, posé par l'application).
+            return Counter(ligne for ligne in lignes(texte) if ligne.split()[0].startswith(directives)
+                           and "Strict-Transport-Security" not in ligne)
 
         # seniors.conf : réglages généraux, puis le bloc HTTPS (le premier bloc ne fait que rediriger vers HTTPS).
         generaux, _redirection, bloc_https = self.https.split("\nserver {")

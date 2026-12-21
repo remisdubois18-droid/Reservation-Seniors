@@ -865,6 +865,8 @@ installer_site_nginx() {
         install -m 644 "$TRAVAIL/seniors.conf" /etc/nginx/sites-available/seniors
     fi
     ln -sfn /etc/nginx/sites-available/seniors /etc/nginx/sites-enabled/seniors
+    # Visites sans le nom du site (balayage des adresses IP) refusées, à la place du site par défaut de Debian.
+    installer_noms_inconnus "$SOURCE/deploy/nginx/seniors-noms-inconnus.conf" "$RELAIS" || true
 }
 
 # --- Changer seulement le certificat ------------------------------------------------------------------------

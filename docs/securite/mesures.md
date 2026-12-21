@@ -24,7 +24,8 @@
 
 | Mesure | Détail |
 |---|---|
-| HTTPS obligatoire | Redirection, HSTS un an (sans `includeSubDomains` ni `preload` : les autres sous-domaines de la collectivité ne dépendent pas de l'application — avertissements `security.W005` et `W021` volontairement masqués). TLS 1.2 et 1.3. |
+| HTTPS obligatoire | Redirection, HSTS un an (sans `includeSubDomains` ni `preload` : les autres sous-domaines de la collectivité ne dépendent pas de l'application — avertissements `security.W005` et `W021` volontairement masqués), posé par l'application et, pour les réponses que nginx sert seul (fichiers statiques, refus, page d'erreur), par nginx, jamais en double. TLS 1.2 et 1.3. |
+| nginx | Version jamais affichée ; visites sans le nom du site (balayage des adresses IP) refusées sans réponse ni certificat (`deploy/nginx/seniors-noms-inconnus.conf`, à la place du site par défaut de Debian, sauf si un autre site du serveur joue déjà ce rôle) ; délais de réception courts (15 s) ; réponse 429 au-delà des limites. |
 | Derrière le relais de la DSI (facultatif) | Le chiffrement HTTPS s'arrête au relais (Nginx Proxy Manager), qui détient le certificat et redirige HTTP vers HTTPS ; entre le relais et le serveur, HTTP sur le réseau interne, port 80 joignable **seulement depuis le relais** (pare-feu). nginx du serveur ne croit l'adresse du visiteur (`X-Forwarded-For`) que venant du relais ; HSTS reste posé par l'application (pas par le relais). |
 | Politique de sécurité du contenu | `default-src 'self'`, aucun script ni style en ligne, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`. |
 | Autres en-têtes | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` restrictive, `noindex`. |
