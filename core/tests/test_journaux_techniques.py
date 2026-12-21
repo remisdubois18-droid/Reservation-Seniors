@@ -97,3 +97,14 @@ class JournauxTechniques(SimpleTestCase):
             self.assertIn('installer_regles_journaux ""', (RACINE / "deploy" / script).read_text(encoding="utf-8"))
         modele = (RACINE / "deploy" / "env" / "seniors.env.example").read_text(encoding="utf-8")
         self.assertIn("\nSENIORS_JOURNAUX_JOURS=\n", modele)
+
+    def test_exp08_documents_a_jour(self):
+        from core.tests.test_kit import DAT, texte_word
+
+        dat = texte_word(DAT)
+        self.assertIn("/var/log/nginx/seniors/", dat)
+        self.assertIn("SENIORS_JOURNAUX_JOURS", dat)
+        self.assertNotIn("Selon la DSI", dat.split("Journal de l'application", 1)[1].split("Journal des actions", 1)[0])
+        procedure = (RACINE / "docs" / "exploitation" / "dossier-exploitation.md").read_text(encoding="utf-8")
+        self.assertIn("--journaux-jours <jours>", procedure)
+        self.assertIn("serveur de journaux", procedure)

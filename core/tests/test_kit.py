@@ -781,9 +781,14 @@ class ValeursCommunesDesDocuments(SimpleTestCase):
         # aucun essai déclaré fait.
         procedure = DOSSIER.read_text(encoding="utf-8")
         plan = procedure.split("[F5]{.num}", 1)[1].split("### ", 1)[0]
-        for ligne in ("| Criticité du service ", "| Durée de reprise acceptée ", "| Perte de données acceptée "):
+        for ligne in ("| Durée de reprise acceptée ", "| Perte de données acceptée "):
             rangee = next(r for r in plan.splitlines() if r.startswith(ligne))
             self.assertEqual(rangee.count("[À compléter]{.vide}"), 2, rangee)
+        # Criticité : celle déjà choisie dans la fiche sauvegarde et restauration (liste de la charte), à confirmer.
+        rangee = next(r for r in plan.splitlines() if r.startswith("| Criticité du service "))
+        self.assertIn("Standard (fiche sauvegarde et restauration", rangee)
+        self.assertTrue(rangee.rstrip().endswith("[À compléter]{.vide} |"))
+        self.assertIn("Standard", re.sub(r"\s+", " ", texte_word(FICHE_SAUVEGARDE)))
         essai = procedure.split("[F4]{.num}", 1)[1].split("### ", 1)[0]
         fiche = essai.split("::: {.tableau .fiche}", 1)[1].split("\n:::", 1)[0]
         rangees = [r for r in fiche.splitlines() if r.startswith("| [")]
