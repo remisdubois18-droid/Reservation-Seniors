@@ -1,7 +1,8 @@
 """Jetons des liens « choisir son mot de passe » (audit du 21 décembre 2026, AUT-06) : deux générateurs.
 
 Dans core (constat COD-06), à côté des jetons des liens personnels (core/jetons.py) : les e-mails aux agents
-(core/services/emails_agents.py) fabriquent ces liens sans dépendre de l'application accounts. Les sels sont fixes : déplacer le module ne change aucun lien déjà envoyé.
+(core/services/emails_agents.py) fabriquent ces liens sans dépendre de l'application accounts. Les sels sont fixes :
+déplacer le module ne change aucun lien déjà envoyé.
 
 - Invitation d'un nouveau collègue (et lien donné par l'administrateur sur le serveur : createadmin,
   lienmotdepasse) : 3 jours. Même sel que le générateur de Django utilisé jusqu'ici : les invitations déjà envoyées

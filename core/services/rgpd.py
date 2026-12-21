@@ -138,6 +138,19 @@ def _dates_seulement(lignes, champs):
 
 
 @transaction.atomic
+def renouveler_lien(par, participant):
+    """Lien personnel d'annulation transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain
+    e-mail (et dans les e-mails encore en file, mis à jour). Noté au journal dans la même transaction. Renvoie False
+    si la personne n'a pas de lien (fiche anonymisée ou jamais d'e-mail)."""
+    if not (participant.lien_empreinte or participant.lien_ancienne_empreinte):
+        return False
+    lien_personnel.rendre_inutilisable(participant)
+    journal.noter(par, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
+                  participant=participant)
+    return True
+
+
+@transaction.atomic
 def anonymiser(agent, participant, motif="Demande de la personne"):
     """Efface l'identité de la personne et tout ce qui permettrait de la retrouver (docstring du module).
     Irréversible."""

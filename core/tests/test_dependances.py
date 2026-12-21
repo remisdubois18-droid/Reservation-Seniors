@@ -38,7 +38,7 @@ class CoreSansApplicationWeb(SimpleTestCase):
 
     def test_cod06_liens_deja_envoyes_toujours_valables(self):
         # Les modules des jetons ont changé de place : leurs sels, eux, ne doivent jamais changer.
-        from core.jetons import jeton_invitation, jeton_oubli
+        from core.jetons_mot_de_passe import jeton_invitation, jeton_oubli
         from core.services.activation import jeton_activation
 
         self.assertEqual(jeton_invitation.key_salt, "django.contrib.auth.tokens.PasswordResetTokenGenerator")
@@ -47,7 +47,7 @@ class CoreSansApplicationWeb(SimpleTestCase):
 
     def test_cod06_modules_de_reprise_dans_accounts(self):
         from accounts import activation, jetons, mails
-        from core import jetons as jetons_core
+        from core import jetons_mot_de_passe as jetons_core
         from core.services import activation as activation_core
         from core.services import emails_agents
 

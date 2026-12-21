@@ -398,8 +398,7 @@ def compte_action(request, uuid, action):
     if request.method == "POST":
         try:
             if action == "renvoyer":
-                comptes.envoyer_acces(agent)
-                journal.noter(request, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+                comptes.renvoyer_acces(request, agent)
                 if services_emails.messagerie_en_panne():
                     messages.warning(request, "E-mail mis en file, mais la messagerie de l’application ne répond pas "
                                      "en ce moment : il partira dès qu’elle sera réparée.")
@@ -982,12 +981,8 @@ def rgpd_fiche(request, uuid):
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     if action == "renouveler_lien" and request.method == "POST" and (
             participant.lien_empreinte or participant.lien_ancienne_empreinte):
-        # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans
-        # les e-mails encore en file, mis à jour).
-        lien_personnel.rendre_inutilisable(participant)
-        journal.noter(request, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
-                      participant=participant)
-        messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
+        if rgpd.renouveler_lien(request, participant):
+            messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
     # E-mails qui portent le lien actuel (ou celui d'avant le passage aux empreintes, s'il fonctionne encore).
     empreintes = [participant.lien_empreinte] if participant.lien_empreinte else []

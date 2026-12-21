@@ -121,6 +121,15 @@ def envoyer_acces(agent):
     return envoyer_bienvenue_externe(agent)
 
 
+@transaction.atomic
+def renvoyer_acces(par, agent):
+    """« Renvoyer le lien d'accès » depuis la fiche du collègue : envoyer_acces, noté au journal dans la même
+    transaction. Renvoie l'EmailEnFile."""
+    message = envoyer_acces(agent)
+    journal.noter(par, C.COMPTE, "acces_renvoye", "Lien d’accès renvoyé", cible_agent=agent)
+    return message
+
+
 def perd_des_droits(avant, apres):
     """Vrai si un droit au moins baisse (droits « sensibles » : leur perte ferme les sessions ouvertes)."""
     return any(_rang(champ, apres[champ]) < _rang(champ, avant[champ]) for champ in CHAMPS_DROITS)
@@ -212,6 +221,34 @@ def activer(par, agent, actif):
     if not actif:
         # Une réactivation ne doit pas rouvrir les sessions d'avant (DRO-04).
         fermer_toutes_les_sessions(agent, par, "compte désactivé")
+
+
+@transaction.atomic
+def changer_mot_de_passe(agent, mot_de_passe, par=None, garder=None):
+    """Nouveau mot de passe d'un compte local, noté au journal dans la même transaction.
+
+    - `garder` (requête de l'agent qui change son propre mot de passe) : les autres sessions du compte sont fermées,
+      celle-ci reste ouverte ;
+    - sans `garder` (mot de passe choisi par le lien reçu par e-mail : invitation ou mot de passe oublié) : toutes
+      les sessions sont fermées et le compte est débloqué (échecs remis à zéro).
+
+    Le mot de passe a été vérifié avant (formulaire : règles de mot de passe, ancien mot de passe)."""
+    agent.set_password(mot_de_passe)
+    agent.mot_de_passe_change_le = timeutils.now()
+    champs = ["password", "mot_de_passe_change_le"]
+    if garder is None:
+        agent.echecs_connexion = 0
+        agent.verrouille_jusqua = None
+        champs += ["echecs_connexion", "verrouille_jusqua"]
+    agent.save(update_fields=champs)
+    if garder is None:
+        journal.noter(par, C.COMPTE, "mot_de_passe_choisi", "Mot de passe choisi par lien", cible_agent=agent)
+        # Nouveau mot de passe : les sessions ouvertes avec l'ancien sont fermées partout (DRO-04).
+        fermer_toutes_les_sessions(agent, par, "mot de passe choisi par lien")
+    else:
+        # Les autres sessions du compte sont fermées ; celle-ci reste ouverte.
+        fermer_toutes_les_sessions(agent, par, "mot de passe changé", garder=garder)
+        journal.noter(par, C.COMPTE, "mot_de_passe_change", "Mot de passe changé", cible_agent=agent)
 
 
 def peut_changer_email(par):
