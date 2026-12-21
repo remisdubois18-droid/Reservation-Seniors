@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.11.0] — 2026-12-21
+
+**Relais de la DSI plus sûr et liens personnels hors des journaux** (audit du 21 décembre 2026, constats SRV-02,
+SRV-03 et PUB-01). **Aucune migration de la base.** Le site nginx n'est pas récrit par la mise à jour : relancer
+`./deploy/regler-ouverture.sh` après elle (Entrée garde les réponses) ; la mise à jour le rappelle.
+
+- **Derrière le relais, le serveur ne sert que le relais** (et lui-même) : toute autre machine du réseau reçoit un
+  refus (403), même sans pare-feu. Le filtrage regarde l'adresse qui ouvre la connexion (`$realip_remote_addr`) :
+  un `allow`/`deny` aurait vu l'adresse du visiteur retrouvée grâce au relais et refusé tout le monde.
+- **Protocole du visiteur transmis, plus forcé** : `X-Forwarded-Proto` vient du relais (et du serveur lui-même),
+  « http » par défaut ; une visite que le relais laisserait passer en HTTP est renvoyée vers HTTPS par l'application.
+- **Liaison relais → serveur en HTTPS, proposée et recommandée** : nginx du serveur écoute en 443 avec un certificat
+  interne (délivré par la DSI, ou créé sur le serveur, que le relais accepte), avec les réglages TLS de `seniors.conf`.
+  Question « Liaison entre le relais et ce serveur » dans l'installation et `regler-ouverture.sh`, option
+  `--liaison https|http`, réponse `RELAIS_LIAISON` gardée. En HTTP : seulement sur un réseau dédié, isolé des postes,
+  écrit dans le dossier d'exploitation (rappelé par les scripts et `verifier-installation.sh`). Un fichier de réponses
+  d'une version précédente garde la liaison en HTTP (le relais est réglé ainsi).
+- **Liens personnels hors des journaux d'accès, même refusés** (refus 403, renvoi vers HTTPS, erreur 400) ; le port 80
+  sans relais écrit dans le journal du site, plus dans le journal général de nginx. Lignes à coller dans l'onglet
+  « Advanced » du relais (affichées par `seniors-infos-relais`) pour que ses journaux ne les gardent pas non plus.
+- **Pare-feu local facultatif** (nftables) proposé à la fin de `./deploy/regler-ouverture.sh`, jamais avec `--oui` :
+  refus par défaut ; site depuis le relais seulement (443 ou 80), ou 80 et 443 pour tous sans relais ; SSH et ports
+  indiqués depuis le réseau d'administration. Gardé seulement si une nouvelle connexion SSH marche (sinon retiré tout
+  seul au bout de 3 minutes, même si la session est coupée) ; rechargé au démarrage par `seniors-parefeu.service` ;
+  suit ensuite les changements d'ouverture avec le même accès SSH ; retiré par la désinstallation.
+- `verifier-installation.sh` contrôle le filtrage (refus d'une autre machine, renvoi vers HTTPS d'une visite annoncée
+  en HTTP), la liaison, le certificat interne et le pare-feu local ; essais avec un vrai nginx dans les tests.
+
 ## [1.10.1] — 2026-12-21
 
 **Accessibilité de finition** (audit du 21 décembre 2026, constats ACC-09 à ACC-13). **Aucune migration** ; rien ne
