@@ -138,13 +138,18 @@ Un intervenant extérieur (professeur de yoga…) **n'a pas de compte**. « Je v
 pointage** → **Ajouter un intervenant extérieur** (ou touchez un intervenant déjà dans la liste) :
 
 1. Indiquez son **nom**, **son adresse e-mail**, **les activités qu'il pointe** et la **date de fin** du lien
-   (31 décembre proposé). Enregistrez.
+   (dans deux mois, proposé ; au plus 4 mois après l'envoi, durée maximale réglée par l'administrateur dans « Régler
+   les paramètres »). Enregistrez.
 2. Dans la carte **« Envoyer le lien »**, touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son
-   lien personnel. Après l'envoi, le bouton devient **« Renvoyer le lien »**.
+   lien personnel. Après l'envoi, le bouton devient **« Renvoyer le lien »**. **Chaque envoi crée un nouveau lien** :
+   celui envoyé avant ne fonctionne plus. La carte indique jusqu'à quand le lien fonctionne et sa **dernière
+   utilisation** (aussi dans la liste des intervenants).
 3. Le jour de la séance, le lien lui montre ses séances du jour ; dès l'heure de début, la liste des inscrits
    (prénoms et noms seulement) avec « Présent / Absent », puis « Valider ». Il ne voit ni fiches, ni coordonnées, ni
    autres jours, et ne peut pas corriger un pointage validé : les agents le corrigent si besoin. Le pointage indique
-   « validé par … (intervenant extérieur, lien de pointage) ».
+   « validé par … (intervenant extérieur, lien de pointage) ». **Plus de la moitié d'absents** : l'adresse du service
+   (« Régler les paramètres ») reçoit un e-mail pour vérifier ce pointage (sans nom de participant), et le journal le
+   note.
 
 **« Rendre le lien inutilisable »** si le lien a pu être transféré ; le lien cesse aussi de fonctionner après sa date
 de fin, si son adresse e-mail change ou si l'intervenant est désactivé. Le lien se gère avec le droit « Comptes et
@@ -199,7 +204,9 @@ Délai de retrait justifié (24 h), seuil d'absences répétées (3), période d
 du service (copie des e-mails), **contact technique et suppléant** (la personne à appeler en cas de panne ou de faille de
 sécurité : ils s'affichent en haut de « Je veux… », et un rappel s'y affiche tant que le contact n'est pas renseigné),
 création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** est décrite plus bas.
+confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). Pour l'administrateur seulement : durée
+maximale du lien de pointage d'un intervenant extérieur (4 mois au départ, de 1 à 12 ; elle vaut aussi pour les liens
+déjà envoyés). La carte **Données personnelles (RGPD)** est décrite plus bas.
 
 **Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
 s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
