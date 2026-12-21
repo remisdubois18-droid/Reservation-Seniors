@@ -159,7 +159,7 @@ voyagent dans l'archive avec les tests, l'application ne les lit jamais.
 
 ## 8. Outils de développement et de test (non distribués)
 
-Ils ne figurent ni dans `requirements.txt` ni dans l'archive (l'archive contient le script de test `e2e/hors_connexion.js`, mais ni Playwright ni Chromium) : aucune obligation de redistribution. Cités par transparence, versions constatées sur le poste de développement :
+Ils ne figurent ni dans `requirements.txt` ni dans l'archive (l'archive contient les scripts de test `e2e/*.js` et `e2e/package.json`, mais ni Playwright, ni axe-core, ni Chromium) : aucune obligation de redistribution. Cités par transparence, versions constatées sur le poste de développement :
 
 - **ruff** 0.15.22 : `MIT` (analyse statique).
 - **pip-audit** 2.10.1 : `Apache-2.0` (classificateur ; failles connues des dépendances).
@@ -168,7 +168,8 @@ Ils ne figurent ni dans `requirements.txt` ni dans l'archive (l'archive contient
 - **cyclonedx-bom** 9.0.2 : `Apache-2.0` (inventaire CycloneDX des bibliothèques, joint au kit ; l'inventaire produit décrit les composants, il ne contient aucun code de l'outil).
 - **openpyxl** 3.1.5 : `MIT`, avec sa dépendance **et_xmlfile** 2.0.0 : `MIT` (relecture des fichiers .xlsx dans les tests seulement).
 - **shellcheck-py** 0.10.0.1 : enveloppe `MIT` ; **le programme ShellCheck qu'elle contient est sous GPL version 3** (mention lue dans le binaire). Programme séparé, exécuté sur les scripts shell ; à ne jamais inclure dans l'archive.
-- **playwright** (Node.js) 1.63.0 : `Apache-2.0` ; utilisé par `e2e/hors_connexion.js`, il télécharge un navigateur Chromium, non distribué.
+- **playwright** (Node.js) 1.63.0 : `Apache-2.0` ; utilisé par les tests de bout en bout `e2e/*.js`, il télécharge un navigateur Chromium, non distribué.
+- **axe-core** (Node.js) 4.14.1 : `MPL-2.0` ; contrôles d'accessibilité de `e2e/accessibilite.js` et `e2e/menu_tablette.js`, injecté dans les pages testées, jamais dans l'application. Versions et empreintes de ces deux outils : `e2e/package-lock.json` ; installés par `npm ci` dans `e2e/node_modules/` (non suivi par git, absent de l'archive).
 
 Leurs versions exactes et leurs empreintes sont dans `requirements-dev.txt` ; leurs dépendances n'ont pas été inventoriées.
 

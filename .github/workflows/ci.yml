@@ -1,5 +1,6 @@
-# Intégration continue : tests, analyse statique, scripts, failles connues. Lancée à chaque envoi sur GitHub, sur
-# chaque demande de fusion, et à la demande (onglet Actions → « Intégration continue » → « Run workflow »).
+# Intégration continue : tests, analyse statique, scripts, failles connues, puis tests de bout en bout dans un vrai
+# navigateur (travail « e2e »). Lancée à chaque envoi sur GitHub, sur chaque demande de fusion, et à la demande
+# (onglet Actions → « Intégration continue » → « Run workflow »).
 # Chaîne de construction épinglée : actions et image par leur empreinte (une étiquette comme « v4 » ou « 17 » peut être
 # déplacée vers un autre contenu), outils de développement installés avec leurs empreintes (requirements-dev.txt).
 # Mise à jour d'une empreinte : relever le commit de la nouvelle étiquette (git ls-remote
@@ -55,3 +56,59 @@ jobs:
       - run: .venv/bin/coverage report --fail-under=85
       - run: scripts/check_deploy.sh
       - run: .venv/bin/pip-audit -r requirements.txt
+
+  # Tests de bout en bout (constat COD-05) : application lancée sur le poste de l'intégration continue avec des données
+  # de démonstration, Chromium piloté par Playwright. Le test prépare lui-même ses données et ses sessions
+  # (manage.py preparer_e2e : vraie connexion, mot de passe puis code). Outils JavaScript à versions et empreintes
+  # fixées (e2e/package-lock.json). Rien ne sort vers un serveur extérieur.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seniors
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SENIORS_ENV: dev
+      SENIORS_DB_HOST: localhost
+      SENIORS_DB_USER: postgres
+      SENIORS_DB_PASSWORD: postgres
+      SENIORS_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - run: |
+          ldconfig -p | grep 'libpq\.so\.5 ' >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq libpq5; }
+      - run: python -m venv .venv
+      - run: .venv/bin/pip install --require-hashes -r requirements.txt
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: .venv/bin/python manage.py migrate
+      - run: .venv/bin/python manage.py seed_demo > /dev/null
+      - run: .venv/bin/python manage.py preparer_e2e --env-fichier "$GITHUB_ENV"
+      - name: Lancer l'application (127.0.0.1:8000)
+        run: |
+          nohup .venv/bin/python manage.py runserver --noreload 127.0.0.1:8000 > "$RUNNER_TEMP/serveur.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8000/sante > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/serveur.log"; exit 1
+      - name: Accessibilité de 15 pages (axe-core, 1280 et 800 px)
+        run: node e2e/accessibilite.js
+      - name: Menu sur tablette (axe-core, 800 px)
+        run: node e2e/menu_tablette.js
+      - name: Pointage hors connexion
+        run: SORTIE="$RUNNER_TEMP" node e2e/hors_connexion.js
+      - name: Journal de l'application en cas d'échec
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/serveur.log"

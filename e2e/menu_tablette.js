@@ -1,10 +1,8 @@
 /* Contrôle d'accessibilité du menu sur tablette en hauteur (800 px de large), avec Playwright, Chromium et axe-core.
 
-   Usage :
-     SENIORS_URL=http://localhost:8000 \
-     SENIORS_SESSION=<cookie « seniors_session » d'un agent connecté> \
-     AXE=<chemin de axe.min.js (paquet npm axe-core)> \
-       node e2e/menu_tablette.js
+   Lancé par l'intégration continue (travail « e2e »). Sur une copie locale : comme e2e/hors_connexion.js
+   (preparer_e2e donne SENIORS_SESSION), puis SENIORS_URL=http://localhost:8000 node e2e/menu_tablette.js ; axe-core
+   vient de e2e/package.json (ou de AXE=<chemin de axe.min.js>).
 
    Vérifie, sur l'Accueil d'un agent connecté et sur la page publique « Accessibilité » :
    - que les libellés du menu et de « Quitter » sont bien cachés à l'écran (seuls les pictogrammes restent) ;

@@ -34,13 +34,16 @@ scripts/check_deploy.sh
 .venv/bin/pip-audit -r requirements.txt
 ```
 
-Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
-`e2e/hors_connexion.js`. Tablette partagée (« Quitter » sans réseau, date limite, pointage d'une collègue) : en-tête de
-`e2e/tablette_partagee.js` (données fictives préparées par `e2e/tablette_partagee_donnees.py`). Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
-`e2e/menu_tablette.js`. Contrôle axe de 15 pages à 1280 et 800 px : `e2e/accessibilite.js` (session préparée par
-`e2e/session_demo.py`). Écran « Session terminée » d'une page laissée ouverte (limite d'inactivité donnée par le
-serveur, script commun `core/static/core/fin-de-session.js`, avec la fenêtre « Votre session va se fermer » deux
-minutes avant la fermeture par le serveur) : en-tête de `e2e/fin_de_session.js`.
+Tests de bout en bout dans Chromium (Playwright et axe-core, versions fixées dans `e2e/package.json` et
+`e2e/package-lock.json`) : pointage hors connexion (`e2e/hors_connexion.js`), menu sur tablette à 800 px
+(`e2e/menu_tablette.js`), contrôle axe de 15 pages à 1280 et 800 px (`e2e/accessibilite.js`), écran « Session
+terminée » d'une page laissée ouverte, avec la fenêtre « Votre session va se fermer » deux minutes avant la fermeture
+par le serveur (`e2e/fin_de_session.js`, script commun `core/static/core/fin-de-session.js`), tablette partagée
+(« Quitter » sans réseau, date limite, pointage d'une collègue : `e2e/tablette_partagee.js`, données fictives
+préparées par `e2e/tablette_partagee_donnees.py`). Ils préparent eux-mêmes leurs données et leurs sessions :
+`manage.py preparer_e2e` (copie locale ou intégration continue seulement, sur une base locale dédiée `seniors_e2e`)
+crée deux séances du jour commencées et ouvre les sessions par une vraie connexion (mot de passe, puis code). Mode
+d'emploi en tête de chaque fichier.
 
 Essai de charge (poste de développement seulement, base locale dédiée `seniors_charge`) : `loadtest/charge.py`
 reprend les mesures de l'audit sur 3 000 personnes, 3 439 séances et 59 000 inscriptions (temps et nombre de
@@ -50,8 +53,8 @@ tests le lance à très petite échelle (`core/tests/test_essai_charge.py`). Les
 sont dans `core/tests/test_concurrence.py`.
 
 Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
-sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout
-n'y est pas : il demande des sessions et des séances préparées à la main.
+sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Les trois tests de bout
+en bout y tournent aussi (travail « e2e »), avec les données de démonstration et `preparer_e2e`.
 
 Le socle de sécurité (connexion Microsoft, annuaire, double authentification, chiffrement, scripts) est le même que
 celui de Rendevo : toute correction se note dans `docs/securite/socle-commun-rendevo.md` et dans le journal des

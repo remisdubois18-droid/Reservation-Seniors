@@ -9,3 +9,6 @@ var/
 .coverage
 htmlcov/
 /wheels/
+
+# Outils des tests de bout en bout (e2e/package.json)
+node_modules/
