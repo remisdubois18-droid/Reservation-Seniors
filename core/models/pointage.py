@@ -90,6 +90,7 @@ class EnvoiHorsConnexion(models.Model):
         RETENU = "retenu", "Écart : version de cet appareil retenue"
         ECARTE = "ecarte", "Écart : version déjà validée conservée"
         REFUSE = "refuse", "Refusé"
+        REPRIS = "repris", "Refusé, puis appliqué au pointage"
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     identifiant_client = models.CharField(max_length=64, unique=True)  # rend l'envoi idempotent

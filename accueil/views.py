@@ -312,58 +312,90 @@ def jeton(request):
     return JsonResponse({"jeton": get_token(request), "agent": str(request.user.uuid)})
 
 
+# Message montré sur la tablette pour chaque cause de refus (MET-02).
+MOTIFS_REFUS = {
+    "format": "Envoi refusé : le pointage reçu est illisible.",
+    "inconnue": "Envoi refusé : cette séance n’existe plus.",
+    "droits": "Envoi refusé : vous ne pouvez pas pointer cette séance.",
+    "conservation": "Envoi refusé : la durée de conservation de cette séance est dépassée, ses données sont effacées.",
+    "jeton": "Envoi refusé : ce pointage doit être envoyé par l’agent qui l’a fait, en se reconnectant sur "
+    "cette tablette.",
+    "identifiant": "Envoi refusé : identifiant déjà utilisé, la tablette en choisit un autre.",
+    hors_ligne.MOTIF_ANNULEE: "Séance annulée : le pointage n’a pas été enregistré.",
+    hors_ligne.MOTIF_PAS_COMMENCEE: "La séance n’avait pas encore commencé : le pointage n’a pas été enregistré.",
+    hors_ligne.MOTIF_FERME: "Le pointage de cette séance n’est pas ouvert : il n’a pas été enregistré.",
+    hors_ligne.APRES_FIN_DE_SESSION: "Ce pointage a été fait sur la tablette après la fin de la période sans réseau "
+    "(date limite dépassée) : il n’a pas été enregistré.",
+}
+# Issues après lesquelles la tablette retire le pointage de sa file : il est enregistré, ou gardé par le serveur
+# avec une suite à donner (écart) ou déjà réglée.
+_ISSUES_TERMINEES = {"applique", "identique", "conflit", "retenu", "ecarte", "repris"}
+
+
 @require_POST
 def envoyer(request):
+    """Réception d'un pointage fait hors connexion. Réponse : issue, motif, message, et `garder` (vrai : la tablette
+    garde le pointage avec « Réessayer » et « Abandonner », MET-02)."""
     try:
         corps = json.loads(request.body.decode("utf-8"))
         if not isinstance(corps, dict):
             raise hors_ligne.EnvoiInvalide("format")
         envoi = hors_ligne.recevoir(request.user, request.droits, corps, requete=request)
     except ValueError:
-        return JsonResponse({"issue": "refuse", "motif": "format", "message": "Envoi refusé."}, status=400)
+        return JsonResponse({"issue": "refuse", "motif": "format", "message": MOTIFS_REFUS["format"],
+                             "garder": True}, status=400)
     except hors_ligne.EnvoiInvalide as erreur:
-        # La tablette garde le pointage d'un collègue refusé pour « droits » ou « jeton » : il pourra l'envoyer
-        # lui-même en se reconnectant (hors-connexion.js).
-        motifs = {
-            "droits": "Envoi refusé : vous ne pouvez pas pointer cette séance.",
-            "jeton": "Envoi refusé : ce pointage doit être envoyé par l’agent qui l’a fait, en se reconnectant sur "
-            "cette tablette.",
-            "identifiant": "Envoi refusé : identifiant déjà utilisé, la tablette en choisit un autre.",
-        }
-        return JsonResponse({"issue": "refuse", "motif": erreur.motif,
-                             "message": motifs.get(erreur.motif, "Envoi refusé.")}, status=400)
+        # La tablette garde le pointage refusé (celui d'un collègue refusé pour « droits » ou « jeton » reste pour
+        # lui : il pourra l'envoyer en se reconnectant, hors-connexion.js).
+        return JsonResponse({"issue": "refuse", "motif": erreur.motif, "garder": True,
+                             "message": MOTIFS_REFUS.get(erreur.motif, "Envoi refusé.")}, status=400)
+    Issue = EnvoiHorsConnexion.Issue
     messages_issue = {
-        EnvoiHorsConnexion.Issue.APPLIQUE: "Pointage enregistré.",
-        EnvoiHorsConnexion.Issue.IDENTIQUE: "Ce pointage était déjà enregistré, à l’identique.",
-        EnvoiHorsConnexion.Issue.CONFLIT: "Ce pointage avait déjà été validé sur un autre appareil, avec des "
+        Issue.APPLIQUE: "Pointage enregistré.",
+        Issue.IDENTIQUE: "Ce pointage était déjà enregistré, à l’identique.",
+        Issue.CONFLIT: "Ce pointage avait déjà été validé sur un autre appareil, avec des "
         "différences : choisissez la version à garder.",
-        EnvoiHorsConnexion.Issue.REFUSE: "Ce pointage n’a pas pu être enregistré (séance pas encore commencée).",
+        Issue.REPRIS: "Ce pointage a été appliqué au pointage depuis « Écarts hors connexion ».",
+        Issue.RETENU: "Écart déjà réglé : la version de cette tablette a été retenue.",
+        Issue.ECARTE: "Écart déjà réglé : le pointage validé sur un autre appareil a été conservé.",
     }
-    message = messages_issue.get(envoi.issue, "Déjà traité.")
-    if envoi.donnees.get("motif") == hors_ligne.APRES_FIN_DE_SESSION:
-        message = ("Ce pointage a été fait sur la tablette après la fin de la période sans réseau : il n’a pas été "
-                   "enregistré. Faites le pointage de la séance avec le réseau.")
+    motif = envoi.donnees.get("motif", "")
+    garder = False
+    if envoi.issue == Issue.REFUSE and envoi.resolu_le is not None:
+        motif = "laisse"
+        message = "Ce pointage refusé a été laissé de côté depuis « Écarts hors connexion »."
+    elif envoi.issue == Issue.REFUSE:
+        garder = True
+        message = (MOTIFS_REFUS.get(motif, "Ce pointage n’a pas pu être enregistré.")
+                   + " Il est aussi gardé dans « Écarts hors connexion », où il peut être appliqué au pointage.")
+    else:
+        message = messages_issue.get(envoi.issue, "Déjà traité.")
     a_verifier = envoi.donnees.get("a_verifier") or {}
-    if envoi.issue == EnvoiHorsConnexion.Issue.APPLIQUE and a_verifier:
-        nb = len(a_verifier.get("presentes_par_defaut", []))
-        parties = []
-        if nb:
-            parties.append(f"{nb} personne{'s' if nb > 1 else ''} inscrite{'s' if nb > 1 else ''} après le "
-                           f"chargement de la tablette, notée{'s' if nb > 1 else ''} présente{'s' if nb > 1 else ''} "
-                           "par défaut")
-        nb = len(a_verifier.get("retirees_vues_presentes", []))
-        if nb:
-            parties.append(f"{nb} personne{'s' if nb > 1 else ''} retirée{'s' if nb > 1 else ''} entre-temps mais "
-                           "cochée" + ("s" if nb > 1 else "") + " présente" + ("s" if nb > 1 else "")
-                           + " sur la tablette (à ajouter sur place si elle est venue)")
-        message += " À vérifier dans le pointage de la séance : " + " ; ".join(parties) + "."
+    if envoi.issue == Issue.APPLIQUE and a_verifier:
+        message += " " + _texte_a_verifier(a_verifier)
     return JsonResponse({
         "issue": envoi.issue,
-        "motif": envoi.donnees.get("motif", ""),
+        "motif": motif,
         "message": message,
-        "ecart": reverse("accueil:ecart", args=[envoi.uuid]) if envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT
-        else "",
+        "garder": garder,
+        "ecart": reverse("accueil:ecart", args=[envoi.uuid]) if envoi.issue in (Issue.CONFLIT, Issue.REFUSE)
+        and not envoi.resolu_le else "",
     })
+
+
+def _texte_a_verifier(a_verifier):
+    nb = len(a_verifier.get("presentes_par_defaut", []))
+    parties = []
+    if nb:
+        parties.append(f"{nb} personne{'s' if nb > 1 else ''} inscrite{'s' if nb > 1 else ''} après le "
+                       f"chargement de la tablette, notée{'s' if nb > 1 else ''} présente{'s' if nb > 1 else ''} "
+                       "par défaut")
+    nb = len(a_verifier.get("retirees_vues_presentes", []))
+    if nb:
+        parties.append(f"{nb} personne{'s' if nb > 1 else ''} retirée{'s' if nb > 1 else ''} entre-temps mais "
+                       "cochée" + ("s" if nb > 1 else "") + " présente" + ("s" if nb > 1 else "")
+                       + " sur la tablette (à ajouter sur place si elle est venue)")
+    return "À vérifier dans le pointage de la séance : " + " ; ".join(parties) + "."
 
 
 def _ecarts_visibles(request, issues):
@@ -382,25 +414,67 @@ def ecarts(request):
     request.section = "accueil"
     Issue = EnvoiHorsConnexion.Issue
     a_regler = _ecarts_visibles(request, [Issue.CONFLIT])
-    regles = _ecarts_visibles(request, [Issue.RETENU, Issue.ECARTE])[:20]
+    refuses = _ecarts_visibles(request, [Issue.REFUSE]).filter(resolu_le__isnull=True)
+    regles = (_ecarts_visibles(request, [Issue.RETENU, Issue.ECARTE, Issue.REPRIS, Issue.REFUSE])
+              .filter(resolu_le__isnull=False).order_by("-resolu_le")[:20])
     return render(request, "accueil/ecarts.html", {
         "a_regler": [e for e in a_regler if request.droits.peut_pointer(e.seance)],
+        "refuses": [e for e in refuses if request.droits.peut_pointer(e.seance)],
         "regles": [e for e in regles if request.droits.peut_pointer(e.seance)],
     })
 
 
 def ecart(request, uuid):
     request.section = "accueil"
+    Issue = EnvoiHorsConnexion.Issue
     envoi = get_object_or_404(EnvoiHorsConnexion.objects.select_related("seance__activite", "agent"), uuid=uuid)
     if not request.droits.peut_pointer(envoi.seance):
         raise PermissionDenied
-    if request.method == "POST" and envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT:
+    if request.method == "POST" and envoi.issue == Issue.CONFLIT:
         retenir = request.POST.get("choix") == "appareil"
         hors_ligne.resoudre(request.user, envoi, retenir)
         messages.success(request, "Version de cet appareil retenue." if retenir else "Pointage déjà validé conservé.")
         return redirect("accueil:ecarts")
+    if request.method == "POST" and envoi.issue == Issue.REFUSE and envoi.resolu_le is None:
+        # MET-02 : envoi refusé, appliqué au pointage ou laissé de côté par un agent qui peut pointer la séance.
+        try:
+            if request.POST.get("choix") == "appliquer":
+                envoi = hors_ligne.appliquer_refuse(request.user, envoi)
+                message = "Pointage appliqué."
+                if envoi.donnees.get("a_verifier"):
+                    message += " " + _texte_a_verifier(envoi.donnees["a_verifier"])
+                messages.success(request, message)
+            else:
+                hors_ligne.laisser_refuse(request.user, envoi)
+                messages.success(request, "Envoi refusé laissé de côté : le pointage n’a pas changé.")
+        except services.ErreurPointage as erreur:
+            messages.error(request, str(erreur))
+            return redirect("accueil:ecart", uuid=envoi.uuid)
+        return redirect("accueil:ecarts")
+    if envoi.issue in (Issue.REFUSE, Issue.REPRIS):
+        return _envoi_refuse(request, envoi)
     ids = [e[0] for e in envoi.donnees.get("ecart", [])]
     participants = {p.pk: p for p in Participant.objects.filter(pk__in=ids)}
     lignes = [(participants.get(pid), avant, appareil) for pid, avant, appareil in envoi.donnees.get("ecart", [])]
     feuille = services.feuille_de(envoi.seance)
     return render(request, "accueil/ecart.html", {"envoi": envoi, "lignes": lignes, "feuille": feuille})
+
+
+def _envoi_refuse(request, envoi):
+    """Envoi refusé : présences reçues de la tablette, cause du refus, pointage déjà validé s'il y en a un."""
+    recues = envoi.donnees.get("presences") or {}
+    uuids = []
+    for texte in recues:
+        valeur = saisie.identifiant(texte)
+        if valeur is not None:
+            uuids.append(valeur)
+    personnes = {str(p.uuid): p for p in Participant.objects.filter(uuid__in=uuids)}
+    lignes = sorted(((personnes.get(texte), bool(present)) for texte, present in recues.items()),
+                    key=lambda ligne: (ligne[0] is None, ligne[0].nom_affiche.lower() if ligne[0] else ""))
+    feuille = services.feuille_de(envoi.seance)
+    return render(request, "accueil/envoi_refuse.html", {
+        "envoi": envoi, "lignes": lignes, "feuille": feuille,
+        "nb_presents": sum(1 for _, present in lignes if present),
+        "motif": MOTIFS_REFUS.get(envoi.donnees.get("motif", ""), "Ce pointage n’a pas pu être enregistré."),
+        "applicable": services.ouvert(envoi.seance),
+    })

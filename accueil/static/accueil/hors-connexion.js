@@ -22,7 +22,15 @@
    - DRO-09, MET-01 : la file d'envoi n'est jamais effacée à la déconnexion. Les pointages d'un collègue restent
      sur la tablette ; l'agent connecté en est prévenu (bandeau) et peut les envoyer à son nom (le serveur exige
      alors le jeton du collègue et le note au journal). Avant « Quitter », toute la file est comptée et les agents
-     concernés sont nommés. */
+     concernés sont nommés.
+
+   Audit du 21 décembre 2026, chantier 20 :
+   - MET-02 : seuls les pointages enregistrés, identiques ou en écart (et ceux déjà réglés sur le serveur) quittent la
+     tablette. Un pointage refusé y reste, marqué, avec un message propre à la cause (séance annulée, pas commencée,
+     droits, date limite dépassée…) et deux boutons : « Réessayer » et « Abandonner ». Il n'est plus renvoyé de
+     lui-même. Le serveur garde aussi les refus qu'il a reçus dans « Écarts hors connexion ».
+   - DES-01 : après un envoi enregistré, l'accueil est rechargé (pastille « Pointage fait », « Voir le pointage ») ;
+     le message de réussite est montré sur la page rechargée. */
 'use strict';
 
 (function () {
@@ -132,7 +140,15 @@
 
   // --- File d'envoi --------------------------------------------------------------------------------------
   function file() { var f = lire(CLE_FILE, []); return Array.isArray(f) ? f : []; }
-  function mesEnvois() { return file().filter(function (e) { return e.agent === agent; }); }
+  // Pointages de cet agent à envoyer (les refusés attendent « Réessayer » ou « Abandonner », MET-02).
+  function mesEnvois() { return file().filter(function (e) { return e.agent === agent && !e.refus; }); }
+  // Pointages refusés par le serveur, gardés sur la tablette : ceux de cet agent, et ceux d'un collègue que cet agent
+  // a essayé d'envoyer à son nom.
+  function refuses() {
+    return file().filter(function (e) {
+      return e.refus && (e.agent === agent || e.refus.par === agent);
+    });
+  }
   function nomDe(envoi) { return envoi.agent === agent ? 'vous' : (envoi.agent_nom || 'un collègue'); }
   // Pointages laissés sur la tablette par d'autres agents, regroupés par agent (ordre d'arrivée dans la file).
   function parCollegue() {
@@ -142,7 +158,7 @@
       var g = groupes.filter(function (x) { return x.agent === e.agent; })[0];
       if (!g) { g = { agent: e.agent, nom: e.agent_nom || 'un collègue', envois: [], envoyables: [] }; groupes.push(g); }
       g.envois.push(e);
-      if ((e.refuse_pour || []).indexOf(agent) === -1) g.envoyables.push(e);
+      if (!e.refus && (e.refuse_pour || []).indexOf(agent) === -1) g.envoyables.push(e);
     });
     return groupes;
   }
@@ -161,6 +177,7 @@
 
   function majBandeau(texte) {
     majCollegues();
+    majRefus();
     var bandeau = document.getElementById('bandeau-hors-connexion');
     if (!bandeau) return;
     var n = mesEnvois().length;
@@ -214,6 +231,66 @@
       'nom de la personne qui a pointé. Seules les séances que vous avez le droit de pointer peuvent partir ainsi.', 'Oui, les envoyer', 'btn-green', function () { envoyer(liste); });
   }
 
+  // --- Pointages refusés (MET-02) ----------------------------------------------------------------------
+  function majRefus() {
+    var zone = document.getElementById('hc-refus');
+    if (!zone) return;
+    var liste = departEnAttente() ? [] : refuses();
+    zone.textContent = '';
+    zone.hidden = !liste.length;
+    liste.forEach(function (e) {
+      var ligne = el('div', 'offline-strip refus');
+      var texte = (e.activite ? e.activite + ' : ' : '') +
+        (e.agent !== agent ? 'pointage de ' + nomDe(e) + ' — ' : '') + (e.refus.message || 'Envoi refusé.');
+      ligne.appendChild(el('span', 'grow', texte));
+      var reessayer = el('button', 'btn btn-sm', 'Réessayer');
+      reessayer.type = 'button';
+      reessayer.hidden = !navigator.onLine;
+      reessayer.addEventListener('click', function () { reessayerEnvoi(e.id_client); });
+      ligne.appendChild(reessayer);
+      // Le pointage d'un collègue n'est abandonné ici que si le serveur en garde une copie (MET-01).
+      if (e.agent === agent || e.refus.garde) {
+        var abandonner = el('button', 'btn btn-sm btn-quiet', 'Abandonner');
+        abandonner.type = 'button';
+        abandonner.addEventListener('click', function () { abandonnerEnvoi(e.id_client); });
+        ligne.appendChild(abandonner);
+      }
+      zone.appendChild(ligne);
+    });
+  }
+
+  function marquerRefus(id, rep, garde) {
+    ecrire(CLE_FILE, file().map(function (e) {
+      if (e.id_client === id) {
+        e.refus = { motif: rep.motif || '', message: rep.message || 'Envoi refusé.', garde: !!garde, par: agent };
+      }
+      return e;
+    }));
+  }
+
+  function reessayerEnvoi(id) {
+    var envoi = file().filter(function (e) { return e.id_client === id; })[0];
+    if (!envoi) return;
+    ecrire(CLE_FILE, file().map(function (e) { if (e.id_client === id) delete e.refus; return e; }));
+    envoi = file().filter(function (e) { return e.id_client === id; })[0];
+    envoyer(envoi.agent === agent ? null : [envoi]);
+  }
+
+  function abandonnerEnvoi(id) {
+    var envoi = file().filter(function (e) { return e.id_client === id; })[0];
+    if (!envoi) return;
+    window.SeniorsConfirmer('Abandonner ce pointage ?',
+      (envoi.activite ? envoi.activite + ' : ' : '') + 'le pointage est retiré de cette tablette. ' +
+      (envoi.refus && envoi.refus.garde
+        ? 'Une copie reste dans « Écarts hors connexion », où il peut encore être appliqué au pointage.'
+        : 'Il faudra refaire le pointage de la séance avec le réseau.'),
+      'Oui, abandonner', 'btn-red', function () {
+        retirerDeLaFile(id);
+        try { sessionStorage.removeItem(PREFIXE_CHOIX + envoi.seance); } catch (e) { /* rien */ }
+        majBandeau(); rendrePage();
+      });
+  }
+
   function retirerDeLaFile(id) {
     ecrire(CLE_FILE, file().filter(function (e) { return e.id_client !== id; }));
   }
@@ -243,12 +320,19 @@
   }
 
   var envoiEnCours = false;
+  // Issues après lesquelles le pointage quitte la tablette (MET-02) : enregistré, identique, en écart, ou déjà réglé
+  // sur le serveur.
+  var TERMINEES = ['applique', 'identique', 'conflit', 'retenu', 'ecarte', 'repris'];
   // Envoie les pointages de cet agent (ou la liste donnée : pointages d'un collègue, envoyés à son nom).
   function envoyer(choisis) {
     var liste = choisis || mesEnvois();
     if (depart || envoiEnCours || !navigator.onLine || !liste.length) { majBandeau(); return Promise.resolve(); }
     envoiEnCours = true;
     majBandeau();
+    // DES-01 : un pointage enregistré change l'accueil ; ses messages sont montrés après le rechargement.
+    var enregistre = false;
+    var aDire = [];
+    function dire(texte, genre) { aDire.push({ texte: texte, genre: genre }); }
     return fetch(URL_JETON, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
       .then(function (r) {
         if (r.status === 401) throw new Error('session');
@@ -279,9 +363,17 @@
                 if (envoi.agent !== agent && !r.ok && (rep.motif === 'droits' || rep.motif === 'jeton')) {
                   // Jamais effacé sans que la personne qui l'a fait l'ait envoyé (MET-01) : il reste pour elle.
                   refuserPourMoi(envoi.id_client);
-                  message((envoi.activite ? envoi.activite + ' : ' : '') + 'le pointage de ' + nomDe(envoi) +
+                  dire((envoi.activite ? envoi.activite + ' : ' : '') + 'le pointage de ' + nomDe(envoi) +
                     ' reste sur la tablette (' + (rep.motif === 'droits' ? 'vous ne pouvez pas pointer cette séance'
                       : 'cette personne doit l’envoyer elle-même en se reconnectant ici') + ').', 'warning');
+                  return;
+                }
+                var prefixe = (envoi.activite ? envoi.activite + ' : ' : '') +
+                  (envoi.agent !== agent ? 'pointage de ' + nomDe(envoi) + ' — ' : '');
+                if (TERMINEES.indexOf(rep.issue) === -1 && rep.motif !== 'laisse') {
+                  // Refusé (MET-02) : gardé sur la tablette, avec « Réessayer » et « Abandonner ».
+                  marquerRefus(envoi.id_client, rep, r.ok && rep.garder);
+                  dire(prefixe + rep.message, 'error');
                   return;
                 }
                 retirerDeLaFile(envoi.id_client);
@@ -289,13 +381,12 @@
                 // Le serveur a répondu : les choix gardés par l'écran de pointage n'ont plus d'utilité.
                 try { sessionStorage.removeItem(PREFIXE_CHOIX + envoi.seance); } catch (e) { /* rien */ }
                 if (rep.issue === 'conflit') {
-                  message(rep.message, 'warning');
+                  dire(prefixe + rep.message, 'warning');
                   ecrire('seniors.hc.ecart', rep.ecart);
                 } else {
-                  var texte = envoi.agent !== agent ? 'Pointage de ' + nomDe(envoi) + ' — ' + rep.message : rep.message;
-                  message(envoi.activite ? envoi.activite + ' : ' + texte : texte,
-                    r.ok && rep.issue !== 'refuse' ? 'success' : 'error');
+                  dire(prefixe + rep.message, rep.issue === 'refuse' ? 'info' : 'success');
                 }
+                enregistre = true;
               });
             });
           });
@@ -306,7 +397,18 @@
           majBandeau('Pointages en attente : reconnectez-vous pour les envoyer.');
         }
       })
-      .then(function () { envoiEnCours = false; majBandeau(); afficherEcart(); rendrePage(); });
+      .then(function () {
+        envoiEnCours = false;
+        // DES-01 : sur l'accueil, la ligne de la séance doit montrer « Pointage fait » : la page est rechargée et
+        // les messages y sont montrés.
+        if (enregistre && !depart && document.getElementById('seances-du-jour')) {
+          aDire.forEach(function (a) { annoncer(a.texte, a.genre); });
+          window.location.reload();
+          return;
+        }
+        aDire.forEach(function (a) { message(a.texte, a.genre); });
+        majBandeau(); afficherEcart(); rendrePage();
+      });
   }
 
   function afficherEcart() {
@@ -517,7 +619,11 @@
       ligne.appendChild(texte);
       var action = el('div', 'action');
       var commence = new Date(s.debut) <= new Date();
-      if (enAttente[s.uuid]) {
+      if (enAttente[s.uuid] && enAttente[s.uuid].refus) {
+        // Refusé par le serveur (MET-02) : « Réessayer » ou « Abandonner » dans le bandeau en haut de la page.
+        ligne.appendChild(el('span', 'pill pill-red', 'Envoi refusé'));
+        action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Voir en haut de la page'));
+      } else if (enAttente[s.uuid]) {
         ligne.appendChild(el('span', 'pill pill-amber', enAttente[s.uuid].agent === agent ? 'En attente d’envoi'
           : 'Pointage de ' + nomDe(enAttente[s.uuid]) + ' en attente'));
         action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Pointage fait'));

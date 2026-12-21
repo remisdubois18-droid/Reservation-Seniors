@@ -44,6 +44,7 @@
 </header>
 {% if donnees_demo %}<div class="role-strip">{% ic 'info' %}Données de démonstration : toutes les personnes sont fictives.</div>{% endif %}
 <div class="offline-strip" id="bandeau-hors-connexion" hidden role="status">{% ic 'wifiOff' %}<span id="bandeau-hors-connexion-texte">Hors connexion</span></div>
+<div id="hc-refus" hidden></div>
 <div class="offline-strip collegues" id="hc-collegues" hidden>{% ic 'info' %}<span id="hc-collegues-texte" role="status"></span><button type="button" class="btn btn-sm" id="hc-collegues-envoyer" hidden>Les envoyer à mon nom</button></div>
 {% endif %}
 <main class="main {% block main_class %}{% endblock %}" id="contenu">

@@ -11,7 +11,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -166,7 +166,10 @@ def accueil(request):
     if d.peut_voir_journal():
         suivi.append(("history", "Voir qui a modifié quoi (journal)", reverse("administration:journal"),
                       "Toutes les actions, par date et par personne"))
-        conflits = EnvoiHorsConnexion.objects.filter(issue=EnvoiHorsConnexion.Issue.CONFLIT).count()
+        conflits = EnvoiHorsConnexion.objects.filter(
+            Q(issue=EnvoiHorsConnexion.Issue.CONFLIT)
+            | Q(issue=EnvoiHorsConnexion.Issue.REFUSE, resolu_le__isnull=True)  # envois refusés (MET-02)
+        ).count()
         if conflits:
             suivi.append(("wifiOff", "Régler les écarts de pointage hors connexion", reverse("accueil:ecarts"),
                           f"{conflits} à régler"))
