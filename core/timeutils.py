@@ -4,6 +4,7 @@ Règle du projet : jamais de datetime.now() ni de date.today() ailleurs qu'ici (
 figent l'heure en remplaçant `now` (unittest.mock.patch("core.timeutils.now")).
 """
 
+import calendar
 import datetime as dt
 from zoneinfo import ZoneInfo
 
@@ -64,3 +65,10 @@ def debut_annee(annee):
 
 def fin_annee(annee):
     return dt.date(annee, 12, 31)
+
+
+def ajouter_mois(jour, mois):
+    """Même jour, `mois` mois plus tard (dernier jour du mois s'il est plus court : 31 janvier + 1 mois = 28 ou
+    29 février)."""
+    annee, rang = divmod(jour.year * 12 + (jour.month - 1) + mois, 12)
+    return dt.date(annee, rang + 1, min(jour.day, calendar.monthrange(annee, rang + 1)[1]))

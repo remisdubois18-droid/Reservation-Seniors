@@ -222,7 +222,7 @@ class ParametresForm(forms.ModelForm):
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
-            "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
+            "a_confirmer_reserve_place", "creation_rapide_pointage", "lien_pointage_mois_max", "inactivite_minutes",
             "conservation_participants_mois", "conservation_journal_mois",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
@@ -243,7 +243,10 @@ class ParametresForm(forms.ModelForm):
                 "urgente (nom, téléphone, adresse e-mail)."
             ),
             "suppleant_technique": "La personne qui la remplace en son absence (nom, téléphone, adresse e-mail).",
-            "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
+            "adresse_service": (
+                "Mise en copie des e-mails choisis dans « E-mails aux participants ». Reçoit aussi un e-mail quand un "
+                "pointage fait avec le lien d’un intervenant extérieur compte plus de la moitié d’absents."
+            ),
             "telephone_service": (
                 "Affiché en gros sur les pages ouvertes aux participants et en bas de leurs e-mails (repère "
                 "{telephone_service}). Vide : rien n’est affiché."
@@ -283,6 +286,11 @@ class ParametresForm(forms.ModelForm):
                 "qu’à la confirmation. Par défaut : non."
             ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
+            "lien_pointage_mois_max": (
+                "Le lien de pointage d’un intervenant extérieur fonctionne au plus ce nombre de mois après son envoi, "
+                "y compris les liens déjà envoyés (de 1 à 12). Par défaut : 4 mois ; 2 mois sont proposés pour un "
+                "nouveau lien. Réglage réservé à l’administrateur."
+            ),
             "conservation_participants_mois": (
                 "24 mois : durée fixée par le délégué à la protection des données. Au-delà, chaque nuit, une séance "
                 "ne garde que ses nombres d’inscrits, de présents et d’absents ; une fiche sans inscription ni "
@@ -334,8 +342,14 @@ class ParametresForm(forms.ModelForm):
         # Sans choix envoyé, l'état reste celui sans audit : « non conforme ».
         self.fields["accessibilite_etat"].required = False
         self.administrateur = administrateur
-        if not administrateur:  # audit du 21 décembre 2026 (DRO-03) : liste réglée par l'administrateur seulement
+        if not administrateur:  # audit du 21 décembre 2026 (DRO-03, PUB-04) : réglés par l'administrateur seulement
             del self.fields["domaines_autorises"]
+            del self.fields["lien_pointage_mois_max"]
+        else:
+            self.fields["lien_pointage_mois_max"].required = False  # vide : la durée actuelle est gardée
+
+    def clean_lien_pointage_mois_max(self):
+        return self.cleaned_data.get("lien_pointage_mois_max") or self.instance.lien_pointage_mois_max
 
     def clean_accessibilite_etat(self):
         return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON

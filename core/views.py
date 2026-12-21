@@ -2,6 +2,8 @@
 /.well-known/security.txt."""
 
 import datetime as dt
+import hashlib
+import hmac
 import json
 import re
 import unicodedata
@@ -247,15 +249,17 @@ def service_worker(request):
     """Service worker servi à la racine (portée « / ») : voir core/static/core/sw.js.
 
     La liste des fichiers à garder pour le mode hors connexion est calculée ici, avec les noms définitifs des
-    fichiers statiques (empreintes en production), et la version du logiciel sert de nom au cache.
+    fichiers statiques (empreintes en production). Le cache porte une empreinte (version et fichiers, avec une clé du
+    serveur), jamais le numéro de version : /sw.js se lit sans compte (audit du 21 décembre 2026, PUB-07).
     """
     with open(finders.find("core/sw.js"), encoding="utf-8") as fichier:
         contenu = fichier.read()
-    config = {
-        "version": settings.SENIORS_VERSION,
-        "fichiers": [static(f) for f in FICHIERS_HORS_CONNEXION],
-        "page": reverse("accueil:hors_connexion"),
-    }
+    fichiers = [static(f) for f in FICHIERS_HORS_CONNEXION]
+    page = reverse("accueil:hors_connexion")
+    empreinte = hmac.new(settings.SECRET_KEY.encode("utf-8"),
+                         json.dumps(["sw", settings.SENIORS_VERSION, fichiers, page]).encode("utf-8"),
+                         hashlib.sha256).hexdigest()[:16]
+    config = {"cache": empreinte, "fichiers": fichiers, "page": page}
     contenu = contenu.replace("/*__CONFIG__*/{}", json.dumps(config))
     response = HttpResponse(contenu, content_type="application/javascript; charset=utf-8")
     response["Cache-Control"] = "no-cache"

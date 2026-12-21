@@ -15,6 +15,10 @@ FENETRE_IP = dt.timedelta(minutes=15)
 # « Mot de passe oublié » : au-delà de ce nombre de demandes depuis une même adresse en 15 minutes (toutes comptées,
 # pour un compte ou non), plus aucun lien ne part ; la page répond pareil.
 DEMANDES_MOT_DE_PASSE_PAR_IP = 10
+# Taille de la table des essais : lignes gardées au plus par adresse et par objet dans la fenêtre (bien au-dessus des
+# limites ci-dessus), et durée au-delà de laquelle une ligne est effacée.
+PLAFOND_PAR_IP = 100
+CONSERVATION_ESSAIS = dt.timedelta(days=1)
 
 
 def client_ip(request):
@@ -54,6 +58,13 @@ def ip_bloquee(ip, objet=TentativeConnexion.Objet.CONNEXION, maximum=ECHECS_MAX_
 
 
 def noter_echec_ip(ip, objet=TentativeConnexion.Objet.CONNEXION):
-    if ip:
+    """Note un essai. La table reste petite (audit du 21 décembre 2026, PUB-06) : au plus PLAFOND_PAR_IP lignes par
+    adresse et par objet dans la fenêtre (au-delà, l'adresse est de toute façon bloquée et le reste tant qu'elle
+    insiste), et rien de plus d'un jour (CONSERVATION_ESSAIS)."""
+    if not ip:
+        return
+    maintenant = timeutils.now()
+    recents = TentativeConnexion.objects.filter(ip=ip, objet=objet, le__gte=maintenant - FENETRE_IP)
+    if recents[:PLAFOND_PAR_IP].count() < PLAFOND_PAR_IP:
         TentativeConnexion.objects.create(ip=ip, objet=objet)
-        TentativeConnexion.objects.filter(le__lt=timeutils.now() - dt.timedelta(days=1)).delete()
+    TentativeConnexion.objects.filter(le__lt=maintenant - CONSERVATION_ESSAIS).delete()

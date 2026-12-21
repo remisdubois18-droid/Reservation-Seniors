@@ -27,7 +27,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.services import reinitialiser_double_authentification
-from core import journal, timeutils
+from core import jetons, journal, timeutils
 from core.feries import ferie
 from core.journal import C
 from core.models import (
@@ -46,6 +46,7 @@ from core.models import (
     Participant,
     Seance,
 )
+from core.services import lien_pointage
 
 PARTICIPANTS = [
     ("Bernard", "Dupont"), ("Marie", "Colin"), ("Lucien", "Garnier"), ("Monique", "Leclerc"), ("Paul", "Petit"),
@@ -242,14 +243,14 @@ class Command(BaseCommand):
             )
             activite.formules.set(Formule.objects.filter(nom__in=formules))
             activites.append((activite, creneaux))
-            if ext:  # intervenant extérieur : lien de pointage pour ses activités, valable jusqu'au 31 décembre
+            if ext:  # intervenant extérieur : lien de pointage pour ses activités, durée proposée
                 intervenant = intervenants[interv]
                 intervenant.activites_pointees.add(activite)
-                if not intervenant.jeton_pointage:
+                if not intervenant.pointage_empreinte:
                     simple = unicodedata.normalize("NFKD", interv).encode("ascii", "ignore").decode()
                     intervenant.email = f"{simple.lower().replace(' ', '.')}@exemple.fr"
-                    intervenant.jeton_pointage = secrets.token_urlsafe(32)
-                    intervenant.lien_valable_jusqu_au = timeutils.fin_annee(annee)
+                    intervenant.pointage_sel, intervenant.pointage_empreinte = jetons.nouveau(jetons.POINTAGE)
+                    intervenant.lien_valable_jusqu_au = lien_pointage.date_fin_proposee()
                     intervenant.lien_envoye_le = timeutils.now()
                     intervenant.save()
 

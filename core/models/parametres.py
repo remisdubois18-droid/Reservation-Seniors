@@ -203,6 +203,13 @@ class Parametres(models.Model):
         "validité du lien personnel des e-mails (jours après la dernière séance citée)", default=30, db_default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],
     )
+    # Audit du 21 décembre 2026 (PUB-04) : date de fin du lien de pointage d'un intervenant extérieur au plus ce
+    # nombre de mois après son envoi. Réglé par l'administrateur seulement. db_default : une version antérieure remise
+    # en service écrit sans ce champ.
+    lien_pointage_mois_max = models.PositiveSmallIntegerField(
+        "durée maximale du lien de pointage (mois)", default=4, db_default=4,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
     inactivite_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",
         default=60,
@@ -422,6 +429,10 @@ class EmailEnFile(models.Model):
     # E-mail à un collègue (core/services/emails_agents.py) : le compte destinataire. Un lien personnel (choisir son
     # mot de passe) n'est jamais gardé ici : il est fabriqué au moment de l'envoi.
     agent = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # E-mail avec un lien personnel (participant, intervenant extérieur) : l'empreinte du jeton, jamais le jeton. Le
+    # texte garde le repère « [lien personnel, masqué] » ; le lien y est mis au moment de l'envoi, seulement s'il est
+    # toujours celui de la fiche (audit du 21 décembre 2026, PUB-05).
+    lien_empreinte = models.CharField(max_length=64, blank=True, default="", db_default="", db_index=True)
     statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.A_ENVOYER)
     tentatives = models.PositiveSmallIntegerField(default=0)
     prochaine_tentative = models.DateTimeField(db_index=True)

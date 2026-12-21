@@ -100,9 +100,15 @@ class Intervenant(models.Model):
     activites_pointees = models.ManyToManyField(
         "core.Activite", verbose_name="activités qu’il pointe", blank=True, related_name="intervenants_pointage"
     )
-    jeton_pointage = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Seuls le sel et l'empreinte du jeton sont gardés (core/jetons.py ; audit du 21 décembre 2026, PUB-05) ; un
+    # nouveau jeton à chaque envoi (PUB-04). Sel vide : lien envoyé quand le jeton était encore gardé en clair ; il
+    # fonctionne jusqu'au prochain envoi.
+    pointage_sel = models.CharField(max_length=32, null=True, blank=True, editable=False)
+    pointage_empreinte = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Date de fin choisie à l'envoi, au plus Parametres.lien_pointage_mois_max mois après l'envoi (PUB-04).
     lien_valable_jusqu_au = models.DateField("lien valable jusqu’au", null=True, blank=True)
     lien_envoye_le = models.DateTimeField("lien envoyé le", null=True, blank=True, editable=False)
+    lien_utilise_le = models.DateTimeField("lien utilisé le", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["nom"]

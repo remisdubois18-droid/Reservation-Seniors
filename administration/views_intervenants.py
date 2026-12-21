@@ -17,7 +17,7 @@ from administration.forms_referentiels import IntervenantForm
 from core import journal
 from core.decorators import exige
 from core.journal import C
-from core.models import Intervenant
+from core.models import Intervenant, Parametres
 from core.services import lien_pointage
 
 
@@ -43,8 +43,10 @@ def lien_reglable(d, intervenant):
 def liste(request):
     _section(request)
     intervenants = list(Intervenant.objects.prefetch_related("activites_pointees").order_by("-actif", "nom"))
+    parametres = Parametres.charger()
     for i in intervenants:
-        i.lien_ok = lien_pointage.lien_utilisable(i)
+        i.lien_ok = lien_pointage.lien_utilisable(i, parametres)
+        i.lien_jusquau = lien_pointage.valable_jusquau(i, parametres)
     return render(request, "administration/intervenants.html", {
         "intervenants": intervenants,
         "peut_base": request.droits.peut_gerer_referentiels(),
@@ -96,4 +98,5 @@ def intervenant(request, uuid=None):
     return render(request, "administration/intervenant_form.html", {
         "form": form, "instance": instance, "peut_lien": peut_lien, "lien_reglable": reglable,
         "lien_ok": bool(instance) and lien_pointage.lien_utilisable(instance),
+        "lien_jusquau": lien_pointage.valable_jusquau(instance) if instance else None,
     })

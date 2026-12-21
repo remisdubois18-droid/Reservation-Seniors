@@ -21,8 +21,8 @@ from core.models import (
     LignePointage,
     Parametres,
 )
+from core.services import emails, lien_personnel
 from core.services import inscriptions as regles
-from core.services import lien_personnel
 
 
 def exporter(participant):
@@ -76,7 +76,8 @@ def exporter(participant):
         ],
         "emails": [
             {"cree_le": date(m.cree_le), "envoye_le": date(m.envoye_le), "adresse": m.destinataire,
-             "objet": m.sujet, "texte": m.corps, "statut": m.get_statut_display()}
+             # Jamais de lien personnel dans la copie remise (audit du 21 décembre 2026, PUB-05).
+             "objet": m.sujet, "texte": emails.masquer_liens(m.corps), "statut": m.get_statut_display()}
             for m in EmailEnFile.objects.filter(participant=participant).order_by("cree_le")
         ],
         "a_contacter": [

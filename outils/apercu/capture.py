@@ -26,7 +26,7 @@ from django.conf import settings  # noqa: E402
 from django.db import transaction  # noqa: E402
 from django.test import Client  # noqa: E402
 
-from core import timeutils  # noqa: E402
+from core import jetons, timeutils  # noqa: E402
 from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA  # noqa: E402
 from core.models import (  # noqa: E402
     Activite,
@@ -500,7 +500,8 @@ def pages_participant():
                 email = creer()
                 lien = emails.lien_annulation(personne_)
                 chemin = lien.removeprefix(settings.SENIORS_SITE_URL)
-                corps = escape(email.corps).replace(escape(lien), f'<a class="lien" href="{chemin}">{escape(lien)}</a>')
+                corps = escape(emails.corps_a_envoyer(email)).replace(
+                    escape(lien), f'<a class="lien" href="{chemin}">{escape(lien)}</a>')
                 html = gabarit.render({"email": email, "titre": titre, "corps": mark_safe(corps.replace("\n", "<br>")),
                                        "service": Parametres.charger().nom_service},
                                       RequestFactory().get("/", HTTP_HOST="localhost"))
@@ -532,7 +533,7 @@ def pages_intervenant():
     try:
         with transaction.atomic():
             sophie = Intervenant.objects.get(nom="Sophie Lambert")
-            adresse = f"/pointage/{sophie.jeton_pointage}/"
+            adresse = f"/pointage/{jetons.jeton(sophie.pointage_sel, jetons.POINTAGE)}/"
             pages.update(parcourir(anonyme, [adresse], 6))
             seance_ = next(s for s in Seance.objects.filter(
                 date=timeutils.today(), activite__in=sophie.activites_pointees.all()).order_by("heure_debut")

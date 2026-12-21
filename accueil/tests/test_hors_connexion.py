@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 
+from django.conf import settings
 from django.test import Client
 
 from core.models import CorrectionPointage, EnvoiHorsConnexion, Evenement, FeuillePointage, Inscription
@@ -160,7 +161,10 @@ class Installation(Base):
         contenu = Client().get("/sw.js").content.decode()
         self.assertIn('"/accueil/hors-connexion/"', contenu)
         self.assertIn("/static/accueil/hors-connexion.js", contenu)
-        self.assertIn('"version": "', contenu)
+        # Cache nommé par une empreinte, jamais par le numéro de version (PUB-07 : /sw.js se lit sans compte).
+        self.assertRegex(contenu, r'"cache": "[0-9a-f]{16}"')
+        self.assertNotIn(settings.SENIORS_VERSION, contenu)
+        self.assertNotIn('"version"', contenu)
 
     def test_script_hors_connexion_sur_toutes_les_pages(self):
         reponse = self.client.get("/accueil/")

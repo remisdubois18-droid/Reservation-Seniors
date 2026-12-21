@@ -729,7 +729,8 @@ def rgpd_fiche(request, uuid):
                           participant=participant)
             messages.success(request, "Demande marquée comme traitée.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
-    if action == "renouveler_lien" and request.method == "POST" and participant.jeton_annulation:
+    if action == "renouveler_lien" and request.method == "POST" and (
+            participant.lien_empreinte or participant.lien_ancienne_empreinte):
         # Lien transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain e-mail (et dans
         # les e-mails encore en file, mis à jour).
         lien_personnel.rendre_inutilisable(participant)
@@ -737,9 +738,11 @@ def rgpd_fiche(request, uuid):
                       participant=participant)
         messages.success(request, "L’ancien lien d’annulation ne fonctionne plus.")
         return redirect("administration:rgpd_fiche", uuid=participant.uuid)
-    avec_lien = EmailEnFile.objects.filter(
-        participant=participant, est_copie=False, corps__contains=participant.jeton_annulation or "-"
-    )
+    # E-mails qui portent le lien actuel (ou celui d'avant le passage aux empreintes, s'il fonctionne encore).
+    empreintes = [participant.lien_empreinte] if participant.lien_empreinte else []
+    if lien_personnel.ancien_valable(participant):
+        empreintes.append(participant.lien_ancienne_empreinte)
+    avec_lien = EmailEnFile.objects.filter(participant=participant, est_copie=False, lien_empreinte__in=empreintes)
     aujourd_hui = timeutils.today()
     demandes = list(demandes_donnees.de_la_personne(participant))
     for demande in demandes:
@@ -752,5 +755,5 @@ def rgpd_fiche(request, uuid):
         "lien_envoye": avec_lien.filter(statut=EmailEnFile.Statut.ENVOYE).exists(),
         "lien_en_file": avec_lien.filter(statut=EmailEnFile.Statut.A_ENVOYER).exists(),
         "lien_valable_jusquau": lien_personnel.valable_jusquau(participant),
-        "lien_valable": lien_personnel.est_valable(participant),
+        "lien_valable": lien_personnel.est_valable(participant) or lien_personnel.ancien_valable(participant),
     })

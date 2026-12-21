@@ -11,11 +11,14 @@ from django.db import models
 
 
 def nouveau_jeton():
-    """Jeton du lien personnel d'annulation : 256 bits aléatoires (43 caractères)."""
+    """Ancien jeton gardé en clair : seulement pour les migrations qui l'ont créé (core 0010). Les liens sont
+    maintenant fabriqués par core/jetons.py."""
     return secrets.token_urlsafe(32)
 
 
-CHAMPS_DU_LIEN = ("jeton_annulation", "lien_derniere_seance")
+CHAMPS_DU_LIEN = (
+    "lien_sel", "lien_empreinte", "lien_derniere_seance", "lien_ancienne_empreinte", "lien_ancienne_derniere_seance",
+)
 
 
 class Participant(models.Model):
@@ -28,15 +31,19 @@ class Participant(models.Model):
     actif = models.BooleanField("fiche active", default=True)
     desactive_le = models.DateTimeField("désactivée le", null=True, blank=True)
     anonymise_le = models.DateTimeField("anonymisée le", null=True, blank=True)
-    # Lien personnel des e-mails (annuler sa venue, « Mes données ») : créé avec la fiche (jamais vide, pour qu'un
-    # enregistrement de la fiche ne l'efface pas), remplacé s'il est révoqué ou expiré, effacé à l'anonymisation.
-    # Écrit seulement par core/services/lien_personnel.py.
-    jeton_annulation = models.CharField(
-        max_length=64, unique=True, null=True, blank=True, editable=False, default=nouveau_jeton
-    )
+    # Lien personnel des e-mails (annuler sa venue, « Mes données ») : la base ne garde que le sel et l'empreinte du
+    # jeton, jamais le jeton (core/jetons.py ; audit du 21 décembre 2026, PUB-05). Créé au premier e-mail qui le
+    # contient, remplacé s'il est révoqué ou expiré, effacé à l'anonymisation. Écrit seulement par
+    # core/services/lien_personnel.py.
+    lien_sel = models.CharField(max_length=32, null=True, blank=True, editable=False)
+    lien_empreinte = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
     # Dernière séance citée dans un e-mail contenant le lien : il fonctionne jusqu'à ce jour plus la durée réglée
-    # (Parametres.lien_personnel_jours). Vide : aucun e-mail n'a encore porté ce jeton, il ne fonctionne pas.
+    # (Parametres.lien_personnel_jours). Vide : aucun e-mail n'a encore porté ce lien, il ne fonctionne pas.
     lien_derniere_seance = models.DateField(null=True, blank=True, editable=False)
+    # Lien envoyé quand le jeton était encore gardé en clair (remplacé par un nouveau lien à la mise à jour) : son
+    # empreinte, acceptée jusqu'à la fin de sa validité, sans jamais être prolongée (date de dernière séance figée).
+    lien_ancienne_empreinte = models.CharField(max_length=64, null=True, blank=True, editable=False, db_index=True)
+    lien_ancienne_derniere_seance = models.DateField(null=True, blank=True, editable=False)
     cree_par = models.ForeignKey("core.Agent", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
