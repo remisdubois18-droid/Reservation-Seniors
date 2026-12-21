@@ -141,20 +141,22 @@ def personnes_au_seuil(reference=None):
     return resultat
 
 
-def detail(participant, reference=None):
-    """Dates et activités des absences comptées (bouton « Voir le détail »)."""
+def detail(participant, reference=None, activites=None):
+    """Dates et activités des absences comptées (bouton « Voir le détail ») ; `activites` limite aux activités de
+    l'animateur (RGP-10)."""
     debut, fin = periode(reference)
+    pointages = _pointages_absents(debut, fin).filter(participant=participant)
+    retraits = _retraits_non_justifies(debut, fin).filter(participant=participant)
+    if activites is not None:
+        pointages = pointages.filter(feuille__seance__activite_id__in=activites)
+        retraits = retraits.filter(seance__activite_id__in=activites)
     absences = [
         Absence(ligne.feuille.seance, "Absent(e) au pointage")
-        for ligne in _pointages_absents(debut, fin)
-        .filter(participant=participant)
-        .select_related("feuille__seance__activite")
+        for ligne in pointages.select_related("feuille__seance__activite")
     ]
     absences += [
         Absence(inscription.seance, "Retrait tardif non justifié")
-        for inscription in _retraits_non_justifies(debut, fin)
-        .filter(participant=participant)
-        .select_related("seance__activite")
+        for inscription in retraits.select_related("seance__activite")
     ]
     absences.sort(key=lambda a: (a.seance.date, a.seance.heure_debut), reverse=True)
     return absences

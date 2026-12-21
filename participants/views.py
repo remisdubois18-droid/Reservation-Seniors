@@ -289,11 +289,21 @@ def absences_repetees(request):
     a_qualifier = list(absences.retraits_a_qualifier(request.droits))
     for inscription in a_qualifier:
         inscription.peut_justifier = request.droits.peut_gerer_seance(inscription.seance)
+    personnes = absences.personnes_au_seuil()
+    activites = request.droits.activites_de_la_fiche()
+    if activites is not None:
+        # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, sans le nombre d'absences prises
+        # ailleurs ; leurs inscriptions à confirmer dans ses activités.
+        animes = request.droits.participants_animes
+        personnes = [p for p in personnes if p.participant.pk in animes]
+        for personne in personnes:
+            personne.a_confirmer = [i for i in personne.a_confirmer if i.seance.activite_id in activites]
     return render(
         request,
         "participants/absences.html",
         {
-            "personnes": absences.personnes_au_seuil(),
+            "personnes": personnes,
+            "limite_a_ses_activites": activites is not None,
             "seuil": parametres.seuil_absences,
             "periode": (debut, fin),
             "voir_fiches": request.droits.peut_voir_participants(),
@@ -307,11 +317,17 @@ def absences_repetees(request):
 def absence_detail(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    activites = request.droits.activites_de_la_fiche()
     a_confirmer = (
         participant.inscriptions.filter(statut=Statut.A_CONFIRMER)
         .select_related("seance__activite")
         .order_by("seance__date")
     )
+    if activites is not None:
+        # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, et leurs absences dans ses activités.
+        if not request.droits.peut_voir_fiche(participant):
+            raise PermissionDenied
+        a_confirmer = a_confirmer.filter(seance__activite_id__in=activites)
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
     return render(
@@ -319,7 +335,8 @@ def absence_detail(request, uuid):
         "participants/absence_detail.html",
         {
             "participant": participant,
-            "absences": absences.detail(participant),
+            "absences": absences.detail(participant, activites=activites),
+            "limite_a_ses_activites": activites is not None,
             "a_confirmer": a_confirmer,
             "periode": absences.periode(),
             "voir_fiche": request.droits.peut_voir_fiche(participant),

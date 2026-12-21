@@ -16,6 +16,9 @@ def nouveau_jeton():
 
 
 CHAMPS_DU_LIEN = ("jeton_annulation", "lien_derniere_seance")
+# Champs jamais écrits par un enregistrement complet de la fiche : le lien personnel (core/services/lien_personnel.py)
+# et la limitation de l'utilisation des données (core/services/limitation.py).
+CHAMPS_ECRITS_A_PART = (*CHAMPS_DU_LIEN, "limitee_le")
 
 
 class Participant(models.Model):
@@ -53,11 +56,13 @@ class Participant(models.Model):
         return self.nom_affiche
 
     def save(self, *args, **kwargs):
-        # Les champs du lien personnel ne s'écrivent que par core/services/lien_personnel.py (requêtes ciblées) :
-        # une fiche chargée avant un changement du lien (nouveau jeton, validité prolongée) ne le défait jamais.
+        # Les champs du lien personnel et de la limitation ne s'écrivent que par leurs services (requêtes ciblées) :
+        # une fiche chargée avant un changement du lien (nouveau jeton, validité prolongée) ou une limitation ne le
+        # défait jamais.
         if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
             kwargs["update_fields"] = [
-                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name not in CHAMPS_DU_LIEN
+                f.name for f in self._meta.concrete_fields
+                if not f.primary_key and f.name not in CHAMPS_ECRITS_A_PART
             ]
         super().save(*args, **kwargs)
 

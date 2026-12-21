@@ -272,7 +272,7 @@ def ajouter(request, uuid):
     # Seulement les personnes qui ont, pour l'année de la séance, une adhésion valide avec une formule de l'activité
     # (RG-01, RG-02) : les autres seraient refusées.
     personnes = (
-        Participant.objects.filter(actif=True).exclude(pk__in=deja)
+        Participant.objects.filter(actif=True, limitee_le__isnull=True).exclude(pk__in=deja)
         .filter(adhesions__annee=seance.date.year, adhesions__formules__in=seance.activite.formules.all())
         .exclude(adhesions__annee=seance.date.year, adhesions__statut=Adhesion.Statut.DESACTIVEE)
         .distinct()

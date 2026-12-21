@@ -228,3 +228,71 @@ class Rgp13LimitationEtOpposition(TestAvecHeure):
         client.post(self.adresse, {"action": "limiter"})
         self.assertIsNotNone(Participant.objects.get(pk=self.rose.pk).limitee_le)
         self.assertFalse(limitation.limiter(self.admin, self.rose))  # déjà limitée : rien de plus
+
+
+class Rgp10AbsencesRepeteesDeLAnimateur(Rgp10HistoriqueDeLAnimateur):
+    """La page « Absences répétées » ne contourne pas RGP-10 (relecture du chantier 19)."""
+
+    def test_rgp10_detail_limite_et_autres_personnes_refusees(self):
+        from core.models import Parametres
+
+        Parametres.objects.filter(pk=1).update(seuil_absences=2)
+        autre = creer_participant(nom="Autre", prenom="Paul")
+        pointer(autre, creer_seance(self.atelier, date=dt.date(2026, 11, 6)), present=False)
+        pointer(autre, creer_seance(self.atelier, date=dt.date(2026, 11, 7)), present=False)
+        client = Client()
+        connecter(client, self.animateur)
+        liste = client.get("/participants/absences-repetees/")
+        self.assertContains(liste, "Rose Martin")
+        self.assertNotContains(liste, "Paul Autre")
+        self.assertContains(liste, "Seuil atteint")
+        detail = client.get(f"/participants/absences-repetees/{self.rose.uuid}/")
+        self.assertEqual(len(detail.context["absences"]), 1)
+        self.assertNotContains(detail, "Atelier confidentiel")
+        self.assertEqual(client.get(f"/participants/absences-repetees/{autre.uuid}/").status_code, 403)
+        # Un compte qui a accès aux fiches voit tout.
+        connecter(client, creer_agent("administrateur"))
+        self.assertEqual(len(client.get(f"/participants/absences-repetees/{self.rose.uuid}/").context["absences"]), 3)
+
+
+class Rgp13LimitationSansEffetDeBord(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.admin = creer_agent("administrateur")
+        self.rose = creer_participant(nom="Martin", prenom="Rose", email="rose@exemple.fr")
+        limitation.limiter(self.admin, self.rose)
+
+    def test_rgp13_enregistrement_d_une_fiche_chargee_avant_ne_leve_pas_la_limitation(self):
+        from core.services import participants as services
+
+        perimee = Participant.objects.get(pk=self.rose.pk)
+        perimee.limitee_le = None
+        perimee.note = "Ancienne note"
+        perimee.save()
+        self.assertIsNotNone(Participant.objects.get(pk=self.rose.pk).limitee_le)
+        with self.assertRaises(ValueError):
+            services.modifier(self.admin, perimee, {"note": "Changée"})
+
+    def test_rgp13_la_bascule_de_l_annee_ne_desactive_pas_une_fiche_limitee(self):
+        from core.services import annee
+
+        self.assertNotIn(self.rose, annee.fiches_a_renouveler(2027))
+        self.regler_heure(2027, 1, 1, 6, 0)
+        annee.bascule_annuelle(forcer=True)
+        self.assertTrue(Participant.objects.get(pk=self.rose.pk).actif)
+
+    def test_rgp13_limitation_dans_la_copie_et_le_fichier(self):
+        from core.services import copie_donnees
+
+        self.rose.refresh_from_db()
+        fiche = copie_donnees.rubriques(self.rose)[0]
+        self.assertIn(("Utilisation de vos données limitée depuis le", "10/11/2026 à 9h40"), fiche["lignes"][0])
+        self.assertIn("utilisation_limitee_depuis_le", copie_donnees.fichier_json(self.rose))
+
+    def test_rgp13_le_rappel_attend_la_levee(self):
+        seance = creer_seance(creer_activite(), date=dt.date(2026, 11, 11), debut=(10, 0), fin=(11, 0))
+        inscription = inscrire_direct(self.rose, seance)
+        self.assertEqual(emails.preparer_rappels(), 0)
+        self.assertIsNone(Inscription.objects.get(pk=inscription.pk).rappel_le)
+        limitation.lever(self.admin, self.rose)
+        self.assertEqual(emails.preparer_rappels(), 1)

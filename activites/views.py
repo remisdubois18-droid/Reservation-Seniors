@@ -380,6 +380,7 @@ def inscrire_recherche(request, uuid):
     participants = (
         Participant.objects.filter(
             actif=True,
+            limitee_le__isnull=True,  # utilisation des données limitée (RGP-13) : plus d'inscription
             adhesions__annee=seance.date.year,
             adhesions__formules__in=formules,
             adhesions__statut__in=[Adhesion.Statut.ACTIVE, Adhesion.Statut.RENOUVELEE],

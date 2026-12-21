@@ -10,12 +10,12 @@
       <div class="grow"><div class="t1">{% if voir_fiches %}<a class="lien" href="{% url 'participants:fiche' i.participant.uuid %}">{{ i.participant.nom_affiche }}</a>{% else %}{{ i.participant.nom_affiche }}{% endif %}</div><div class="t2">{{ i.seance.activite.nom }} · {{ i.seance.date|date_texte }} {{ i.seance.heure_debut|heure }} · annulé le {{ i.retire_le|date:"d/m à H:i" }}</div></div>
       {% if i.peut_justifier %}<form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline">{% csrf_token %}<input type="hidden" name="justifie" value="oui"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-secondary btn-sm">Justifié</button></form><form method="post" action="{% url 'activites:justification' i.uuid %}" class="inline" data-confirmer="Non justifié ?" data-confirmer-texte="L’annulation comptera comme une absence." data-confirmer-bouton="Oui, non justifié">{% csrf_token %}<input type="hidden" name="justifie" value="non"><input type="hidden" name="retour" value="{{ request.path }}"><button class="btn btn-quiet btn-sm">Non justifié</button></form>{% else %}<span class="muted small">À qualifier par un agent de l’activité</span>{% endif %}
     </div>{% endfor %}</div></div>{% endif %}
-<p class="muted mb16">Aucune action automatique n’est faite envers ces personnes. Leurs nouvelles inscriptions sont « à confirmer » par un agent.</p>
+<p class="muted mb16">Aucune action automatique n’est faite envers ces personnes. Leurs nouvelles inscriptions sont « à confirmer » par un agent.{% if limite_a_ses_activites %} Seulement les personnes inscrites aux activités que vous animez.{% endif %}</p>
 <div class="rows">
   {% for p in personnes %}
   <div class="lrow"><span class="avatar a">{{ p.participant.initiales }}</span>
     <div class="grow"><div class="t1">{{ p.participant.nom_affiche }}</div>{% if p.a_confirmer %}<div class="t2">{{ p.a_confirmer|length }} {{ p.a_confirmer|length|pluriel:"inscription à confirmer,inscriptions à confirmer" }}</div>{% endif %}</div>
-    <span class="pill pill-red pill-lg">{{ p.nombre }} {{ p.nombre|pluriel:"absence,absences" }}</span>
+    {% if limite_a_ses_activites %}<span class="pill pill-red pill-lg">Seuil atteint</span>{% else %}<span class="pill pill-red pill-lg">{{ p.nombre }} {{ p.nombre|pluriel:"absence,absences" }}</span>{% endif %}
     <a class="btn btn-secondary" href="{% url 'participants:absence_detail' p.participant.uuid %}">Voir le détail</a>
   </div>
   {% empty %}<div class="card pad lead">Personne n’a atteint le seuil pour le moment.</div>{% endfor %}

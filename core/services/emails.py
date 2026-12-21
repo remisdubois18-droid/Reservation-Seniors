@@ -322,6 +322,7 @@ def preparer_rappels(limite=500):
             statut=Inscription.Statut.INSCRIT,
             rappel_le__isnull=True,
             participant__actif=True,
+            participant__limitee_le__isnull=True,  # utilisation limitée (RGP-13) : le rappel attend la levée
             seance__statut=Seance.Statut.PREVUE,
             seance__date__lte=horizon.astimezone(timeutils.PARIS).date(),
         )

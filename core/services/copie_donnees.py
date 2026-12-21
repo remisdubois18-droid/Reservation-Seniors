@@ -48,6 +48,8 @@ LIBELLES = {
     "creee_le": "Fiche créée le",
     "desactivee_le": "Fiche désactivée le",
     "lien_personnel_d_annulation": "Lien personnel pour annuler sa venue",
+    "lien_personnel_valable_jusqu_au": "Lien personnel valable jusqu’au",
+    "utilisation_limitee_depuis_le": "Utilisation de vos données limitée depuis le",
     "annee": "Année",
     "statut": "État",
     "formules": "Formules",
@@ -121,12 +123,21 @@ def valeur_lisible(valeur, jeton=None):
     return _date_lisible(sans_lien_personnel(str(valeur), jeton))
 
 
+def donnees(participant):
+    """L'export du service (core/services/rgpd.py), complété de l'état « utilisation limitée » (RGP-13)."""
+    contenu = rgpd.exporter(participant)
+    if isinstance(contenu.get("fiche"), dict):
+        limitee = participant.limitee_le
+        contenu["fiche"]["utilisation_limitee_depuis_le"] = limitee.isoformat() if limitee else None
+    return contenu
+
+
 def rubriques(participant):
     """Rubriques de la copie : [{"titre", "lignes": [[(libellé, valeur lisible), …], …]}], dans l'ordre de l'export.
     Une rubrique vide est gardée (« Aucune ») : la personne voit qu'elle a été regardée."""
     jeton = participant.jeton_annulation
     resultat = []
-    for cle, contenu in rgpd.exporter(participant).items():
+    for cle, contenu in donnees(participant).items():
         elements = contenu if isinstance(contenu, list) else [contenu]
         lignes = [
             [(_libelle(k, LIBELLES), valeur_lisible(v, jeton)) for k, v in element.items()]
@@ -161,5 +172,5 @@ def _nettoyer(valeur, jeton):
 def fichier_json(participant):
     """Fichier des données de la fiche pour un autre logiciel (réversibilité : convention de mise à disposition,
     6.2). Même contenu que la copie, sans lien personnel ; ce n'est pas la copie remise à la personne."""
-    contenu = _nettoyer(rgpd.exporter(participant), participant.jeton_annulation)
+    contenu = _nettoyer(donnees(participant), participant.jeton_annulation)
     return json.dumps(contenu, ensure_ascii=False, indent=2)

@@ -191,7 +191,9 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
 - **Animateurs de l'activité** (dans la fiche de l'activité) : les collègues cochés voient les séances de cette
   activité, en font le pointage, lisent la fiche de ses inscrits et peuvent ajouter une personne au pointage, même
   sans accès aux fiches ; sur les autres activités, non. Sur la fiche, un animateur sans accès aux fiches ne voit que
-  ce qui concerne **les activités qu'il anime** : séances à venir, historique, présences, absences et motifs. Comme c'est un droit, seuls **les comptes que vous pouvez
+  ce qui concerne **les activités qu'il anime** : séances à venir, historique, présences, absences et motifs. Dans
+  « Absences répétées », il ne voit que ses inscrits (« Seuil atteint », sans le nombre d'absences prises ailleurs) et,
+  dans le détail, leurs absences dans ses activités. Comme c'est un droit, seuls **les comptes que vous pouvez
   régler** (« Comptes et droits ») sont proposés, et seulement sur **les activités dont vous pouvez modifier les
   séances**. Une activité ne change de site que si vous pouvez modifier ses séances, ici et sur le nouveau site.
 - **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
@@ -419,7 +421,9 @@ agissent seulement quand vous cliquez dessus : une adresse ouverte ou rechargée
   contestée) : la fiche passe en **lecture seule**, **aucun e-mail** ne lui est plus envoyé (ceux en attente ne
   partent pas ; un message d'information, comme une séance annulée, passe par « À contacter ») et elle ne peut plus
   être **inscrite** (ni depuis la liste d'attente, ni sur place). Ses inscriptions déjà faites restent. La fiche
-  affiche « Utilisation limitée ». **« Lever la limitation »** remet tout comme avant. Seuls le DPO et
+  affiche « Utilisation limitée ». Au 1er janvier, une fiche limitée n'est pas désactivée faute de renouvellement :
+  elle reste telle quelle ; après la levée, renouvelez ou corrigez son adhésion depuis la fiche. Les rappels et
+  e-mails automatiques attendent la levée. **« Lever la limitation »** remet tout comme avant. Seuls le DPO et
   l'administrateur limitent et lèvent ; chaque geste est noté au journal.
 - **Opposition** : selon votre décision, limitez l'utilisation, anonymisez la fiche, ou expliquez à la personne
   pourquoi ses données restent utilisées ; puis « Réponse envoyée ».
