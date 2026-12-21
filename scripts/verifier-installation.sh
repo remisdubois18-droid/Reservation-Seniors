@@ -7,8 +7,9 @@
 #
 # Les contrôles HTTPS passent par la machine elle-même (127.0.0.1) : ils marchent même si le nom n'existe pas
 # encore dans le DNS (installation de test). Derrière le relais de la DSI (site nginx installé avec --frontal : lignes
-# set_real_ip_from, pas de certificat), le certificat et HTTPS sont l'affaire du relais : la page est contrôlée en HTTP
-# sur 127.0.0.1, avec le nom du site.
+# set_real_ip_from), le certificat public et la redirection vers HTTPS sont l'affaire du relais : la page est contrôlée
+# comme le relais la demande (en HTTPS sur le port 443 si la liaison est chiffrée, en HTTP sur le port 80 sinon), et
+# l'on vérifie que ce serveur refuse toute autre machine que le relais. Pare-feu local : contrôlé s'il est posé.
 #
 # Écrit /root/rapport-verification-seniors-<date>.txt. Le rapport ne contient AUCUN secret : ni clé, ni mot de
 # passe, ni donnée de participant (les valeurs sensibles sont remplacées par « renseigné » / « vide »).
@@ -27,10 +28,17 @@ OK=0; KO=0
 # (scripts/lib/commun.sh), ce script étant aussi livré seul dans le kit.
 SITE_NGINX=/etc/nginx/sites-enabled/seniors
 RELAIS=""
-if [[ -r "$SITE_NGINX" ]] && ! grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$SITE_NGINX"; then
+LIAISON=""
+if [[ -r "$SITE_NGINX" ]]; then
     RELAIS=$(sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' \
         "$SITE_NGINX" | paste -sd, -)
 fi
+# Liaison avec le relais (même lecture que liaison_du_site) : https si nginx écoute en 443 avec un certificat.
+if [[ -n "$RELAIS" ]]; then
+    LIAISON=http
+    grep -qE '^[[:space:]]*listen[[:space:]]+([^;]*:)?443[[:space:]]+ssl' "$SITE_NGINX" && LIAISON=https
+fi
+PAREFEU=/etc/seniors/parefeu.nft
 
 titre() { printf '\n===== %s =====\n' "$1"; }
 resultat() {  # resultat <libellé> <0|autre>
@@ -49,7 +57,8 @@ cles_presentes() { [[ -n "$(valeur SENIORS_SECRET_KEY)" && -n "$(valeur SENIORS_
 exec > >(tee "$RAPPORT") 2>&1
 echo "Rapport de vérification — Activités Seniors"
 echo "Date : $(date '+%d/%m/%Y %H:%M:%S %Z')   Serveur : $(hostname)   Nom vérifié : $NOM"
-[[ -n "$RELAIS" ]] && echo "Publication : derrière le relais de la DSI ($RELAIS), qui gère le certificat HTTPS"
+[[ -n "$RELAIS" ]] && echo "Publication : derrière le relais de la DSI ($RELAIS), qui gère le certificat HTTPS public ;" \
+    "liaison avec ce serveur en $([[ "$LIAISON" == https ]] && echo "HTTPS (chiffrée)" || echo "HTTP (en clair)")"
 
 titre "1. Système"
 grep -E '^(PRETTY_NAME)=' /etc/os-release
@@ -116,7 +125,7 @@ fi
 
 if [[ -n "$RELAIS" ]]; then titre "5. nginx (derrière le relais de la DSI)"; else titre "5. HTTPS et nginx"; fi
 nginx -t 2>&1 | tail -2; nginx -t >/dev/null 2>&1; resultat "Configuration nginx valide" $?
-if [[ -z "$RELAIS" ]]; then
+if [[ -z "$RELAIS" || "$LIAISON" == https ]]; then
     # shellcheck disable=SC2012  # affichage pour le rapport
     ls -l /etc/ssl/seniors/ 2>&1 | sed 's/^/Certificat déposé : /'
 fi
@@ -124,17 +133,52 @@ if ! systemctl is-active --quiet nginx; then
     echo "nginx arrêté — dernières lignes de son journal :"
     journalctl -u nginx -n 8 --no-pager 2>/dev/null | tail -8
 fi
-grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null; resultat "nginx à jour (liens /annuler/ et /pointage/ hors journal)" $?
+grep -q 'location ~ \^/(annuler|pointage)/' /etc/nginx/sites-available/seniors 2>/dev/null \
+    && grep -q 'location /connexion/mot-de-passe/' /etc/nginx/sites-available/seniors 2>/dev/null
+resultat "nginx à jour (liens /annuler/, /pointage/ et /connexion/mot-de-passe/ hors journal)" $?
 DNS=$(getent hosts "$NOM" | awk '{print $1}' | head -1)
 echo "Le nom $NOM pointe vers : ${DNS:-(aucune adresse : nom absent du DNS, normal pour une installation de test)}"
 if [[ -n "$RELAIS" ]]; then
-    echo "Relais de la DSI attendu : $RELAIS ; certificat et redirection HTTP → HTTPS : faits par le relais."
-    # Comme le relais : en HTTP, avec le nom du site (la page doit répondre sans renvoyer vers HTTPS).
-    EN_TETES=$(curl -sS -I --max-time 15 -H "Host: $NOM" "http://127.0.0.1/" 2>&1)
+    echo "Relais de la DSI attendu : $RELAIS ; certificat public et redirection HTTP → HTTPS : faits par le relais."
+    # Comme le relais : avec le nom du site et le protocole du visiteur (X-Forwarded-Proto), crus venant de ce serveur.
+    if [[ "$LIAISON" == https ]]; then
+        COMME_LE_RELAIS=(-k --resolve "$NOM:443:127.0.0.1" "https://$NOM/")
+    else
+        COMME_LE_RELAIS=(-H "Host: $NOM" "http://127.0.0.1/")
+    fi
+    EN_TETES=$(curl -sS -I --max-time 15 -H "X-Forwarded-Proto: https" "${COMME_LE_RELAIS[@]}" 2>&1)
     echo "$EN_TETES" | grep -iE '^(HTTP/|strict-transport-security|content-security-policy|x-frame-options)' | cut -c1-120
     echo "$EN_TETES" | head -1 | grep -qE ' 200'
-    resultat "Page de connexion accessible en local (http://127.0.0.1, nom $NOM)" $?
+    resultat "Page de connexion accessible en local, comme pour le relais ($LIAISON, nom $NOM)" $?
     echo "$EN_TETES" | grep -qi '^strict-transport-security'; resultat "HSTS présent (posé par l'application)" $?
+    # Le protocole n'est plus forcé : sans « X-Forwarded-Proto: https », l'application renvoie vers HTTPS.
+    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${COMME_LE_RELAIS[@]}" 2>/dev/null | grep -qE '30[18]'
+    resultat "Visite annoncée en HTTP par le relais : renvoyée vers HTTPS par l'application" $?
+    grep -qE '^[[:space:]]*if \(\$seniors_depuis_relais = 0\)' "$SITE_NGINX" 2>/dev/null
+    resultat "nginx ne sert que le relais (sinon : relancer ./deploy/regler-ouverture.sh)" $?
+    # Essai réel : une machine autre que le relais (ici ce serveur, par son adresse sur le réseau) doit être refusée.
+    ADRESSE_RESEAU=$(ip -o -4 addr show 2>/dev/null | awk '$2 != "lo" && $2 !~ /^(docker|br-|veth)/ {
+        split($4, a, "/"); print a[1]; exit }')
+    if [[ -n "$ADRESSE_RESEAU" && ",$RELAIS," != *",$ADRESSE_RESEAU,"* ]]; then
+        if [[ "$LIAISON" == https ]]; then
+            CODE=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --interface "$ADRESSE_RESEAU" \
+                --resolve "$NOM:443:$ADRESSE_RESEAU" "https://$NOM/connexion/" 2>/dev/null)
+        else
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --interface "$ADRESSE_RESEAU" \
+                -H "Host: $NOM" "http://$ADRESSE_RESEAU/connexion/" 2>/dev/null)
+        fi
+        verifie "Visite venant d'une autre machine que le relais refusée ($ADRESSE_RESEAU → réponse ${CODE:-aucune})" \
+            test "$CODE" = 403
+    fi
+    if [[ "$LIAISON" == http ]]; then
+        echo "[À VOIR]  Liaison EN CLAIR entre le relais et ce serveur (port 80) : mots de passe et données des"
+        echo "          participants passent en clair. Seulement sur un réseau dédié, isolé des postes, écrit dans le"
+        echo "          dossier d'exploitation. Recommandé : liaison en HTTPS (./deploy/regler-ouverture.sh)."
+    else
+        FIN=$(echo | openssl s_client -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null)
+        echo "Certificat interne (liaison avec le relais) : ${FIN:-illisible}"
+        verifie "Certificat interne lisible" test -n "$FIN"
+    fi
     # Adresse réelle des visiteurs : si le relais ne complète pas X-Forwarded-For, nginx note SON adresse pour
     # chaque visite (et la limitation des essais par adresse bloquerait tout le monde à la fois).
     VUES_DU_RELAIS=0
@@ -171,14 +215,39 @@ else
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$NOM:80:127.0.0.1" "http://$NOM/" 2>/dev/null | grep -qE '30[18]'; resultat "HTTP redirigé vers HTTPS" $?
 fi
 
-titre "6. Sauvegardes"
+titre "6. Pare-feu local"
+# Facultatif (posé par ./deploy/regler-ouverture.sh). Absent, ce n'est pas un échec : la DSI peut filtrer devant ce
+# serveur, et nginx refuse déjà toute autre machine que le relais.
+if [[ -f "$PAREFEU" ]]; then
+    nft list table inet seniors_parefeu >/dev/null 2>&1; resultat "Pare-feu local actif (table inet seniors_parefeu)" $?
+    systemctl is-enabled --quiet seniors-parefeu.service 2>/dev/null
+    resultat "Pare-feu local rechargé au démarrage (seniors-parefeu.service)" $?
+    MODE_ATTENDU=direct
+    [[ -n "$RELAIS" ]] && MODE_ATTENDU="$LIAISON"
+    verifie "Pare-feu local réglé pour l'ouverture en place ($MODE_ATTENDU$([[ -n "$RELAIS" ]] && echo ", relais $RELAIS"))" \
+        test "$(sed -n 's/^# @MODE=//p' "$PAREFEU")|$(sed -n 's/^# @RELAIS=//p' "$PAREFEU")" = "$MODE_ATTENDU|$RELAIS"
+    echo "Entrées acceptées :"
+    nft list table inet seniors_parefeu 2>/dev/null | grep -E 'accept comment' | sed -E 's/^[[:space:]]+/  /'
+else
+    AUTRE=""
+    for outil in ufw firewalld; do systemctl is-active --quiet "$outil" 2>/dev/null && AUTRE="$outil"; done
+    if [[ -n "$AUTRE" ]]; then
+        echo "Pare-feu géré sur ce serveur par $AUTRE (pas par Activités Seniors)."
+    else
+        echo "[À VOIR]  Aucun pare-feu local posé par Activités Seniors. À poser si la DSI ne filtre pas devant ce"
+        echo "          serveur : ./deploy/regler-ouverture.sh (SSH seulement depuis le réseau d'administration$([[ -n "$RELAIS" ]] && echo " ;" || echo ")")"
+        [[ -n "$RELAIS" ]] && echo "          site seulement depuis le relais)."
+    fi
+fi
+
+titre "7. Sauvegardes"
 # shellcheck disable=SC2012  # affichage pour le rapport
 ls -lh /var/backups/seniors/ 2>&1 | tail -5
 ls /var/backups/seniors/*.dump >/dev/null 2>&1; resultat "Au moins une sauvegarde présente" $?
 
-titre "7. Erreurs récentes (24 h, sans les adresses des liens)"
+titre "8. Erreurs récentes (24 h, sans les adresses des liens)"
 journalctl -u seniors -u seniors-emails --since "24 hours ago" -p err --no-pager 2>/dev/null | tail -15 \
-    | sed -E 's#/(annuler|pointage)/[^/ ]+#/\1/[masqué]#g'
+    | sed -E 's#/(annuler|pointage)/[^/ ]+#/\1/[masqué]#g; s#/connexion/mot-de-passe/[^ ]+#/connexion/mot-de-passe/[masqué]#g'
 
 titre "BILAN"
 echo "Vérifications réussies : $OK   Échecs : $KO"

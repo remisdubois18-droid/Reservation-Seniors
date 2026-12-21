@@ -65,6 +65,12 @@ if controle_sante; then
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
+    # Le site nginx n'est pas récrit par la mise à jour : derrière le relais, un site d'une version plus ancienne sert
+    # encore toute machine du réseau et force « HTTPS » pour l'application.
+    if [[ -n "$(relais_du_site "$SENIORS_SITE_NGINX")" ]] && ! site_filtre_le_relais "$SENIORS_SITE_NGINX"; then
+        attention "Site nginx d'une version précédente (derrière le relais) : il répond encore à toute machine du" \
+            "réseau. Le récrire : ./deploy/regler-ouverture.sh (Entrée garde les réponses ; liaison HTTPS proposée)."
+    fi
 else
     attention "La nouvelle version ne répond pas : retour à la version précédente."
     activer_version "$ANCIENNE"

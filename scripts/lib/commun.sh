@@ -185,30 +185,63 @@ relais_valide() {
 }
 
 site_nginx() {
-    # site_nginx MODÈLE NOM [RELAIS] : écrit le site nginx à installer. « seniors.exemple.fr » devient NOM ; le joker
-    # « # @FRONTAUX@ » du modèle (seniors-frontal.conf) devient une ligne « set_real_ip_from ADRESSE; » par adresse
-    # du relais (RELAIS : adresses séparées par des virgules). seniors.conf, sans joker, ressort tel que sed le donne.
-    local modele="$1" nom="$2" relais="${3:-}" lignes="" adresse
+    # site_nginx MODÈLE NOM [RELAIS] [LIAISON] : écrit le site nginx à installer. « seniors.exemple.fr » devient NOM.
+    # Modèle du relais (seniors-frontal.conf) : les jokers « # @FRONTAUX@ » et « # @RELAIS_DE_CONFIANCE@ » deviennent
+    # une ligne « set_real_ip_from ADRESSE; » et « ADRESSE 1; » par adresse du relais (RELAIS : adresses séparées par
+    # des virgules). LIAISON = https (le relais joint ce serveur en HTTPS) : écoute en 443, et le joker « # @TLS@ »
+    # reçoit les réglages TLS de seniors.conf (même dossier) ; LIAISON = http (défaut) : écoute en 80, joker retiré.
+    # seniors.conf, sans joker, ressort tel que sed le donne.
+    local modele="$1" nom="$2" relais="${3:-}" liaison="${4:-http}" frontaux="" confiance="" tls="" adresse
     local -a adresses=()
     IFS=',' read -r -a adresses <<< "$relais"
     for adresse in "${adresses[@]}"; do
-        [[ -n "$adresse" ]] && lignes+="    set_real_ip_from $adresse;"$'\n'
+        [[ -n "$adresse" ]] || continue
+        frontaux+="    set_real_ip_from $adresse;"$'\n'
+        confiance+="    $adresse 1;"$'\n'
     done
-    sed "s/seniors.exemple.fr/$nom/g" "$modele" | LIGNES="$lignes" awk '
+    if [[ "$liaison" == https ]]; then
+        tls="    http2 on;"$'\n'
+        tls+="$(sed -n '/^[[:space:]]*ssl_certificate[[:space:]]/,/^[[:space:]]*ssl_session_tickets[[:space:]]/p' \
+            "$(dirname "$modele")/seniors.conf")"$'\n'
+    fi
+    sed "s/seniors.exemple.fr/$nom/g" "$modele" \
+        | LIGNES="$frontaux" CONFIANCE="$confiance" TLS="$tls" LIAISON="$liaison" awk '
         /^[[:space:]]*# @FRONTAUX@[[:space:]]*$/ { printf "%s", ENVIRON["LIGNES"]; next }
+        /^[[:space:]]*# @RELAIS_DE_CONFIANCE@[[:space:]]*$/ { printf "%s", ENVIRON["CONFIANCE"]; next }
+        /^[[:space:]]*# @TLS@[[:space:]]*$/ { printf "%s", ENVIRON["TLS"]; next }
+        ENVIRON["LIAISON"] == "https" && /^[[:space:]]*listen 80;/ { sub(/listen 80;/, "listen 443 ssl;") }
+        ENVIRON["LIAISON"] == "https" && /^[[:space:]]*listen \[::\]:80;/ { sub(/listen \[::\]:80;/, "listen [::]:443 ssl;") }
         { print }'
 }
 
 relais_du_site() {
     # relais_du_site FICHIER : adresses du relais déclarées dans le site nginx FICHIER (en général
     # $SENIORS_SITE_NGINX : lignes set_real_ip_from), séparées par des virgules ; rien si le site gère lui-même HTTPS
-    # (certificat) ou s'il n'est pas installé.
-    local site="$1"
+    # pour les visiteurs (seniors.conf) ou s'il n'est pas installé.
+    local site="$1" adresses
     [[ -r "$site" ]] || return 0
-    grep -qE '^[[:space:]]*ssl_certificate[[:space:]]' "$site" && return 0
-    sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' "$site" \
-        | paste -sd, -
+    adresses="$(sed -n 's/^[[:space:]]*set_real_ip_from[[:space:]]\{1,\}\([^;[:space:]]\{1,\}\)[[:space:]]*;.*/\1/p' \
+        "$site" | paste -sd, -)"
+    [[ -z "$adresses" ]] || printf '%s\n' "$adresses"
 }
+
+liaison_du_site() {
+    # liaison_du_site FICHIER : derrière le relais, comment le relais joint ce serveur : « https » (nginx écoute en 443
+    # avec un certificat) ou « http » (port 80). N'a de sens que si relais_du_site n'est pas vide.
+    if [[ -r "$1" ]] && grep -qE '^[[:space:]]*listen[[:space:]]+([^;]*:)?443[[:space:]]+ssl' "$1"; then
+        echo https
+    else
+        echo http
+    fi
+}
+
+site_filtre_le_relais() {
+    # site_filtre_le_relais FICHIER : vrai si le site nginx du mode relais ne sert que le relais et ce serveur (un site
+    # écrit par une version plus ancienne servait toute machine du réseau).
+    [[ -r "$1" ]] && grep -qE '^[[:space:]]*if \(\$seniors_depuis_relais = 0\)' "$1"
+}
+
+liaison_valide() { [[ "$1" == https || "$1" == http ]]; }
 
 filtrer_adresses_ipv4() {
     # Lit la sortie de « ip -o -4 addr show » et écrit, une par ligne, les adresses IPv4 par lesquelles le relais
@@ -227,11 +260,12 @@ adresses_ipv4_internes() {
 }
 
 afficher_infos_relais() {
-    # afficher_infos_relais NOM RELAIS : ce que la personne qui gère le relais de la DSI (Nginx Proxy Manager) doit
-    # renseigner pour publier le site. RELAIS vide : nginx de ce serveur gère lui-même le certificat (https / 443).
-    local nom="$1" relais="$2" adresses schema=https port=443
+    # afficher_infos_relais NOM RELAIS [LIAISON] : ce que la personne qui gère le relais de la DSI (Nginx Proxy
+    # Manager) doit renseigner pour publier le site. RELAIS vide : nginx de ce serveur gère lui-même le certificat
+    # (https / 443). LIAISON, derrière le relais : https (défaut, recommandé) ou http.
+    local nom="$1" relais="$2" liaison="${3:-https}" adresses schema=https port=443
     adresses="$(adresses_ipv4_internes)"
-    if [[ -n "$relais" ]]; then schema=http; port=80; fi
+    if [[ -n "$relais" && "$liaison" == http ]]; then schema=http; port=80; fi
     echo "Informations à donner à la personne qui gère le relais (Nginx Proxy Manager) :"
     echo "  Nom du site (Domain Names)                  : ${nom:-introuvable}"
     echo "  Adresse du serveur (Forward Hostname / IP)  : ${adresses:-introuvable (voir la commande « ip -4 addr »)}"
@@ -242,16 +276,195 @@ afficher_infos_relais() {
     fi
     if [[ -n "$relais" ]]; then
         echo "  Adresse du relais attendue par ce serveur   : $relais"
+        echo "  (Ce serveur ne sert que le relais : toute autre machine du réseau reçoit un refus.)"
+        if [[ "$liaison" == https ]]; then
+            echo "  Liaison chiffrée : ce serveur a son propre certificat interne (le relais n'a pas à le vérifier)."
+        else
+            echo "  Liaison EN CLAIR (HTTP) : mots de passe et données des participants passent en clair entre le"
+            echo "  relais et ce serveur. Seulement si ce serveur et le relais sont sur un réseau dédié, isolé des"
+            echo "  postes (à écrire dans le dossier d'exploitation). Recommandé : la liaison en HTTPS"
+            echo "  (./deploy/regler-ouverture.sh)."
+        fi
         echo "  Accès (Access List) : « Publicly Accessible »."
         echo "  À cocher : « Block Common Exploits » ; onglet SSL : le certificat du site et « Force SSL »."
         echo "  À NE PAS cocher : « Cache Assets », « Websockets Support » ; onglet SSL : « HSTS Enabled »"
         echo "  (ce serveur gère déjà la mise en cache de ses fichiers, et l'application pose déjà HSTS)."
-        echo "  Pare-feu : le port 80 de ce serveur doit être joignable SEULEMENT depuis le relais."
+        echo "  Onglet « Advanced » : coller les lignes ci-dessous, pour que le journal du relais ne garde pas les"
+        echo "  liens personnels (annulation, pointage, choix du mot de passe) :"
+        bloc_journal_relais | sed 's/^/      /'
+        echo "  Pare-feu : le port $port de ce serveur doit être joignable SEULEMENT depuis le relais (pare-feu local"
+        echo "  proposé par ./deploy/regler-ouverture.sh)."
     else
         echo "  Ce serveur gère lui-même son certificat HTTPS : aucun relais n'y est déclaré. Placé derrière un relais"
         echo "  sans le déclarer, il ne connaîtrait pas l'adresse réelle des visiteurs : dans ce cas, relancer"
         echo "  ./deploy/regler-ouverture.sh avec l'adresse du relais (docs/exploitation/installation.md)."
     fi
+}
+
+bloc_journal_relais() {
+    # Lignes à coller dans l'onglet « Advanced » de Nginx Proxy Manager : les liens personnels passent au serveur
+    # comme le reste, mais ne sont pas écrits dans le journal d'accès du relais. Mêmes chemins que les emplacements
+    # sans journal de deploy/nginx/*.conf.
+    cat <<'BLOC'
+location ~ ^/(annuler|pointage|connexion/mot-de-passe)/ {
+    access_log off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_pass $forward_scheme://$server:$port$request_uri;
+}
+BLOC
+}
+
+# =============================================================================
+# Pare-feu local de ce serveur (nftables, facultatif) : proposé par ./deploy/regler-ouverture.sh, qui ne le garde
+# qu'après confirmation (retiré automatiquement au bout de 3 minutes sinon). Tout ce qui arrive est refusé, sauf :
+# SSH depuis le réseau d'administration ; sans relais, 80 et 443 pour tous ; derrière le relais, le seul port qu'il
+# utilise (443 en HTTPS, 80 en HTTP), depuis le relais seulement. Règles dans une table à part (inet seniors_parefeu) :
+# celles de la DSI ne sont pas touchées. Rechargé au démarrage par seniors-parefeu.service.
+# =============================================================================
+SENIORS_PAREFEU_TABLE="seniors_parefeu"
+SENIORS_PAREFEU_FICHIER="${SENIORS_PAREFEU_FICHIER:-$SENIORS_CONFIG_DIR/parefeu.nft}"
+
+reseaux_valides() {
+    # reseaux_valides TEXTE : une ou plusieurs adresses ou réseaux (10.1.0.0/16, 192.0.2.5, 2001:db8::/48), séparés
+    # par des virgules. Ni « tout le monde » (0.0.0.0/0, ::/0), ni la machine elle-même (127.x, ::1).
+    local texte="${1//[[:space:]]/}"
+    [[ -n "$texte" && "$texte" =~ ^[0-9a-fA-F.:/,]+$ ]] || return 1
+    python3 -I -c '
+import ipaddress, sys
+for morceau in sys.argv[1].split(","):
+    reseau = ipaddress.ip_network(morceau, strict=False)
+    if reseau.prefixlen == 0 or reseau.is_loopback or reseau.is_unspecified:
+        raise SystemExit(1)
+' "$texte" 2>/dev/null
+}
+
+normaliser_reseaux() {
+    # normaliser_reseaux TEXTE : les réseaux écrits comme nftables les attend (10.1.2.0/24 pour 10.1.2.3/24), sans
+    # espaces, séparés par des virgules.
+    python3 -I -c '
+import ipaddress, sys
+print(",".join(str(ipaddress.ip_network(m, strict=False)) for m in sys.argv[1].replace(" ", "").split(",") if m))
+' "$1"
+}
+
+adresse_dans_reseaux() {
+    # adresse_dans_reseaux ADRESSE RÉSEAUX : vrai si ADRESSE fait partie d'un des RÉSEAUX (séparés par des virgules).
+    python3 -I -c '
+import ipaddress, sys
+adresse = ipaddress.ip_address(sys.argv[1].split("%")[0])
+if getattr(adresse, "ipv4_mapped", None):
+    adresse = adresse.ipv4_mapped
+reseaux = [ipaddress.ip_network(r, strict=False) for r in sys.argv[2].replace(" ", "").split(",") if r]
+raise SystemExit(0 if any(adresse in r for r in reseaux) else 1)
+' "$1" "$2" 2>/dev/null
+}
+
+ports_valides() {
+    # ports_valides TEXTE : vide, ou des numéros de port (1 à 65535) séparés par des virgules.
+    local texte="${1//[[:space:]]/}" port
+    [[ -z "$texte" ]] && return 0
+    [[ "$texte" =~ ^[0-9]{1,5}(,[0-9]{1,5})*$ ]] || return 1
+    for port in ${texte//,/ }; do
+        (( 10#$port >= 1 && 10#$port <= 65535 )) || return 1
+    done
+}
+
+_regle_depuis() {
+    # _regle_depuis LISTE PORTS COMMENTAIRE : règles nft « accepter PORTS (tcp) depuis LISTE », une par famille
+    # d'adresses (IPv4, IPv6). LISTE et PORTS : séparés par des virgules.
+    local morceau v4="" v6="" ports="${2//,/, }"
+    for morceau in ${1//,/ }; do
+        if [[ "$morceau" == *:* ]]; then v6+="${v6:+, }$morceau"; else v4+="${v4:+, }$morceau"; fi
+    done
+    [[ -z "$v4" ]] || printf '        ip saddr { %s } tcp dport { %s } accept comment "%s"\n' "$v4" "$ports" "$3"
+    [[ -z "$v6" ]] || printf '        ip6 saddr { %s } tcp dport { %s } accept comment "%s"\n' "$v6" "$ports" "$3"
+}
+
+regles_parefeu() {
+    # regles_parefeu MODE RELAIS ADMINISTRATION [PORTS_SSH] [AUTRES_PORTS] : règles nftables à charger (nft -f).
+    # MODE : direct (pas de relais), https ou http (liaison avec le relais). RELAIS, ADMINISTRATION, PORTS_SSH (22 par
+    # défaut), AUTRES_PORTS : listes séparées par des virgules. Les réglages sont aussi écrits en tête (lignes « # @… »)
+    # pour être relus (reglage_parefeu).
+    local mode="$1" relais="${2//[[:space:]]/}" admin="${3//[[:space:]]/}" ssh="${4:-22}" autres="${5:-}"
+    ssh="${ssh//[[:space:]]/}"
+    autres="${autres//[[:space:]]/}"
+    cat <<FIN
+# Activités Seniors — pare-feu local de ce serveur, écrit par ./deploy/regler-ouverture.sh : relancer ce script
+# pour le changer (ne pas modifier ce fichier à la main). Chargé au démarrage par seniors-parefeu.service.
+# Tout ce qui arrive est refusé, sauf ce qui est accepté ci-dessous. Les règles de la DSI ne sont pas touchées.
+# @MODE=$mode
+# @RELAIS=$relais
+# @ADMINISTRATION=$admin
+# @SSH=$ssh
+# @AUTRES_PORTS=$autres
+table inet $SENIORS_PAREFEU_TABLE
+delete table inet $SENIORS_PAREFEU_TABLE
+table inet $SENIORS_PAREFEU_TABLE {
+    chain entree {
+        type filter hook input priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iif "lo" accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        udp sport 67 udp dport 68 accept comment "adresse donnée par le réseau (DHCP)"
+        udp sport 547 udp dport 546 accept comment "adresse donnée par le réseau (DHCPv6)"
+FIN
+    _regle_depuis "$admin" "$ssh" "SSH, depuis le réseau d'administration"
+    case "$mode" in
+        direct) printf '        tcp dport { 80, 443 } accept comment "site, pour tous"\n' ;;
+        https) _regle_depuis "$relais" 443 "site, depuis le relais seulement" ;;
+        http) _regle_depuis "$relais" 80 "site, depuis le relais seulement" ;;
+    esac
+    [[ -z "$autres" ]] || _regle_depuis "$admin" "$autres" "autres services, depuis le réseau d'administration"
+    printf '    }\n}\n'
+}
+
+reglage_parefeu() {
+    # reglage_parefeu NOM [FICHIER] : valeur d'un réglage (MODE, RELAIS, ADMINISTRATION, SSH, AUTRES_PORTS) écrit en
+    # tête du pare-feu en place ; rien s'il n'y en a pas.
+    local fichier="${2:-$SENIORS_PAREFEU_FICHIER}"
+    [[ -r "$fichier" ]] || return 0
+    sed -n "s/^# @$1=//p" "$fichier" | head -n 1
+}
+
+mode_parefeu() {
+    # mode_parefeu RELAIS LIAISON : « direct » sans relais, sinon la liaison avec le relais (https ou http).
+    if [[ -z "$1" ]]; then echo direct; else echo "${2:-https}"; fi
+}
+
+ports_ssh() {
+    # Ports d'écoute du serveur SSH, séparés par des virgules (22 si on ne peut pas le savoir).
+    local ports
+    ports="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un | paste -sd, -)"
+    echo "${ports:-22}"
+}
+
+filtrer_pairs() {
+    # Lit la sortie de « ss -Htn » et écrit, une par ligne, l'adresse des machines d'en face (sans le port).
+    awk '{ print $NF }' | sed -E 's/^\[?([^]]*)\]?:[0-9]+$/\1/; s/^::ffff://' | sort -u
+}
+
+connexions_ssh() {
+    # connexions_ssh PORTS : adresses des postes connectés en ce moment par SSH (une par ligne).
+    local port filtre=""
+    for port in ${1//,/ }; do filtre+="${filtre:+ or }sport = :$port"; done
+    ss -Htn state established "( $filtre )" 2>/dev/null | filtrer_pairs
+}
+
+ports_a_fermer() {
+    # ports_a_fermer PORTS_SSH [AUTRES_PORTS] : lit la sortie de « ss -Hltn » et écrit (séparés par des virgules) les
+    # ports où un service écoute sur le réseau (pas seulement sur la machine elle-même), hors SSH, site (80, 443) et
+    # AUTRES_PORTS : ceux que le pare-feu fermerait.
+    awk -v gardes=",${1},80,443,${2:-}," '{
+        local = $4; port = local; sub(/.*:/, "", port); adresse = substr(local, 1, length(local) - length(port) - 1)
+        gsub(/[][]/, "", adresse); sub(/%.*/, "", adresse)
+        if (adresse ~ /^127\./ || adresse == "::1") next
+        if (index(gardes, "," port ",")) next
+        print port
+    }' | sort -un | paste -sd, -
 }
 
 # =============================================================================
