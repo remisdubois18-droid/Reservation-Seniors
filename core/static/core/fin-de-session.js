@@ -62,7 +62,8 @@
     bouton.type = 'button';
     bouton.className = 'btn btn-primary btn-lg';
     bouton.textContent = 'Se reconnecter';
-    bouton.addEventListener('click', function () { window.location.reload(); });
+    // Nouvelle visite de la même adresse (jamais un nouvel envoi d'un formulaire).
+    bouton.addEventListener('click', function () { window.location.assign(window.location.href); });
     boite.appendChild(titre);
     boite.appendChild(texte);
     boite.appendChild(bouton);

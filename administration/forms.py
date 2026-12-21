@@ -394,6 +394,10 @@ class TexteInformationForm(forms.ModelForm):
     def __init__(self, *args, administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.administrateur = administrateur
+        # Page ouverte avant la mise à jour (sans la case de l'adresse du DPO) : l'adresse réglée est gardée.
+        if self.is_bound and "adresse_dpo" not in self.data:
+            self.data = self.data.copy()
+            self.data["adresse_dpo"] = self.instance.adresse_dpo
 
     def clean_mention_information(self):
         # Les navigateurs envoient les fins de ligne en « \r\n » : le texte est gardé avec des « \n » seulement.

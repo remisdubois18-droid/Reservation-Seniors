@@ -44,6 +44,12 @@ def _externe_actif(agent):
     return agent.is_active and agent.mode_connexion != ModeConnexion.LOCAL
 
 
+def _adresse_dpo_connue(adresse):
+    from core.services.textes_emails import adresse_dpo_connue
+
+    return adresse_dpo_connue(adresse)
+
+
 def _lien_mot_de_passe(agent):
     from accounts.mails import lien_mot_de_passe
 
@@ -59,8 +65,9 @@ class Genre:
     lien: object = None
     # L'adresse du compte doit-elle être restée celle de la file ? (Non pour l'avis envoyé à l'ancienne adresse.)
     meme_adresse: bool = True
-    # Peut partir à une adresse sans compte (adresse du DPO réglée dans l'outil) ?
-    sans_compte: bool = False
+    # Peut partir à une adresse sans compte : fonction(adresse) qui dit, juste avant l'envoi, si cette adresse doit
+    # encore le recevoir (None : jamais sans compte).
+    sans_compte: object = None
 
 
 GENRES = {
@@ -71,7 +78,7 @@ GENRES = {
                            lambda agent: agent.is_active and agent.donnees_personnelles),
     AVIS_COMPTE: Genre("Avis de sécurité sur un compte (collègue)", lambda agent: True, meme_adresse=False),
     AVIS_TEXTES: Genre("Avis de changement d’un texte (administrateurs et DPO)", lambda agent: agent.is_active,
-                       meme_adresse=False, sans_compte=True),
+                       meme_adresse=False, sans_compte=_adresse_dpo_connue),
 }
 LIBELLES = {code: genre.libelle for code, genre in GENRES.items()}
 
@@ -118,8 +125,9 @@ def encore_utile(message):
     """Le compte existe, a toujours la même adresse et doit toujours recevoir cet e-mail."""
     agent = message.agent
     genre = GENRES[message.code]
-    if agent is None and genre.sans_compte:
-        return True
+    if agent is None and genre.sans_compte is not None:
+        # Adresse sans compte (DPO) : encore la bonne ? Un compte supprimé entre-temps ne reçoit rien.
+        return bool(genre.sans_compte(message.destinataire))
     if agent is None or (genre.meme_adresse and agent.email.lower() != message.destinataire.lower()):
         return False
     return bool(genre.encore_utile(agent))

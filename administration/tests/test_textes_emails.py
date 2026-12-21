@@ -176,3 +176,45 @@ class Dro06TextesEtAvis(TestAvecHeure):
         connecter(agent, creer_agent("agent"))  # profil « Agent » : pas les textes des e-mails (DRO-02)
         self.assertEqual(agent.post(adresse).status_code, 403)
         self.assertEqual(ModeleEmail.objects.get(code="rappel_seance").corps, "Texte changé")
+
+    # --- Après relecture --------------------------------------------------------------------------------------
+
+    def test_dro06_avis_sans_compte_seulement_a_l_adresse_du_dpo(self):
+        self.regler_dpo("dpo@exemple.fr")
+        self.client.post("/administration/e-mails/creer/", donnees_email_cree())
+        # Le compte d'un administrateur prévenu est supprimé avant l'envoi : rien ne part à son ancienne adresse.
+        autre = creer_agent("administrateur", email="supprime@exemple.fr")
+        message = emails_agents.mettre_en_file(autre, AVIS, "Avis", "Texte")
+        autre.delete()
+        message.refresh_from_db()
+        self.assertIsNone(message.agent)
+        self.assertFalse(emails_agents.encore_utile(message))
+        self.assertTrue(emails_agents.encore_utile(self.avis().get(destinataire="dpo@exemple.fr")))
+        # Adresse du DPO changée en direct (sans passer par l'écran) : l'ancienne ne reçoit plus les avis en file.
+        self.regler_dpo("autre.dpo@exemple.fr")
+        self.assertFalse(emails_agents.encore_utile(self.avis().get(destinataire="dpo@exemple.fr")))
+
+    def test_dro06_ancienne_adresse_du_dpo_recoit_l_avis_de_changement(self):
+        page = "/administration/donnees-personnelles/texte-information/"
+        texte = Parametres.charger().mention_information
+        self.regler_dpo("ancien.dpo@exemple.fr")
+        self.client.post(page, {"mention_information": texte, "adresse_dpo": "nouveau.dpo@exemple.fr"})
+        ancien = self.avis().get(destinataire="ancien.dpo@exemple.fr")
+        self.assertIn("Adresse avant : ancien.dpo@exemple.fr", ancien.corps)
+        self.assertIn("Adresse maintenant : nouveau.dpo@exemple.fr", ancien.corps)
+        emails.envoyer_file()
+        self.assertIn("ancien.dpo@exemple.fr", [m.to[0] for m in mail.outbox])
+
+    def test_dro06_page_ouverte_avant_la_mise_a_jour_garde_l_adresse_du_dpo(self):
+        self.regler_dpo("dpo@exemple.fr")
+        self.client.post("/administration/donnees-personnelles/texte-information/",
+                         {"mention_information": "Quelles données ?\nNom."})
+        self.assertEqual(Parametres.charger().adresse_dpo, "dpo@exemple.fr")
+        self.assertFalse(Evenement.objects.filter(action="adresse_dpo_modifiee").exists())
+
+    def test_dro06_suppression_d_un_email_cree_signalee(self):
+        self.client.post("/administration/e-mails/creer/", donnees_email_cree())
+        email = EmailAutomatique.objects.get()
+        EmailEnFile.objects.filter(code=AVIS).delete()
+        self.client.post(f"/administration/e-mails/crees/{email.uuid}/supprimer/")
+        self.assertIn("> Rendez-vous devant le car.", self.avis().get().corps)

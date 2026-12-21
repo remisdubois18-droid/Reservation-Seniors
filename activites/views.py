@@ -421,7 +421,7 @@ def inscrire_personne(request, uuid, participant_uuid):
     try:
         regles.verifier_inscription_possible(participant, seance)
     except regles.Refus as refus:
-        contexte["refus"] = refus.message
+        contexte["refus"] = regles.message_pour(refus, request.droits)
         return render(request, "activites/inscrire_personne.html", contexte)
     statut = regles.statut_previsible(participant, seance)
     position = regles.liste_attente(seance).count() + 1 if statut == Statut.EN_ATTENTE else None
@@ -439,12 +439,15 @@ def inscrire_personne(request, uuid, participant_uuid):
                 messages.success(request, f"{participant.nom_affiche} : {nb} séance(s) enregistrée(s).")
                 return redirect("activites:seance", uuid=seance.uuid)
             lignes = regles.prevoir_serie(participant, seance, date_fin)
+            for ligne in lignes:
+                if ligne.refus is not None:
+                    ligne.message = regles.message_pour(ligne.refus, request.droits)
             contexte.update({"lignes": lignes, "date_fin": date_fin})
             return render(request, "activites/inscrire_serie_recap.html", contexte)
         try:
             inscription = regles.inscrire(request.user, participant, seance)
         except regles.Refus as refus:
-            contexte["refus"] = refus.message
+            contexte["refus"] = regles.message_pour(refus, request.droits)
             return render(request, "activites/inscrire_personne.html", contexte)
         texte = {
             Statut.INSCRIT: f"{participant.nom_affiche} est inscrit(e).",
@@ -543,5 +546,5 @@ def confirmer(request, uuid):
                     else f"Séance complète : liste d’attente (position {inscription.position}).",
                 )
         except regles.Refus as refus:
-            messages.error(request, refus.message)
+            messages.error(request, regles.message_pour(refus, request.droits))
     return redirect(retour)

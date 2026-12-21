@@ -11,8 +11,10 @@
   (TEXTES_D_ORIGINE, le même que celui posé par les migrations ; un test le vérifie).
 """
 
+import datetime as dt
+
 from core import timeutils
-from core.models import Agent, Parametres
+from core.models import Agent, Evenement, Parametres
 from core.services import emails_agents
 
 # Texte livré de chaque e-mail du service (code de ModeleEmail : (objet, texte)), tel que les migrations le posent.
@@ -93,6 +95,22 @@ def destinataires(en_plus=()):
     return liste
 
 
+def adresse_dpo_connue(adresse):
+    """Un avis sans compte part-il encore à cette adresse ? Oui si c'est l'adresse du DPO, ou l'ancienne adresse
+    dans les deux jours qui suivent son changement (elle est prévenue de ce changement)."""
+    adresse = (adresse or "").strip().lower()
+    if not adresse:
+        return False
+    if adresse == Parametres.charger().adresse_dpo.strip().lower():
+        return True
+    recents = Evenement.objects.filter(action="adresse_dpo_modifiee", le__gte=timeutils.now() - dt.timedelta(days=2))
+    for details in recents.values_list("details", flat=True):
+        anciennes = (details or {}).get("adresse_dpo") or [""]
+        if str(anciennes[0]).strip().lower() == adresse:
+            return True
+    return False
+
+
 def _cite(texte):
     """Texte repris dans l'avis, chaque ligne précédée de « > » (on voit où il commence et où il finit)."""
     texte = (texte or "").strip()
@@ -102,7 +120,7 @@ def _cite(texte):
 
 
 def prevenir(acteur, quoi, *, sujet_avant=None, texte_avant=None, sujet_apres=None, texte_apres=None,
-             ou="", en_plus=()):
+             ou="", en_plus=(), lignes=()):
     """Met en file un avis à chaque administrateur et au DPO. `quoi` : « Texte de l’e-mail « Rappel » modifié »… (aussi
     l'objet de l'avis) ; `ou` : l'écran où le vérifier. Renvoie la liste des EmailEnFile créés."""
     auteur = getattr(getattr(acteur, "user", acteur), "nom_complet", "") or ""
@@ -112,6 +130,7 @@ def prevenir(acteur, quoi, *, sujet_avant=None, texte_avant=None, sujet_apres=No
         f"Le {timeutils.date_heure(timeutils.now())}, dans l'application Activités Seniors : {quoi}"
         + (f" (par {auteur})" if auteur else "") + "."
     ]
+    parties.extend(lignes)
     if sujet_avant is not None:
         parties.append(f"Objet avant : {sujet_avant}")
     if sujet_apres is not None:
