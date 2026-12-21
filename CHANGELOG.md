@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.5.1] — 2026-12-21
+
+**Motifs en texte libre et texte « Vos données personnelles »** (audit du 21 décembre 2026, constats RGP-01 et
+DES-03). **Une migration de données** (`core 0030`, sans retour : les motifs effacés ne reviennent pas) ; l'ancienne
+version fonctionne avec.
+
+- **Motif d'un retrait** : montré sur la fiche seulement aux comptes qui voient le téléphone et l'e-mail de la
+  personne. Un animateur sans accès aux coordonnées voit « Retiré(e) », sans le motif. Toujours effacé à
+  l'anonymisation de la fiche.
+- **Rappel sous les champs « Motif »** (retrait d'une inscription, annulation d'une séance) : « Ne notez jamais de
+  raison médicale ». Le champ reste un texte libre. Le rappel est lu par les lecteurs d'écran avec le champ (toutes
+  les aides sous les champs le sont maintenant).
+- **Motif d'annulation d'une séance** : effacé quand la séance perd les noms des personnes (durée de conservation).
+  La migration l'efface aussi des séances déjà traitées.
+- **Texte « Vos données personnelles »** : réglé par le délégué à la protection des données lui-même (profil DPO,
+  droit « Données personnelles ») ou par l'administrateur, « Je veux… » → « Modifier le texte « Vos données
+  personnelles » ». Il n'est plus dans « Régler les paramètres », qui n'enregistre plus que ses propres réglages.
+  L'écran rappelle ce que la page « Mes données personnelles » annonce à chaque personne, pour que les deux pages
+  disent la même chose. Le texte lui-même n'est pas changé. Chaque modification est notée au journal.
+- Guides de l'agent et de l'administrateur, procédures et procédure d'exploitation : version 1.5.1.
+
 ## [1.5.0] — 2026-12-21
 
 **Rappel du renouvellement de fin d'année** (audit du 21 décembre 2026, constat UTI-01). Un oubli désactivait toutes
