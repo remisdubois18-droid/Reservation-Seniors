@@ -150,22 +150,28 @@ class DroitsForm(forms.Form):
     )
     acces_coordonnees = forms.ChoiceField(
         label="Peut voir le téléphone et l’e-mail des participants",
-        choices=Agent._meta.get_field("acces_coordonnees").choices,
+        choices=[(v, "Celles de ses sites ou activités" if v == "secteurs" else e)
+                 for v, e in Agent._meta.get_field("acces_coordonnees").choices],
         widget=forms.RadioSelect,
     )
     participants = forms.ChoiceField(label="Fiches des participants", choices=Niveau.choices, widget=forms.RadioSelect)
     peut_pointer = forms.BooleanField(label="Faire le pointage", required=False)
     statistiques = forms.BooleanField(label="Voir les statistiques et les exporter", required=False)
     referentiels = forms.BooleanField(label="Créer et modifier les activités, formules, sites, lieux et intervenants",
-                                      required=False)
+                                      required=False,
+                                      help_text="Une formule est l’offre choisie à l’adhésion (par exemple "
+                                                "Formule 1 ou Université du Temps de Vivre).")
     parametres = forms.BooleanField(label="Régler les paramètres et les e-mails", required=False)
-    journal = forms.BooleanField(label="Voir qui a modifié quoi (journal)", required=False)
+    journal = forms.BooleanField(label="Voir qui a modifié quoi (journal)", required=False,
+                             help_text="Le journal garde la trace des actions faites dans l’application.")
     comptes = forms.BooleanField(
         label="Gérer les comptes et les droits des collègues, et les liens de pointage des intervenants extérieurs",
         required=False,
     )
     donnees_personnelles = forms.BooleanField(label="Exporter ou anonymiser une fiche (données personnelles)",
-                                              required=False)
+                                              required=False,
+                                              help_text="Anonymiser : effacer pour toujours le nom et les "
+                                                        "coordonnées d’une personne, sans pouvoir revenir en arrière.")
 
     def __init__(self, *args, avec_secteurs=False, agent=None, **kwargs):
         super().__init__(*args, **kwargs)

@@ -196,7 +196,7 @@ leurs e-mails « salle – site, adresse » (par exemple « Salle 2 – Maison d
   dans le détail, leurs absences dans ses activités. Comme c'est un droit, seuls **les comptes que vous pouvez
   régler** (« Comptes et droits ») sont proposés, et seulement sur **les activités dont vous pouvez modifier les
   séances**. Une activité ne change de site que si vous pouvez modifier ses séances, ici et sur le nouveau site.
-- **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « UTV » au départ).
+- **Gérer les formules** : ajouter, renommer, désactiver (« Formule 1 », « Formule 2 », « Université du Temps de Vivre » au départ).
 
 Les séances se créent dans le menu Activités : « Créer une séance » ou « Créer des séances répétées » (même jour et
 même heure chaque semaine, jours fériés sautés si vous le souhaitez).

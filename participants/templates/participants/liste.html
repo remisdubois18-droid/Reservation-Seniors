@@ -7,6 +7,7 @@
 <div class="md">
   <div>
     <div class="search mb12"><label class="sr" for="recherche">Chercher un nom ou un prénom</label>{% ic 'search' %}<input class="input" id="recherche" type="search" placeholder="Chercher un nom…" autocomplete="off" data-filtre="#liste-fiches" data-filtre-vide="#aucun-resultat"></div>
+    <p class="muted small mb12">Sous chaque nom : la ou les formules de l’adhésion de l’année, c’est-à-dire l’offre choisie.</p>
     <ul class="md-list" id="liste-fiches">
       {% for p in personnes %}
       <li data-nom="{{ p.nom }} {{ p.prenom }} {{ p.prenom }} {{ p.nom }}"><a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}"{% if p == selection %} aria-current="page"{% endif %}>

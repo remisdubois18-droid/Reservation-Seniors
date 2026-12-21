@@ -11,7 +11,8 @@
       {% include "core/_champ.html" with champ=form.code %}
       <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'check' %}Valider</button>
     </form>
-    <p class="mt20 muted small">Téléphone perdu ? Tapez l’un de vos codes de secours (format ABCDE-FGHJK). Sinon, demandez à l’administrateur de réinitialiser votre double authentification.</p>
+    <p class="mt20 small"><a class="lien" href="#" data-code-secours aria-controls="{{ form.code.id_for_label }}" hidden>Utiliser un code de secours</a></p>
+    <p class="mt12 muted small">Téléphone perdu ? Tapez l’un de vos codes de secours (format ABCDE-FGHJK). Sinon, demandez à l’administrateur de réinitialiser votre double authentification.</p>
   </div>
 </div>
 {% endblock %}

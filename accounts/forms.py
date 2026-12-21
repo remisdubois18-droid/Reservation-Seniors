@@ -17,9 +17,9 @@ class CodeForm(forms.Form):
         label="Code",
         max_length=20,
         widget=forms.TextInput(
-            attrs={"autocomplete": "one-time-code", "inputmode": "text", "autofocus": True, "autocapitalize": "off"}
+            attrs={"autocomplete": "one-time-code", "inputmode": "numeric", "autofocus": True, "autocapitalize": "off"}
         ),
-        help_text="Les 6 chiffres affichés par votre application, ou un code de secours.",
+        help_text="Les 6 chiffres affichés par votre application.",
     )
 
 

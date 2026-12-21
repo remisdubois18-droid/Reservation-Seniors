@@ -49,7 +49,8 @@ MOT_DE_PASSE = TentativeConnexion.Objet.MOT_DE_PASSE
 
 MESSAGES = {
     # Pages où l'agent est déjà identifié (code, changement de mot de passe) : jamais sur la page de connexion.
-    services.SUSPENDU: "Trop d’essais pour ce compte. Patientez quelques minutes, puis réessayez.",
+    services.SUSPENDU: ("Trop d’essais pour ce compte. Le blocage peut durer jusqu’à une heure ; en cas de doute, "
+                        "appelez l’administrateur."),
 }
 TROP_D_ESSAIS_IP = "Trop d’essais depuis cet appareil. Réessayez dans un quart d’heure."
 FREIN = ("Beaucoup d’essais de connexion en ce moment sur l’application : patientez quelques secondes, puis "
@@ -78,7 +79,7 @@ def message_refus():
     désactivé, suspendu ou qui se connecte avec Microsoft, un mauvais mot de passe et un annuaire qui ne répond pas.
     Il ne dépend que des réglages du site, jamais du compte."""
     texte = ("Connexion refusée : vérifiez l’adresse e-mail et le mot de passe. Après plusieurs essais faux, le "
-             "compte est bloqué quelques minutes.")
+             "compte peut être bloqué jusqu’à une heure ; en cas de doute, appelez l’administrateur.")
     if directory.est_active():
         texte += (" Pour un compte relié à l’annuaire de la collectivité, si cela continue, l’annuaire ne répond "
                   "peut-être pas : réessayez dans un instant.")

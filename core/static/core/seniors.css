@@ -205,6 +205,10 @@ form.inline{display:inline}
 .field .aide{font-size:15.5px;color:var(--muted)}
 .field .erreur,.erreurs{color:var(--red);font-size:16px;font-weight:600}
 .input,.field input[type=text],.field input[type=email],.field input[type=password],.field input[type=number],.field input[type=date],.field input[type=time],.field input[type=tel],.field input[type=search],.field textarea,.field select{min-height:58px;border:2px solid var(--line-strong);border-radius:14px;padding:0 18px;font-size:20px;background:#fff;width:100%}
+.champ-mdp{position:relative;display:flex}
+.champ-mdp input{padding-right:120px!important}
+.champ-mdp .oeil{position:absolute;right:8px;top:50%;transform:translateY(-50%);min-height:44px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--plum);font-size:17px;font-weight:650;cursor:pointer;text-decoration:underline}
+.champ-mdp .oeil:focus-visible{outline:3px solid var(--plum);outline-offset:2px}
 .field textarea{padding:14px 18px;min-height:110px;font-size:18px}
 .input:focus,.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--plum);outline:none;box-shadow:0 0 0 4px var(--plum-wash)}
 .field input[aria-invalid=true]{border-color:var(--red)}
