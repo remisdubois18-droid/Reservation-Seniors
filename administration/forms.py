@@ -396,13 +396,18 @@ class TexteInformationForm(forms.ModelForm):
 
     class Meta:
         model = Parametres
-        fields = ["mention_information"]
-        labels = {"mention_information": "Texte de la page"}
+        fields = ["mention_information", "adresse_dpo"]
+        labels = {"mention_information": "Texte de la page",
+                  "adresse_dpo": "Adresse e-mail du délégué à la protection des données"}
         widgets = {"mention_information": forms.Textarea(attrs={"rows": 20})}
         help_texts = {
             "mention_information": (
                 "Une ligne qui finit par « ? » devient un titre. Si la durée de conservation change, la changer "
                 "aussi ici."
+            ),
+            "adresse_dpo": (
+                "Reçoit, avec les administrateurs, un avis à chaque changement du texte d’un e-mail, à chaque e-mail "
+                "créé et à chaque changement de cette page. Vide : seuls les administrateurs sont prévenus."
             ),
         }
 
@@ -413,6 +418,9 @@ class TexteInformationForm(forms.ModelForm):
     def clean_mention_information(self):
         # Les navigateurs envoient les fins de ligne en « \r\n » : le texte est gardé avec des « \n » seulement.
         return self.cleaned_data["mention_information"].replace("\r\n", "\n")
+
+    def clean_adresse_dpo(self):
+        return (self.cleaned_data.get("adresse_dpo") or "").strip().lower()
 
     def clean(self):
         donnees = super().clean()

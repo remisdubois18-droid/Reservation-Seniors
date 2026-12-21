@@ -14,7 +14,7 @@ from core.decorators import exige
 from core.journal import C
 from core.models import EmailAutomatique, EnvoiAutomatique, Parametres
 from core.permissions import est_administrateur
-from core.services import emails_automatiques
+from core.services import emails_automatiques, textes_emails
 
 REGLAGES = ("nom", "moment", "delai", "unite", "destinataires", "portee", "actif", "copie_service")
 
@@ -60,10 +60,14 @@ def email_automatique(request, uuid=None):
             if not email.actif:
                 emails_automatiques.retirer_de_la_file(email)
             if instance is None:
+                # DRO-06 : objet et texte au journal ; avis aux administrateurs et au DPO.
                 journal.noter(request, C.PARAMETRES, "email_automatique_cree", f"E-mail « {email.nom} » créé",
                               details={"quand": emails_automatiques.quand(email),
                                        "activites": emails_automatiques.activites_concernees(email),
-                                       "envoye": email.actif})
+                                       "envoye": email.actif,
+                                       **textes_emails.details_texte(None, None, email.sujet, email.corps)})
+                textes_emails.prevenir(request, f"E-mail « {email.nom} » créé", sujet_apres=email.sujet,
+                                       texte_apres=email.corps, ou="Administration, Régler les e-mails")
             else:
                 apres = _etat(email)
                 changes = {champ: [avant[champ], apres[champ]] for champ in apres
@@ -72,8 +76,14 @@ def email_automatique(request, uuid=None):
                     journal.noter(request, C.PARAMETRES, "email_automatique_modifie",
                                   f"Réglages de l’e-mail « {email.nom} » modifiés", details=changes)
                 if avant["texte"] != apres["texte"]:
-                    journal.noter(request, C.PARAMETRES, "texte_email_modifie",
-                                  f"Texte de l’e-mail « {email.nom} » modifié")
+                    (sujet_avant, corps_avant), (sujet_apres, corps_apres) = avant["texte"], apres["texte"]
+                    resume = f"Texte de l’e-mail « {email.nom} » modifié"
+                    journal.noter(request, C.PARAMETRES, "texte_email_modifie", resume,
+                                  details=textes_emails.details_texte(sujet_avant, corps_avant, sujet_apres,
+                                                                      corps_apres))
+                    textes_emails.prevenir(request, resume, sujet_avant=sujet_avant, texte_avant=corps_avant,
+                                           sujet_apres=sujet_apres, texte_apres=corps_apres,
+                                           ou="Administration, Régler les e-mails")
         if instance is None:
             messages.success(request, f"E-mail « {email.nom} » créé." + (
                 "" if email.actif else " Il n’est pas envoyé tant que « Envoyer cet e-mail » n’est pas coché."))
@@ -102,7 +112,8 @@ def email_automatique_supprimer(request, uuid):
         emails_automatiques.retirer_de_la_file(email)
         journal.noter(request, C.PARAMETRES, "email_automatique_supprime", f"E-mail « {nom} » supprimé",
                       details={"quand": emails_automatiques.quand(email),
-                               "activites": emails_automatiques.activites_concernees(email)})
+                               "activites": emails_automatiques.activites_concernees(email),
+                               **textes_emails.details_texte(email.sujet, email.corps, None, None)})
         email.delete()
     messages.success(request, f"E-mail « {nom} » supprimé. Ceux déjà partis restent visibles dans le suivi des "
                               "e-mails.")

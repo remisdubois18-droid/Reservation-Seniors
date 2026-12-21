@@ -33,6 +33,9 @@ DEMANDE_DONNEES = "agent_demande_donnees"
 AVIS_COMPTE = "agent_avis_compte"
 ACTIVATION = "agent_activation"
 ALERTE_SECURITE = "alerte_securite"
+# Audit du 21 décembre 2026 (DRO-06) : avis aux administrateurs et au DPO d'un changement de texte (core/services/
+# textes_emails.py). Le DPO peut ne pas avoir de compte : l'e-mail part alors à son adresse (mettre_en_file_adresse).
+AVIS_TEXTES = "agent_avis_textes"
 
 
 def _local_actif(agent):
@@ -41,6 +44,12 @@ def _local_actif(agent):
 
 def _externe_actif(agent):
     return agent.is_active and agent.mode_connexion != ModeConnexion.LOCAL
+
+
+def _adresse_dpo_connue(adresse):
+    from core.services.textes_emails import adresse_dpo_connue
+
+    return adresse_dpo_connue(adresse)
 
 
 def _lien_invitation(agent):
@@ -81,6 +90,9 @@ class Genre:
     vers_adresse: bool = False
     # Lien facultatif (accès par l'annuaire ou Microsoft : lien d'activation seulement si elle reste à faire).
     lien_facultatif: bool = False
+    # E-mail vers une adresse sans compte : fonction(adresse) qui dit, juste avant l'envoi, si cette adresse doit encore
+    # le recevoir (None : toujours).
+    adresse_encore_valable: object = None
 
 
 GENRES = {
@@ -95,6 +107,8 @@ GENRES = {
                       _lien_activation),
     ALERTE_SECURITE: Genre("Alerte de sécurité : essais de connexion en série", lambda agent: agent.is_active,
                            vers_adresse=True),
+    AVIS_TEXTES: Genre("Avis de changement d’un texte (administrateurs et DPO)", lambda agent: agent.is_active,
+                       meme_adresse=False, vers_adresse=True, adresse_encore_valable=_adresse_dpo_connue),
 }
 LIBELLES = {code: genre.libelle for code, genre in GENRES.items()}
 
@@ -111,6 +125,8 @@ def codes_visibles(droits):
         codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, AVIS_COMPTE, ACTIVATION, ALERTE_SECURITE}
     if droits.peut_gerer_donnees_personnelles():
         codes.add(DEMANDE_DONNEES)
+    if droits.peut_gerer_parametres() or droits.peut_gerer_donnees_personnelles():
+        codes.add(AVIS_TEXTES)
     return codes
 
 
@@ -121,12 +137,15 @@ def codes_caches(droits):
 def mettre_en_file(agent, code, sujet, corps, destinataire=None):
     """Met l'e-mail en file pour le compte ; renvoie l'EmailEnFile. Un e-mail avec lien doit contenir le repère
     LIEN (une fois) : le lien y sera mis au moment de l'envoi. `destinataire` : une autre adresse que celle du compte
-    (l'ancienne adresse, pour l'avis de sécurité), seulement pour un e-mail sans lien."""
+    (l'ancienne adresse, pour l'avis de sécurité), seulement pour un e-mail sans lien. Sans compte :
+    mettre_en_file_adresse."""
     genre = GENRES[code]
     avec_lien = corps.count(LIEN) == 1
     if corps.count(LIEN) > 1 or (genre.lien is None and avec_lien) or (
             genre.lien is not None and not avec_lien and not genre.lien_facultatif):
         raise ValueError("Le repère du lien doit figurer une fois, et seulement dans un e-mail avec lien.")
+    if agent is None:
+        raise ValueError("Cet e-mail part à un compte (sans compte : mettre_en_file_adresse).")
     return EmailEnFile.objects.create(
         code=code, agent=agent, destinataire=destinataire if destinataire and genre.lien is None else agent.email,
         sujet=" ".join(sujet.split())[:250], corps=corps,
@@ -151,7 +170,8 @@ def encore_utile(message):
     agent = message.agent
     genre = GENRES[message.code]
     if agent is None and genre.vers_adresse:
-        return True
+        # Adresse sans compte : encore la bonne ? (Avis des textes : un compte supprimé entre-temps ne reçoit rien.)
+        return genre.adresse_encore_valable is None or bool(genre.adresse_encore_valable(message.destinataire))
     if agent is None or (genre.meme_adresse and agent.email.lower() != message.destinataire.lower()):
         return False
     if genre.lien_facultatif and LIEN in message.corps and not _activation_utile(agent):

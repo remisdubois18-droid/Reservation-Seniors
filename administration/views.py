@@ -71,6 +71,7 @@ from core.services import (
     limitation,
     rgpd,
     sessions,
+    textes_emails,
 )
 from core.services import emails as services_emails
 
@@ -578,14 +579,37 @@ def texte_information(request):
     _section(request)
     instance = Parametres.charger()
     avant = instance.mention_information
+    adresse_avant = instance.adresse_dpo
     form = TexteInformationForm(request.POST or None, instance=instance,
                                 administrateur=est_administrateur(request.user))
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data["mention_information"] != avant:
-            form.save(commit=False)
-            instance.save(update_fields=["mention_information", "modifie_le"])  # sans toucher aux autres réglages
-            journal.noter(request, C.RGPD, "texte_information_modifie", "Texte « Vos données personnelles » modifié",
-                          details={"mention_information": instance.mention_information})
+        texte_change = form.cleaned_data["mention_information"] != avant
+        adresse_change = form.cleaned_data["adresse_dpo"] != adresse_avant
+        if texte_change or adresse_change:
+            with transaction.atomic():
+                form.save(commit=False)
+                # Sans toucher aux autres réglages.
+                instance.save(update_fields=["mention_information", "adresse_dpo", "modifie_le"])
+                if texte_change:
+                    # DRO-06 : ancien et nouveau texte au journal, avis aux administrateurs et au DPO.
+                    journal.noter(request, C.RGPD, "texte_information_modifie",
+                                  "Texte « Vos données personnelles » modifié",
+                                  details={"mention_information": instance.mention_information,
+                                           **textes_emails.details_texte(None, avant, None,
+                                                                         instance.mention_information)})
+                    textes_emails.prevenir(request, "Texte de la page « Vos données personnelles » modifié",
+                                           texte_avant=avant, texte_apres=instance.mention_information,
+                                           ou="Administration, Texte « Vos données personnelles »")
+                if adresse_change:
+                    journal.noter(request, C.RGPD, "adresse_dpo_modifiee",
+                                  "Adresse e-mail du délégué à la protection des données modifiée",
+                                  details={"adresse_dpo": [adresse_avant, instance.adresse_dpo]})
+                    # L'ancienne adresse est prévenue aussi : un changement qu'elle n'attendait pas se voit.
+                    textes_emails.prevenir(
+                        request, "Adresse e-mail du délégué à la protection des données modifiée",
+                        sujet_avant=adresse_avant or "(aucune)", sujet_apres=instance.adresse_dpo or "(aucune)",
+                        ou="Administration, Texte « Vos données personnelles »", en_plus=[adresse_avant],
+                    )
         messages.success(request, "Texte enregistré.")
         return redirect("administration:texte_information")
     return render(request, "administration/texte_information.html", {
@@ -648,14 +672,46 @@ def email(request, code):
             journal.noter(request, C.PARAMETRES, "reglage_email_modifie", f"Réglages de l’e-mail « {nom} » modifiés",
                           details=reglages)
         if texte_change:
-            journal.noter(request, C.PARAMETRES, "texte_email_modifie", f"Texte de l’e-mail « {nom} » modifié")
+            _noter_texte_email(request, nom, avant["sujet"], avant["corps"], objet.sujet, objet.corps)
         messages.success(request, f"E-mail « {nom} » enregistré.")
         return redirect("administration:emails")
     return render(request, "administration/email.html", {
         "modele": instance, "form": form, "quand": services_emails.QUAND.get(code, ""),
         "reperes": [(r, services_emails.AIDE_REPERES[r]) for r in services_emails.REPERES],
         "delai_retrait": parametres.delai_retrait_heures,
+        "peut_retablir": not textes_emails.est_d_origine(instance),
     })
+
+
+def _noter_texte_email(request, nom, sujet_avant, corps_avant, sujet_apres, corps_apres, resume=None):
+    """DRO-06 : ancien et nouveau texte au journal, avis aux administrateurs et au DPO."""
+    resume = resume or f"Texte de l’e-mail « {nom} » modifié"
+    journal.noter(request, C.PARAMETRES, "texte_email_modifie", resume,
+                  details=textes_emails.details_texte(sujet_avant, corps_avant, sujet_apres, corps_apres))
+    textes_emails.prevenir(request, resume, sujet_avant=sujet_avant, texte_avant=corps_avant,
+                           sujet_apres=sujet_apres, texte_apres=corps_apres,
+                           ou="Administration, Régler les e-mails")
+
+
+@require_POST
+@exige(lambda d: d.peut_gerer_parametres())
+def email_texte_origine(request, code):
+    """« Rétablir le texte d'origine » d'un e-mail du service (DRO-06) : objet et texte livrés avec l'application.
+    Les réglages (envoyé ou non, copie, délai) ne changent pas."""
+    with transaction.atomic():
+        instance = get_object_or_404(ModeleEmail.objects.select_for_update(), code=code)
+        origine = textes_emails.texte_d_origine(instance)
+        nom = instance.get_code_display()
+        if origine is None or (instance.sujet, instance.corps) == origine:
+            messages.info(request, f"L’e-mail « {nom} » a déjà son texte d’origine.")
+            return redirect("administration:email", code=code)
+        avant = (instance.sujet, instance.corps)
+        instance.sujet, instance.corps = origine
+        instance.modifie_par = request.user
+        instance.save(update_fields=["sujet", "corps", "modifie_par", "modifie_le"])
+        _noter_texte_email(request, nom, *avant, *origine, resume=f"Texte d’origine de l’e-mail « {nom} » rétabli")
+    messages.success(request, f"Texte d’origine de l’e-mail « {nom} » rétabli.")
+    return redirect("administration:email", code=code)
 
 
 @exige(lambda d: d.peut_gerer_parametres())

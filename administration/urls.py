@@ -38,6 +38,7 @@ urlpatterns = [
     path("e-mails/crees/<uuid:uuid>/supprimer/", views_emails_automatiques.email_automatique_supprimer,
          name="email_automatique_supprimer"),
     path("e-mails/<slug:code>/", views.email, name="email"),
+    path("e-mails/<slug:code>/texte-d-origine/", views.email_texte_origine, name="email_texte_origine"),
     path("journal/", views.journal_liste, name="journal"),
     path("sites-et-lieux/", views_referentiels.sites, name="sites"),
     path("intervenants/", views_intervenants.liste, name="intervenants"),

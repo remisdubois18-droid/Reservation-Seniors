@@ -9,6 +9,8 @@
   {% include "core/_erreurs_form.html" %}
   {% include "core/_champ.html" with champ=form.mention_information %}
   <p class="small"><a href="{% url 'confidentialite' %}" target="_blank" rel="noopener">{% ic 'shield' %}Voir la page « Vos données personnelles »</a></p>
+  <h2 class="h2 mt24">Qui prévenir d’un changement de texte</h2>
+  {% include "core/_champ.html" with champ=form.adresse_dpo %}
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}
