@@ -285,7 +285,7 @@ fi
 
 titre "7. Sauvegardes"
 # shellcheck disable=SC2012  # affichage pour le rapport
-ls -lh /var/backups/seniors/ 2>&1 | tail -5
+ls -lht /var/backups/seniors/*.dump 2>&1 | head -5
 ls /var/backups/seniors/*.dump >/dev/null 2>&1; resultat "Au moins une sauvegarde présente" $?
 
 titre "8. Erreurs récentes (24 h, sans les adresses des liens)"

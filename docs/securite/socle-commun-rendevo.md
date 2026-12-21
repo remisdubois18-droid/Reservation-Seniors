@@ -52,7 +52,8 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 - Copie chiffrée (AES-256, clé dérivée par PBKDF2 d'une phrase de passe tapée à l'écran, jamais écrite sur le
   serveur), clés de `/etc/seniors` et données dans deux fichiers séparés.
 - La sauvegarde copiée est faite à l'instant pour cette copie, sans la table des sessions
-  (`--exclude-table-data=django_session`) ; elle n'est jamais laissée en clair sur le disque.
+  (`--exclude-table-data=django_session`) ni leur reflet `core_sessionagent` ; elle n'est jamais laissée en clair
+  sur le disque.
 - Empreintes SHA-256 des deux fichiers chiffrés, déposées avec eux et vérifiées avant l'ouverture ; empreinte de la
   sauvegarde dans le fichier chiffré, vérifiée à l'ouverture.
 - Dépôt dans le dossier personnel du compte choisi, sans qu'un lien symbolique posé par ce compte puisse détourner

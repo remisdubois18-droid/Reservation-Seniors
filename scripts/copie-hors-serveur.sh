@@ -105,14 +105,16 @@ dechiffrer() {
 sauvegarder_sans_sessions() {
     # sauvegarder_sans_sessions FICHIER : sauvegarde de la base faite à l'instant, réservée à cette copie. La table des
     # sessions (django_session : connexions déjà passées par la double authentification) y est vide : une copie
-    # volée ne permet pas de reprendre une session, une restauration ne les fait pas revivre.
+    # volée ne permet pas de reprendre une session, une restauration ne les fait pas revivre. Leur reflet
+    # (core_sessionagent : adresse IP et appareil, gardés seulement le temps de la session) non plus, comme dans la
+    # sauvegarde de chaque nuit.
     # SENIORS_ESSAI_PG_DUMP : faux pg_dump, pour les essais automatiques.
     if [[ -n "${SENIORS_ESSAI_PG_DUMP:-}" ]]; then
-        "$SENIORS_ESSAI_PG_DUMP" --exclude-table-data=django_session >"$1"
+        "$SENIORS_ESSAI_PG_DUMP" --exclude-table-data=django_session --exclude-table-data=core_sessionagent >"$1"
         return
     fi
     runuser -u postgres -- pg_dump --format=custom --no-owner --exclude-table-data=django_session \
-        --dbname="$SENIORS_BASE" >"$1" && pg_restore --list "$1" >/dev/null
+        --exclude-table-data=core_sessionagent --dbname="$SENIORS_BASE" >"$1" && pg_restore --list "$1" >/dev/null
 }
 
 mettre_a_jour_etat() {

@@ -112,7 +112,8 @@ class CopieHorsServeur(SimpleTestCase):
         ouvert = self.ouvert(sortie)
         dump = next(ouvert.glob("seniors-copie-*.dump")).read_bytes()
         self.assertTrue(dump.startswith(
-            b"arguments : --exclude-table-data=django_session ; phrase dans l'environnement : non\n"))
+            b"arguments : --exclude-table-data=django_session --exclude-table-data=core_sessionagent ; "
+            b"phrase dans l'environnement : non\n"))
         self.assertRegex(sortie, r"(?m)^    /opt/seniors/current/scripts/restore\.sh /.*seniors-copie-.*\.dump$")
         code, sortie = self.lancer("--ouvrir", str(cles), phrase="Une autre phrase assez longue")
         self.assertEqual(code, 1)
@@ -139,6 +140,7 @@ class CopieHorsServeur(SimpleTestCase):
     def test_exp02_sessions_jamais_copiees(self):
         texte = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("pg_dump --format=custom --no-owner --exclude-table-data=django_session", texte)
+        self.assertIn("--exclude-table-data=core_sessionagent --dbname=", texte)
         self.assertNotIn("backup.sh", texte)
 
     def test_exp02_phrase_trop_courte_refusee(self):

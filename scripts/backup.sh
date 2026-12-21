@@ -67,9 +67,11 @@ runuser -u postgres -- pg_dump --format=custom --no-owner --exclude-table-data=d
 # Vérification avant de lui donner son nom définitif : lisible par pg_restore, avec des données.
 TABLE_DES_MATIERES="$(pg_restore --list "$PARTIEL" 2>/dev/null)" || echec "Copie illisible : aucune copie faite."
 grep -q 'TABLE DATA' <<<"$TABLE_DES_MATIERES" || echec "Copie sans aucune donnée : aucune copie faite."
+# Empreinte écrite AVANT de donner son nom à la copie : une copie définitive a toujours la sienne (une empreinte
+# restée seule après un arrêt est retirée par le passage suivant).
 EMPREINTE="$(sha256sum < "$PARTIEL" | cut -c1-64)"
-mv -- "$PARTIEL" "$FICHIER"
 printf '%s  %s\n' "$EMPREINTE" "$(basename "$FICHIER")" > "$FICHIER.sha256"
+mv -- "$PARTIEL" "$FICHIER"
 find "$SENIORS_SAUVEGARDES" -maxdepth 1 -name 'seniors-*.dump' -mtime +"$GARDER_JOURS" -delete
 purger_copies_horaires "$SENIORS_SAUVEGARDES" 48 >/dev/null
 retirer_empreintes_orphelines "$SENIORS_SAUVEGARDES"
