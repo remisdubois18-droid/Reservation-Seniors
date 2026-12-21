@@ -245,8 +245,9 @@ EMAIL_HOST_USER = env("SENIORS_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = env("SENIORS_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("SENIORS_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("SENIORS_SMTP_SSL", EMAIL_PORT == 465)
-# Court : une messagerie lente ne retient la minuterie d'envoi que 5 secondes par essai (aucun e-mail ne part
-# pendant une requête, voir core/services/emails_agents.py).
+# Court : une messagerie qui ne répond plus ne retient la minuterie d'envoi que quelques secondes, une seule fois
+# par passe (une connexion par passe, passe arrêtée au premier échec du serveur : core/services/emails.py,
+# envoyer_file). Aucun e-mail ne part pendant une requête (core/services/emails_agents.py).
 EMAIL_TIMEOUT = 5
 if SENIORS_ENV == "dev" and not env("SENIORS_SMTP_HOST"):
     # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.

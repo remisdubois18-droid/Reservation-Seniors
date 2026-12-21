@@ -19,6 +19,8 @@ WorkingDirectory=/opt/seniors/current
 EnvironmentFile=/etc/seniors/seniors.env
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ExecStart=/opt/seniors/current/venv/bin/python manage.py envoyer_emails --skip-checks
+# Une passe s'arrête d'elle-même après 10 minutes (DUREE_MAX_PASSE), et dès que le serveur de messagerie ne
+# répond pas : cette limite n'est qu'un filet.
 TimeoutStartSec=15min
 SyslogIdentifier=seniors-emails
 NoNewPrivileges=yes

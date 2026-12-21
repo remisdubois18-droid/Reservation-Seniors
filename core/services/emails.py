@@ -19,9 +19,9 @@ import re
 import smtplib
 
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMessage, get_connection
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.urls import reverse
 
 from core import journal, timeutils
@@ -445,83 +445,164 @@ def corps_a_envoyer(message):
     return message.corps.replace(LIEN, lien or LIEN_REMPLACE)
 
 
+# Ordre d'envoi d'une passe (MET-03) : d'abord les e-mails d'information qui changent ce que la personne va faire
+# (séance annulée ou modifiée, place obtenue depuis la liste d’attente, lien de pointage, alerte des absents, e-mails
+# aux collègues), puis les autres
+# (confirmations…), enfin les rappels.
+_INFORMATION = (Code.SEANCE_ANNULEE, Code.INSCRIT_DEPUIS_ATTENTE, Code.SEANCE_MODIFIEE, CODE_LIEN_POINTAGE,
+                CODE_ALERTE_ABSENTS, *emails_agents.GENRES)
+_RAPPELS = (Code.RAPPEL_SEANCE, "rappel_renouvellement")
+# Une passe s'arrête d'elle-même avant la limite de l'unité systemd (TimeoutStartSec=15min) : le reste part à la
+# passe suivante, une minute plus tard.
+DUREE_MAX_PASSE = dt.timedelta(minutes=10)
+
+
+def _ordre_d_envoi():
+    return Case(When(code__in=_INFORMATION, then=Value(0)), When(code__in=_RAPPELS, then=Value(2)),
+                default=Value(1), output_field=IntegerField())
+
+
+def _echec(message, resume):
+    """Envoi manqué : nouvelle tentative plus tard, ou abandon après la dernière. Renvoie vrai en cas d'abandon."""
+    message.tentatives += 1
+    message.derniere_erreur = resume[:250]
+    if message.tentatives <= len(DELAIS_MINUTES):
+        delai = DELAIS_MINUTES[message.tentatives - 1]
+        message.prochaine_tentative = timeutils.now() + dt.timedelta(minutes=delai)
+        return False
+    message.statut = EmailEnFile.Statut.ECHEC
+    message.corps = masquer_liens(message.corps)  # un lien encore en clair (ancien e-mail)
+    logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
+    if message.est_copie:
+        recu = EmailEnFile.objects.filter(
+            code=message.code, participant_id=message.participant_id, seance_id=message.seance_id,
+            est_copie=False, statut=EmailEnFile.Statut.ENVOYE,
+        ).exists()
+        journal.noter(None, C.EMAIL, "copie_abandonnee",
+                      f"Copie au service non remise après {message.tentatives} tentatives "
+                      f"({_libelle(message.code)}) : vérifier l’adresse du service"
+                      + (" (la personne a reçu son e-mail)" if recu else ""),
+                      participant=message.participant)
+    elif emails_agents.est_pour_agent(message.code):
+        journal.noter(None, C.EMAIL, "email_agent_non_envoye",
+                      f"E-mail « {message.sujet} » non remis après {message.tentatives} tentatives "
+                      f"({_libelle(message.code)}) : "
+                      f"{explication_erreur(message.derniere_erreur)[1]}",
+                      cible_agent=message.agent)
+    elif message.code in ("rappel_renouvellement", CODE_ALERTE_ABSENTS):
+        journal.noter(None, C.EMAIL, "email_abandonne",
+                      f"E-mail abandonné après {message.tentatives} tentatives "
+                      f"({_libelle(message.code)}) : vérifier l’adresse {message.destinataire}")
+    else:
+        journal.noter(None, C.EMAIL, "email_abandonne",
+                      f"E-mail abandonné après {message.tentatives} tentatives "
+                      f"({_libelle(message.code)}) : prévenir la personne par téléphone",
+                      participant=message.participant)
+        _a_prevenir(message, f"« {message.sujet} » non remis : "
+                             f"{explication_erreur(message.derniere_erreur)[1]}")
+    return True
+
+
+def _a_envoyer(pk):
+    """Message verrouillé, s'il est encore à envoyer et utile (sinon marqué « plus utile ») ; sinon None."""
+    message = EmailEnFile.objects.select_for_update(skip_locked=True).filter(pk=pk).first()
+    if message is None or message.statut != EmailEnFile.Statut.A_ENVOYER:
+        return None
+    if not _encore_utile(message):
+        message.statut = EmailEnFile.Statut.INUTILE
+        message.save(update_fields=["statut"])
+        return None
+    return message
+
+
 def envoyer_file(limite=100):
-    """Envoie les e-mails dus. Renvoie (envoyés, échecs de cette passe, abandons définitifs de cette passe)."""
+    """Envoie les e-mails dus. Renvoie (envoyés, échecs de cette passe, abandons définitifs de cette passe).
+
+    MET-03 : une seule connexion au serveur de messagerie pour toute la passe. Si le serveur ne répond pas ou refuse
+    les réglages de l'application (côté « serveur » de explication_erreur), la passe s'arrête aussitôt : chaque
+    e-mail dû reçoit le même échec, sans nouvel essai (une seule attente de EMAIL_TIMEOUT au lieu d'une par e-mail),
+    et repart à sa prochaine tentative, comme avant. Une adresse refusée n'arrête pas la passe."""
     envoyes = echecs = abandons = 0
-    maintenant = timeutils.now()
+    debut = timeutils.now()
     a_traiter = list(
-        EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER, prochaine_tentative__lte=maintenant)
-        .order_by("prochaine_tentative")
+        EmailEnFile.objects.filter(statut=EmailEnFile.Statut.A_ENVOYER, prochaine_tentative__lte=debut)
+        .order_by(_ordre_d_envoi(), "prochaine_tentative", "pk")
         .values_list("pk", flat=True)[:limite]
     )
-    for pk in a_traiter:
-        with transaction.atomic():
-            message = EmailEnFile.objects.select_for_update(skip_locked=True).filter(pk=pk).first()
-            if message is None or message.statut != EmailEnFile.Statut.A_ENVOYER:
-                continue
-            if not _encore_utile(message):
-                message.statut = EmailEnFile.Statut.INUTILE
-                message.save(update_fields=["statut"])
-                continue
-            courriel = EmailMessage(
-                subject=message.sujet,
-                # Lien personnel fabriqué à l'instant, jamais enregistré.
-                body=corps_a_envoyer(message),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[message.destinataire],
-                cc=[message.copie] if message.copie else [],
-            )
-            message.tentatives += 1
+    connexion = get_connection()
+    etat = {"ouverte": False, "partis": 0, "reouverte": False}
+    panne = None  # résumé de l'erreur du serveur qui a arrêté la passe
+
+    def fermer():
+        if etat["ouverte"]:
+            etat["ouverte"] = False
             try:
-                courriel.send(fail_silently=False)
-            except Exception as erreur:  # noqa: BLE001 — serveur de messagerie indisponible, refus…
-                echecs += 1
-                message.derniere_erreur = resume_erreur(erreur)[:250]
-                if message.tentatives > len(DELAIS_MINUTES):
-                    message.statut = EmailEnFile.Statut.ECHEC
-                    message.corps = masquer_liens(message.corps)  # un lien encore en clair (ancien e-mail)
-                    abandons += 1
-                    logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
-                    if message.est_copie:
-                        recu = EmailEnFile.objects.filter(
-                            code=message.code, participant_id=message.participant_id, seance_id=message.seance_id,
-                            est_copie=False, statut=EmailEnFile.Statut.ENVOYE,
-                        ).exists()
-                        journal.noter(None, C.EMAIL, "copie_abandonnee",
-                                      f"Copie au service non remise après {message.tentatives} tentatives "
-                                      f"({_libelle(message.code)}) : vérifier l’adresse du service"
-                                      + (" (la personne a reçu son e-mail)" if recu else ""),
-                                      participant=message.participant)
-                    elif emails_agents.est_pour_agent(message.code):
-                        journal.noter(None, C.EMAIL, "email_agent_non_envoye",
-                                      f"E-mail « {message.sujet} » non remis après {message.tentatives} tentatives "
-                                      f"({_libelle(message.code)}) : "
-                                      f"{explication_erreur(message.derniere_erreur)[1]}",
-                                      cible_agent=message.agent)
-                    elif message.code in ("rappel_renouvellement", CODE_ALERTE_ABSENTS):
-                        journal.noter(None, C.EMAIL, "email_abandonne",
-                                      f"E-mail abandonné après {message.tentatives} tentatives "
-                                      f"({_libelle(message.code)}) : vérifier l’adresse {message.destinataire}")
-                    else:
-                        journal.noter(None, C.EMAIL, "email_abandonne",
-                                      f"E-mail abandonné après {message.tentatives} tentatives "
-                                      f"({_libelle(message.code)}) : prévenir la personne par téléphone",
-                                      participant=message.participant)
-                        _a_prevenir(message, f"« {message.sujet} » non remis : "
-                                             f"{explication_erreur(message.derniere_erreur)[1]}")
+                connexion.close()
+            except Exception as erreur:  # noqa: BLE001 — connexion déjà coupée par le serveur
+                logger.info("Fermeture de la connexion à la messagerie : %s", resume_erreur(erreur))
+
+    def expedier(courriel):
+        try:
+            if not etat["ouverte"]:
+                connexion.open()
+                etat["ouverte"] = True
+            courriel.send(fail_silently=False)
+        except smtplib.SMTPServerDisconnected:
+            # Certains relais coupent la connexion après un nombre d'e-mails : une seule reconnexion par passe.
+            if not etat["partis"] or etat["reouverte"]:
+                raise
+            etat["reouverte"] = True
+            fermer()
+            connexion.open()
+            etat["ouverte"] = True
+            courriel.send(fail_silently=False)
+        etat["partis"] += 1
+
+    try:
+        for pk in a_traiter:
+            if panne is None and timeutils.now() - debut > DUREE_MAX_PASSE:
+                break
+            with transaction.atomic():
+                message = _a_envoyer(pk)
+                if message is None:
+                    continue
+                if panne is not None:
+                    # Serveur en panne : même échec pour les e-mails dus qui restent, sans nouvel essai.
+                    echecs += 1
+                    abandons += _echec(message, panne)
+                    message.save()
+                    continue
+                courriel = EmailMessage(
+                    subject=message.sujet,
+                    # Lien personnel fabriqué à l'instant, jamais enregistré.
+                    body=corps_a_envoyer(message),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[message.destinataire],
+                    cc=[message.copie] if message.copie else [],
+                    connection=connexion,
+                )
+                try:
+                    expedier(courriel)
+                except Exception as erreur:  # noqa: BLE001 — serveur de messagerie indisponible, refus…
+                    echecs += 1
+                    resume = resume_erreur(erreur)
+                    abandons += _echec(message, resume)
+                    if explication_erreur(resume)[0] == SERVEUR:
+                        panne = resume
+                        logger.warning("Messagerie indisponible (%s) : passe arrêtée, e-mails reportés", resume)
                 else:
-                    delai = DELAIS_MINUTES[message.tentatives - 1]
-                    message.prochaine_tentative = timeutils.now() + dt.timedelta(minutes=delai)
-            else:
-                envoyes += 1
-                message.statut = EmailEnFile.Statut.ENVOYE
-                message.envoye_le = timeutils.now()
-                message.derniere_erreur = ""
-                # Un e-mail mis en file avant le passage aux empreintes peut encore contenir un lien en clair :
-                # une fois parti, le texte gardé ne le contient plus.
-                message.corps = masquer_liens(message.corps)
-                _remis_finalement(message)
-            message.save()
+                    message.tentatives += 1
+                    envoyes += 1
+                    message.statut = EmailEnFile.Statut.ENVOYE
+                    message.envoye_le = timeutils.now()
+                    message.derniere_erreur = ""
+                    # Un e-mail mis en file avant le passage aux empreintes peut encore contenir un lien en clair :
+                    # une fois parti, le texte gardé ne le contient plus.
+                    message.corps = masquer_liens(message.corps)
+                    _remis_finalement(message)
+                message.save()
+    finally:
+        fermer()
     return envoyes, echecs, abandons
 
 
