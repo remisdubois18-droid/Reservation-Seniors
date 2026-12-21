@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.17.0] — 2026-12-21
+
+**Connexion sans indice sur les comptes, liens de mot de passe plus courts, annuaire chiffré** (audit du 21 décembre
+2026, constats AUT-05, AUT-06 et AUT-07). **Aucune migration de la base.**
+
+- **La page de connexion ne dit plus si un compte existe (AUT-05)** : un seul message, « Connexion refusée : vérifiez
+  l’adresse e-mail et le mot de passe… », pour une adresse inconnue, un compte désactivé, un compte suspendu (même avec
+  le bon mot de passe), un compte relié à Microsoft ou à l'annuaire, un mauvais mot de passe et un annuaire qui ne
+  répond pas (la panne reste notée au journal pour l'administrateur). Même travail dans tous les cas : un mot de passe
+  vérifié contre une empreinte et l'essai compté pour l'adresse IP (sur l'appareil reconnu du compte, pour l'appareil).
+  Le message renvoie, pour tous, vers le bouton Microsoft quand il existe. Le mot de passe d'un compte suspendu n'est
+  pas vérifié (jamais envoyé à l'annuaire) et sa suspension ne s'allonge pas.
+- **Lien « mot de passe oublié » valable 1 heure (AUT-06)**, invitation toujours 3 jours : deux générateurs de jetons
+  distincts (`accounts/jetons.py`), un lien de l'un ne passe jamais pour l'autre. Les invitations déjà envoyées restent
+  valables jusqu'à leur terme. Déjà en place : un lien par compte toutes les 15 minutes et trois par heure, lien hors
+  des journaux de nginx et masqué dans ceux de l'application. `docs/securite/mesures.md` corrigé.
+- **Annuaire : StartTLS, et liaison en clair limitée dans le temps (AUT-07)**. `SENIORS_LDAP_TLS=starttls` (adresses
+  `ldap://`, port 389) : la liaison passe en chiffré, certificat et nom du serveur vérifiés, avant tout envoi d'un nom
+  ou d'un mot de passe ; refus de StartTLS ou certificat inconnu : rien n'est envoyé, jamais de repli en clair. Question
+  ajoutée à l'installation et à `./deploy/regler-annuaire.sh` ; les réglages StartTLS de Rendevo sont repris tels quels
+  (ils devenaient LDAPS). `SENIORS_LDAP_TLS=non` exige désormais `SENIORS_LDAP_EN_CLAIR_JUSQUAU` (AAAA-MM-JJ, trois mois
+  au plus) : sans elle ou passé cette date, la connexion par l'annuaire est fermée. La mise à jour fixe cette date à
+  90 jours pour une installation déjà réglée sans chiffrement, et l'annonce ; l'accueil de l'administration la rappelle
+  à qui gère les comptes ou les paramètres. Fichier de réponses : `LDAP_STARTTLS`, `LDAP_EN_CLAIR_JUSQUAU` ; un fichier
+  avec `LDAP_SANS_CHIFFREMENT=oui` sans date fait s'arrêter `install.sh --oui` (date à ajouter), et un serveur écrit
+  `ldap://` sans autre réponse est réglé en StartTLS. Essais faits sur un annuaire local de test (slapd) : connexion
+  StartTLS, certificat d'une autre autorité et nom de serveur différent refusés, aucun mot de passe lisible sur le fil.
+
 ## [1.16.0] — 2026-12-21
 
 **Droits des personnes** (audit du 21 décembre 2026, constats RGP-10, RGP-11 et RGP-13). **Une migration de la base**

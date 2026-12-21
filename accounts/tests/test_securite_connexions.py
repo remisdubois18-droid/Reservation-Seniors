@@ -14,6 +14,7 @@ from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 
 from accounts import activation, appareils, totp
+from accounts.tests.test_connexion_sans_indice import REFUS as REFUS_CONNEXION
 from accounts.validators import MotDePasseCourantValidator
 from core import timeutils
 from core.models import (
@@ -205,7 +206,7 @@ class AppareilReconnu(TestCase):
         # Un autre appareil reste bloqué.
         autre = Client(REMOTE_ADDR="198.51.100.11")
         reponse = autre.post("/connexion/", {"email": "claire@exemple.fr", "mot_de_passe": MDP})
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        self.assertContains(reponse, REFUS_CONNEXION)  # même message que tout refus (AUT-05)
 
     def test_appareil_habituel_derriere_une_adresse_bloquee(self):
         attaquant = Client(REMOTE_ADDR="198.51.100.10")
@@ -231,7 +232,7 @@ class AppareilReconnu(TestCase):
         sessions.fermer_toutes_les_sessions(self.agent)
         self._bloquer_le_compte()
         reponse = self.habituel.post("/connexion/", {"email": "claire@exemple.fr", "mot_de_passe": MDP})
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        self.assertContains(reponse, REFUS_CONNEXION)  # même message que tout refus (AUT-05)
 
     def test_cookie_faux_ou_d_un_autre_compte(self):
         self._bloquer_le_compte()
@@ -240,10 +241,10 @@ class AppareilReconnu(TestCase):
         connexion_complete(client, autre)
         client.post("/connexion/deconnexion/")
         reponse = client.post("/connexion/", {"email": "claire@exemple.fr", "mot_de_passe": MDP})
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        self.assertContains(reponse, REFUS_CONNEXION)  # même message que tout refus (AUT-05)
         client.cookies[appareils.NOM_COOKIE] = "abc:def"
         reponse = client.post("/connexion/", {"email": "claire@exemple.fr", "mot_de_passe": MDP})
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        self.assertContains(reponse, REFUS_CONNEXION)  # même message que tout refus (AUT-05)
 
     def test_bouton_debloquer(self):
         self._bloquer_le_compte()
@@ -654,7 +655,7 @@ class CorrectionsApresRelecture(TestCase):
         agent.refresh_from_db()
         with mock.patch.object(services.directory, "authentifier") as annuaire:
             reponse = client.post("/connexion/", {"email": agent.email, "mot_de_passe": MDP})
-        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        self.assertContains(reponse, REFUS_CONNEXION)  # même message que tout refus (AUT-05)
         annuaire.assert_not_called()
 
     def test_preuve_dans_une_nouvelle_session(self):
