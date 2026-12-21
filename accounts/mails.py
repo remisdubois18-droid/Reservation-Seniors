@@ -7,6 +7,10 @@ jamais gardé : la file garde le texte avec un repère, le lien est fabriqué au
 « Mot de passe oublié » : la page n'enregistre que l'empreinte de l'adresse tapée (DemandeMotDePasse), sans chercher
 le compte : même travail, donc même temps de réponse, que l'adresse soit celle d'un compte ou non. La minuterie
 d'envoi traite ces demandes (traiter_demandes) : compte, limites, mise en file.
+
+Avis de sécurité sur un compte (audit du 21 décembre 2026, DRO-02) : changement d'adresse e-mail, de mode de
+connexion, réinitialisation de la double authentification. Sans lien, par la même file, à l'adresse du compte (à
+l'ancienne adresse quand elle vient de changer).
 """
 
 import datetime as dt
@@ -123,3 +127,31 @@ def traiter_demandes(limite=1000):
                               cible_agent=agent)
                 nombre += 1
     return nombre
+
+
+def avertir_compte(agent, changements, par=None, adresse=None):
+    """Met dans la file d'envoi un avis à l'adresse du compte (ou à `adresse`, l'ancienne adresse quand elle vient de
+    changer) : `changements`, liste de phrases (« l'adresse e-mail de votre compte a été remplacée par … »). Aucun
+    lien : la personne qui n'est pas au courant prévient l'administrateur. Renvoie l'EmailEnFile, ou None."""
+    from core import timeutils
+    from core.models import Parametres
+
+    if not (adresse or agent.email) or not changements:
+        return None
+    auteur = getattr(par, "nom_complet", "") or getattr(getattr(par, "user", None), "nom_complet", "")
+    service = Parametres.charger().nom_service
+    lignes = "\n".join(f"- {phrase}" for phrase in changements)
+    corps = (
+        f"Bonjour {agent.nom_complet},\n\n"
+        f"Le {timeutils.date_heure(timeutils.now())}, sur votre compte de l'application Activités Seniors"
+        + (f", {auteur} a fait ces changements" if auteur else ", ces changements ont été faits") + " :\n"
+        f"{lignes}\n\n"
+        "Si vous étiez au courant, vous n'avez rien à faire.\n"
+        "Sinon, prévenez sans attendre l'administrateur de l'application ou votre responsable : quelqu'un pourrait "
+        "essayer d'utiliser votre compte.\n\n"
+        + (f"— {service}\n" if service else "")
+        + "(Avis de sécurité envoyé automatiquement, sans lien.)"
+    )
+    return emails_agents.mettre_en_file(agent, emails_agents.AVIS_COMPTE,
+                                        "Avis de sécurité : votre compte Activités Seniors a changé", corps,
+                                        destinataire=adresse)

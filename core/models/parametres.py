@@ -197,6 +197,11 @@ class Parametres(models.Model):
         validators=[valider_une_ligne],
     )
     securite_expiration = models.DateField("informations de sécurité valables jusqu’au", null=True, blank=True)
+    # Audit du 21 décembre 2026 (DRO-03) : domaines des sites que l'on peut citer dans les e-mails aux participants et
+    # dans la page « Vos données personnelles » (un par ligne, sous-domaines compris), en plus de cnil.fr et de
+    # l'adresse de l'application (core/liens.py). Réglé par l'administrateur seulement. db_default : une version
+    # antérieure remise en service écrit sans ce champ.
+    domaines_autorises = models.TextField("domaines autorisés dans les liens", blank=True, default="", db_default="")
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)
     derniere_bascule_annuelle = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     modifie_le = models.DateTimeField(auto_now=True)

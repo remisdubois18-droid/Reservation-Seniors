@@ -140,7 +140,7 @@ class TexteVosDonneesParLeDpo(TestAvecHeure):
         self.assertEqual(Parametres.charger().mention_information, avant)
 
     def test_sans_le_droit_donnees_personnelles_refuse(self):
-        agent = creer_agent("agent")  # règle les paramètres, sans les données personnelles
+        agent = creer_agent("agent", parametres=True)  # règle les paramètres, sans les données personnelles
         self.assertTrue(agent.parametres)
         self.assertFalse(agent.donnees_personnelles)
         client = self._client(agent)
@@ -150,7 +150,7 @@ class TexteVosDonneesParLeDpo(TestAvecHeure):
         self.assertNotContains(client.get("/administration/"), "Modifier le texte « Vos données personnelles »")
 
     def test_plus_modifiable_par_regler_les_parametres(self):
-        agent = creer_agent("agent")
+        agent = creer_agent("agent", parametres=True)
         client = self._client(agent)
         page = client.get("/administration/parametres/")
         self.assertNotContains(page, 'name="mention_information"')

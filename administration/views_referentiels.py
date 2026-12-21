@@ -72,7 +72,7 @@ def activite(request, uuid=None):
     _section(request)
     instance = get_object_or_404(Activite, uuid=uuid) if uuid else None
     retour = _retour(request, "")
-    form = ActiviteForm(request.POST or None, instance=instance)
+    form = ActiviteForm(request.POST or None, instance=instance, acteur=request.user)
     if request.method == "POST" and form.is_valid():
         objet = form.save()
         action = "activite_modifiee" if instance else "activite_creee"

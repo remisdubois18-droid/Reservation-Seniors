@@ -2,6 +2,11 @@
 
 Le nom et le statut se gèrent avec le droit « activités et listes » ; le lien de pointage (e-mail, activités, date
 de fin, envoi, révocation) avec le droit « comptes et droits », car il donne accès aux noms des inscrits.
+
+Cloisonnement par site (audit du 21 décembre 2026, DRO-01) : le lien ne s'ouvre que sur des activités que la personne
+connectée peut modifier, et le lien d'un intervenant qui pointe une activité qu'elle ne peut pas modifier (adresse,
+activités, date, envoi) ne se règle pas : elle pourrait sinon s'envoyer le lien et pointer un autre site. Le rendre
+inutilisable reste possible : cela ne donne aucun accès.
 """
 
 from django.contrib import messages
@@ -24,6 +29,16 @@ def _peut(d):
     return d.peut_gerer_referentiels() or d.peut_gerer_comptes()
 
 
+def lien_reglable(d, intervenant):
+    """Le lien de pointage de cet intervenant peut être réglé (adresse, activités, date) et envoyé par cette personne :
+    droit « comptes », et toutes les activités qu'il pointe déjà sont modifiables par elle."""
+    if not d.peut_gerer_comptes():
+        return False
+    if intervenant is None:
+        return True
+    return set(intervenant.activites_pointees.values_list("pk", flat=True)) <= d.activites_modifiables
+
+
 @exige(_peut)
 def liste(request):
     _section(request)
@@ -41,12 +56,14 @@ def liste(request):
 def intervenant(request, uuid=None):
     _section(request)
     instance = get_object_or_404(Intervenant, uuid=uuid) if uuid else None
-    peut_base, peut_lien = request.droits.peut_gerer_referentiels(), request.droits.peut_gerer_comptes()
+    d = request.droits
+    peut_base, peut_lien = d.peut_gerer_referentiels(), d.peut_gerer_comptes()
+    reglable = lien_reglable(d, instance)
     if instance is None and not peut_base:
         raise PermissionDenied
     action = request.POST.get("action") if request.method == "POST" else None
     if action in ("envoyer_lien", "rendre_inutilisable"):
-        if instance is None or not peut_lien:
+        if instance is None or not peut_lien or (action == "envoyer_lien" and not reglable):
             raise PermissionDenied
         if action == "envoyer_lien":
             try:
@@ -61,7 +78,8 @@ def intervenant(request, uuid=None):
         return redirect("administration:intervenant", uuid=instance.uuid)
 
     avant_email = instance.email if instance else ""
-    form = IntervenantForm(request.POST or None, instance=instance, base=peut_base, lien=peut_lien)
+    form = IntervenantForm(request.POST or None, instance=instance, base=peut_base, lien=reglable,
+                           modifiables=d.activites_modifiables)
     if request.method == "POST" and form.is_valid():
         objet = form.save()
         journal.noter(request, C.PARAMETRES, "intervenant_modifie" if instance else "intervenant_cree",
@@ -76,6 +94,6 @@ def intervenant(request, uuid=None):
         messages.success(request, "Enregistré.")
         return redirect("administration:intervenant", uuid=objet.uuid)
     return render(request, "administration/intervenant_form.html", {
-        "form": form, "instance": instance, "peut_lien": peut_lien,
+        "form": form, "instance": instance, "peut_lien": peut_lien, "lien_reglable": reglable,
         "lien_ok": bool(instance) and lien_pointage.lien_utilisable(instance),
     })

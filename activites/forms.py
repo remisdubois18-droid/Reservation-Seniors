@@ -4,6 +4,7 @@ import datetime as dt
 
 from django import forms
 
+from core import liens
 from core.models import Intervenant, Lieu
 
 ATTR_DATE = {"type": "date"}
@@ -129,6 +130,11 @@ class AnnulerSeanceForm(forms.Form):
         help_text="Ne notez jamais de raison médicale, même celle de l’intervenant. Par exemple : « Intervenant "
                   "indisponible ».",
     )
+
+    def clean(self):
+        donnees = super().clean()
+        liens.verifier_champs(self, ["motif"])  # repris dans l'e-mail aux inscrits (audit du 21/12/2026, DRO-03)
+        return donnees
 
 
 class RechercheForm(forms.Form):

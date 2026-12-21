@@ -17,7 +17,7 @@ from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
 from core import aide as aide_pages
-from core import timeutils, voir_comme
+from core import liens, timeutils, voir_comme
 
 
 def sante(request):
@@ -37,17 +37,27 @@ _LIEN = re.compile(
 )
 
 
-def avec_liens(texte):
-    """Texte échappé, avec les adresses e-mail et les sites cliquables."""
+def _site_autorise(site, domaines):
+    trouvees = liens.adresses(site)
+    return len(trouvees) == 1 and trouvees[0][1] is not None and liens.hote_autorise(trouvees[0][1], domaines)
+
+
+def avec_liens(texte, domaines=None):
+    """Texte échappé, avec les adresses e-mail et les sites cliquables. Seuls les sites des domaines autorisés
+    deviennent des liens (audit du 21 décembre 2026, DRO-03) : une autre adresse reste du simple texte."""
+    if domaines is None:
+        domaines = liens.domaines_autorises()
     morceaux, position = [], 0
     for trouve in _LIEN.finditer(texte):
         morceaux.append(escape(texte[position:trouve.start()]))
         if trouve["email"]:
             morceaux.append(format_html('<a href="mailto:{}">{}</a>', trouve["email"], trouve["email"]))
-        else:
+        elif _site_autorise(trouve["site"], domaines):
             site = trouve["site"]
-            adresse = site if site.startswith("http") else f"https://{site}"
+            adresse = site if site.lower().startswith("http") else f"https://{site}"
             morceaux.append(format_html('<a href="{}" rel="noopener">{}</a>', adresse, site))
+        else:
+            morceaux.append(escape(trouve["site"]))
         position = trouve.end()
     morceaux.append(escape(texte[position:]))
     return mark_safe("".join(morceaux))  # noqa: S308 — chaque morceau est échappé ci-dessus
@@ -55,8 +65,9 @@ def avec_liens(texte):
 
 def blocs_mention(texte):
     """Texte de la mention d'information → titres (lignes finissant par « ? ») et paragraphes."""
+    domaines = liens.domaines_autorises()
     return [
-        {"titre": ligne.endswith("?"), "texte": ligne, "html": avec_liens(ligne)}
+        {"titre": ligne.endswith("?"), "texte": ligne, "html": avec_liens(ligne, domaines)}
         for ligne in (brute.strip() for brute in texte.splitlines())
         if ligne
     ]

@@ -6,7 +6,7 @@ from django import forms
 from django.db.models import Q
 
 from accounts import directory, oidc
-from core import timeutils
+from core import liens, timeutils
 from core.models import (
     Activite,
     Agent,
@@ -44,18 +44,27 @@ class IdentiteForm(forms.Form):
         help_text="Visible dans le portail Entra ID (fiche de l’utilisateur). Seulement pour le compte Microsoft.",
     )
 
-    def __init__(self, *args, actuel=None, **kwargs):
+    def __init__(self, *args, actuel=None, email_modifiable=True, **kwargs):
         super().__init__(*args, **kwargs)
+        self.email_modifiable = email_modifiable
         self.fields["mode_connexion"].choices = modes_disponibles(actuel)
         self.fields["mode_connexion"].initial = ModeConnexion.LOCAL
         if len(self.fields["mode_connexion"].choices) == 1:
             self.fields["mode_connexion"].widget = forms.HiddenInput()
         if not oidc.est_active() and actuel != ModeConnexion.OIDC:
             del self.fields["identifiant_microsoft"]
+        if not email_modifiable:  # audit du 21 décembre 2026 (DRO-02) : le nom seulement
+            for champ in ("email", "mode_connexion", "identifiant_microsoft"):
+                if champ in self.fields:
+                    self.fields[champ].disabled = True
+            self.fields["email"].help_text = ("Seul l’administrateur change l’adresse e-mail, le mode de connexion et "
+                                              "le compte rattaché.")
         self.identifiant_externe = ""
 
     def clean(self):
         donnees = super().clean()
+        if not self.email_modifiable:
+            return donnees  # adresse, mode et compte rattaché inchangés : rien à revérifier
         mode = donnees.get("mode_connexion")
         if mode == ModeConnexion.LDAP and donnees.get("email"):
             resultat = directory.rechercher(donnees["email"])
@@ -197,6 +206,12 @@ class DroitsForm(forms.Form):
         return [(a, self[f"act_{a.id}"]) for a in self.activites]
 
 
+def verifier_liens(form, champs, domaines=None, administrateur=False):
+    """Refuse les adresses de sites hors des domaines autorisés (audit du 21 décembre 2026, DRO-03) dans les champs
+    de texte nommés, avec un message sous chaque champ concerné."""
+    liens.verifier_champs(form, champs, domaines, administrateur)
+
+
 class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
@@ -211,7 +226,7 @@ class ParametresForm(forms.ModelForm):
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
-            "securite_contact", "securite_delai_reponse", "securite_expiration",
+            "securite_contact", "securite_delai_reponse", "securite_expiration", "domaines_autorises",
         ]
         widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
                    "telephone_service": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off"}),
@@ -219,7 +234,8 @@ class ParametresForm(forms.ModelForm):
                    "accessibilite_etat": forms.RadioSelect,
                    "accessibilite_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                    "accessibilite_resultats": forms.Textarea(attrs={"rows": 6}),
-                   "securite_expiration": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+                   "securite_expiration": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "domaines_autorises": forms.Textarea(attrs={"rows": 4})}
         help_texts = {
             "contact_technique": (
                 "La personne à appeler quand l’application ne marche plus ou qu’une mise à jour de sécurité est "
@@ -290,18 +306,48 @@ class ParametresForm(forms.ModelForm):
                 "Date fixée avec le RSSI, dans moins d’un an : à repousser chaque année, après avoir vérifié que "
                 "l’adresse est toujours la bonne."
             ),
+            "domaines_autorises": (
+                "Un domaine par ligne, par exemple celui de la mairie. Seuls les sites de ces domaines (et de leurs "
+                "sous-domaines) peuvent être cités dans les e-mails aux participants et dans la page « Vos données "
+                "personnelles ». Toujours acceptés : cnil.fr et l’adresse de l’application. Réglage réservé à "
+                "l’administrateur."
+            ),
         }
 
-    def __init__(self, *args, **kwargs):
+    # Textes repris dans les e-mails aux participants ou sur les pages publiques : seules les adresses de sites des
+    # domaines autorisés y sont acceptées (audit du 21 décembre 2026, DRO-03).
+    CHAMPS_PUBLICS = ("nom_service", "telephone_service", "horaires_service", "adresse_postale_service",
+                      "securite_delai_reponse",
+                      "accessibilite_resultats", "accessibilite_contact", "accessibilite_schema_url",
+                      "accessibilite_plan_url")
+
+    def __init__(self, *args, administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
         # Sans choix envoyé, l'état reste celui sans audit : « non conforme ».
         self.fields["accessibilite_etat"].required = False
+        self.administrateur = administrateur
+        if not administrateur:  # audit du 21 décembre 2026 (DRO-03) : liste réglée par l'administrateur seulement
+            del self.fields["domaines_autorises"]
 
     def clean_accessibilite_etat(self):
         return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
 
+    def clean_domaines_autorises(self):
+        lignes = [ligne.strip() for ligne in self.cleaned_data["domaines_autorises"].splitlines() if ligne.strip()]
+        invalides = [ligne for ligne in lignes if not liens.normaliser_domaine(ligne)]
+        if invalides:
+            raise forms.ValidationError(
+                f"Ce n’est pas un nom de domaine : {', '.join(invalides[:3])}. Écrivez par exemple « mairie.fr », "
+                "un par ligne (sans « * » ni adresse IP)."
+            )
+        return "\n".join(liens.domaines_regles("\n".join(lignes)))
+
     def clean(self):
         donnees = super().clean()
+        verifier_liens(self, [champ for champ in self.CHAMPS_PUBLICS if champ in self.fields],
+                       liens.domaines_autorises(regles=donnees.get("domaines_autorises",
+                                                                   self.instance.domaines_autorises)),
+                       administrateur=self.administrateur)
         ouverture = (donnees.get("renouvellement_mois"), donnees.get("renouvellement_jour"))
         rappel = (donnees.get("rappel_renouvellement_mois"), donnees.get("rappel_renouvellement_jour"))
         if None not in ouverture and None not in rappel and rappel < ouverture:
@@ -340,9 +386,19 @@ class TexteInformationForm(forms.ModelForm):
             ),
         }
 
+    def __init__(self, *args, administrateur=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
+
     def clean_mention_information(self):
         # Les navigateurs envoient les fins de ligne en « \r\n » : le texte est gardé avec des « \n » seulement.
         return self.cleaned_data["mention_information"].replace("\r\n", "\n")
+
+    def clean(self):
+        donnees = super().clean()
+        # Page publique : seuls les sites des domaines autorisés (audit du 21 décembre 2026, DRO-03).
+        verifier_liens(self, ["mention_information"], administrateur=self.administrateur)
+        return donnees
 
 
 class ModeleEmailForm(forms.ModelForm):
@@ -353,8 +409,9 @@ class ModeleEmailForm(forms.ModelForm):
         fields = ["actif", "copie_service", "delai_heures", "sujet", "corps"]
         widgets = {"corps": forms.Textarea(attrs={"rows": 12})}
 
-    def __init__(self, *args, information=False, adresse_service="", **kwargs):
+    def __init__(self, *args, information=False, adresse_service="", administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
         if self.instance.code == ModeleEmail.Code.RAPPEL_SEANCE:
             champ = self.fields["delai_heures"]
             champ.required = True
@@ -374,6 +431,11 @@ class ModeleEmailForm(forms.ModelForm):
             f"Adresse du service : {adresse_service}." if adresse_service
             else "L’adresse générique du service n’est pas encore renseignée (Régler les paramètres) : pas de copie."
         )
+
+    def clean(self):
+        donnees = super().clean()
+        verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
+        return donnees
 
 
 class ActivitesChoix(forms.ModelMultipleChoiceField):
@@ -420,8 +482,9 @@ class EmailAutomatiqueForm(forms.ModelForm):
             "actif": "Décochez pour suspendre l’envoi sans perdre le texte.",
         }
 
-    def __init__(self, *args, adresse_service="", **kwargs):
+    def __init__(self, *args, adresse_service="", administrateur=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.administrateur = administrateur
         deja = self.instance.activites.all() if self.instance.pk else Activite.objects.none()
         self.fields["activites"].queryset = (
             Activite.objects.filter(Q(actif=True) | Q(pk__in=deja))
@@ -486,6 +549,7 @@ class EmailAutomatiqueForm(forms.ModelForm):
                 if inconnus:
                     liste = ", ".join("{" + r + "}" for r in inconnus)
                     self.add_error(champ, f"Repère inconnu : {liste}. Vérifiez l’orthographe (liste ci-dessus).")
+        verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
         return donnees
 
 
