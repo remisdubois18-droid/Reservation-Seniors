@@ -578,3 +578,13 @@ class ChangementDeVersionDeLaProcedureWord(SimpleTestCase):
         self.assertEqual(nombre, 2)
         self.assertEqual(resultat, "kit-RESSE-1.10.2.zip, version 1.10.2. Relais 10.1.10.154, serveur 10.1.10.1, "
                                    "version 1.10.10")
+
+    def test_aucune_adresse_ip_abimee_dans_la_procedure_word(self):
+        # De 1.11.0 à 1.13.0, l'ancien remplacement avait changé l'adresse de l'annuaire 10.1.10.154 en 10.1.11.054,
+        # puis 10.1.12.054… : une adresse IP n'a jamais de zéro en tête d'un nombre.
+        import re
+        import zipfile
+
+        with zipfile.ZipFile(RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx") as word:
+            texte = word.read("word/document.xml").decode("utf-8")
+        self.assertEqual(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){2}\.0\d+\b|\b\d{1,3}\.0\d+\.\d{1,3}\.\d{1,3}\b", texte), [])

@@ -29,7 +29,7 @@ def filtrer(texte, fonction="limites_nginx | durcir_site_nginx", **env):
 
 
 def avant_srv05(texte):
-    """Le modèle tel qu'il était avant cette version (1.6.0) : sans les protections de SRV-05."""
+    """Le modèle tel qu'il était avant cette version (1.13.0) : sans les protections de SRV-05."""
     debut = texte.index("    # Délais courts pour recevoir la demande")
     texte = texte[:debut] + texte[texte.index("    client_body_timeout 15s;\n") + len("    client_body_timeout 15s;\n"):]
     texte = texte.replace("    server_tokens off;\n    location /.well-known", "    location /.well-known")

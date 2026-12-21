@@ -70,7 +70,7 @@ if controle_sante; then
         printf '    %s\n' "$bilan" >&2
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
-    # Site nginx : seules les protections de 1.5.2 et 1.6.1 sont ajoutées, les limites réglées (le reste est gardé tel
+    # Site nginx : seules les protections de 1.5.2 et 1.13.1 sont ajoutées, les limites réglées (le reste est gardé tel
     # quel) ; visites sans le nom du site refusées (sauf si un autre site du serveur le fait déjà).
     mettre_a_jour_site_nginx || true
     if [[ -e "$SENIORS_SITE_NGINX" ]]; then

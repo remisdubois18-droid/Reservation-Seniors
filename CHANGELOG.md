@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.13.1] — 2026-12-21
+
+**Contrôle des saisies, serveur durci** (audit du 21 décembre 2026, constats INJ-01, INJ-02, INJ-03, SRV-04, SRV-05,
+SRV-06, SRV-07 et SRV-09). Aucune migration de la base ; l'ancienne version fonctionne avec.
+
+- **Retour après « Confirmer » ou « Justifié / Non justifié »** : seule une page de l'application est acceptée,
+  jamais un autre site (`//site-externe`, `https://…`).
+- **Adresses mal formées** : un identifiant qui n'en est pas un, une date hors de 2000 à 2100 ou un caractère nul dans
+  une recherche donnent la page par défaut ou un refus propre, plus une erreur du serveur (suivi des e-mails,
+  accueil, semaine des activités, statistiques, journal, ajout sur place, pointage hors connexion, profils).
+- **Nom du service sur une seule ligne** (« Régler les paramètres ») ; l'objet de l'e-mail du lien de pointage est
+  toujours remis sur une ligne.
+- **Mode débogage refusé** au démarrage en production et en recette (`SENIORS_DEBUG`).
+- **Correctifs de sécurité de Debian automatiques dès l'installation** (étape 1), comme `seniors-mise-a-jour-systeme` ;
+  `./deploy/install.sh --sans-correctifs-automatiques` si la DSI applique ses propres règles.
+- **Services durcis** : la copie de sécurité de la nuit tourne en root mais réduite au strict nécessaire (écriture dans
+  `/var/backups/seniors` seulement, changement d'utilisateur pour `pg_dump`, aucune adresse réseau) ; l'application
+  n'a plus de mémoire à la fois modifiable et exécutable. En option, l'application ne joint que ce serveur, le relais
+  d'envoi des e-mails, l'annuaire et les serveurs de noms : `./deploy/regler-systeme.sh --filtrer-sorties` (pas avec
+  la connexion par le compte Microsoft ; mis à jour par `install.sh --messagerie` et `--annuaire`).
+- **nginx** : version cachée aussi sur le port 80 ; visites sans le nom du site (balayage des adresses IP) refusées
+  sans réponse ni certificat, à la place du site par défaut de Debian (sauf si un autre site du serveur, comme
+  Rendevo, joue déjà ce rôle) ; délais de réception de 15 s ; en-tête `X-Forwarded-Proto` plus envoyé en double ;
+  HSTS aussi sur les réponses que nginx sert seul (fichiers statiques, refus, page d'erreur), jamais en double. La
+  mise à jour ajoute ces réglages au site nginx en place (contrôle `nginx -t`, ancien site gardé).
+- **Mémoire** : nombre de processus et limites de mémoire expliqués (`docs/exploitation/configuration.md`) : 150 Mio de
+  plus par processus ou fil en plus, sans baisser le coût d'Argon2.
+- Procédure d'exploitation (Word) : adresse IP de l'annuaire remise à `10.1.10.154` (le changement de version l'abîmait depuis la 1.11.0 : `10.1.11.054`, puis `10.1.12.054`…) ; `scripts/changer-version-procedure-word.py` ne remplace plus que le numéro de version entier.
+- Procédures et procédure d'exploitation : version 1.13.1.
+
 ## [1.13.0] — 2026-12-21
 
 **Lien personnel des e-mails à durée limitée** (audit du 21 décembre 2026, constat PUB-02). Le lien d'annulation d'une

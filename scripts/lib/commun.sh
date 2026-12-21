@@ -312,7 +312,7 @@ FIN
 
 durcir_site_nginx() {
     # durcir_site_nginx : recopie le site nginx lu sur l'entrée, en y ajoutant ce qui lui manque des protections de la
-    # version 1.6.1 (chacune à part, sans rien changer d'autre) :
+    # version 1.13.1 (chacune à part, sans rien changer d'autre) :
     #   - délais courts pour recevoir la demande du visiteur (client_header_timeout, client_body_timeout : 15 s) ;
     #   - version de nginx cachée aussi sur le port 80 (« server_tokens off » du bloc qui renvoie vers HTTPS) ;
     #   - en-tête X-Forwarded-Proto plus envoyé en double (/etc/nginx/proxy_params l'envoie déjà) ;
