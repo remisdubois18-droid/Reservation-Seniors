@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.6.0] — 2026-12-21
+
+**Déclaration d'accessibilité, coordonnées du service, menu nommé sur tablette** (audit du 21 décembre 2026,
+constats ACC-01, ACC-02 et DES-02). **Une migration de la base** (`core 0032`, réglages ajoutés avec leur valeur en
+base) ; l'ancienne version fonctionne avec.
+
+- **Page publique « Accessibilité »** (`/accessibilite/`, sans compte), en lien en bas de toutes les pages, publiques
+  et agents : « Accessibilité : non conforme ». Déclaration selon le modèle du RGAA : état de conformité, résultats et
+  contenus non accessibles, date, technologies, schéma pluriannuel et plan d'action, contact, voies de recours vers
+  le Défenseur des droits. Tant qu'aucun audit n'est fait, l'état est « non conforme » ; l'administrateur le change
+  après l'audit dans **« Régler les paramètres » → Déclaration d'accessibilité**, avec la date, les résultats,
+  l'adresse du contact accessibilité et les adresses du schéma pluriannuel et du plan d'action. Un élément non
+  renseigné n'est pas affiché.
+- **Pour joindre le service** : téléphone, horaires et adresse postale, réglés dans « Régler les paramètres » → Le
+  service. Ils s'affichent en gros sur les pages publiques (lien personnel d'annulation, « Vos données
+  personnelles », « Accessibilité », lien de pointage), le téléphone en lien direct pour appeler, et en bas de tous
+  les e-mails aux participants. Nouveau repère `{telephone_service}` dans les textes des e-mails. Rien n'est affiché
+  tant que ce n'est pas renseigné.
+- **Menu sur tablette en hauteur ou avec un zoom fort** : les libellés du menu et de « Quitter » sont cachés à
+  l'écran mais restent lus par le lecteur d'écran ; chaque lien a aussi une infobulle. Le lien du compte s'appelle
+  « Mon compte (Prénom Nom) ». Contrôle de bout en bout avec axe à 800 px : `e2e/menu_tablette.js`.
+- Guide de l'administrateur : coordonnées du service et déclaration d'accessibilité. Procédures et procédure
+  d'exploitation : version 1.6.0.
+
 ## [1.5.2] — 2026-12-21
 
 **E-mails aux collègues par la file d'envoi, limites par adresse** (audit du 21 décembre 2026, constats SRV-01,

@@ -34,7 +34,8 @@ scripts/check_deploy.sh
 ```
 
 Test de bout en bout du mode hors connexion (Chromium et Playwright installés) : voir l'en-tête de
-`e2e/hors_connexion.js`.
+`e2e/hors_connexion.js`. Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
+`e2e/menu_tablette.js`.
 
 ## Conventions
 
