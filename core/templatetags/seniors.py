@@ -144,3 +144,26 @@ def droits_du_role(modele):
         else:
             peut.append(texte)
     return {"tout": not ne_peut_pas, "peut": peut, "ne_peut_pas": ne_peut_pas}
+
+
+@register.filter
+def erreurs_du_formulaire(form):
+    """Erreurs d'un formulaire, pour le résumé placé en haut (core/_erreurs_form.html) : liste de
+    {"cible": id du champ ou "", "libelle": nom du champ ou "", "message": texte}. Les erreurs générales viennent
+    d'abord ; pour un groupe de boutons, la cible est la première case du groupe."""
+    if not form or not getattr(form, "errors", None):
+        return []
+    lignes = [{"cible": "", "libelle": "", "message": e} for e in form.non_field_errors()]
+    for champ in form:
+        if not champ.errors:
+            continue
+        cible = ""
+        if not champ.is_hidden:
+            if champ.use_fieldset:
+                sous = champ.subwidgets
+                cible = sous[0].id_for_label if sous else ""
+            else:
+                cible = champ.id_for_label
+        for e in champ.errors:
+            lignes.append({"cible": cible, "libelle": "" if champ.is_hidden else champ.label, "message": e})
+    return lignes

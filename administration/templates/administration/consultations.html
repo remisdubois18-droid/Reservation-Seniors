@@ -7,6 +7,7 @@ fiche n'y est écrite ; le nom de la personne est affiché par la relation (reti
 <div class="page-head"><div><h1>Qui a consulté les fiches</h1><div class="sub">{{ page.paginator.count }} consultation(s){% if personne %} de la fiche de {{ personne.nom_affiche }}{% endif %}</div></div></div>
 <p class="muted mb16">Chaque ouverture d’une fiche, de la liste des participants, des personnes à contacter ou des écrans « Données personnelles » ajoute une ligne. Le journal ne contient aucune donnée de la fiche.{% if duree %} Il est gardé {{ duree }} mois.{% endif %}</p>
 <form method="get" class="card pad mb20">
+  {% include "core/_erreurs_form.html" %}
   {% if personne %}<input type="hidden" name="personne" value="{{ personne.uuid }}">{% endif %}
   <div class="row wrap">{% include "core/_champ.html" with champ=form.debut %}{% include "core/_champ.html" with champ=form.fin %}</div>
   {% include "core/_choix.html" with champ=form.agent %}

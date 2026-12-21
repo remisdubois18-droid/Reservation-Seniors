@@ -1,5 +1,5 @@
 {% extends "participants/annulation/_base.html" %}
-{% block titre %}{% if form.errors %}Erreur : {% endif %}Mes données personnelles{% endblock %}
+{% block titre %}Mes données personnelles{% endblock %}
 {% block contenu %}
 {% include "accounts/_marque.html" %}
 {% if participant.actif %}<a class="back" href="{% url 'annulation:page' %}">{% ic 'arrowL' %}Mes prochaines activités</a>{% endif %}

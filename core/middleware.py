@@ -70,6 +70,18 @@ def requete_automatique(request):
     return request.method == "HEAD" or bool(request.headers.get("X-Seniors-Automatique"))
 
 
+def secondes_restantes(request):
+    """Secondes avant la fermeture de la session d'un agent connecté : la plus proche de la fin après inactivité et
+    de la durée maximale (SESSION_COOKIE_AGE après la connexion). Ne change rien à la session : sert à prévenir
+    l'agent avant la fermeture (core/static/core/fin-de-session.js, ACC-08)."""
+    session = request.session
+    maintenant = int(timeutils.now().timestamp())
+    connexion = session.get(SESSION_CONNEXION_LE, maintenant)
+    derniere = session.get(SESSION_ACTIVITE, maintenant)
+    limite = Parametres.charger().inactivite_minutes * 60
+    return max(0, min(derniere + limite, connexion + settings.SESSION_COOKIE_AGE) - maintenant)
+
+
 class IdleTimeoutMiddleware:
     """Déconnexion après une période sans activité (paramètre, 60 minutes par défaut) et au plus tard
     SESSION_COOKIE_AGE après la connexion."""

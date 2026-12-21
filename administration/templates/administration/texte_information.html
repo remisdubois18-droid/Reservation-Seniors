@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% block titre %}{% if form.errors %}Erreur : {% endif %}Texte « Vos données personnelles »{% endblock %}
+{% block titre %}Texte « Vos données personnelles »{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>

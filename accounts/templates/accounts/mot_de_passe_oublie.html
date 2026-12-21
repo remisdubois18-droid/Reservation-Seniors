@@ -8,6 +8,7 @@
     <h1 class="mb8">Mot de passe oublié</h1>
     <p class="lead mb20">Tapez votre adresse e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
     <form method="post" novalidate>{% csrf_token %}
+      {% include "core/_erreurs_form.html" %}
       {% include "core/_champ.html" with champ=form.email %}
       <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'mail' %}Recevoir le lien</button>
     </form>

@@ -4,6 +4,7 @@
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
 <div class="page-head"><div><h1>{% if seulement_rgpd %}Journal des données personnelles{% else %}Qui a modifié quoi{% endif %}</h1><div class="sub">{{ page.paginator.count }} événement(s)</div></div></div>
 <form method="get" class="card pad mb20">
+  {% include "core/_erreurs_form.html" %}
   <div class="row wrap">{% include "core/_champ.html" with champ=form.debut %}{% include "core/_champ.html" with champ=form.fin %}</div>
   {% if not seulement_rgpd %}{% include "core/_choix.html" with champ=form.categorie %}{% endif %}
   {% include "core/_choix.html" with champ=form.agent %}

@@ -9,6 +9,7 @@
     {% if code_demande %}<div class="notice a mb20" role="status">{% ic 'shield' %}<div class="grow">Vos droits ont changé : reconnectez-vous. La double authentification vous sera demandée.</div></div>{% endif %}
     {% if erreur %}<div class="notice r mb20" role="alert">{% ic 'alert' %}<div class="grow">{{ erreur }}</div></div>{% endif %}
     <form method="post" action="{% url 'accounts:login' %}" novalidate>{% csrf_token %}
+      {% include "core/_erreurs_form.html" %}
       <input type="hidden" name="suite" value="{{ suite }}">
       {% include "core/_champ.html" with champ=form.email %}
       {% include "core/_champ.html" with champ=form.mot_de_passe %}

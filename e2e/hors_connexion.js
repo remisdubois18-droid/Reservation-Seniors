@@ -15,7 +15,8 @@
       /accueil/hors-connexion/) : la page hors connexion est remise en cache pour l'agent connecté.
    3. Réseau coupé, application rouverte : la page hors connexion s'affiche avec les séances du jour ; un pointage
       est validé avec l'ordre et l'affichage des noms mémorisés (bandeau « Hors connexion — 1 pointage en attente
-      d'envoi ») ; le réseau revient et l'envoi part tout seul. */
+      d'envoi ») ; le réseau revient et l'envoi part tout seul. Accessibilité (ACC-06) : focus sur le titre après
+      chaque nouveau rendu, boutons Présent/Absent groupés et nommés par la personne. */
 'use strict';
 
 const { chromium } = require('playwright');
@@ -139,6 +140,19 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     verifier(titre === 'Pointage hors connexion', 'page hors connexion attendue, reçu : ' + titre);
     await page.locator('#hors-connexion button', { hasText: 'Faire le pointage' }).first().click();
     await page.waitForSelector('#hors-connexion .pt-row');
+    // Accessibilité (ACC-06) : focus sur le titre après le nouveau rendu ; boutons Présent/Absent groupés et
+    // nommés par la personne, comme sur l'écran en ligne ; pictogrammes cachés aux lecteurs d'écran.
+    verifier(await page.evaluate(() => document.activeElement && document.activeElement.matches('#hors-connexion h1')),
+      'focus perdu à l’ouverture du pointage hors connexion');
+    const premier = (await page.locator('#hors-connexion .pt-name').first().textContent()).trim();
+    verifier(await page.getByRole('radiogroup', { name: premier, exact: true }).count() === 1,
+      'boutons Présent/Absent sans le nom de la personne');
+    verifier(await page.getByRole('radiogroup', { name: premier, exact: true })
+      .getByRole('radio', { name: 'Absent', exact: true }).count() === 1, 'bouton « Absent » mal nommé');
+    verifier(await page.locator('#hors-connexion .pt-btn svg:not([aria-hidden="true"])').count() === 0,
+      'pictogramme lu par le lecteur d’écran');
+    verifier(!(await page.locator('#hors-connexion .pt-btns').first().textContent()).match(/[✓✕]/),
+      'caractères ✓ ✕ encore présents');
     const noms = await page.locator('#hors-connexion .pt-name').allTextContents();
     const attendus = await page.evaluate(() => {
       const uuid = document.getElementById('hors-connexion').dataset.ouverte;
@@ -151,6 +165,8 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     await page.locator('#hors-connexion button', { hasText: 'Valider le pointage' }).click();
     await page.locator('#confirmation-oui').click();
     await page.waitForTimeout(500);
+    verifier(await page.evaluate(() => document.activeElement && document.activeElement.matches('#hors-connexion h1')),
+      'focus perdu après la validation hors connexion');
     const bandeau = await page.locator('#bandeau-hors-connexion-texte').textContent();
     verifier(bandeau.startsWith('Hors connexion — 1 pointage'), 'bandeau inattendu : ' + bandeau);
     await page.screenshot({ path: SORTIE + '/hors-connexion-attente.png' });

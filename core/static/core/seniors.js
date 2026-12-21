@@ -11,12 +11,68 @@
     catch (e) { /* rien */ }
   }
 
-  // Messages : disparaissent seuls, après 4,5 secondes pour un message court, le temps de le lire pour un long.
-  function fondreMessages() {
-    document.querySelectorAll('#toasts .toast').forEach(function (t) {
-      var duree = Math.max(4500, t.textContent.trim().length * 60);
-      setTimeout(function () { t.classList.add('fin'); setTimeout(function () { t.remove(); }, 450); }, duree);
-    });
+  // Messages (« Fiche enregistrée. », erreurs…) : la zone est vidée au chargement puis les messages y sont remis
+  // après un court délai, pour que les lecteurs d'écran les annoncent (une zone déjà remplie au chargement n'est pas
+  // lue). Les erreurs et les avertissements restent jusqu'à ce qu'on les ferme ; les autres disparaissent après le
+  // temps de les lire, sauf tant que le pointeur ou le focus est dessus. Chacun a un bouton « Fermer ».
+  // Sans JavaScript, les messages restent affichés tels que le serveur les a écrits.
+  // Script commun : window.SeniorsMessage(texte, genre) (genre : success, info, warning ou error).
+  var GENRES = ['error', 'warning', 'success', 'info'];
+  var DELAI_ANNONCE = 400;
+  var chargee = null;
+  function fermerMessage(t) {
+    if (t.classList.contains('fin')) return;
+    t.classList.add('fin');
+    setTimeout(function () { t.remove(); }, 450);
+  }
+  function placerMessage(t, genre) {
+    var zone = document.getElementById('toasts');
+    if (!zone) return;
+    var persistant = genre === 'error' || genre === 'warning';
+    // Erreur : annoncée tout de suite ; autre message : lu à la suite de ce que dit le lecteur d'écran.
+    if (persistant) t.setAttribute('role', 'alert'); else t.removeAttribute('role');
+    var fermer = document.createElement('button');
+    fermer.type = 'button';
+    fermer.className = 'toast-fermer';
+    fermer.textContent = 'Fermer';
+    fermer.addEventListener('click', function () { fermerMessage(t); });
+    t.appendChild(fermer);
+    zone.appendChild(t);
+    if (persistant) return;
+    var duree = Math.max(8000, t.textContent.trim().length * 80);
+    var survol = false;
+    t.addEventListener('pointerenter', function () { survol = true; });
+    t.addEventListener('pointerleave', function () { survol = false; });
+    (function attendre(ms) {
+      setTimeout(function () {
+        if (survol || t.contains(document.activeElement)) { attendre(1000); return; }
+        fermerMessage(t);
+      }, ms);
+    })(duree);
+  }
+  function SeniorsMessage(texte, genre) {
+    var t = document.createElement('div');
+    t.className = 'toast ' + (GENRES.indexOf(genre) >= 0 ? genre : 'success');
+    var span = document.createElement('span');
+    span.textContent = texte;
+    t.appendChild(span);
+    // Juste après le chargement, un message est remis un peu plus tard, pour être annoncé.
+    var attente = chargee === null ? DELAI_ANNONCE : Math.max(0, chargee + DELAI_ANNONCE - Date.now());
+    setTimeout(function () { placerMessage(t, GENRES.indexOf(genre) >= 0 ? genre : 'success'); }, attente);
+  }
+  window.SeniorsMessage = SeniorsMessage;
+  function messagesDuServeur() {
+    var zone = document.getElementById('toasts');
+    if (!zone) return;
+    var recus = Array.prototype.slice.call(zone.querySelectorAll('.toast'));
+    recus.forEach(function (t) { t.remove(); });
+    if (!recus.length) return;
+    setTimeout(function () {
+      recus.forEach(function (t) {
+        var genre = GENRES.filter(function (g) { return t.classList.contains(g); })[0] || 'info';
+        placerMessage(t, genre);
+      });
+    }, DELAI_ANNONCE);
   }
 
   // Fenêtre de confirmation commune : window.SeniorsConfirmer(titre, texte, bouton, classe, siOui).
@@ -136,6 +192,23 @@
     });
   }
 
+  // Résumé des erreurs d'un formulaire (core/_erreurs_form.html) : il reçoit le focus au chargement, pour être lu
+  // en premier ; chacun de ses liens met le focus sur le champ concerné.
+  function resumeErreurs() {
+    var resume = document.querySelector('.resume-erreurs');
+    if (!resume) return;
+    resume.setAttribute('tabindex', '-1');
+    try { resume.focus(); } catch (e) { /* rien */ }
+    resume.querySelectorAll('a[href^="#"]').forEach(function (lien) {
+      lien.addEventListener('click', function (e) {
+        var champ = document.getElementById(lien.getAttribute('href').slice(1));
+        if (!champ) return;
+        e.preventDefault();
+        champ.focus();
+      });
+    });
+  }
+
   // Boutons « Imprimer »
   function impressions() {
     document.querySelectorAll('[data-imprimer]').forEach(function (b) {
@@ -144,11 +217,13 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    fondreMessages();
+    chargee = Date.now();
+    messagesDuServeur();
     confirmations();
     filtres();
     blocsConditionnels();
     lieuxDuSite();
     impressions();
+    resumeErreurs();
   });
 })();

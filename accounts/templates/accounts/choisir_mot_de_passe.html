@@ -7,6 +7,7 @@
     <h1 class="mb8">Choisir votre mot de passe</h1>
     <p class="lead mb20">{{ agent.nom_complet }}</p>
     <form method="post" novalidate>{% csrf_token %}
+      {% include "core/_erreurs_form.html" %}
       {% include "core/_champ.html" with champ=form.mot_de_passe %}
       {% include "core/_champ.html" with champ=form.confirmation %}
       <button class="btn btn-primary btn-lg btn-block" type="submit">{% ic 'check' %}Enregistrer</button>

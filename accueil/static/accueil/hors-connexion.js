@@ -97,6 +97,9 @@
     return id;
   }
   function message(texte, genre) {
+    // Message commun (core/static/core/seniors.js) : annoncé aux lecteurs d'écran, bouton « Fermer », erreurs
+    // gardées jusqu'à leur fermeture.
+    if (typeof window.SeniorsMessage === 'function') { window.SeniorsMessage(texte, genre); return; }
     var zone = document.getElementById('toasts');
     if (!zone) return;
     var t = document.createElement('div');
@@ -426,9 +429,32 @@
     var uuid = racine.dataset.ouverte || seanceDemandee();
     var donnees = donneesDuJour();
     var seance = donnees && uuid ? donnees.seances.filter(function (s) { return s.uuid === uuid; })[0] : null;
+    // Le focus était dans la partie redessinée (ou l'agent vient d'agir) : il est remis sur le titre de la page,
+    // pour ne pas être perdu (lecteur d'écran, clavier).
+    var focusDedans = racine.contains(document.activeElement);
     racine.textContent = '';
     racine.dataset.avecNoms = donnees ? '1' : '';
     if (seance && !racine.dataset.fermee) { rendrePointage(racine, seance); } else { rendreListe(racine, donnees); }
+    var titre = racine.querySelector('h1');
+    if (titre) {
+      titre.setAttribute('tabindex', '-1');
+      if (force || focusDedans) { try { titre.focus(); } catch (e) { /* rien */ } }
+    }
+  }
+
+  // Pictogramme décoratif (mêmes tracés que core/charte.py), caché aux lecteurs d'écran.
+  var TRACES = { check: 'm5 12.5 4.5 4.5L19 7.5', x: 'M6.5 6.5l11 11M17.5 6.5l-11 11' };
+  function icone(nom) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'ic');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var trace = document.createElementNS(ns, 'path');
+    trace.setAttribute('d', TRACES[nom]);
+    svg.appendChild(trace);
+    return svg;
   }
 
   // Date limite passée (ou « Quitter » en attente) pendant que la page montre des noms : ils disparaissent, même
@@ -514,7 +540,7 @@
         var bouton = el('button', 'btn btn-primary btn-block', 'Faire le pointage');
         bouton.type = 'button';
         bouton.addEventListener('click', function () {
-          racine.dataset.ouverte = s.uuid; racine.dataset.fermee = ''; rendrePage(true); window.scrollTo(0, 0);
+          window.scrollTo(0, 0); racine.dataset.ouverte = s.uuid; racine.dataset.fermee = ''; rendrePage(true);
         });
         action.appendChild(bouton);
       }
@@ -555,13 +581,17 @@
     inscrits.forEach(function (p) {
       var ligne = el('div', 'pt-row');
       ligne.appendChild(el('div', 'pt-name', nomAffiche(p)));
+      // Même balisage que l'écran de pointage en ligne : groupe nommé par la personne.
       var boutons = el('div', 'pt-btns');
+      boutons.setAttribute('role', 'radiogroup');
+      boutons.setAttribute('aria-label', nomAffiche(p));
       [['present', 'Présent', 'p'], ['absent', 'Absent', 'a']].forEach(function (b) {
         var label = el('label', 'pt-btn ' + b[2]);
         var input = el('input');
         input.type = 'radio'; input.name = 'etat-' + p.uuid; input.value = b[0]; input.checked = b[0] === 'present';
         label.appendChild(input);
-        label.appendChild(document.createTextNode((b[0] === 'present' ? '✓ ' : '✕ ') + b[1]));
+        label.appendChild(icone(b[0] === 'present' ? 'check' : 'x'));
+        label.appendChild(document.createTextNode(b[1]));
         boutons.appendChild(label);
       });
       ligne.appendChild(boutons);
@@ -572,6 +602,7 @@
     var barre = el('div', 'pt-bar');
     var interieur = el('div', 'pt-bar-in');
     var resume = el('div', 'pt-sum');
+    resume.setAttribute('aria-live', 'polite');
     interieur.appendChild(resume);
     var valider = el('button', 'btn btn-green btn-lg', 'Valider le pointage');
     valider.type = 'button';
