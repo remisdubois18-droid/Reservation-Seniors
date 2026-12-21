@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from core import timeutils
+from core import saisie, timeutils
 from core.feries import ferie
 from core.models import (
     AContacter,
@@ -35,10 +35,7 @@ Statut = Inscription.Statut
 
 
 def _jour(request):
-    try:
-        return dt.date.fromisoformat(request.GET.get("jour", ""))
-    except ValueError:
-        return timeutils.today()
+    return saisie.date(request.GET.get("jour")) or timeutils.today()
 
 
 def etat(seance, maintenant):
@@ -248,7 +245,8 @@ def ajouter(request, uuid):
                     formule = seance.activite.formules.filter(pk=choix).first() if choix.isdigit() else None
                     participant = services.creer_fiche_rapide(request.user, nom, prenom, seance, formule)
                 else:
-                    participant = get_object_or_404(Participant, uuid=request.POST.get("participant"))
+                    choisi = saisie.identifiant(request.POST.get("participant"))
+                    participant = get_object_or_404(Participant, uuid=choisi)
                 services.ajouter_sur_place(request.user, seance, participant,
                                            depasser=request.POST.get("depasser") == "1")
         except services.ErreurPointage as erreur:

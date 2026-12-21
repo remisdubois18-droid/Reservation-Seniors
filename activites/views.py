@@ -13,6 +13,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
+from accounts.services import suite_sure
 from activites.forms import (
     AnnulerSeanceForm,
     InscriptionForm,
@@ -21,7 +22,7 @@ from activites.forms import (
     SeanceForm,
     SeancesRepeteesForm,
 )
-from core import timeutils
+from core import saisie, timeutils
 from core.decorators import exige
 from core.feries import ferie
 from core.models import Activite, Adhesion, Inscription, Parametres, Participant, Seance
@@ -51,11 +52,7 @@ def _seance_geree(request, uuid):
 
 
 def _lundi(request):
-    try:
-        jour = dt.date.fromisoformat(request.GET.get("semaine", ""))
-    except ValueError:
-        jour = timeutils.today()
-    return timeutils.lundi_de(jour)
+    return timeutils.lundi_de(saisie.date(request.GET.get("semaine")) or timeutils.today())
 
 
 def _avec_comptes(queryset):
@@ -508,9 +505,8 @@ def justification(request, uuid):
     inscription = _inscription_geree(request, uuid)
     if not inscription.retrait_tardif:
         raise PermissionDenied
-    retour = request.POST.get("retour") or reverse("participants:fiche", args=[inscription.participant.uuid])
-    if not retour.startswith("/"):
-        retour = "/"
+    retour = suite_sure(request, request.POST.get("retour")) or reverse(
+        "participants:fiche", args=[inscription.participant.uuid])
     if request.method == "POST":
         nouveau = request.POST.get("justifie") == "oui"
         regles.modifier_justification(request.user, inscription, nouveau)
@@ -522,9 +518,8 @@ def justification(request, uuid):
 def confirmer(request, uuid):
     """RG-22 : confirmer une inscription « à confirmer » (ou la refuser)."""
     inscription = _inscription_geree(request, uuid)
-    retour = request.POST.get("retour") or reverse("activites:seance", args=[inscription.seance.uuid])
-    if not retour.startswith("/"):
-        retour = "/"
+    retour = suite_sure(request, request.POST.get("retour")) or reverse(
+        "activites:seance", args=[inscription.seance.uuid])
     if request.method == "POST":
         try:
             if inscription.statut != Statut.A_CONFIRMER:
