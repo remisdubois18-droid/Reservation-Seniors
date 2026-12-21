@@ -36,6 +36,18 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 **Double authentification** : `accounts/totp.py` est identique dans les deux solutions ; rien à reprendre.
 
+**Copie hors du serveur** (`scripts/copie-hors-serveur.sh`, commande `seniors-copie-hors-serveur`, tests
+`core/tests/test_copie_hors_serveur.py`), reprise de `copie_hors_serveur.sh` de Rendevo :
+
+- Copie chiffrée (AES-256, clé dérivée par PBKDF2 d'une phrase de passe tapée à l'écran, jamais écrite sur le
+  serveur), clés de `/etc/seniors` et données dans deux fichiers séparés.
+- La sauvegarde copiée est faite à l'instant pour cette copie, sans la table des sessions
+  (`--exclude-table-data=django_session`) ; elle n'est jamais laissée en clair sur le disque.
+- Empreintes SHA-256 des deux fichiers chiffrés, déposées avec eux et vérifiées avant l'ouverture ; empreinte de la
+  sauvegarde dans le fichier chiffré, vérifiée à l'ouverture.
+- Dépôt dans le dossier personnel du compte choisi, sans qu'un lien symbolique posé par ce compte puisse détourner
+  une écriture de root ; date de la dernière copie notée, alerte au-delà de 8 jours.
+
 ## Reste à reprendre
 
 ### Avec le chantier 2 (double authentification locale, mots de passe, essais en série)
@@ -55,11 +67,10 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 | Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
 | --- | --- |
-| Table des sessions jamais copiée dans la sauvegarde | Une copie de sauvegarde volée permet de reprendre des sessions déjà passées par la double authentification (valables jusqu'à 10 h), et une restauration les fait revivre. |
+| Table des sessions jamais copiée dans la sauvegarde de chaque nuit (`backup.sh` ; la copie hors du serveur l'exclut déjà) | Une copie de sauvegarde volée permet de reprendre des sessions déjà passées par la double authentification (valables jusqu'à 10 h), et une restauration les fait revivre. |
 | Restauration avec le rôle de l'application, en une seule transaction, arrêt à la première erreur | Une copie fabriquée pourrait exécuter des commandes avec le rôle « postgres ». |
-| Empreinte SHA-256 écrite avec chaque copie et vérifiée à la restauration | Copie abîmée détectée avant la restauration. |
+| Empreinte SHA-256 écrite avec chaque sauvegarde de la nuit et vérifiée à la restauration (la copie hors du serveur a déjà les siennes) | Copie abîmée détectée avant la restauration. |
 | Vérification, après une restauration, que la clé du serveur lit encore les secrets restaurés | Agents qui ne peuvent plus se connecter sans que personne le sache. |
-| Copie hors du serveur chiffrée, clés et données dans des fichiers séparés | Confidentialité des copies conservées ailleurs. |
 | Connexion à la base fermée aux autres rôles (`REVOKE CONNECT … FROM PUBLIC`) ; valeurs des scripts vérifiées (version, dossier de retour arrière, durées) ; `umask 077` | Précautions supplémentaires. |
 
 ### Dans le socle commun (voir plus bas)
