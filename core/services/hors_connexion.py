@@ -15,7 +15,7 @@ import uuid
 
 from django.db import IntegrityError, transaction
 
-from core import journal, timeutils
+from core import journal, saisie, timeutils
 from core.journal import C, libelle_seance
 from core.models import EnvoiHorsConnexion, FeuillePointage, Participant, Seance
 from core.services import pointage
@@ -65,6 +65,8 @@ def _lire(corps):
     except (KeyError, TypeError, ValueError) as erreur:
         raise EnvoiInvalide("format") from erreur
     if not _IDENTIFIANT.fullmatch(identifiant) or len(presences) > 1000:
+        raise EnvoiInvalide("format")
+    if _uuid(seance_uuid) is None or not saisie.date_heure_valable(valide_le):
         raise EnvoiInvalide("format")
     if valide_le.tzinfo is None:
         valide_le = timeutils.aware(valide_le)

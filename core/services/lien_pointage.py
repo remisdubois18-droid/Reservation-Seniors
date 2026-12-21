@@ -19,7 +19,7 @@ from django.urls import reverse
 from core import journal, timeutils
 from core.journal import C
 from core.models import EmailEnFile, FeuillePointage, Intervenant, Parametres, Seance
-from core.services import pointage
+from core.services import emails, pointage
 
 FORMAT_JETON = re.compile(r"[A-Za-z0-9_-]{40,64}")
 
@@ -84,7 +84,7 @@ def envoyer(par, intervenant):
     EmailEnFile.objects.create(
         code="lien_pointage",
         destinataire=intervenant.email,
-        sujet=f"Votre lien pour faire le pointage — {service}"[:250],
+        sujet=emails.objet("Votre lien pour faire le pointage — {service}", {"service": service}),
         corps=(
             f"Bonjour {intervenant.nom},\n\n"
             f"Voici votre lien personnel pour faire le pointage de vos séances ({noms}) :\n{adresse(intervenant)}\n\n"

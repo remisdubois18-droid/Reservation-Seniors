@@ -1,13 +1,12 @@
 """Statistiques (7.6) : période libre (raccourcis : ce mois, mois dernier, cette année), filtre par site,
 chiffres présentés comme des réponses à des questions, une carte par activité, export pour Excel."""
 
-import datetime as dt
 import uuid
 
 from django.http import HttpResponse
 from django.shortcuts import render
 
-from core import journal
+from core import journal, saisie
 from core.decorators import exige
 from core.journal import C
 from core.models import Ensemble, Parametres
@@ -18,15 +17,14 @@ from statistiques.xlsx import DATE, GRAS, POURCENT, TITRE, Cellule
 def _parametres(request):
     raccourci = request.GET.get("periode", "")
     debut, fin = calculs.periode_prereglee(raccourci or "mois")
-    try:
-        if request.GET.get("debut"):
-            debut = dt.date.fromisoformat(request.GET["debut"])
+    if request.GET.get("debut") or request.GET.get("fin"):
+        lus = (saisie.date(request.GET["debut"]) if request.GET.get("debut") else debut,
+               saisie.date(request.GET["fin"]) if request.GET.get("fin") else fin)
+        if None in lus:  # date mal formée ou hors de la plage utile : la période par défaut
+            debut, fin = calculs.periode_prereglee("mois")
+        else:
+            debut, fin = lus
             raccourci = ""
-        if request.GET.get("fin"):
-            fin = dt.date.fromisoformat(request.GET["fin"])
-            raccourci = ""
-    except ValueError:
-        debut, fin = calculs.periode_prereglee("mois")
     if fin < debut:
         debut, fin = fin, debut
     valeur = request.GET.get("site")
