@@ -1,5 +1,6 @@
 """Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
 
+import re
 import uuid
 
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -43,6 +44,11 @@ class Parametres(models.Model):
         JUSTIFIEE = "justifiee", "Justifiée d’office"
         NON_JUSTIFIEE = "non_justifiee", "Non justifiée d’office (compte comme une absence)"
 
+    class EtatAccessibilite(models.TextChoices):
+        NON = "non", "non conforme"
+        PARTIEL = "partiel", "partiellement conforme"
+        TOTAL = "total", "totalement conforme"
+
     class DestinatairesRappel(models.TextChoices):
         COMPTES = "comptes", "Les collègues qui peuvent préparer le renouvellement"
         SERVICE = "service", "L’adresse générique du service"
@@ -60,6 +66,29 @@ class Parametres(models.Model):
         "période de calcul des absences", max_length=12, choices=Periode.choices, default=Periode.ANNEE_CIVILE
     )
     adresse_service = models.EmailField("adresse générique du service (copie des e-mails)", blank=True)
+    # Coordonnées données aux participants (pages publiques, e-mails) : un élément vide n'est pas affiché.
+    telephone_service = models.CharField("téléphone du service", max_length=30, blank=True, db_default="")
+    horaires_service = models.CharField("horaires d'ouverture du service", max_length=200, blank=True, db_default="")
+    adresse_postale_service = models.TextField(
+        "adresse postale du service", max_length=300, blank=True, db_default=""
+    )
+    # Déclaration d'accessibilité (page publique « Accessibilité » et pied de chaque page). Sans audit, l'état est
+    # « non conforme » : l'administrateur le change après un audit, avec sa date et ses résultats.
+    accessibilite_etat = models.CharField(
+        "état de conformité au référentiel d'accessibilité (RGAA)", max_length=8,
+        choices=EtatAccessibilite.choices, default=EtatAccessibilite.NON, db_default=EtatAccessibilite.NON,
+    )
+    accessibilite_date = models.DateField("date de la déclaration d'accessibilité", null=True, blank=True)
+    accessibilite_resultats = models.TextField(
+        "résultats de l'audit et contenus non accessibles", max_length=20000, blank=True, db_default=""
+    )
+    accessibilite_contact = models.EmailField("adresse e-mail du contact accessibilité", blank=True, db_default="")
+    accessibilite_schema_url = models.URLField(
+        "adresse du schéma pluriannuel de mise en accessibilité", max_length=500, blank=True, db_default=""
+    )
+    accessibilite_plan_url = models.URLField(
+        "adresse du plan d'action de l'année", max_length=500, blank=True, db_default=""
+    )
     creation_rapide_pointage = models.BooleanField(
         "création rapide d'une fiche depuis le pointage", default=False
     )
@@ -133,6 +162,16 @@ class Parametres(models.Model):
     def charger(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @property
+    def telephone_lien(self):
+        """Numéro pour un lien « tel: » : chiffres seulement, avec le « + » international s'il y en a un."""
+        numero = re.sub(r"[^\d+]", "", self.telephone_service)
+        return numero[:1] + numero[1:].replace("+", "")
+
+    @property
+    def a_des_coordonnees(self):
+        return bool(self.telephone_service or self.horaires_service or self.adresse_postale_service)
 
 
 class ModeleEmail(models.Model):

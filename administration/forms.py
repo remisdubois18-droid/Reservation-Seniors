@@ -198,16 +198,47 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "delai_retrait_heures", "seuil_absences", "periode_absences",
+            "nom_service", "adresse_service", "telephone_service", "horaires_service", "adresse_postale_service",
+            "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
+            "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
+            "periode_absences",
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
             "conservation_participants_mois", "conservation_journal_mois",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect}
+        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
+                   "telephone_service": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off"}),
+                   "adresse_postale_service": forms.Textarea(attrs={"rows": 3}),
+                   "accessibilite_etat": forms.RadioSelect,
+                   "accessibilite_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "accessibilite_resultats": forms.Textarea(attrs={"rows": 6})}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
+            "telephone_service": (
+                "Affiché en gros sur les pages ouvertes aux participants et en bas de leurs e-mails (repère "
+                "{telephone_service}). Vide : rien n’est affiché."
+            ),
+            "horaires_service": "Par exemple : du lundi au vendredi, de 9 h à 12 h et de 14 h à 17 h.",
+            "adresse_postale_service": "Adresse où recevoir les personnes. Vide : rien n’est affiché.",
+            "accessibilite_etat": (
+                "Tant qu’aucun audit d’accessibilité n’a été fait, l’état est « non conforme ». Changez-le après "
+                "l’audit, avec sa date et ses résultats."
+            ),
+            "accessibilite_date": "Date de la déclaration (en général, celle de l’audit). Vide : non affichée.",
+            "accessibilite_resultats": (
+                "Après un audit : taux de conformité, contenus non accessibles et dérogations. Vide : la page dit "
+                "que les résultats seront publiés après l’audit."
+            ),
+            "accessibilite_contact": (
+                "Adresse à laquelle une personne signale un défaut d’accessibilité. Vide : la page renvoie au "
+                "téléphone du service."
+            ),
+            "accessibilite_schema_url": (
+                "Page du site de la collectivité où est publié son schéma pluriannuel de mise en accessibilité."
+            ),
+            "accessibilite_plan_url": "Page du plan d’action de l’année, s’il est publié à part.",
             "delai_retrait_heures": (
                 "Un retrait fait au moins ce nombre d’heures avant la séance est justifié d’office."
             ),
@@ -241,6 +272,14 @@ class ParametresForm(forms.ModelForm):
             "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
             "créer une nouvelle fiche).",
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Sans choix envoyé, l'état reste celui sans audit : « non conforme ».
+        self.fields["accessibilite_etat"].required = False
+
+    def clean_accessibilite_etat(self):
+        return self.cleaned_data.get("accessibilite_etat") or Parametres.EtatAccessibilite.NON
 
     def clean(self):
         donnees = super().clean()

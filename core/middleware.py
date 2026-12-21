@@ -21,6 +21,7 @@ PREFIXES_PUBLICS = (
     "/annuler/",
     "/pointage/",
     "/vos-donnees/",
+    "/accessibilite/",
     "/static/",
     "/sante",
     "/manifest.webmanifest",

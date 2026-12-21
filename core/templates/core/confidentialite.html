@@ -12,4 +12,4 @@
   <div class="btns no-print mt20"><button class="btn btn-secondary btn-lg" type="button" data-imprimer>{% ic 'note' %}Imprimer</button></div>
 </div>
 {% endblock %}
-{% block pied %}<footer class="pied">{{ service }} · Activités Seniors</footer>{% endblock %}
+{% block pied %}{% include "core/_pied_public.html" %}{% endblock %}

@@ -34,8 +34,8 @@ logger = logging.getLogger("seniors.emails")
 Code = ModeleEmail.Code
 
 REPERES = (
-    "prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "changements", "motif", "seances",
-    "annulation",
+    "prenom", "nom", "activite", "date", "heure", "heure_fin", "lieu", "service", "telephone_service", "changements",
+    "motif", "seances", "annulation",
 )
 AIDE_REPERES = {
     "prenom": "prénom de la personne",
@@ -46,6 +46,7 @@ AIDE_REPERES = {
     "heure_fin": "heure de fin",
     "lieu": "lieu de la séance, avec son site et l’adresse du site",
     "service": "nom du service",
+    "telephone_service": "téléphone du service (Régler les paramètres ; vide s’il n’est pas renseigné)",
     "changements": "ce qui a changé (modification de séance)",
     "motif": "motif de l’annulation",
     "seances": "liste des séances de l’inscription (une ligne par séance)",
@@ -126,9 +127,26 @@ def phrase_annulation(participant, parametres):
     return f"Vous ne pourrez pas venir ? Merci de prévenir le {parametres.nom_service} au plus vite."
 
 
+def coordonnees_service(parametres):
+    """Lignes « pour nous joindre » des e-mails : seulement ce qui est renseigné dans les paramètres."""
+    lignes = []
+    if parametres.telephone_service:
+        lignes.append(f"Téléphone : {parametres.telephone_service}")
+    if parametres.horaires_service:
+        lignes.append(f"Horaires : {parametres.horaires_service}")
+    if parametres.adresse_postale_service:
+        lignes.append("Adresse : " + ", ".join(
+            ligne.strip() for ligne in parametres.adresse_postale_service.splitlines() if ligne.strip()
+        ))
+    return f"Pour joindre le {parametres.nom_service} :\n" + "\n".join(lignes) if lignes else ""
+
+
 def pied_donnees():
-    """Fin de chaque e-mail aux participants : lien vers la mention d'information (RGPD), page sans compte."""
-    return f"\n\n—\nVos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}"
+    """Fin de chaque e-mail aux participants : coordonnées du service (si elles sont renseignées) et lien vers la
+    mention d'information (RGPD), page sans compte."""
+    contact = coordonnees_service(Parametres.charger())
+    return (f"\n\n—\n{contact + chr(10) if contact else ''}"
+            f"Vos données personnelles : {settings.SENIORS_SITE_URL}{reverse('confidentialite')}")
 
 
 # La copie au service ne reproduit pas le lien personnel : quiconque lit la boîte du service pourrait sinon annuler
@@ -160,6 +178,7 @@ def valeurs(participant, seance, modele=None, **extra):
         "heure_fin": timeutils.heure_courte(seance.heure_fin),
         "lieu": seance.lieu_complet,
         "service": parametres.nom_service,
+        "telephone_service": parametres.telephone_service,
         "changements": "",
         "motif": "",
         "seances": ligne_seance(seance),
