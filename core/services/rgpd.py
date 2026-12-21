@@ -103,6 +103,19 @@ def exporter_json(participant):
 
 
 @transaction.atomic
+def renouveler_lien(par, participant):
+    """Lien personnel d'annulation transféré ou perdu : l'ancien ne fonctionne plus ; un nouveau part avec le prochain
+    e-mail (et dans les e-mails encore en file, mis à jour). Noté au journal dans la même transaction. Renvoie False
+    si la personne n'a pas de lien (fiche anonymisée ou jamais d'e-mail)."""
+    if not participant.jeton_annulation:
+        return False
+    lien_personnel.rendre_inutilisable(participant)
+    journal.noter(par, C.RGPD, "lien_annulation_renouvele", "Lien personnel d’annulation rendu inutilisable",
+                  participant=participant)
+    return True
+
+
+@transaction.atomic
 def anonymiser(agent, participant, motif="Demande de la personne"):
     """Efface l'identité de la personne. Irréversible."""
     reference = f"#{participant.pk}"

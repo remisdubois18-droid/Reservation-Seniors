@@ -24,7 +24,7 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
-from core import journal, timeutils
+from core import journal
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
 from core.jetons import jeton_valable
 from core.journal import C
@@ -39,6 +39,7 @@ from core.security import (
     noter_echec_ip,
     reseau_de,
 )
+from core.services import comptes as services_comptes
 from core.services import sessions
 from core.services.emails_agents import avertir_compte, enregistrer_demande
 
@@ -275,14 +276,8 @@ def choisir_mot_de_passe(request, uid, jeton):
         return render(request, "accounts/lien_invalide.html", status=400)
     form = NouveauMotDePasseForm(request.POST or None, agent=agent)
     if request.method == "POST" and form.is_valid():
-        agent.set_password(form.cleaned_data["mot_de_passe"])
-        agent.mot_de_passe_change_le = timeutils.now()
-        agent.echecs_connexion = 0
-        agent.verrouille_jusqua = None
-        agent.save()
-        journal.noter(None, C.COMPTE, "mot_de_passe_choisi", "Mot de passe choisi par lien", cible_agent=agent)
-        # Nouveau mot de passe : les sessions ouvertes avec l'ancien sont fermées partout (DRO-04).
-        sessions.fermer_toutes_les_sessions(agent, None, "mot de passe choisi par lien")
+        # Mot de passe, déblocage, journal et fermeture de toutes les sessions, en une transaction.
+        services_comptes.changer_mot_de_passe(agent, form.cleaned_data["mot_de_passe"])
         # Le lien reçu par e-mail prouve l'accès à la boîte : la double authentification pourra être activée dans ce
         # navigateur, si l'activation est ouverte (accounts/activation.py).
         request.session.cycle_key()
@@ -359,16 +354,12 @@ def changer_mot_de_passe(request):
     if request.method == "POST" and not form.is_valid() and "actuel" in form.errors:
         services.noter_echec(agent, request, "mot_de_passe")
     if request.method == "POST" and form.is_valid():
-        agent.set_password(form.cleaned_data["mot_de_passe"])
-        agent.mot_de_passe_change_le = timeutils.now()
-        agent.save()
+        # Mot de passe, journal et fermeture des autres sessions, en une transaction ; celle-ci reste ouverte.
+        services_comptes.changer_mot_de_passe(agent, form.cleaned_data["mot_de_passe"], par=request, garder=request)
         update_session_auth_hash(request, agent)
-        # Les autres sessions du compte sont fermées ; celle-ci reste ouverte.
-        sessions.fermer_toutes_les_sessions(agent, request, "mot de passe changé", garder=request)
         if not request.session.get(SESSION_SANS_CODE):
             # Seulement après une connexion complète (avec le code) : jamais depuis une session sans code.
             appareils.reconnaitre(request, agent)
-        journal.noter(request, C.COMPTE, "mot_de_passe_change", "Mot de passe changé", cible_agent=agent)
         messages.success(request, "Mot de passe changé.")
         return redirect("accounts:mon_compte")
     return render(request, "accounts/changer_mot_de_passe.html", {"form": form})

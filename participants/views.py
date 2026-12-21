@@ -10,9 +10,8 @@ from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from core import journal, timeutils
+from core import timeutils
 from core.decorators import exige
-from core.journal import C
 from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant, Seance
 from core.services import absences
 from core.services import participants as services
@@ -371,12 +370,8 @@ def marquer_prevenu(request, uuid):
     if request.method != "POST":
         return redirect("participants:a_contacter")
     ligne = get_object_or_404(AContacter, uuid=uuid, prevenu_le__isnull=True)
-    ligne.prevenu_le = timeutils.now()
-    ligne.prevenu_par = request.user
-    ligne.save()
-    journal.noter(request, C.EMAIL, "prevenu", f"Prévenu(e) : {ligne.get_raison_display()}",
-                  participant=ligne.participant, seance=ligne.seance)
-    messages.success(request, f"{ligne.participant.nom_affiche} : noté(e) comme prévenu(e).")
+    if services.marquer_prevenu(request, ligne):
+        messages.success(request, f"{ligne.participant.nom_affiche} : noté(e) comme prévenu(e).")
     return redirect("participants:a_contacter")
 
 

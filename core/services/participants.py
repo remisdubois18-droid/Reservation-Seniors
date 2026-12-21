@@ -179,3 +179,19 @@ def reactiver(agent, participant, formules):
     journal.noter(agent, C.FICHE, "fiche_reactivee", f"Fiche réactivée, adhésion {adh.annee}", participant=participant)
     regles.relancer_attentes(participant, agent)
     return participant
+
+
+@transaction.atomic
+def marquer_prevenu(agent, ligne):
+    """Ligne « À contacter » : la personne a été prévenue (par téléphone…). Notée au journal dans la même
+    transaction ; une ligne déjà marquée (par un collègue au même moment) ne l'est pas deux fois. Renvoie False dans
+    ce cas."""
+    ligne = AContacter.objects.select_for_update(of=("self",)).select_related("participant", "seance").get(pk=ligne.pk)
+    if ligne.prevenu_le is not None:
+        return False
+    ligne.prevenu_le = timeutils.now()
+    ligne.prevenu_par = getattr(agent, "user", agent)
+    ligne.save(update_fields=["prevenu_le", "prevenu_par"])
+    journal.noter(agent, C.EMAIL, "prevenu", f"Prévenu(e) : {ligne.get_raison_display()}",
+                  participant=ligne.participant, seance=ligne.seance)
+    return True

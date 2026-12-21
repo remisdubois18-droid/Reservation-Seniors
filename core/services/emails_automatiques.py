@@ -20,7 +20,8 @@ import datetime as dt
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
-from core import timeutils
+from core import journal, timeutils
+from core.journal import C
 from core.models import (
     EmailAutomatique,
     EmailEnFile,
@@ -340,6 +341,72 @@ def retirer_de_la_file(email):
     return EmailEnFile.objects.filter(code=email.code, statut=EmailEnFile.Statut.A_ENVOYER).update(
         statut=EmailEnFile.Statut.INUTILE
     )
+
+
+# --- Création, réglages, suppression (Régler les e-mails → Créer un e-mail) -------------------------------------
+
+REGLAGES = ("nom", "moment", "delai", "unite", "destinataires", "portee", "actif", "copie_service")
+
+
+def etat(email):
+    """Réglages lisibles de l'e-mail tel qu'il est en base, relevés AVANT la modification pour noter au journal ce
+    qui change (None pour un nouvel e-mail)."""
+    if email is None or email.pk is None:
+        return None
+    lisible = {champ: getattr(email, champ) for champ in REGLAGES}
+    for champ in ("moment", "unite", "destinataires", "portee"):
+        lisible[champ] = getattr(email, f"get_{champ}_display")()
+    lisible["sites"] = ", ".join(sorted(s.nom for s in email.sites.all()))
+    lisible["activites"] = ", ".join(sorted(a.nom for a in email.activites.all()))
+    lisible["texte"] = (email.sujet, email.corps)
+    return lisible
+
+
+@transaction.atomic
+def enregistrer(par, email, avant, enregistrer_liens=None):
+    """Enregistre l'e-mail créé ou modifié (`email` pas encore enregistré, `avant` = etat() relevé avant la
+    modification, None pour une création), et note au journal, dans la même transaction, la création ou ce qui
+    change. `enregistrer_liens` : enregistre les sites et activités choisis, une fois l'e-mail enregistré.
+
+    Mise en service (création, réactivation, nouveau moment) : « après la séance » ne part que pour les séances dont
+    l'heure d'envoi vient ensuite. Nouveau moment : l'historique des envois repart de zéro. Suspendu : ce qui attend
+    dans la file ne part pas."""
+    agent = getattr(par, "user", par)
+    if avant is None:
+        email.cree_par = agent
+    email.modifie_par = agent
+    moment_change = avant is not None and avant["moment"] != email.get_moment_display()
+    if email.actif and (avant is None or not avant["actif"] or moment_change):
+        email.actif_depuis = timeutils.now()
+    email.save()
+    if enregistrer_liens is not None:
+        enregistrer_liens()
+    if moment_change:
+        EnvoiAutomatique.objects.filter(email=email).delete()
+    if not email.actif:
+        retirer_de_la_file(email)
+    if avant is None:
+        journal.noter(par, C.PARAMETRES, "email_automatique_cree", f"E-mail « {email.nom} » créé",
+                      details={"quand": quand(email), "activites": activites_concernees(email), "envoye": email.actif})
+        return email
+    apres = etat(email)
+    changes = {champ: [avant[champ], apres[champ]] for champ in apres
+               if champ != "texte" and avant[champ] != apres[champ]}
+    if changes:
+        journal.noter(par, C.PARAMETRES, "email_automatique_modifie",
+                      f"Réglages de l’e-mail « {email.nom} » modifiés", details=changes)
+    if avant["texte"] != apres["texte"]:
+        journal.noter(par, C.PARAMETRES, "texte_email_modifie", f"Texte de l’e-mail « {email.nom} » modifié")
+    return email
+
+
+@transaction.atomic
+def supprimer(par, email):
+    """Supprime l'e-mail : ce qui attend dans la file ne part pas ; ceux déjà partis restent dans le suivi."""
+    retirer_de_la_file(email)
+    journal.noter(par, C.PARAMETRES, "email_automatique_supprime", f"E-mail « {email.nom} » supprimé",
+                  details={"quand": quand(email), "activites": activites_concernees(email)})
+    email.delete()
 
 
 # --- Aperçu dans l'administration ------------------------------------------------------------------------------
