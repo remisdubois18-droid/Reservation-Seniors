@@ -98,7 +98,8 @@ class MenuSurTablette(TestCase):
 
     def test_compte_et_quitter_nommes(self):
         nom = self.agent.nom_complet
-        self.assertIn(f'aria-label="Mon compte ({nom})"', self.page)
+        # Le nom accessible reprend le texte visible (initiales, nom, profil), puis ajoute la destination.
+        self.assertIn(f'aria-label="{self.agent.initiales} {nom} {self.agent.libelle_profil}, mon compte"', self.page)
         self.assertRegex(self.page, r'<button [^>]*title="Quitter"[^>]*>.*?<span class="hide-sm">Quitter</span>')
 
     def test_libelles_masques_a_l_ecran_mais_lus(self):
