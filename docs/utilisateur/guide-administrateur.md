@@ -387,7 +387,9 @@ avec son état.
 
 1. À partir du **15 décembre** (date réglable), « Préparer le renouvellement de fin d'année » : cochez les personnes
    qui continuent. Leur formule de l'année suivante reprend celle de l'année en cours (pour la changer : fiche →
-   « Modifier le renouvellement »).
+   « Modifier le renouvellement »). La liste s'affiche par pages de 50 : **enregistrez chaque page** avant de passer
+   à la suivante (l'enregistrement ne concerne que les personnes affichées). Pour trouver quelqu'un, tapez son nom
+   puis Entrée.
 2. Jusqu'au 31 décembre, l'Accueil et « Je veux… » affichent **« Renouvellement : N fiches à traiter avant le
    1er janvier »**, avec un lien vers cet écran, pour qui peut renouveler. Le bandeau disparaît quand tout est fait.
 3. Vers le **20 décembre** (date réglable), un **e-mail de rappel** part, une seule fois par an, aux collègues qui
@@ -527,6 +529,12 @@ réglage indique sa valeur par défaut.
 
 Si une tablette a pointé sans réseau une séance déjà pointée ailleurs, « Régler les écarts de pointage hors
 connexion » montre les différences ; choisissez la version à garder.
+
+Le même écran liste les **envois refusés** : pointages envoyés par une tablette mais pas enregistrés (séance pas encore
+commencée, date limite du pointage sans réseau dépassée…). Ouvrez-en un pour voir les présences reçues et la raison
+du refus, puis **« Appliquer au pointage »** (il devient le pointage de la séance, ou le corrige s'il en existe déjà
+un ; chaque changement est noté) ou **« Laisser de côté »**. Seuls les agents qui peuvent pointer la séance voient ces
+envois et peuvent les appliquer ; le pointage d'une séance annulée ne peut pas être appliqué.
 
 Le journal (« Voir qui a modifié quoi », catégorie « Pointage ») note chaque pointage arrivé d'une tablette : adresse
 IP, identifiant de la tablette, et, quand un agent a envoyé à son nom les pointages laissés par une collègue sur la
