@@ -2,10 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [Non publié]
+## [1.5.0] — 2026-12-21
 
-### Ajouté
+**Rappel du renouvellement de fin d'année** (audit du 21 décembre 2026, constat UTI-01). Un oubli désactivait toutes
+les fiches au 1er janvier sans avertissement. **Une migration de la base** (`core 0029`, quatre réglages ajoutés avec
+leur valeur en base) ; l'ancienne version fonctionne avec. La bascule du 1er janvier elle-même ne change pas.
 
+- **Bandeau** sur l'Accueil et sur « Je veux… », de l'ouverture du renouvellement au 31 décembre, pour qui peut
+  préparer le renouvellement : « Renouvellement : N fiches à traiter avant le 1er janvier », avec un lien vers
+  « Préparer le renouvellement de fin d'année ». Même décompte que la bascule (fiches actives sans adhésion de
+  l'année suivante).
+- **E-mail de rappel**, une seule fois par an, mis dans la file d'envoi par les tâches de la nuit (jamais pendant une
+  requête) à la date réglée, rattrapé si le serveur était arrêté ce jour-là (jusqu'au 31 décembre). Rien ne part s'il
+  ne reste aucune fiche. Noté au journal ; visible dans « Suivre les e-mails envoyés ».
+- **Réglable dans « Régler les paramètres »** : date du rappel (par défaut le 20 décembre, jamais avant l'ouverture du
+  renouvellement) et destinataires (collègues qui peuvent préparer le renouvellement, adresse générique du service,
+  les deux, ou personne).
+- Guide de l'administrateur : renouvellement et réactivation corrigés (le bouton « Réactiver la fiche » n'existe que
+  si le réglage est coché ; les inscriptions annulées au 1er janvier ne reviennent pas). Guide de l'agent : le
+  renouvellement. Procédures et procédure d'exploitation : version 1.5.0.
 - Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESSE_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans

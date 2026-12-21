@@ -251,11 +251,21 @@ chaque e-mail envoyé aux participants et aux intervenants extérieurs, du plus 
 
 ## Fin d'année : le renouvellement
 
-1. À partir du **15 décembre**, « Préparer le renouvellement de fin d'année » : cochez les personnes qui continuent.
-   Leur formule de l'année suivante reprend celle de l'année en cours (pour la changer : fiche → « Modifier le
-   renouvellement »).
-2. Le **1er janvier**, l'application désactive seule les fiches non renouvelées et annule leurs inscriptions futures.
-   Les fiches désactivées restent consultables. Une personne qui revient : fiche → « Réactiver la fiche ».
+1. À partir du **15 décembre** (date réglable), « Préparer le renouvellement de fin d'année » : cochez les personnes
+   qui continuent. Leur formule de l'année suivante reprend celle de l'année en cours (pour la changer : fiche →
+   « Modifier le renouvellement »).
+2. Jusqu'au 31 décembre, l'Accueil et « Je veux… » affichent **« Renouvellement : N fiches à traiter avant le
+   1er janvier »**, avec un lien vers cet écran, pour qui peut renouveler. Le bandeau disparaît quand tout est fait.
+3. Vers le **20 décembre** (date réglable), un **e-mail de rappel** part, une seule fois par an, aux collègues qui
+   peuvent préparer le renouvellement (ou à l'adresse du service : voir « Régler les paramètres »). Il donne le
+   nombre de fiches restantes et le lien. S'il ne reste rien à renouveler, aucun e-mail ne part.
+4. Le **1er janvier**, l'application désactive seule les fiches non renouvelées et annule leurs inscriptions à venir ;
+   les places libérées vont aux listes d'attente, **sans retour possible** : une inscription annulée ne revient pas,
+   même si la fiche est réactivée ensuite. Les fiches désactivées restent consultables, en lecture seule.
+5. Une personne qui revient après le 1er janvier : par défaut, **créez une nouvelle fiche** (la fiche désactivée reste
+   en lecture seule). Le bouton « Réactiver la fiche » n'apparaît que si « Permettre de réactiver une fiche
+   désactivée » est coché dans « Régler les paramètres » ; il crée une adhésion de l'année avec la formule choisie, et
+   la personne doit être réinscrite aux séances.
 
 ## Voir qui a modifié quoi
 
@@ -303,8 +313,10 @@ l'adhésion. Si la durée de conservation change, changez-la aussi dans ce texte
 ## Liste d'attente, fiches et renouvellement
 
 « Régler les paramètres » → **Liste d'attente, fiches et renouvellement** : place en liste d'attente prise avant le
-seuil d'absences, réactivation d'une fiche désactivée, date d'ouverture du renouvellement. Chaque réglage indique sa
-valeur par défaut.
+seuil d'absences, réactivation d'une fiche désactivée, date d'ouverture du renouvellement. **Rappel du renouvellement
+par e-mail** : date d'envoi (par défaut le 20 décembre, jamais avant l'ouverture du renouvellement) et destinataires
+(les collègues qui peuvent préparer le renouvellement, l'adresse générique du service, les deux, ou personne). Chaque
+réglage indique sa valeur par défaut.
 
 ## Écarts de pointage hors connexion
 

@@ -57,7 +57,7 @@ from core.permissions import (
     reglages_differents,
     resume_reglages,
 )
-from core.services import comptes, conservation, demandes_donnees, emails_automatiques, rgpd
+from core.services import annee, comptes, conservation, demandes_donnees, emails_automatiques, rgpd
 from core.services import emails as services_emails
 
 
@@ -152,7 +152,7 @@ def accueil(request):
         ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),
     ]
     themes = [theme for theme in themes if theme[5]]
-    return render(request, "administration/accueil.html", {"themes": themes})
+    return render(request, "administration/accueil.html", {"themes": themes, "a_renouveler": annee.bandeau(d)})
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------

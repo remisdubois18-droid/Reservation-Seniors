@@ -3,6 +3,7 @@
 {% block main_class %}narrow{% endblock %}
 {% block contenu %}
 <div class="page-head"><div><h1>Je veux…</h1><div class="sub">Choisissez un thème, puis touchez ce que vous voulez faire.</div></div></div>
+{% include "core/_bandeau_renouvellement.html" %}
 {% if themes|length > 1 %}
 <nav class="admin-sommaire" aria-label="Thèmes de l’administration">
   {% for code, titre, sous_titre, icone, couleur, taches in themes %}

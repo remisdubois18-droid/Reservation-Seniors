@@ -122,6 +122,16 @@ Menu **Participants** : la liste à gauche (tapez un nom pour la filtrer), la fi
 - **À contacter** : les personnes sans e-mail à prévenir par téléphone. Après l'appel, touchez **« Prévenu(e) »**.
 - Si le téléphone et l'e-mail ne s'affichent pas, c'est que votre profil ne le permet pas.
 
+**Fin d'année : le renouvellement.** Chaque personne doit être renouvelée pour l'année suivante, sinon sa fiche est
+désactivée le **1er janvier** et ses inscriptions à venir sont annulées (les places vont à la liste d'attente, sans
+retour possible).
+
+- À partir du 15 décembre, l'Accueil affiche **« Renouvellement : N fiches à traiter avant le 1er janvier »**.
+  Touchez **« Préparer le renouvellement »**, cochez les personnes qui continuent, puis confirmez.
+- Pour changer la formule d'une personne : ouvrez sa fiche, puis **« Modifier le renouvellement »**.
+- Vers le 20 décembre, vous recevez un e-mail de rappel s'il reste des fiches à renouveler.
+- Si vous ne voyez ni le bandeau ni l'écran, c'est que votre profil ne permet pas de modifier les fiches.
+
 ## 8. Les statistiques
 
 Menu **Statistiques** : choisissez la période (ce mois, mois dernier, cette année, ou des dates), et un site ou

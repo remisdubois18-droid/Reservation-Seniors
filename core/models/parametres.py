@@ -43,6 +43,12 @@ class Parametres(models.Model):
         JUSTIFIEE = "justifiee", "Justifiée d’office"
         NON_JUSTIFIEE = "non_justifiee", "Non justifiée d’office (compte comme une absence)"
 
+    class DestinatairesRappel(models.TextChoices):
+        COMPTES = "comptes", "Les collègues qui peuvent préparer le renouvellement"
+        SERVICE = "service", "L’adresse générique du service"
+        LES_DEUX = "les_deux", "Les deux"
+        AUCUN = "aucun", "Personne (pas d’e-mail de rappel)"
+
     nom_service = models.CharField("nom du service", max_length=120, default="Service Seniors")
     delai_retrait_heures = models.PositiveSmallIntegerField(
         "délai de retrait justifié (heures)", default=24, validators=[MaxValueValidator(720)]
@@ -70,6 +76,21 @@ class Parametres(models.Model):
     renouvellement_mois = models.PositiveSmallIntegerField(
         "ouverture du renouvellement : mois", default=12, validators=[MinValueValidator(1), MaxValueValidator(12)]
     )
+    # Rappel du renouvellement (UTI-01) : un e-mail par an, avant la bascule du 1er janvier, vers les destinataires
+    # choisis ; envoyé par la file d'envoi (tâches de la nuit), jamais pendant une requête.
+    rappel_renouvellement_jour = models.PositiveSmallIntegerField(
+        "rappel du renouvellement : jour", default=20, db_default=20,
+        validators=[MinValueValidator(1), MaxValueValidator(31)],
+    )
+    rappel_renouvellement_mois = models.PositiveSmallIntegerField(
+        "rappel du renouvellement : mois", default=12, db_default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    rappel_renouvellement_destinataires = models.CharField(
+        "rappel du renouvellement : destinataires", max_length=10, choices=DestinatairesRappel.choices,
+        default=DestinatairesRappel.COMPTES, db_default=DestinatairesRappel.COMPTES,
+    )
+    dernier_rappel_renouvellement = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     reactivation_fiches = models.BooleanField("permettre de réactiver une fiche désactivée", default=False)
     # Lien personnel d'annulation envoyé dans les e-mails (confirmation, rappel) : la personne annule sa venue sans
     # compte. Une annulation après le délai de retrait est par défaut « à qualifier » par un agent (RG-09).

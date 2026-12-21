@@ -202,9 +202,11 @@ class ParametresForm(forms.ModelForm):
             "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
             "conservation_participants_mois", "conservation_journal_mois", "mention_information",
             "attente_valable_apres_seuil", "renouvellement_jour",
-            "renouvellement_mois", "reactivation_fiches",
+            "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
+            "rappel_renouvellement_destinataires", "reactivation_fiches",
         ]
-        widgets = {"periode_absences": forms.RadioSelect, "mention_information": forms.Textarea(attrs={"rows": 16})}
+        widgets = {"periode_absences": forms.RadioSelect, "rappel_renouvellement_destinataires": forms.RadioSelect,
+                   "mention_information": forms.Textarea(attrs={"rows": 16})}
         help_texts = {
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "delai_retrait_heures": (
@@ -234,9 +236,28 @@ class ParametresForm(forms.ModelForm):
             ),
             "renouvellement_jour": "Par défaut : le 15.",
             "renouvellement_mois": "Par défaut : 12 (décembre).",
+            "rappel_renouvellement_jour": "Par défaut : le 20. L’e-mail part la nuit qui suit, une fois par an.",
+            "rappel_renouvellement_mois": "Par défaut : 12 (décembre). Entre l’ouverture et le 31 décembre.",
+            "rappel_renouvellement_destinataires": (
+                "L’e-mail donne le nombre de fiches à renouveler et le lien pour le faire. Par défaut : les collègues "
+                "qui peuvent préparer le renouvellement."
+            ),
             "reactivation_fiches": "Par défaut : non (la fiche désactivée reste en lecture seule ; pour un retour, "
             "créer une nouvelle fiche).",
         }
+
+    def clean(self):
+        donnees = super().clean()
+        ouverture = (donnees.get("renouvellement_mois"), donnees.get("renouvellement_jour"))
+        rappel = (donnees.get("rappel_renouvellement_mois"), donnees.get("rappel_renouvellement_jour"))
+        if None not in ouverture and None not in rappel and rappel < ouverture:
+            self.add_error("rappel_renouvellement_jour",
+                           "Le rappel doit partir le jour de l’ouverture du renouvellement ou après.")
+        choix = donnees.get("rappel_renouvellement_destinataires")
+        if choix == Parametres.DestinatairesRappel.SERVICE and not donnees.get("adresse_service"):
+            self.add_error("rappel_renouvellement_destinataires",
+                           "Renseignez d’abord l’adresse générique du service, ou choisissez les collègues.")
+        return donnees
 
 
 class ModeleEmailForm(forms.ModelForm):

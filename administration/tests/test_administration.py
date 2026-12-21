@@ -184,7 +184,8 @@ class ParametresEtJournal(TestAvecHeure):
             "nom_service": "Service Seniors", "adresse_service": "seniors@exemple.fr", "delai_retrait_heures": "48",
             "seuil_absences": "4", "periode_absences": "annee_civile", "inactivite_minutes": "90",
             "creation_rapide_pointage": "on", "attente_valable_apres_seuil": "on",
-            "renouvellement_jour": "10", "renouvellement_mois": "12", "conservation_participants_mois": "24",
+            "renouvellement_jour": "10", "renouvellement_mois": "12", "rappel_renouvellement_jour": "20",
+            "rappel_renouvellement_mois": "12", "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "24",
             "mention_information": "Qui est responsable de vos données ?\nLa Ville.",
         })
         p = Parametres.charger()

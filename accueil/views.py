@@ -26,7 +26,7 @@ from core.models import (
     Participant,
     Seance,
 )
-from core.services import absences
+from core.services import absences, annee
 from core.services import hors_connexion as hors_ligne
 from core.services import inscriptions as regles
 from core.services import pointage as services
@@ -118,6 +118,7 @@ def jour(request):
             "delai_retrait": Parametres.charger().delai_retrait_heures,
             "maintenant": maintenant,
             "hors_connexion": hors_connexion,
+            "a_renouveler": annee.bandeau(request.droits),
         },
     )
 
