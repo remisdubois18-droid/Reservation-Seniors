@@ -156,6 +156,77 @@ class DureeDeValidite(TestAvecHeure):
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 13)))
         self.assertEqual(Participant.objects.get(pk=self.marie.pk).lien_derniere_seance, dt.date(2026, 12, 3))
 
+    def test_une_duree_plus_longue_ne_rouvre_pas_un_lien_expire(self):
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lien = self.lien_de_l_email()
+        self.regler_heure(2026, 12, 15, 9, 0)  # expiré depuis le 12 décembre
+        lien_personnel.changer_duree(365)
+        self.assertEqual(Parametres.charger().lien_personnel_jours, 365)
+        self.assertEqual(Client().get(lien).status_code, 404)
+
+    def test_raccourcie_puis_rallongee_le_lien_reste_expire(self):
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lien = self.lien_de_l_email()
+        self.regler_heure(2026, 11, 20, 9, 0)
+        lien_personnel.changer_duree(5)  # aussitôt expiré (12 + 5 = 17 novembre)
+        self.assertEqual(Client().get(lien).status_code, 404)
+        lien_personnel.changer_duree(30)
+        self.assertEqual(Client().get(lien).status_code, 404)
+
+    def test_une_duree_plus_longue_prolonge_un_lien_encore_valable(self):
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lien = self.lien_de_l_email()
+        lien_personnel.changer_duree(60)
+        self.regler_heure(2027, 1, 5, 9, 0)
+        self.assertEqual(Client().get(lien).status_code, 302)
+
+    def test_e_mail_apres_la_seance_lien_valable_a_l_arrivee(self):
+        Parametres.objects.update(lien_personnel_jours=1)
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 1))
+        modele = ModeleEmail.objects.get(code=Code.RAPPEL_SEANCE)
+        emails.mettre_en_file(self.marie, seance, Code.RAPPEL_SEANCE, modele=modele)
+        self.assertEqual(Client().get(self.lien_de_l_email()).status_code, 302)
+
+    def test_fiche_chargee_avant_ne_defait_pas_le_lien(self):
+        ancienne = Participant.objects.get(pk=self.marie.pk)
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        lien = self.lien_de_l_email()
+        ancienne.telephone = "0600000000"
+        ancienne.save()
+        fiche = Participant.objects.get(pk=self.marie.pk)
+        self.assertEqual((fiche.telephone, fiche.lien_derniere_seance), ("0600000000", dt.date(2026, 11, 12)))
+        self.assertEqual(Client().get(lien).status_code, 302)
+
+    def test_adresse_corrigee_pendant_la_preparation_d_un_e_mail(self):
+        from core.services import participants as fiches
+
+        seance = creer_seance(self.gym, date=dt.date(2026, 11, 12))
+        lien_envoye(self.marie, seance.date)
+        perimee = Participant.objects.get(pk=self.marie.pk)  # chargée par la tâche des rappels
+        fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": "marie.dupond@exemple.fr"})
+        email = emails.mettre_en_file(perimee, seance, Code.RAPPEL_SEANCE)
+        nouveau = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        self.assertEqual(email.destinataire, "marie.dupond@exemple.fr")  # jamais l'ancienne adresse avec le lien
+        self.assertIn(nouveau, email.corps)
+
+    def test_adresse_corrigee_les_e_mails_en_echec_gardent_l_ancien_lien(self):
+        from core.services import participants as fiches
+
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        ancien = Participant.objects.get(pk=self.marie.pk).jeton_annulation
+        EmailEnFile.objects.update(statut=EmailEnFile.Statut.ECHEC)
+        fiches.modifier(self.agent, Participant.objects.get(pk=self.marie.pk), {"email": "marie.dupond@exemple.fr"})
+        echec = EmailEnFile.objects.get()
+        self.assertEqual(echec.destinataire, "marie@exemple.fr")
+        self.assertIn(ancien, echec.corps)
+        self.assertEqual(Client().get(f"/annuler/{ancien}/").status_code, 404)
+
+    def test_lien_rendu_inutilisable_aussi_dans_les_e_mails_a_renvoyer(self):
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        EmailEnFile.objects.update(statut=EmailEnFile.Statut.ECHEC)
+        _, nouveau = lien_personnel.rendre_inutilisable(self.marie)
+        self.assertIn(nouveau, EmailEnFile.objects.get().corps)
+
     def test_jeton_jamais_envoye_ne_fonctionne_pas(self):
         self.assertIsNotNone(self.marie.jeton_annulation)
         self.assertEqual(Client().get(f"/annuler/{self.marie.jeton_annulation}/").status_code, 404)
@@ -194,6 +265,17 @@ class DureeDeValidite(TestAvecHeure):
         self.assertNotContains(admin.get("/administration/parametres/"), "lien_personnel_jours")
         admin.post("/administration/donnees-personnelles/", {"lien_personnel_jours": "60"})
         self.assertEqual(Parametres.charger().lien_personnel_jours, 60)
+
+    def test_export_des_donnees(self):
+        from core.services import rgpd
+
+        regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
+        fiche = rgpd.exporter(Participant.objects.get(pk=self.marie.pk))["fiche"]
+        self.assertEqual((fiche["lien_personnel_d_annulation"], fiche["lien_personnel_valable_jusqu_au"]),
+                         ("actif", "2026-12-12"))
+        self.regler_heure(2026, 12, 13, 9, 0)
+        fiche = rgpd.exporter(Participant.objects.get(pk=self.marie.pk))["fiche"]
+        self.assertEqual(fiche["lien_personnel_d_annulation"], "inactif")
 
     def test_fiche_donnees_personnelles_dit_jusqu_a_quand(self):
         regles.inscrire(self.agent, self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)))
@@ -255,16 +337,19 @@ class EmailDeConfirmationDeLAnnulation(TestAvecHeure):
         self.annuler(attente)
         self.assertTrue(EmailEnFile.objects.filter(code=Code.ANNULATION_PAR_LIEN).exists())
 
-    def test_reglable_dans_les_e_mails(self):
-        ModeleEmail.objects.filter(code=Code.ANNULATION_PAR_LIEN).update(actif=False)
+    def test_toujours_envoye_seul_le_texte_se_regle(self):
+        ModeleEmail.objects.filter(code=Code.ANNULATION_PAR_LIEN).update(actif=False, sujet="Annulation notée")
         inscription = inscrire_direct(self.marie, self.seance)
         ouvrir_lien(self.client, self.marie, self.seance.date)
         self.annuler(inscription)
         self.assertEqual(Inscription.objects.get(pk=inscription.pk).statut, S.RETIRE)
-        self.assertFalse(EmailEnFile.objects.filter(code=Code.ANNULATION_PAR_LIEN).exists())
+        self.assertEqual(EmailEnFile.objects.get(code=Code.ANNULATION_PAR_LIEN).sujet, "Annulation notée")
         admin = Client()
         connecter(admin, creer_agent("administrateur"))
         self.assertContains(admin.get("/administration/e-mails/"), "Confirmation d’une annulation faite avec le lien")
+        page = admin.get("/administration/e-mails/annulation_par_lien/")
+        self.assertContains(page, "Toujours envoyé")
+        self.assertNotContains(page, 'name="actif"')
 
     def test_pas_d_e_mail_quand_un_agent_retire(self):
         inscription = inscrire_direct(self.marie, self.seance)

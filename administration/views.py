@@ -625,7 +625,7 @@ def rgpd_recherche(request):
     if request.method == "POST":
         if form_lien.is_valid():
             if form_lien.has_changed():
-                form_lien.save()
+                lien_personnel.changer_duree(form_lien.cleaned_data["lien_personnel_jours"])
                 journal.noter(request, C.PARAMETRES, "parametres_modifies", "Paramètres modifiés",
                               details={"lien_personnel_jours": str(form_lien.cleaned_data["lien_personnel_jours"])})
             messages.success(request, "Durée de validité du lien enregistrée.")

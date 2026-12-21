@@ -195,7 +195,8 @@ confirmer », déconnexion après inactivité. La carte **Données personnelles 
   ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
   justifiée d'office. Après chaque annulation faite avec le lien, la personne reçoit l'e-mail « Confirmation d'une
-  annulation faite avec le lien » (texte et envoi réglables comme les autres).
+  annulation faite avec le lien » : toujours envoyé (si ce n'était pas elle, elle l'apprend ainsi), seul son texte
+  se règle.
 - **Durée de validité du lien** : le lien fonctionne jusqu'à 30 jours après la dernière séance citée dans l'e-mail
   qui le contient ; chaque nouvel e-mail le prolonge. Un lien expiré ne fonctionne plus jamais : l'e-mail suivant en
   contient un nouveau. Cette durée se règle dans **« Répondre à une demande sur les données personnelles »**, en bas
@@ -303,8 +304,8 @@ personnelles »). Si le lien d'annulation d'une personne a pu être transféré 
 inutilisable son lien d'annulation »** (un nouveau lien part avec son prochain e-mail). Corriger l'adresse e-mail
 d'une fiche renouvelle aussi le lien automatiquement. L'écran de la personne dit jusqu'à quand son lien fonctionne.
 En bas de la liste des personnes, **« Lien personnel des e-mails »** : nombre de jours pendant lesquels le lien
-fonctionne après la dernière séance citée dans l'e-mail (30 par défaut, de 1 à 365). Une nouvelle durée vaut aussi
-pour les liens déjà envoyés.
+fonctionne après la dernière séance citée dans l'e-mail (30 par défaut, de 1 à 365). Une nouvelle durée vaut aussitôt
+pour les liens encore valables ; un lien déjà expiré le reste.
 
 **Durée de conservation** (« Régler les paramètres » → **Données personnelles (RGPD)**) : 24 mois, durée fixée par le
 délégué à la protection des données. Chaque nuit, une séance de plus de 24 mois perd les noms des personnes et ne
