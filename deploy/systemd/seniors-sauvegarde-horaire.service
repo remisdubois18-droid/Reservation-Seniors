@@ -1,0 +1,20 @@
+# =============================================================================
+# Activités Seniors — copie de sécurité de la base dans la journée (facultative)
+# Lancé par seniors-sauvegarde-horaire.timer, seulement s'il est activé : ./deploy/regler-sauvegarde.sh
+# =============================================================================
+[Unit]
+Description=Activités Seniors — copie de sécurité de la base dans la journée
+Documentation=file:///opt/seniors/current/docs/exploitation/sauvegarde-restauration.md
+After=network.target postgresql.service
+Wants=postgresql.service
+ConditionPathExists=/etc/seniors/seniors.env
+
+[Service]
+Type=oneshot
+# Lancé en root : pg_dump sous l'utilisateur postgres, copie dans /var/backups/seniors (root seul), gardée 48 heures.
+ExecStart=/opt/seniors/current/scripts/backup.sh --horaire
+TimeoutStartSec=30min
+SyslogIdentifier=seniors-sauvegarde
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

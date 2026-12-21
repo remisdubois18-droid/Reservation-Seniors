@@ -5,16 +5,22 @@
 # À lancer en root (sans sudo : « su - » d'abord), depuis le dossier d'une archive décompressée :
 #     cd /root/seniors-<version> && ./deploy/desinstaller.sh
 #
-# Supprime, après confirmation (taper le nom du site) :
+# D'abord, avant de supprimer quoi que ce soit : une DERNIÈRE COPIE CHIFFRÉE de la base, rangée hors de
+# /var/backups/seniors, dans /root/seniors-derniere-copie-<date>.dump.chiffre (phrase de passe tapée deux fois à
+# l'écran, 12 caractères au moins ; sans elle, la copie est illisible). Si cette copie échoue, rien n'est supprimé.
+#
+# Supprime ensuite, après confirmation (taper le nom du site) :
 #   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
 #   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
 #     agents, journal, e-mails… ;
 #   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais et
 #     seniors-mise-a-jour-systeme, l'utilisateur système « seniors » ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
-#   - les sauvegardes (/var/backups/seniors) ;
 #   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*).
 # Garde :
+#   - la dernière copie chiffrée (/root/seniors-derniere-copie-<date>.dump.chiffre) ;
+#   - les sauvegardes du serveur (/var/backups/seniors), sauf avec --supprimer-sauvegardes ; elles contiennent des
+#     données personnelles : une réinstallation reprend leur purge (35 jours), sinon les supprimer à la main ;
 #   - le certificat (/etc/ssl/seniors), fourni par la DSI et réutilisé par une nouvelle installation ;
 #   - les paquets Debian (PostgreSQL, nginx, Python) et les correctifs automatiques de Debian, s'ils ont été activés
 #     par seniors-mise-a-jour-systeme (ils protègent le serveur, avec ou sans l'application) ;
@@ -25,7 +31,9 @@
 #     mots de passe (messagerie, compte de service de l'annuaire).
 #
 # Options :
-#   --garder-sauvegardes     ne supprime pas /var/backups/seniors
+#   --supprimer-sauvegardes  supprime aussi les sauvegardes du serveur (/var/backups/seniors)
+#   --sans-derniere-copie    ne fait pas la dernière copie chiffrée (seulement si la base est illisible et qu'une
+#                            copie récente existe hors du serveur)
 #   --supprimer-certificat   supprime aussi le certificat (/etc/ssl/seniors)
 #   --ne-rien-garder         n'écrit pas /root/seniors-installation.conf (et supprime celui qui existe)
 #   --aide                   affiche cette aide
@@ -40,13 +48,51 @@ SOURCE="$(cd "$DEPLOY_DIR/.." && pwd)"
 # shellcheck source=scripts/lib/reponses.sh
 . "$SOURCE/scripts/lib/reponses.sh"
 
+# Dernière copie de la base avant la désinstallation : hors de /var/backups/seniors, chiffrée.
+SENIORS_DERNIERE_COPIE_DOSSIER="/root"
+
+derniere_copie_chiffree() {
+    # derniere_copie_chiffree : copie la base, chiffrée par une phrase de passe, dans $SENIORS_DERNIERE_COPIE_DOSSIER,
+    # puis la relit (déchiffrée, table des matières de pg_restore). Code ≠ 0 si quoi que ce soit échoue : rien n'est
+    # laissé à moitié écrit.
+    local phrase copie libre exige
+    info "0. Dernière copie de la base, chiffrée (avant toute suppression)"
+    command -v openssl >/dev/null || { attention "openssl introuvable : apt-get install openssl."; return 1; }
+    exige="$(place_exigee_mo "$SENIORS_SAUVEGARDES" 500)"
+    libre="$(place_libre_mo "$SENIORS_DERNIERE_COPIE_DOSSIER")"
+    if [[ ! "$libre" =~ ^[0-9]+$ || "$libre" -lt "$exige" ]]; then
+        attention "Place insuffisante dans $SENIORS_DERNIERE_COPIE_DOSSIER : ${libre:-?} Mo libres, $exige Mo exigés."
+        return 1
+    fi
+    echo "  Notez la phrase de passe sur papier, rangée à l'abri : sans elle, la copie est illisible." >&2
+    phrase="$(demander_phrase_de_passe)" || { attention "Phrase de passe non confirmée."; return 1; }
+    copie="$SENIORS_DERNIERE_COPIE_DOSSIER/seniors-derniere-copie-$(date +%Y%m%d-%H%M%S).dump.chiffre"
+    if ! (umask 077 && runuser -u postgres -- pg_dump --format=custom --no-owner --dbname="$SENIORS_BASE" \
+        | chiffrer_vers "$copie.partiel" "$phrase"); then
+        rm -f -- "$copie.partiel"
+        attention "Copie de la base impossible (message ci-dessus)."
+        return 1
+    fi
+    if ! dechiffrer "$copie.partiel" "$phrase" | pg_restore --list >/dev/null 2>&1; then
+        rm -f -- "$copie.partiel"
+        attention "La copie chiffrée ne se relit pas."
+        return 1
+    fi
+    chmod 600 "$copie.partiel"
+    mv -- "$copie.partiel" "$copie"
+    ok "Dernière copie chiffrée : $copie"
+}
+
 # Tout est dans main() : bash lit le script en entier avant de commencer, il peut donc supprimer
 # /opt/seniors même s'il est lancé depuis /opt/seniors/current/deploy/.
 main() {
-    local garder_sauvegardes=0 supprimer_certificat=0 garder_reglages=1
+    local garder_sauvegardes=1 supprimer_certificat=0 garder_reglages=1 derniere_copie=1
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            # Ancienne option (avant 1.6.0) : c'est désormais le choix par défaut.
             --garder-sauvegardes) garder_sauvegardes=1; shift ;;
+            --supprimer-sauvegardes) garder_sauvegardes=0; shift ;;
+            --sans-derniere-copie) derniere_copie=0; shift ;;
             --supprimer-certificat) supprimer_certificat=1; shift ;;
             --ne-rien-garder) garder_reglages=0; shift ;;
             --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -77,9 +123,7 @@ main() {
     [[ -d "$SENIORS_CONFIG_DIR" ]] && elements+=("Configuration et clés : $SENIORS_CONFIG_DIR")
     if [[ -d "$SENIORS_SAUVEGARDES" ]]; then
         nb_sauvegardes="$(find "$SENIORS_SAUVEGARDES" -name '*.dump' | wc -l)"
-        if [[ "$garder_sauvegardes" == "1" ]]; then
-            attention "Sauvegardes gardées (--garder-sauvegardes) : $SENIORS_SAUVEGARDES ($nb_sauvegardes copie(s))."
-        else
+        if [[ "$garder_sauvegardes" == "0" ]]; then
             elements+=("Sauvegardes : $SENIORS_SAUVEGARDES ($nb_sauvegardes copie(s), $(du -sh "$SENIORS_SAUVEGARDES" \
                 | cut -f1))")
         fi
@@ -100,6 +144,12 @@ main() {
     local element
     for element in "${elements[@]}"; do echo "    - $element" >&2; done
     echo >&2
+    if [[ "$base" == "1" && "$derniere_copie" == "1" ]]; then
+        echo "  Fait d'abord : une dernière copie chiffrée de la base, dans $SENIORS_DERNIERE_COPIE_DOSSIER (phrase de passe demandée)." >&2
+    fi
+    if [[ "$garder_sauvegardes" == "1" && -d "$SENIORS_SAUVEGARDES" ]]; then
+        echo "  Gardé : les sauvegardes du serveur ($SENIORS_SAUVEGARDES, $nb_sauvegardes copie(s)) ; --supprimer-sauvegardes pour les effacer aussi." >&2
+    fi
     echo "  Gardé : le certificat (/etc/ssl/seniors), les paquets Debian (PostgreSQL, nginx, Python)." >&2
     [[ "$garder_reglages" == "1" ]] && echo "  Gardé : les réglages sans secret dans $SENIORS_REPONSES (pour réinstaller)." >&2
     echo >&2
@@ -110,6 +160,14 @@ main() {
     local attendu="${site:-SUPPRIMER}" saisie
     read -r -p "Pour confirmer, tapez « $attendu » (autre chose = annuler) : " saisie
     [[ "$saisie" == "$attendu" ]] || { info "Annulé : rien n'a été supprimé."; exit 0; }
+
+    # --- Dernière copie chiffrée de la base, AVANT toute suppression ---------------------------------------------
+    if [[ "$base" == "1" && "$derniere_copie" == "1" ]]; then
+        derniere_copie_chiffree || {
+            info "Annulé : rien n'a été supprimé."
+            exit 1
+        }
+    fi
 
     # --- Réglages gardés pour réinstaller (avant de supprimer la configuration) --------------------------------
     if [[ "$garder_reglages" == "1" ]]; then
@@ -206,6 +264,12 @@ main() {
     echo "    - sur chaque tablette : supprimer l'icône « Seniors » et effacer les données du site" >&2
     echo "      (Chrome : Paramètres > Paramètres des sites > Toutes les données des sites > ${site:-le site} > Effacer) ;" >&2
     echo "    - les copies de /etc/seniors/seniors.env (coffre de la DSI) et des sauvegardes faites hors du serveur ;" >&2
+    if [[ "$garder_sauvegardes" == "1" && -d "$SENIORS_SAUVEGARDES" ]]; then
+        echo "    - les sauvegardes gardées ($SENIORS_SAUVEGARDES) : une réinstallation reprend leur purge (35 jours) ;" >&2
+        echo "      sans réinstallation, les supprimer quand elles ne servent plus : rm -rf $SENIORS_SAUVEGARDES ;" >&2
+    fi
+    compgen -G "$SENIORS_DERNIERE_COPIE_DOSSIER/seniors-derniere-copie-*.dump.chiffre" >/dev/null && \
+        echo "    - la dernière copie chiffrée ($SENIORS_DERNIERE_COPIE_DOSSIER/seniors-derniere-copie-…) : la garder jusqu'à ce que la réinstallation soit vérifiée, puis la supprimer ;" >&2
     local kits
     kits="$(find /root /home -maxdepth 2 \( -name 'seniors-*.tar.gz' -o -name 'seniors-[0-9]*' -type d \
         -o -name 'rapport-*-seniors-*.txt' \) 2>/dev/null | sort | tr '\n' ' ')"

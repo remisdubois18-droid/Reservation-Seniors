@@ -5,10 +5,14 @@
 #     sudo /opt/seniors/current/scripts/backup.sh          (lancé aussi chaque nuit par seniors-sauvegarde.timer)
 #
 # Écrit /var/backups/seniors/seniors-AAAAMMJJ-HHMMSS.dump (lisible par root seul) et affiche son chemin.
-# Garde les copies des 35 derniers jours (variable SENIORS_GARDER_JOURS). La configuration du serveur
-# (/etc/seniors/seniors.env, qui contient les clés) n'est PAS dans cette copie : sauvegardez-la à part
-# (docs/exploitation/sauvegarde-restauration.md).
-# Options : --prefixe TEXTE (ex. « avant-maj »), --aide.
+# Avant de commencer : retire les restes d'une copie interrompue (*.partiel) et vérifie la place libre (500 Mo au
+# moins, ou deux fois la dernière copie si c'est plus ; variable SENIORS_SAUVEGARDE_MIN_LIBRE_MO). Une seule copie à
+# la fois : une copie demandée pendant une autre attend sa fin.
+# Garde les copies des 35 derniers jours (variable SENIORS_GARDER_JOURS) ; les copies faites dans la journée
+# (--horaire, quand la copie toutes les heures est activée : deploy/regler-sauvegarde.sh) sont gardées 48 heures.
+# La configuration du serveur (/etc/seniors/seniors.env, qui contient les clés) n'est PAS dans cette copie :
+# sauvegardez-la à part (docs/exploitation/sauvegarde-restauration.md).
+# Options : --prefixe TEXTE (ex. « avant-maj »), --horaire, --aide.
 # =============================================================================
 set -Eeuo pipefail
 umask 077
@@ -20,16 +24,45 @@ PREFIXE="seniors"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --prefixe) PREFIXE="seniors-${2:-}"; shift 2 ;;
+        --horaire) PREFIXE="seniors-horaire"; shift ;;
         --aide|-h) sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echec "Option inconnue : $1" ;;
     esac
 done
 exiger_root
+MIN_LIBRE_MO="${SENIORS_SAUVEGARDE_MIN_LIBRE_MO:-500}"
+GARDER_JOURS="${SENIORS_GARDER_JOURS:-35}"
+[[ "$MIN_LIBRE_MO" =~ ^[0-9]+$ && "$GARDER_JOURS" =~ ^[0-9]+$ && "$GARDER_JOURS" -ge 1 ]] \
+    || echec "Réglage invalide : SENIORS_SAUVEGARDE_MIN_LIBRE_MO et SENIORS_GARDER_JOURS sont des nombres entiers."
 install -d -m 700 "$SENIORS_SAUVEGARDES"
+
+# Une seule copie à la fois (la copie d'avant une mise à jour peut tomber pendant celle de la nuit) : la seconde
+# attend, 30 minutes au plus.
+exec 8>"$SENIORS_SAUVEGARDES/.verrou"
+if command -v flock >/dev/null 2>&1; then
+    flock -w 1800 8 || echec "Une autre copie de la base est en cours depuis plus de 30 minutes : aucune copie faite."
+fi
+
+# Restes d'une copie interrompue (serveur arrêté, disque plein) : la purge ne les voit pas.
+while IFS= read -r reste; do
+    [[ -n "$reste" ]] && attention "Reste d'une copie interrompue supprimé : $reste"
+done < <(retirer_copies_partielles "$SENIORS_SAUVEGARDES")
+
+EXIGE_MO="$(place_exigee_mo "$SENIORS_SAUVEGARDES" "$MIN_LIBRE_MO")"
+LIBRE_MO="$(place_libre_mo "$SENIORS_SAUVEGARDES")"
+[[ "$LIBRE_MO" =~ ^[0-9]+$ ]] || echec "Place libre illisible dans $SENIORS_SAUVEGARDES : aucune copie faite."
+if [[ "$LIBRE_MO" -lt "$EXIGE_MO" ]]; then
+    echec "Place insuffisante dans $SENIORS_SAUVEGARDES : $LIBRE_MO Mo libres, $EXIGE_MO Mo exigés. Aucune copie faite."
+fi
+
 FICHIER="$SENIORS_SAUVEGARDES/$PREFIXE-$(date +%Y%m%d-%H%M%S).dump"
-runuser -u postgres -- pg_dump --format=custom --no-owner --dbname="$SENIORS_BASE" > "$FICHIER.partiel"
-mv "$FICHIER.partiel" "$FICHIER"
-# Vérification : la copie doit être lisible par pg_restore.
-pg_restore --list "$FICHIER" >/dev/null || echec "Copie illisible : $FICHIER"
-find "$SENIORS_SAUVEGARDES" -name 'seniors-*.dump' -mtime +"${SENIORS_GARDER_JOURS:-35}" -delete
+PARTIEL="$FICHIER.partiel"
+trap 'rm -f -- "$PARTIEL"' EXIT
+runuser -u postgres -- pg_dump --format=custom --no-owner --dbname="$SENIORS_BASE" > "$PARTIEL"
+# Vérification avant de lui donner son nom définitif : lisible par pg_restore, avec des données.
+TABLE_DES_MATIERES="$(pg_restore --list "$PARTIEL" 2>/dev/null)" || echec "Copie illisible : aucune copie faite."
+grep -q 'TABLE DATA' <<<"$TABLE_DES_MATIERES" || echec "Copie sans aucune donnée : aucune copie faite."
+mv -- "$PARTIEL" "$FICHIER"
+find "$SENIORS_SAUVEGARDES" -maxdepth 1 -name 'seniors-*.dump' -mtime +"$GARDER_JOURS" -delete
+purger_copies_horaires "$SENIORS_SAUVEGARDES" 48 >/dev/null
 echo "$FICHIER"

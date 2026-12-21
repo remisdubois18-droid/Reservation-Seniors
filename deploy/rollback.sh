@@ -8,6 +8,9 @@
 # Sans option, seul le code revient en arrière (suffisant si la mise à jour n'a pas modifié la base).
 # Avec --restaurer-base, la base est remise dans l'état de la sauvegarde faite par upgrade.sh juste avant la
 # mise à jour : les saisies faites depuis sont PERDUES (le script le rappelle et demande confirmation).
+# Si la dernière mise à jour a modifié la base (repère /opt/seniors/.base-modifiee-par-maj), le retour du code seul
+# laisse l'ancienne version sur une base qu'elle ne connaît pas : le script le dit et demande confirmation.
+# Les services systemd et les commandes (seniors-manage…) de la version remise en service sont remis avec elle.
 # Options : --version DOSSIER (version précise), --oui, --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -36,18 +39,30 @@ fi
 [[ -d "$VERSION_CIBLE" ]] || VERSION_CIBLE="$SENIORS_VERSIONS/$VERSION_CIBLE"
 [[ -d "$VERSION_CIBLE" ]] || echec "Version introuvable : $VERSION_CIBLE"
 
+REPERE_BASE="$SENIORS_RACINE/.base-modifiee-par-maj"
 info "Retour à $(version_de "$VERSION_CIBLE") ($VERSION_CIBLE)"
+if [[ "$RESTAURER" == "0" && -e "$REPERE_BASE" ]]; then
+    attention "La mise à jour vers la $(tr -d '[:space:]' <"$REPERE_BASE") a modifié la base de données : revenir au" \
+        "code seul laisse l'ancienne version sur une base qu'elle ne connaît pas (erreurs, e-mails en échec)."
+    attention "Pour revenir à l'état d'avant la mise à jour : $DEPLOY_DIR/rollback.sh --restaurer-base"
+    confirmer "Revenir quand même au code seul, sans restaurer la base ?" || exit 0
+fi
 confirmer "Continuer ?" || exit 0
 if [[ "$RESTAURER" == "1" ]]; then
+    [[ -f "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj" ]] \
+        || echec "Copie d'avant la mise à jour inconnue : restaurez une copie de /var/backups/seniors avec scripts/restore.sh."
     SAUVEGARDE="$(cat "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj")"
+    [[ -f "$SAUVEGARDE" ]] || echec "Copie d'avant la mise à jour introuvable : $SAUVEGARDE"
     attention "La base va être remise à l'état du $(stat -c %y "$SAUVEGARDE" | cut -d. -f1) : les saisies faites depuis seront perdues."
     confirmer "Restaurer la base ?" || exit 0
     systemctl stop seniors.service
     OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" --sans-redemarrage
+    rm -f "$REPERE_BASE"
 fi
 activer_version "$VERSION_CIBLE"
+installer_unites_et_commandes "$VERSION_CIBLE"
 systemctl restart seniors.service
-systemctl start seniors-emails.timer seniors-quotidien.timer
+relancer_taches_de_fond
 if controle_sante; then
     ok "Retour arrière terminé."
 else

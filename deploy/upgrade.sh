@@ -4,9 +4,11 @@
 #
 #     tar xzf seniors-0.2.0.tar.gz && cd seniors-0.2.0 && sudo ./deploy/upgrade.sh
 #
-# Déroulé : sauvegarde de la base, installation de la nouvelle version à côté de l'ancienne, migrations,
-# bascule du lien « current », redémarrage, contrôle /sante. Si le contrôle échoue, retour automatique à la
-# version précédente (la base sauvegardée juste avant peut être restaurée avec deploy/rollback.sh).
+# Déroulé : sauvegarde de la base, installation de la nouvelle version à côté de l'ancienne, arrêt de l'envoi des
+# e-mails et des tâches de la nuit, migrations, bascule du lien « current », redémarrage, contrôle /sante, remise en
+# route des tâches, retrait des anciennes versions (les 3 dernières sont gardées). Si le contrôle échoue, retour
+# automatique à la version précédente, avec ses services. Si le script s'arrête en cours de route, il dit où il en
+# est et la commande à lancer (deploy/rollback.sh --restaurer-base quand la base a déjà changé).
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -29,45 +31,96 @@ exiger_root
 
 ANCIENNE="$(readlink -f "$SENIORS_COURANTE")"
 NOUVELLE_VERSION="$(version_de "$SOURCE")"
+REPERE_BASE="$SENIORS_RACINE/.base-modifiee-par-maj"
 info "Version actuelle : $(version_de "$ANCIENNE") → nouvelle : $NOUVELLE_VERSION"
 confirmer "Continuer la mise à jour ?" || exit 0
 
+# Arrêt imprévu (migration ou contrôle en échec, disque plein…) : dire où en est le serveur et quoi faire.
+ETAPE=""
+TACHES_ARRETEES=0
+arret_imprevu() {
+    local code=$? commande="$BASH_COMMAND" ligne="$1" en_service
+    # Dans un sous-shell (installation de la version) : c'est le script principal qui fait le bilan.
+    [[ "$BASH_SUBSHELL" -gt 0 ]] && exit "$code"
+    trap - ERR
+    [[ -n "$ETAPE" ]] || exit "$code"
+    en_service="$(readlink -f "$SENIORS_COURANTE" 2>/dev/null || echo "?")"
+    printf '\n' >&2
+    attention "MISE À JOUR ARRÊTÉE pendant : $ETAPE (commande en échec : « $commande », ligne $ligne)."
+    attention "Version en service : $(version_de "$en_service" 2>/dev/null || echo "?") ($en_service)."
+    if [[ -e "$REPERE_BASE" ]]; then
+        attention "La base de données a peut-être déjà été modifiée par la $NOUVELLE_VERSION :" \
+            "ne pas laisser le site ainsi. L'envoi des e-mails et les tâches de la nuit restent arrêtés."
+        attention "Commande à lancer (en root) : $SENIORS_COURANTE/deploy/rollback.sh --restaurer-base" \
+            "(remet la copie de la base faite au début : ${SAUVEGARDE:-voir /var/backups/seniors})."
+    else
+        [[ "$TACHES_ARRETEES" == "1" ]] && { relancer_taches_de_fond || true; }
+        if [[ "$en_service" == "$ANCIENNE" ]]; then
+            attention "La base de données n'a pas été modifiée : l'ancienne version reste en service, rien à faire."
+        else
+            attention "Commande à lancer (en root) : $SENIORS_COURANTE/deploy/rollback.sh"
+        fi
+    fi
+    attention "Envoyer ces lignes à l'auteur avant de relancer la mise à jour."
+    exit "$code"
+}
+trap 'arret_imprevu $LINENO' ERR
+
+ETAPE="copie de la base"
 info "Sauvegarde de la base avant mise à jour"
 SAUVEGARDE="$("$SOURCE/scripts/backup.sh" --prefixe avant-maj)"
 ok "Sauvegarde : $SAUVEGARDE"
 echo "$SAUVEGARDE" > "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj"
 echo "$ANCIENNE" > "$SENIORS_RACINE/.version-precedente"
 
+ETAPE="installation de la version $NOUVELLE_VERSION"
 CIBLE="$(installer_version "$SOURCE")"
-# Repère lu par la mise à jour sans question (scripts/mise-a-jour-automatique.sh) : la base change-t-elle ? Plan
-# illisible = on le suppose (prudence).
-rm -f "$SENIORS_RACINE/.base-modifiee-par-maj"
+# Repère lu par la mise à jour sans question (scripts/mise-a-jour-automatique.sh), par le message d'arrêt ci-dessus et
+# par deploy/rollback.sh : la base change-t-elle ? Plan illisible = on le suppose (prudence). Il reste en place après
+# la mise à jour : un retour arrière du code seul est alors à éviter.
+rm -f "$REPERE_BASE"
 if ! SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --plan 2>/dev/null | grep -q "No planned migration operations"; then
-    echo "$NOUVELLE_VERSION" > "$SENIORS_RACINE/.base-modifiee-par-maj"
+    echo "$NOUVELLE_VERSION" > "$REPERE_BASE"
 fi
+ETAPE="arrêt de l'envoi des e-mails et des tâches de la nuit"
+TACHES_ARRETEES=1
+arreter_taches_de_fond
+ETAPE="migrations de la base"
 info "Migrations"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer migrate --noinput -v 0
+ETAPE="contrôle de la configuration (check --deploy)"
 SENIORS_DOSSIER_GESTION="$CIBLE" gerer check --deploy --fail-level ERROR >/dev/null
 
-install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.timer /etc/systemd/system/
-install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
-install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
-install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+ETAPE="mise en service de la version $NOUVELLE_VERSION"
+installer_unites_et_commandes "$SOURCE"
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
-systemctl daemon-reload
 activer_version "$CIBLE"
 systemctl restart seniors.service
 if controle_sante; then
+    relancer_taches_de_fond
+    TACHES_ARRETEES=0
+    ETAPE=""
     # Durée de conservation (chaque nuit, 0 h 20) : annoncer ce qui sera effacé, sans rien modifier.
     if bilan="$(gerer purger_donnees --essai 2>/dev/null)" && [[ -n "$bilan" ]]; then
         info "Conservation des données des participants, cette nuit à 0 h 20 (définitif) :"
         printf '    %s\n' "$bilan" >&2
         printf '    %s\n' "Durée réglable : Administration → « Régler les paramètres » → Données personnelles (RGPD)." >&2
     fi
+    # Les 3 dernières versions sont gardées (dont celle d'avant, pour deploy/rollback.sh) ; chaque version garde son
+    # environnement Python, plusieurs centaines de Mo.
+    nettoyer_versions "$SENIORS_VERSIONS" 3 "$CIBLE" "$ANCIENNE" || attention "Anciennes versions non retirées."
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
 else
+    ETAPE=""
     attention "La nouvelle version ne répond pas : retour à la version précédente."
     activer_version "$ANCIENNE"
-    systemctl restart seniors.service
-    echec "Mise à jour annulée. Si des migrations ont changé la base (voir CHANGELOG.md) : ./deploy/rollback.sh --restaurer-base (en root)"
+    installer_unites_et_commandes "$ANCIENNE" || attention "Services de la version précédente non remis."
+    systemctl restart seniors.service || true
+    if [[ -e "$REPERE_BASE" ]]; then
+        echec "Mise à jour annulée, mais la base a déjà été modifiée par la $NOUVELLE_VERSION : l'envoi des e-mails et" \
+            "les tâches de la nuit restent arrêtés. Commande à lancer (en root) :" \
+            "$SENIORS_COURANTE/deploy/rollback.sh --restaurer-base"
+    fi
+    relancer_taches_de_fond || true
+    echec "Mise à jour annulée : la base n'a pas été modifiée, l'ancienne version est remise en service."
 fi
