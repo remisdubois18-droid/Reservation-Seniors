@@ -15,6 +15,8 @@ urlpatterns = [
     path("pointage/", include("accueil.urls_lien")),
     # Mention d'information des participants (RGPD), lisible sans compte.
     path("vos-donnees/", require_safe(core_views.confidentialite), name="confidentialite"),
+    # Déclaration d'accessibilité (loi n° 2005-102, article 47), lisible sans compte.
+    path("accessibilite/", require_safe(core_views.accessibilite), name="accessibilite"),
     path("", include("accounts.urls")),
     path("", include("core.urls")),
     path("accueil/", include("accueil.urls")),

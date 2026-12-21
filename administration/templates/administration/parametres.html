@@ -6,7 +6,10 @@
 <h1 class="mb20">Régler les paramètres</h1>
 <form method="post" novalidate>{% csrf_token %}
   {% include "core/_erreurs_form.html" %}
-  <div class="card pad-lg mb20"><h2 class="h2">Le service</h2>{% include "core/_champ.html" with champ=form.nom_service %}{% include "core/_champ.html" with champ=form.adresse_service %}</div>
+  <div class="card pad-lg mb20"><h2 class="h2">Le service</h2>{% include "core/_champ.html" with champ=form.nom_service %}{% include "core/_champ.html" with champ=form.adresse_service %}
+    <h3 class="h3 mt20">Pour joindre le service</h3>
+    <p class="small muted mb16">Montrés aux participants sur les pages publiques et en bas de leurs e-mails.</p>
+    {% include "core/_champ.html" with champ=form.telephone_service %}{% include "core/_champ.html" with champ=form.horaires_service %}{% include "core/_champ.html" with champ=form.adresse_postale_service %}</div>
   <div class="card pad-lg mb20"><h2 class="h2">Retraits et absences</h2>
     {% include "core/_champ.html" with champ=form.delai_retrait_heures %}{% include "core/_champ.html" with champ=form.seuil_absences %}
     {% include "core/_choix.html" with champ=form.periode_absences %}{% include "core/_champ.html" with champ=form.a_confirmer_reserve_place %}</div>
@@ -22,6 +25,12 @@
     {% include "core/_champ.html" with champ=form.conservation_participants_mois %}{% include "core/_champ.html" with champ=form.conservation_journal_mois %}
     {% include "core/_champ.html" with champ=form.mention_information %}
     <p class="small"><a href="{% url 'confidentialite' %}" target="_blank" rel="noopener">{% ic 'shield' %}Voir la page « Vos données personnelles »</a> (à imprimer et à remettre à l’adhésion).</p></div>
+  <div class="card pad-lg mb20"><h2 class="h2">Déclaration d’accessibilité</h2>
+    <p class="small muted mb16">Page publique « Accessibilité », en lien en bas de chaque page. Mettez-la à jour après chaque audit d’accessibilité.</p>
+    {% include "core/_choix.html" with champ=form.accessibilite_etat %}{% include "core/_champ.html" with champ=form.accessibilite_date %}
+    {% include "core/_champ.html" with champ=form.accessibilite_resultats %}{% include "core/_champ.html" with champ=form.accessibilite_contact %}
+    {% include "core/_champ.html" with champ=form.accessibilite_schema_url %}{% include "core/_champ.html" with champ=form.accessibilite_plan_url %}
+    <p class="small"><a href="{% url 'accessibilite' %}" target="_blank" rel="noopener">{% ic 'eye' %}Voir la page « Accessibilité »</a></p></div>
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:accueil' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

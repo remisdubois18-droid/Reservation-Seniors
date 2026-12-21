@@ -71,7 +71,9 @@ form.inline{display:inline}
 .voir-comme-strip .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (max-width:1366px){.who-txt{display:none}.brand-txt{display:none}.app-nav{margin-left:4px}}
 @media (max-width:1100px){.app-nav a{padding:0 12px;font-size:16px}.app-header{gap:10px;padding:0 16px}}
-@media (max-width:900px){.app-nav a span,.hide-sm{display:none}.app-nav a{width:54px;justify-content:center;padding:0}.app-header{padding:0 14px;gap:8px}}
+/* Sur tablette en hauteur ou avec un zoom fort, les libellés du menu et de « Quitter » sont masqués à l'écran mais
+   restent lus par le lecteur d'écran (même règle que .sr) : chaque lien garde son nom. */
+@media (max-width:900px){.app-nav a span,.hide-sm{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.app-nav a{width:54px;justify-content:center;padding:0}.app-header{padding:0 14px;gap:8px}}
 
 /* ---------------------------------------------------------------------
    Mise en page générale
@@ -81,6 +83,16 @@ form.inline{display:inline}
 .main.pt{padding-top:14px}
 @media (max-width:900px){.main{padding:20px 16px 40px}}
 .pied{text-align:center;font-size:14px;color:var(--faint);padding:14px 16px 20px}
+.pied a{color:var(--muted)}
+/* Coordonnées du service sur les pages publiques : téléphone en gros, lien « tel: » pour appeler d'un geste. */
+.pied-public{font-size:16px;color:var(--muted)}
+.contact-service{max-width:940px;margin:0 auto 18px;background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:18px 20px;color:var(--ink);text-align:left}
+.contact-service .h3{margin-bottom:8px}
+.contact-tel{font-size:28px;font-weight:700;margin:4px 0 8px}
+.contact-tel a{display:inline-flex;align-items:center;gap:10px;color:var(--plum);text-decoration:none;min-height:48px}
+.contact-tel a span{text-decoration:underline;text-underline-offset:4px}
+.contact-tel .ic{width:30px;height:30px}
+.contact-ligne{display:flex;gap:10px;align-items:flex-start;font-size:18px;margin-top:6px}
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px;flex-wrap:wrap}
 .page-head h1{font-size:34px}
 .page-head .sub{font-size:19px;color:var(--muted);margin-top:6px}

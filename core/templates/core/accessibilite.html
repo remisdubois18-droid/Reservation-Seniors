@@ -1,0 +1,50 @@
+{% extends "core/base.html" %}
+{% comment %}
+Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768 ; modèle du RGAA 4.1). L'état de
+conformité, la date, les résultats de l'audit, le contact et les adresses du schéma pluriannuel et du plan d'action se
+règlent dans « Régler les paramètres » : l'administrateur les met à jour après un audit. Sans audit, l'état est
+« non conforme ». Un élément non renseigné n'est pas affiché.
+{% endcomment %}
+{% block titre %}Déclaration d’accessibilité{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block contenu %}
+<div class="card pad-lg mention">
+  {% include "accounts/_marque.html" %}
+  <h1 class="mb8 mt20">Déclaration d’accessibilité</h1>
+  <p class="lead">Activités Seniors : inscriptions aux activités du {{ service }}.</p>
+  <p class="mt8">{% if licencie %}{{ licencie }}{% else %}La collectivité{% endif %} s’engage à rendre ses services en ligne accessibles, conformément à l’article 47 de la loi n° 2005-102 du 11 février 2005.</p>
+  <p class="mt8">Cette déclaration d’accessibilité s’applique à l’application « Activités Seniors » : pages ouvertes aux participants (lien personnel reçu par e-mail, « Vos données personnelles », cette page) et espace des agents.</p>
+
+  <h2 class="h2 mt20">État de conformité</h2>
+  <p class="mt8">L’application « Activités Seniors » est <strong>{{ reglages.get_accessibilite_etat_display }}</strong> avec le référentiel général d’amélioration de l’accessibilité (RGAA), version 4.1.</p>
+
+  <h2 class="h2 mt20">Résultats des tests et contenus non accessibles</h2>
+  {% if reglages.accessibilite_resultats %}<div class="mt8">{{ reglages.accessibilite_resultats|linebreaks }}</div>
+  {% else %}<p class="mt8">Les résultats de l’audit de conformité, la liste des contenus non accessibles et les éventuelles dérogations seront publiés sur cette page après l’audit.</p>{% endif %}
+
+  <h2 class="h2 mt20">Établissement de cette déclaration</h2>
+  {% if reglages.accessibilite_date %}<p class="mt8">Cette déclaration a été établie le {{ reglages.accessibilite_date|date:"j F Y" }}.</p>{% endif %}
+  <p class="mt8">Technologies utilisées : HTML, CSS et JavaScript.</p>
+
+  {% if reglages.accessibilite_schema_url or reglages.accessibilite_plan_url %}
+  <h2 class="h2 mt20">Schéma pluriannuel et plan d’action</h2>
+  <ul class="mt8">
+    {% if reglages.accessibilite_schema_url %}<li><a href="{{ reglages.accessibilite_schema_url }}" rel="noopener">Schéma pluriannuel de mise en accessibilité de la collectivité</a></li>{% endif %}
+    {% if reglages.accessibilite_plan_url %}<li><a href="{{ reglages.accessibilite_plan_url }}" rel="noopener">Plan d’action de l’année</a></li>{% endif %}
+  </ul>
+  {% endif %}
+
+  <h2 class="h2 mt20">Retour d’information et contact</h2>
+  <p class="mt8">Si vous n’arrivez pas à accéder à un contenu ou à un service, contactez le {{ service }}{% if reglages.accessibilite_contact %} par e-mail : <a href="mailto:{{ reglages.accessibilite_contact }}">{{ reglages.accessibilite_contact }}</a>{% endif %}{% if reglages.telephone_service %}{% if reglages.accessibilite_contact %} ou{% endif %} par téléphone au <a href="tel:{{ reglages.telephone_lien }}">{{ reglages.telephone_service }}</a>{% endif %}. Le service vous inscrira autrement et vous donnera l’information sous une autre forme.</p>
+
+  <h2 class="h2 mt20">Voies de recours</h2>
+  <p class="mt8">Si vous constatez un défaut d’accessibilité qui vous empêche d’accéder à un contenu ou à une fonctionnalité, que vous l’avez signalé et que vous n’avez pas obtenu de réponse satisfaisante, vous pouvez :</p>
+  <ul class="mt8">
+    <li>écrire un message au Défenseur des droits avec son <a href="https://formulaire.defenseurdesdroits.fr/" rel="noopener">formulaire en ligne</a> ;</li>
+    <li>contacter le <a href="https://www.defenseurdesdroits.fr/saisir/delegues" rel="noopener">délégué du Défenseur des droits dans votre région</a> ;</li>
+    <li>envoyer un courrier par la poste, gratuit, sans timbre : Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07 ;</li>
+    <li>appeler le Défenseur des droits au 09 69 39 00 00.</li>
+  </ul>
+</div>
+{% endblock %}
+{% block pied %}{% include "core/_pied_public.html" with avec_donnees=True %}{% endblock %}

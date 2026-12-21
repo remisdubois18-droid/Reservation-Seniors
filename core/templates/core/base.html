@@ -26,18 +26,18 @@
     <span class="brand-txt"><strong>Activités Seniors</strong><small>SERVICE SENIORS</small></span>
   </a>
   <nav class="app-nav" aria-label="Menu principal">
-    {% for code, libelle, icone, adresse in menu %}<a href="{% url adresse %}"{% if code == section %} class="on" aria-current="page"{% endif %}>{% ic icone %}<span>{{ libelle }}</span></a>{% endfor %}
+    {% for code, libelle, icone, adresse in menu %}<a href="{% url adresse %}" title="{{ libelle }}"{% if code == section %} class="on" aria-current="page"{% endif %}>{% ic icone %}<span>{{ libelle }}</span></a>{% endfor %}
   </nav>
   <div class="app-right">
     {% if voir_comme %}<span class="who">
       <span class="avatar">{{ user.initiales }}</span>
       <span class="who-txt"><b>{{ user.nom_complet }}</b><small>{{ user.libelle_profil }}</small></span>
-    </span>{% else %}<a class="who" href="{% url 'accounts:mon_compte' %}" title="Mon compte">
+    </span>{% else %}<a class="who" href="{% url 'accounts:mon_compte' %}" title="Mon compte ({{ user.nom_complet }})" aria-label="Mon compte ({{ user.nom_complet }})">
       <span class="avatar">{{ user.initiales }}</span>
       <span class="who-txt"><b>{{ user.nom_complet }}</b><small>{{ user.libelle_profil }}</small></span>
     </a>{% endif %}
     <form method="post" action="{% url 'accounts:logout' %}" class="inline js-deconnexion">{% csrf_token %}
-      <button class="btn btn-quiet btn-sm" type="submit">{% ic 'logout' %}<span class="hide-sm">Quitter</span></button>
+      <button class="btn btn-quiet btn-sm" type="submit" title="Quitter">{% ic 'logout' %}<span class="hide-sm">Quitter</span></button>
     </form>
   </div>
 </header>
@@ -47,7 +47,7 @@
 <main class="main {% block main_class %}{% endblock %}" id="contenu">
 {% block contenu %}{% endblock %}
 </main>
-{% block pied %}<footer class="pied">Usage interne · Activités Seniors {{ version }}{% if licencie %} · {{ licencie }}{% endif %}</footer>{% endblock %}
+{% block pied %}<footer class="pied">Usage interne · Activités Seniors {{ version }}{% if licencie %} · {{ licencie }}{% endif %} · {% include "core/_lien_accessibilite.html" %}</footer>{% endblock %}
 <div id="toasts" aria-live="polite">{% for message in messages %}<div class="toast {{ message.tags }}">{% if message.level_tag == 'success' %}{% ic 'check' %}{% else %}{% ic 'info' %}{% endif %}<span>{{ message }}</span></div>{% endfor %}</div>
 <dialog class="modal" id="confirmation" aria-labelledby="confirmation-titre">
   <div class="modal-head"><h2 id="confirmation-titre"></h2></div>

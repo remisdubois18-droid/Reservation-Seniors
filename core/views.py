@@ -70,6 +70,15 @@ def confidentialite(request):
     })
 
 
+def accessibilite(request):
+    """Déclaration d'accessibilité, sans compte : lien en pied de chaque page. État, date, résultats de l'audit,
+    contact et schéma pluriannuel réglés dans les paramètres ; sans audit, l'état est « non conforme »."""
+    from core.models import Parametres
+
+    parametres = Parametres.charger()
+    return render(request, "core/accessibilite.html", {"service": parametres.nom_service, "page_publique": True})
+
+
 def _page_publique(request, status, **cas):
     """Erreur sur la page d'annulation d'un participant : message pour la personne, sans renvoi vers la connexion
     des agents."""

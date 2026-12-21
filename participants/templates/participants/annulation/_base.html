@@ -1,3 +1,3 @@
 {% extends "core/base.html" %}
 {% block main_class %}narrow{% endblock %}
-{% block pied %}<footer class="pied">{{ service }} · Activités Seniors · <a href="{% url 'confidentialite' %}">Vos données personnelles</a></footer>{% endblock %}
+{% block pied %}{% include "core/_pied_public.html" with avec_donnees=True %}{% endblock %}

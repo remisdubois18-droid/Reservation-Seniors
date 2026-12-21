@@ -34,7 +34,8 @@ class PiedDePage(TestCase):
     def test_version_et_collectivite_seulement(self):
         page = Client().get(reverse("accounts:login")).content.decode()
         pied = re.search(r'<footer class="pied">(.*?)</footer>', page, re.S).group(1)
-        self.assertEqual(pied, f"Usage interne · Activités Seniors {settings.SENIORS_VERSION} · Ville de Montluçon")
+        self.assertEqual(pied, f"Usage interne · Activités Seniors {settings.SENIORS_VERSION} · Ville de Montluçon · "
+                               '<a href="/accessibilite/">Accessibilité : non conforme</a>')
 
 
 class SansNotesDeTravail(TestCase):
@@ -104,5 +105,5 @@ class VersionEnPiedDePage(TestAvecHeure):
         pointage.valider(agent, seance, {})
         page = client.get(reverse("accueil:pointage", args=[seance.uuid]) + "?corriger=1")
         self.assertContains(page, "Enregistrer la correction")
-        self.assertContains(page, f"Activités Seniors {settings.SENIORS_VERSION}</footer>")
+        self.assertContains(page, f"Activités Seniors {settings.SENIORS_VERSION} · <a href=\"/accessibilite/\">")
         self.assertContains(page, '<input type="hidden" name="version" value="1">')
