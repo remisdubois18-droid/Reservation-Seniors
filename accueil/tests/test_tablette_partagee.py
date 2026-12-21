@@ -34,6 +34,9 @@ MARDI = dt.date(2026, 11, 10)
 JS = Path(settings.BASE_DIR) / "accueil" / "static" / "accueil" / "hors-connexion.js"
 
 
+APPAREIL = "0123456789abcdef0123456789abcdef"
+
+
 def heure(h, m=0, jour=MARDI):
     return timeutils.aware(dt.datetime.combine(jour, dt.time(h, m)))
 
@@ -60,11 +63,12 @@ class Base(TestAvecHeure):
         session[SESSION_ACTIVITE] = int(self.maintenant.timestamp())
         session.save()
 
-    def _donnees(self, client):
-        return client.get("/accueil/hors-connexion/donnees/", HTTP_ACCEPT="application/json").json()
+    def _donnees(self, client, appareil=APPAREIL):
+        return client.get(f"/accueil/hors-connexion/donnees/?appareil={appareil}",
+                          HTTP_ACCEPT="application/json").json()
 
     def _envoyer(self, client, presences, valide_le, jeton="", id_client="abcdef0123456789", agent=None,
-                 appareil="0123456789abcdef0123456789abcdef", seance=None):
+                 appareil=APPAREIL, seance=None):
         jeton_csrf = client.get("/accueil/hors-connexion/jeton/", HTTP_ACCEPT="application/json").json()["jeton"]
         corps = {
             "id_client": id_client, "seance": str((seance or self.seance).uuid), "valide_le": valide_le.isoformat(),
@@ -85,6 +89,9 @@ class DateLimiteSignee(Base):
         self.assertEqual(contenu["a"], str(self.claire.uuid))
         self.assertEqual(contenu["j"], "2026-11-10")
         self.assertEqual(contenu["l"], int(heure(17, 30).timestamp()))
+        self.assertEqual(contenu["d"], APPAREIL)
+        limites = [dt.datetime.fromisoformat(s["limite"]) for s in donnees["seances"]]
+        self.assertEqual(limites, [heure(12, 30), heure(17, 30)])  # chaque séance : sa fin plus la marge
 
     def test_marge_reglable_par_l_administrateur(self):
         Parametres.objects.update_or_create(pk=1, defaults={"marge_hors_reseau_heures": 0})
@@ -170,14 +177,32 @@ class PointageApresLaLimite(Base):
         self.assertEqual(reponse.json()["motif"], "jeton")
         self.assertFalse(EnvoiHorsConnexion.objects.exists())
 
-    def test_jeton_d_un_autre_jour_refuse(self):
+    def test_jeton_d_un_autre_jour_ne_donne_pas_sa_limite(self):
+        """Séance d'un autre jour pointée sur l'écran habituel, réseau qui ne répond pas : le jeton du jour ne
+        refuse pas l'envoi ; la limite reste celle de la séance."""
         jeton = self._donnees(self.tablette_claire)["jeton_limite"]
         mercredi = creer_seance(self.seance.activite, date=MARDI + dt.timedelta(days=1), debut=(9, 30), fin=(10, 30))
         inscrire_direct(self.marie, mercredi)
         self.maintenant = heure(9, 45, jour=mercredi.date)
         reponse = self._envoyer(self._client(self.claire), {self.marie: True}, self.maintenant, jeton,
                                 seance=mercredi)
-        self.assertEqual(reponse.json()["motif"], "jeton")
+        self.assertEqual(reponse.json()["issue"], "applique")
+
+    def test_seance_d_hier_pointee_tard_dans_la_meme_session_acceptee(self):
+        hier = creer_seance(self.seance.activite, date=MARDI - dt.timedelta(days=1), debut=(9, 30), fin=(10, 30))
+        inscrire_direct(self.marie, hier)
+        jeton = self._donnees(self.tablette_claire)["jeton_limite"]
+        reponse = self._envoyer(self.tablette_claire, {self.marie: True}, self.maintenant, jeton, seance=hier)
+        self.assertEqual(reponse.json()["issue"], "applique")
+
+    def test_identifiant_repris_par_un_autre_agent_refuse(self):
+        self._envoyer(self.tablette_claire, {self.marie: True, self.paul: True}, self.maintenant)
+        reponse = self._envoyer(self._client(self.bruno), {self.marie: False}, self.maintenant)
+        self.assertEqual(reponse.status_code, 400)
+        self.assertEqual(reponse.json()["motif"], "identifiant")
+        # Même envoi renvoyé par son auteur (réponse perdue) : la réponse déjà donnée.
+        self.assertEqual(self._envoyer(self.tablette_claire, {self.marie: True}, self.maintenant).json()["issue"],
+                         "applique")
 
     def test_ip_et_appareil_au_journal_pour_chaque_envoi(self):
         jeton = self._donnees(self.tablette_claire)["jeton_limite"]
@@ -211,6 +236,21 @@ class PointageDUnCollegue(Base):
         self.assertEqual(evenement.agent, self.bruno)
         self.assertEqual(evenement.details["agent_origine"], "Claire Fabre")
         self.assertIn("Claire Fabre", evenement.resume)
+
+    def test_jeton_du_collegue_depuis_une_autre_tablette_refuse(self):
+        jeton = self._donnees(self.tablette_claire)["jeton_limite"]
+        reponse = self._envoyer(self._client(self.bruno), {self.marie: True}, self.maintenant, jeton,
+                                agent=self.claire, appareil="fedcba9876543210fedcba9876543210")
+        self.assertEqual(reponse.json()["motif"], "jeton")
+
+    def test_jeton_du_collegue_d_un_autre_jour_refuse(self):
+        jeton = self._donnees(self.tablette_claire)["jeton_limite"]
+        mercredi = creer_seance(self.seance.activite, date=MARDI + dt.timedelta(days=1), debut=(9, 30), fin=(10, 30))
+        inscrire_direct(self.marie, mercredi)
+        self.maintenant = heure(9, 45, jour=mercredi.date)
+        reponse = self._envoyer(self._client(self.bruno), {self.marie: True}, self.maintenant, jeton,
+                                agent=self.claire, seance=mercredi)
+        self.assertEqual(reponse.json()["motif"], "jeton")
 
     def test_sans_jeton_du_collegue_refuse_et_garde_sur_la_tablette(self):
         reponse = self._envoyer(self._client(self.bruno), {self.marie: True}, self.maintenant, agent=self.claire)

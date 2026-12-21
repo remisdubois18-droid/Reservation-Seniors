@@ -265,6 +265,14 @@
             }).then(function (r) {
               if (r.status === 401 || r.status === 403) throw new Error('session');
               return r.json().then(function (rep) {
+                if (!r.ok && rep.motif === 'identifiant') {
+                  // Identifiant déjà pris par un autre envoi : nouvel identifiant, nouvel essai au prochain envoi.
+                  ecrire(CLE_FILE, file().map(function (x) {
+                    if (x.id_client === envoi.id_client) x.id_client = identifiant();
+                    return x;
+                  }));
+                  return;
+                }
                 if (envoi.agent !== agent && !r.ok && (rep.motif === 'droits' || rep.motif === 'jeton')) {
                   // Jamais effacé sans que la personne qui l'a fait l'ait envoyé (MET-01) : il reste pour elle.
                   refuserPourMoi(envoi.id_client);
@@ -315,7 +323,9 @@
     if (depart || departEnAttente() || !navigator.onLine) return;
     var derniere = lire(CLE_RAFRAICHI, 0);
     if (!force && Date.now() - derniere < 5 * 60 * 1000) return;
-    fetch(URL_DONNEES, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
+    // L'identifiant de la tablette entre dans le jeton : le pointage laissé ici ne part, au nom d'un collègue, que
+    // depuis cette même tablette.
+    fetch(URL_DONNEES + '?appareil=' + encodeURIComponent(idAppareil()), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || depart || departEnAttente()) return;
@@ -423,12 +433,19 @@
 
   // Date limite passée (ou « Quitter » en attente) pendant que la page montre des noms : ils disparaissent, même
   // au milieu d'un pointage.
-  function verifierLimite() {
+  // `pointage` : appelé à la validation d'un pointage ouvert.
+  function verifierLimite(pointage) {
     var racine = document.getElementById('hors-connexion');
-    if (!racine || !racine.dataset.avecNoms || donneesDuJour()) return;
+    if (!racine || !racine.dataset.avecNoms) return;
+    var donnees = donneesDuJour();
+    var ouverte = donnees && racine.dataset.saisie && racine.dataset.ouverte
+      ? donnees.seances.filter(function (x) { return x.uuid === racine.dataset.ouverte; })[0] : null;
+    if (donnees && !(ouverte && depassee(ouverte.limite))) return;
     racine.dataset.fermee = '1'; racine.dataset.ouverte = '';
     rendrePage(true);
-    if (!departEnAttente()) message('La période de pointage sans réseau est terminée sur cette tablette.', 'warning');
+    if (departEnAttente()) return;
+    message(donnees ? 'Le délai pour pointer cette séance sans réseau est dépassé : faites le pointage avec le réseau.'
+      : 'La période de pointage sans réseau est terminée sur cette tablette.', pointage ? 'error' : 'warning');
   }
 
   function rendreListe(racine, donnees) {
@@ -490,6 +507,9 @@
         var lien = el('a', 'btn btn-primary btn-block', 'Faire le pointage');
         lien.href = URL_POINTAGE + s.uuid + '/';
         action.appendChild(lien);
+      } else if (depassee(s.limite)) {
+        // Délai sans réseau passé pour cette séance (fin de la séance plus la marge) : le serveur refuserait.
+        action.appendChild(el('span', 'btn btn-quiet btn-block is-disabled', 'Délai sans réseau dépassé'));
       } else {
         var bouton = el('button', 'btn btn-primary btn-block', 'Faire le pointage');
         bouton.type = 'button';
@@ -577,9 +597,9 @@
       var e = etat();
       var texte = (s.inscrits.length - e.absents.length) + ' présent(s), ' + e.absents.length + ' absent(s).' +
         (e.absents.length ? ' Absent(s) : ' + e.absents.join(', ') + '.' : '');
-      if (!donneesDuJour()) { verifierLimite(); return; }
+      if (!donneesDuJour() || depassee(s.limite)) { verifierLimite(true); return; }
       window.SeniorsConfirmer('Valider le pointage ?', texte, 'Oui, valider', 'btn-green', function () {
-        if (!donneesDuJour()) { verifierLimite(); return; }
+        if (!donneesDuJour() || depassee(s.limite)) { verifierLimite(true); return; }
         enregistrer(s.uuid, s.activite, e.presences);
         message('Pointage gardé sur la tablette : il sera envoyé dès le retour de la connexion.');
         racine.dataset.fermee = '1'; racine.dataset.ouverte = '';

@@ -328,6 +328,7 @@ def envoyer(request):
             "droits": "Envoi refusé : vous ne pouvez pas pointer cette séance.",
             "jeton": "Envoi refusé : ce pointage doit être envoyé par l’agent qui l’a fait, en se reconnectant sur "
             "cette tablette.",
+            "identifiant": "Envoi refusé : identifiant déjà utilisé, la tablette en choisit un autre.",
         }
         return JsonResponse({"issue": "refuse", "motif": erreur.motif,
                              "message": motifs.get(erreur.motif, "Envoi refusé.")}, status=400)
