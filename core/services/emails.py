@@ -223,7 +223,7 @@ def mettre_en_file(participant, seance, code, *, modele=None, derniere_seance=No
     email = EmailEnFile.objects.create(
         destinataire=participant.email,
         copie="" if avec_lien else copie,
-        sujet=objet(modele.sujet, donnees),
+        sujet=objet(modele.sujet, {**donnees, "annulation": ""}),  # jamais de lien dans l'objet
         corps=remplacer(modele.corps, donnees) + pied_donnees(),
         lien_empreinte=empreinte if avec_lien else "",
         **commun,
@@ -425,8 +425,11 @@ def corps_a_envoyer(message):
     """Texte envoyé : celui de la file, avec le lien personnel fabriqué à l'instant (jamais enregistré)."""
     if emails_agents.est_pour_agent(message.code):
         return emails_agents.corps_a_envoyer(message)
-    if not message.lien_empreinte or LIEN not in message.corps:
+    if LIEN not in message.corps or message.est_copie:
         return message.corps
+    if not message.lien_empreinte:
+        # Texte masqué sans lien connu (e-mail préparé avant le passage aux empreintes, puis renvoyé).
+        return message.corps.replace(LIEN, LIEN_REMPLACE)
     from core.services import lien_pointage  # import tardif : lien_pointage dépend des règles d'inscription
 
     if message.code == CODE_LIEN_POINTAGE:
@@ -470,6 +473,7 @@ def envoyer_file(limite=100):
                 message.derniere_erreur = resume_erreur(erreur)[:250]
                 if message.tentatives > len(DELAIS_MINUTES):
                     message.statut = EmailEnFile.Statut.ECHEC
+                    message.corps = masquer_liens(message.corps)  # un lien encore en clair (ancien e-mail)
                     abandons += 1
                     logger.warning("E-mail %s abandonné après %s tentatives", message.uuid, message.tentatives)
                     if message.est_copie:
@@ -534,7 +538,8 @@ _EXPLICATIONS = (
 LIBELLES_CODE = {**dict(Code.choices), CODE_LIEN_POINTAGE: "Lien de pointage (intervenant extérieur)",
                  CODE_ALERTE_ABSENTS: "Pointage par lien à vérifier (au service)",
                  "rappel_renouvellement": "Rappel du renouvellement (aux collègues)", **emails_agents.LIBELLES}
-_LIEN_PERSONNEL = re.compile(r"https?://\S*/(annuler|pointage|connexion/mot-de-passe)/\S*")
+# Liens personnels (jeton dans l'adresse), au début du chemin : pas le lien d'un agent vers /accueil/pointage/….
+_LIEN_PERSONNEL = re.compile(r"https?://[^/\s]+/(annuler|pointage|connexion/mot-de-passe)/\S*")
 
 
 def resume_erreur(erreur):

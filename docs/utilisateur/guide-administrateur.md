@@ -143,7 +143,7 @@ pointage** → **Ajouter un intervenant extérieur** (ou touchez un intervenant 
 2. Dans la carte **« Envoyer le lien »**, touchez **« Envoyer le lien de pointage »** : il reçoit un e-mail avec son
    lien personnel. Après l'envoi, le bouton devient **« Renvoyer le lien »**. **Chaque envoi crée un nouveau lien** :
    celui envoyé avant ne fonctionne plus. La carte indique jusqu'à quand le lien fonctionne et sa **dernière
-   utilisation** (aussi dans la liste des intervenants).
+   utilisation** (dernière séance ouverte avec le lien ; aussi dans la liste des intervenants).
 3. Le jour de la séance, le lien lui montre ses séances du jour ; dès l'heure de début, la liste des inscrits
    (prénoms et noms seulement) avec « Présent / Absent », puis « Valider ». Il ne voit ni fiches, ni coordonnées, ni
    autres jours, et ne peut pas corriger un pointage validé : les agents le corrigent si besoin. Le pointage indique

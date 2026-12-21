@@ -151,7 +151,10 @@ class LienDePointagePlafonne(TestAvecHeure):
         self.assertContains(self.admin.get(self.adresse), "Le lien n’a pas encore été utilisé.")
         jeton = jetons.jeton_verifie(*Intervenant.objects.values_list("pointage_sel", "pointage_empreinte")
                                      .get(pk=self.intervenant.pk), jetons.POINTAGE)
-        Client().get(f"/pointage/{jeton}/")
+        Client().get(f"/pointage/{jeton}/")  # ouverture de l'adresse (parfois par la messagerie elle-même)
+        self.assertIsNone(Intervenant.objects.get(pk=self.intervenant.pk).lien_utilise_le)
+        seance = creer_seance(self.gym, date=MARDI, debut=(9, 30), fin=(10, 30))
+        Client().get(f"/pointage/{jeton}/{seance.uuid}/")
         self.assertEqual(Intervenant.objects.get(pk=self.intervenant.pk).lien_utilise_le, self.maintenant)
         self.assertContains(self.admin.get(self.adresse), "Dernière utilisation du lien : le 10/11/2026 à 9h40")
         self.assertContains(self.admin.get("/administration/intervenants/"), "utilisé le 10/11/2026 à 9h40")
@@ -331,6 +334,9 @@ class MigrationDesLiensExistants(TestAvecHeure):
         marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
         self.anciens.get_model("core", "Participant").objects.filter(pk=marie.pk).update(
             jeton_annulation="m" * 43, lien_derniere_seance=dt.date(2026, 11, 19))
+        EmailEnFile.objects.create(participant=marie, destinataire=marie.email, sujet="Confirmation", statut="envoye",
+                                   corps=f"{settings.SENIORS_SITE_URL}/annuler/{'m' * 43}/",
+                                   prochaine_tentative=self.maintenant)
         self.module.convertir(self.anciens, None)
         client = Client()
         self.assertEqual(client.get(f"/annuler/{'m' * 43}/").status_code, 302)
@@ -405,3 +411,120 @@ class VersionCacheeSansCompte(TestCase):
             autre = Client().get("/sw.js").content.decode()
         self.assertNotEqual(contenu, autre)  # une nouvelle version vide l'ancien cache
         self.assertNotIn("9.9.9", autre)
+
+
+# --- Relecture séparée ---------------------------------------------------------------------------------------------
+
+
+class RetourArriereDuCodeSeul(TestAvecHeure):
+    """Après un retour arrière du code seul, l'ancienne version écrit de nouveau des jetons en clair (colonnes gardées
+    vides pour elle) : la mise à jour suivante les convertit (conversion refaite après chaque « migrate »)."""
+
+    def ecrire(self, table, colonne, pk, valeur):
+        with connection.cursor() as curseur:
+            curseur.execute(f'UPDATE "{table}" SET "{colonne}" = %s WHERE id = %s', [valeur, pk])  # noqa: S608
+
+    def remettre_a_jour(self):
+        from django.apps import apps
+
+        from core.apps import convertir_jetons_en_clair
+
+        convertir_jetons_en_clair(sender=apps.get_app_config("core"), apps=apps)
+
+    def test_lien_rendu_inutilisable_pendant_le_retour_arriere_ne_revit_pas(self):
+        marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        avant = lien_envoye(marie, dt.date(2026, 11, 19))
+        self.assertEqual(Client().get(avant).status_code, 302)
+        # Pendant le retour arrière : « Rendre inutilisable » écrit un nouveau jeton en clair, envoyé ensuite.
+        site = settings.SENIORS_SITE_URL
+        self.ecrire("core_participant", "jeton_annulation", marie.pk, "r" * 43)
+        EmailEnFile.objects.create(participant=marie, destinataire=marie.email, sujet="Rappel", statut="envoye",
+                                   corps=f"{site}/annuler/{'r' * 43}/", prochaine_tentative=self.maintenant)
+        en_file = EmailEnFile.objects.create(participant=marie, destinataire=marie.email, sujet="Rappel",
+                                             corps=f"{site}/annuler/{'r' * 43}/", prochaine_tentative=self.maintenant)
+        # Fiche dont le jeton n'est jamais parti : il n'est pas gardé.
+        jean = creer_participant(prenom="Jean", email="jean@exemple.fr")
+        self.ecrire("core_participant", "jeton_annulation", jean.pk, "s" * 43)
+        Participant.objects.filter(pk=jean.pk).update(lien_derniere_seance=dt.date(2026, 11, 19))
+        self.remettre_a_jour()
+        self.assertEqual(Client().get(avant).status_code, 404)  # révoqué pendant le retour arrière : le reste
+        self.assertEqual(Client().get(f"/annuler/{'r' * 43}/").status_code, 302)  # parti : fonctionne
+        self.assertEqual(Client().get(f"/annuler/{'s' * 43}/").status_code, 404)  # jamais parti
+        self.assertNotIn("r" * 43, textes_de_la_base())
+        en_file.refresh_from_db()
+        self.assertIn(f"/annuler/{jeton_de(marie)}/", corps_envoye(en_file))
+        self.remettre_a_jour()  # sans effet la fois suivante
+        self.assertEqual(Client().get(f"/annuler/{'r' * 43}/").status_code, 302)
+
+    def test_adresse_de_l_intervenant_changee_pendant_le_retour_arriere(self):
+        gym = creer_activite("Gym douce")
+        sophie = creer_intervenant("Sophie", email="sophie@exemple.fr", lien_valable_jusqu_au=dt.date(2026, 12, 31))
+        sophie.activites_pointees.set([gym])
+        lien_pointage.envoyer(None, sophie)
+        emails.envoyer_file()
+        jeton = mail.outbox[0].body.split("/pointage/")[1].split("/")[0]
+        self.assertEqual(Client().get(f"/pointage/{jeton}/").status_code, 200)
+        Intervenant.objects.filter(pk=sophie.pk).update(email="autre@exemple.fr")  # l'ancienne version n'y peut rien
+        self.remettre_a_jour()
+        self.assertEqual(Client().get(f"/pointage/{jeton}/").status_code, 404)
+
+
+class CorrectionsDeLaRelecture(TestAvecHeure):
+    def setUp(self):
+        super().setUp()
+        self.marie = creer_participant(prenom="Marie", email="marie@exemple.fr")
+        self.gym = creer_activite("Gym douce")
+
+    def test_e_mail_masque_sans_lien_connu_renvoye_avec_une_phrase(self):
+        message = EmailEnFile.objects.create(participant=self.marie, destinataire="marie@exemple.fr", sujet="Rappel",
+                                             corps=f"Votre lien :\n{emails.LIEN}\n", statut="echec",
+                                             prochaine_tentative=self.maintenant)
+        self.assertNotIn(emails.LIEN, corps_envoye(message))
+        self.assertIn(emails.LIEN_REMPLACE, corps_envoye(message))
+
+    def test_le_lien_d_un_agent_vers_la_seance_n_est_pas_masque(self):
+        texte = "Vérifiez : http://localhost:8000/accueil/pointage/0b2c/ et http://localhost:8000/pointage/abc/"
+        self.assertEqual(emails.masquer_liens(texte),
+                         "Vérifiez : http://localhost:8000/accueil/pointage/0b2c/ et [lien personnel, masqué]")
+
+    def test_pas_de_lien_dans_l_objet(self):
+        from administration.forms import SUJET_SANS_LIEN, ModeleEmailForm
+        from core.models import ModeleEmail
+
+        modele = ModeleEmail.objects.get(code=ModeleEmail.Code.RAPPEL_SEANCE)
+        form = ModeleEmailForm({"actif": "on", "delai_heures": "48", "sujet": "Rappel {annulation}",
+                                "corps": modele.corps}, instance=modele)
+        self.assertFalse(form.is_valid())
+        self.assertIn(SUJET_SANS_LIEN, form.errors["sujet"])
+        ModeleEmail.objects.filter(pk=modele.pk).update(sujet="Rappel {activite} {annulation}")
+        email = emails.mettre_en_file(self.marie, creer_seance(self.gym, date=dt.date(2026, 11, 12)),
+                                      ModeleEmail.Code.RAPPEL_SEANCE)
+        self.assertEqual(email.sujet, "Rappel Gym douce")
+
+    def test_fiche_d_intervenant_lue_avant_un_envoi_ne_defait_pas_le_lien(self):
+        sophie = creer_intervenant("Sophie", email="sophie@exemple.fr", lien_valable_jusqu_au=dt.date(2026, 12, 31))
+        sophie.activites_pointees.set([self.gym])
+        lue = Intervenant.objects.get(pk=sophie.pk)
+        lien_pointage.envoyer(None, sophie)
+        lue.nom = "Sophie Lambert"
+        lue.save()
+        fiche = Intervenant.objects.get(pk=sophie.pk)
+        self.assertEqual(fiche.nom, "Sophie Lambert")
+        self.assertIsNotNone(fiche.pointage_empreinte)
+        self.assertIsNotNone(fiche.lien_envoye_le)
+
+    def test_essais_comptes_par_reseau_ipv6(self):
+        client = Client()
+        for n in range(20):
+            client.get("/annuler/" + "b" * 43 + "/", REMOTE_ADDR=f"2001:db8:1:2::{n + 1:x}")
+        reponse = client.get("/annuler/" + "c" * 43 + "/", REMOTE_ADDR="2001:db8:1:2::ffff")
+        self.assertEqual(reponse.status_code, 429)  # même /64 : même compteur
+        self.assertEqual(client.get("/annuler/" + "c" * 43 + "/", REMOTE_ADDR="2001:db8:9::1").status_code, 404)
+
+    def test_essais_de_liens_gardes_le_temps_de_la_fenetre(self):
+        noter_echec_ip("192.0.2.9", TentativeConnexion.Objet.ANNULATION)
+        noter_echec_ip("192.0.2.9", TentativeConnexion.Objet.CONNEXION)
+        TentativeConnexion.objects.update(le=self.maintenant - dt.timedelta(minutes=20))
+        noter_echec_ip("192.0.2.10", TentativeConnexion.Objet.POINTAGE)
+        self.assertEqual(sorted(TentativeConnexion.objects.values_list("objet", flat=True)),
+                         ["connexion", "pointage"])

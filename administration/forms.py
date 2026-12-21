@@ -445,6 +445,10 @@ class LienPersonnelForm(forms.ModelForm):
         }
 
 
+# Le lien personnel n'est mis que dans le texte, au moment de l'envoi (audit du 21 décembre 2026, PUB-05).
+SUJET_SANS_LIEN = "Le lien personnel ne peut pas figurer dans l’objet de l’e-mail : mettez {annulation} dans le texte."
+
+
 class ModeleEmailForm(forms.ModelForm):
     """Réglages d'un e-mail (envoyé ou non, copie au service, délai du rappel) et son texte."""
 
@@ -482,6 +486,8 @@ class ModeleEmailForm(forms.ModelForm):
 
     def clean(self):
         donnees = super().clean()
+        if "annulation" in emails.reperes_utilises(donnees.get("sujet")):
+            self.add_error("sujet", SUJET_SANS_LIEN)
         verifier_liens(self, ["sujet", "corps"], administrateur=self.administrateur)
         return donnees
 
@@ -588,6 +594,8 @@ class EmailAutomatiqueForm(forms.ModelForm):
             donnees["activites"] = Activite.objects.none()
         if moment:
             permis = emails_automatiques.reperes(moment)
+            if "annulation" in emails.reperes_utilises(donnees.get("sujet")) and "annulation" in permis:
+                self.add_error("sujet", SUJET_SANS_LIEN)
             for champ in ("sujet", "corps"):
                 inconnus = sorted(emails.reperes_utilises(donnees.get(champ)) - set(permis))
                 if "annulation" in inconnus:

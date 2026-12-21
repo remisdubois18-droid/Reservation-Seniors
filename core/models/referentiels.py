@@ -110,11 +110,22 @@ class Intervenant(models.Model):
     lien_envoye_le = models.DateTimeField("lien envoyé le", null=True, blank=True, editable=False)
     lien_utilise_le = models.DateTimeField("lien utilisé le", null=True, blank=True, editable=False)
 
+    # Champs du lien écrits seulement par core/services/lien_pointage.py (envoi, révocation, utilisation).
+    CHAMPS_DU_LIEN = ("pointage_sel", "pointage_empreinte", "lien_envoye_le", "lien_utilise_le")
+
     class Meta:
         ordering = ["nom"]
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        # Une fiche lue avant un envoi du lien (nouveau jeton) ou une utilisation ne les défait jamais.
+        if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
+            kwargs["update_fields"] = [
+                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name not in self.CHAMPS_DU_LIEN
+            ]
+        super().save(*args, **kwargs)
 
 
 class Activite(models.Model):

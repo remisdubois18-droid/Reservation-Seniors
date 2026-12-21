@@ -49,10 +49,11 @@ def _ouvrir(request, jeton, suite):
     # volume des requêtes reste limité par nginx (audit du 21 décembre 2026, PUB-06).
     participant = lien_personnel.participant_du_jeton(jeton)
     if participant is None:
-        if security.ip_bloquee(request.client_ip, ANNULATION):
+        reseau = security.reseau_de(request.client_ip)  # IPv6 : tout le /64 d'un abonné compte pour un
+        if security.ip_bloquee(reseau, ANNULATION):
             return _rendu(request, "participants/annulation/invalide.html", {"trop_d_essais": True}, status=429)
         # Même réponse pour un lien inconnu, remplacé ou expiré : rien n'est révélé.
-        security.noter_echec_ip(request.client_ip, ANNULATION)
+        security.noter_echec_ip(reseau, ANNULATION)
         return _rendu(request, "participants/annulation/invalide.html", {}, status=404)
     lien_personnel.ouvrir_session(request, participant)
     return redirect(suite)

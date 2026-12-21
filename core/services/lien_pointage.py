@@ -11,8 +11,9 @@ corrigent). Le lien ne fonctionne plus après sa date de fin, si l'intervenant e
 Audit du 21 décembre 2026 :
 - PUB-04 : la date de fin est au plus Parametres.lien_pointage_mois_max mois après l'envoi (4 par défaut, réglé par
   l'administrateur) ; DUREE_PROPOSEE_MOIS est proposé. Chaque envoi crée un nouveau jeton : le lien envoyé avant ne
-  fonctionne plus. La dernière utilisation est notée (Intervenant.lien_utilise_le). Un pointage fait avec le lien qui
-  compte plus de la moitié d'absents est signalé au service par e-mail (file d'envoi), à l'adresse du service.
+  fonctionne plus. La dernière utilisation (ouverture d'une séance) est notée (Intervenant.lien_utilise_le). Un
+  pointage fait avec le lien qui compte plus de la moitié d'absents est signalé au service par e-mail (file
+  d'envoi), à l'adresse du service.
 - PUB-05 : la base ne garde que le sel et l'empreinte du jeton (core/jetons.py) ; l'e-mail garde le repère du lien,
   remplacé au moment de l'envoi.
 """
@@ -77,8 +78,10 @@ def adresse(jeton):
     return settings.SENIORS_SITE_URL + reverse("lien_pointage:accueil", args=[jeton])
 
 
-def intervenant_du_jeton(jeton):
-    """Intervenant extérieur actif dont le lien est encore valable, ou None. Note la date d'utilisation."""
+def intervenant_du_jeton(jeton, noter_utilisation=False):
+    """Intervenant extérieur actif dont le lien est encore valable, ou None. Avec `noter_utilisation` (ouverture d'une
+    séance, pointage), note la date d'utilisation : la simple ouverture de l'adresse de l'e-mail ne compte pas, les
+    logiciels de messagerie l'ouvrent parfois d'eux-mêmes."""
     if not jetons.bien_forme(jeton):
         return None
     intervenant = Intervenant.objects.filter(
@@ -87,7 +90,7 @@ def intervenant_du_jeton(jeton):
     if intervenant is None or not lien_utilisable(intervenant):
         return None
     maintenant = timeutils.now()
-    if (intervenant.lien_utilise_le is None
+    if noter_utilisation and (intervenant.lien_utilise_le is None
             or (maintenant - intervenant.lien_utilise_le).total_seconds() >= PRECISION_UTILISATION_SECONDES):
         Intervenant.objects.filter(pk=intervenant.pk).update(lien_utilise_le=maintenant)
         intervenant.lien_utilise_le = maintenant
