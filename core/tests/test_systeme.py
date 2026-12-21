@@ -4,6 +4,7 @@ d'installation, de mise à jour et de désinstallation, contrôle repris par ver
 """
 
 import subprocess
+import tempfile
 
 from django.test import SimpleTestCase
 
@@ -147,3 +148,42 @@ class ScriptMiseAJourSysteme(SimpleTestCase):
             bash('echo "$SENIORS_APT_AUTO $SENIORS_NEEDRESTART"').split(),
             ["/etc/apt/apt.conf.d/52seniors-mises-a-jour-auto", "/etc/needrestart/conf.d/seniors.conf"],
         )
+
+
+class CorrectifsAutomatiquesDesLInstallation(SimpleTestCase):
+    """SRV-07 : l'installation rend automatiques les correctifs de sécurité de Debian, sauf avis contraire de la DSI."""
+
+    INSTALL = RACINE / "deploy" / "install.sh"
+
+    def test_option_pour_la_dsi_dans_l_aide(self):
+        sortie = subprocess.run(  # noqa: S603
+            [BASH, str(self.INSTALL), "--aide"], capture_output=True, text=True, timeout=30, check=True,
+        ).stdout
+        self.assertIn("--sans-correctifs-automatiques", sortie)
+        self.assertIn("unattended-upgrades", sortie)
+
+    def test_activees_des_l_etape_1(self):
+        texte = self.INSTALL.read_text(encoding="utf-8")
+        etape1, etape2 = texte.index('etape 1 "Paquets Debian"'), texte.index('etape 2 "Utilisateur et dossiers"')
+        self.assertLess(etape1, texte.index('ecrire_correctifs_automatiques "deploy/install.sh"'), etape2)
+        self.assertIn("--sans-correctifs-automatiques) CORRECTIFS_AUTO=0", texte)
+
+    def test_reglages_ecrits_lus_comme_actifs(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            sortie = bash(
+                f'SENIORS_APT_AUTO="{dossier}/apt.conf"; SENIORS_NEEDRESTART="{dossier}/nr/seniors.conf"; '
+                'ecrire_correctifs_automatiques "essai" && maj_auto_dans_config < "$SENIORS_APT_AUTO" && echo actifs; '
+                'cat "$SENIORS_NEEDRESTART"'
+            )
+        self.assertIn("actifs", sortie)
+        self.assertIn("$nrconf{restart} = 'a';", sortie)
+
+    def test_memes_reglages_que_seniors_mise_a_jour_systeme(self):
+        # scripts/mettre-a-jour-systeme.sh garde sa propre copie (il peut tourner avec une bibliothèque plus ancienne).
+        commun = (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8")
+        maj = (RACINE / "scripts" / "mettre-a-jour-systeme.sh").read_text(encoding="utf-8")
+        for ligne in ('APT::Periodic::Enable "1";', 'APT::Periodic::Update-Package-Lists "1";',
+                      'APT::Periodic::Unattended-Upgrade "1";', "$nrconf{restart} = 'a';"):
+            with self.subTest(ligne=ligne):
+                self.assertIn(ligne, maj)
+                self.assertIn(ligne.replace("$", "\\$"), commun)
