@@ -208,6 +208,13 @@ class Parametres(models.Model):
         default=60,
         validators=[MinValueValidator(5), MaxValueValidator(480)],
     )
+    # Audit du 21 décembre 2026 (DRO-08) : sans réseau, la tablette garde les noms des inscrits et permet de pointer
+    # jusqu'à la fin de la dernière séance du jour plus cette marge, jamais après la fin de la session de l'agent
+    # (core/services/hors_connexion.py). Réglé par l'administrateur (« Régler les paramètres »).
+    marge_hors_reseau_heures = models.PositiveSmallIntegerField(
+        "pointage sans réseau : marge après la fin de la séance (heures)", default=2, db_default=2,
+        validators=[MaxValueValidator(10)],
+    )
     # RG-27 : durée fixée par le délégué à la protection des données (tableau de gestion des archives, DUA 841/16
     # « services aux personnes âgées, repas et animations diverses ») ; appliquée chaque nuit par
     # core/services/conservation.py. db_default : une version antérieure remise en service écrit sans ce champ.

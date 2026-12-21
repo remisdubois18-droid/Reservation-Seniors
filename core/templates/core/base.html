@@ -14,7 +14,7 @@
 {% if user.is_authenticated and not voir_comme %}<script src="{% static 'accueil/hors-connexion.js' %}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </head>
-<body{% if voir_comme %} data-agent="{{ voir_comme.agent_reel.uuid }}" data-apercu="1"{% elif user.is_authenticated %} data-agent="{{ user.uuid }}" data-sw="/sw.js"{% endif %}>
+<body{% if voir_comme %} data-agent="{{ voir_comme.agent_reel.uuid }}" data-apercu="1"{% elif user.is_authenticated %} data-agent="{{ user.uuid }}" data-agent-nom="{{ user.nom_complet }}" data-sw="/sw.js"{% endif %}>
 <a class="sr" href="#contenu">Aller au contenu</a>
 {% if voir_comme %}<div class="voir-comme-strip" role="status">{% ic 'eye' %}<span>Aperçu : vous voyez l’outil comme <b>{{ voir_comme.nom }}</b> ({{ voir_comme.profil }}). Lecture seule : rien ne peut être modifié.</span>
   <form method="post" action="{% url 'administration:voir_comme_fin' %}" class="inline">{% csrf_token %}<button class="btn btn-sm" type="submit">{% ic 'arrowL' %}Revenir à mon compte</button></form>
@@ -43,6 +43,7 @@
 </header>
 {% if donnees_demo %}<div class="role-strip">{% ic 'info' %}Données de démonstration : toutes les personnes sont fictives.</div>{% endif %}
 <div class="offline-strip" id="bandeau-hors-connexion" hidden role="status">{% ic 'wifiOff' %}<span id="bandeau-hors-connexion-texte">Hors connexion</span></div>
+<div class="offline-strip collegues" id="hc-collegues" hidden>{% ic 'info' %}<span id="hc-collegues-texte" role="status"></span><button type="button" class="btn btn-sm" id="hc-collegues-envoyer" hidden>Les envoyer à mon nom</button></div>
 {% endif %}
 <main class="main {% block main_class %}{% endblock %}" id="contenu">
 {% block contenu %}{% endblock %}
