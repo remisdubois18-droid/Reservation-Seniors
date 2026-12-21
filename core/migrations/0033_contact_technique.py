@@ -1,4 +1,4 @@
-"""Version 1.6.0 : contact technique et suppléant, renseignés par le Service dans « Régler les paramètres ».
+"""Version 1.7.0 : contact technique et suppléant, renseignés par le Service dans « Régler les paramètres ».
 
 Ajout de champs avec une valeur en base : l'ancienne version fonctionne avec.
 """

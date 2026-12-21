@@ -198,7 +198,8 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "contact_technique", "suppleant_technique", "telephone_service", "horaires_service", "adresse_postale_service",
+            "nom_service", "adresse_service", "contact_technique", "suppleant_technique", "telephone_service",
+            "horaires_service", "adresse_postale_service",
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
