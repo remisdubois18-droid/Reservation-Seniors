@@ -115,7 +115,7 @@ class LienDeMotDePasseHorsJournal(SimpleTestCase):
                 texte = modele(nom)
                 bloc = texte.split("    location ^~ /connexion/mot-de-passe/ {\n", 1)[1].split("\n    }\n", 1)[0]
                 self.assertIn("access_log off;", bloc)
-                self.assertIn("error_log /var/log/nginx/seniors-error.log crit;", bloc)
+                self.assertIn("error_log /var/log/nginx/seniors/seniors-error.log crit;", bloc)
                 self.assertIn("limit_req zone=seniors_connexion burst=10 nodelay;", bloc)
                 # Même transmission à l'application que /connexion/ (copie de son emplacement).
                 connexion = texte.split("    location /connexion/ {\n", 1)[1].split("\n    }\n", 1)[0]

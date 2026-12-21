@@ -129,6 +129,12 @@ if systemctl restart seniors.service && controle_sante; then
     fi
     # Site nginx : seules les protections de 1.5.2 et 1.13.1 sont ajoutées, les limites réglées (le reste est gardé tel
     # quel) ; visites sans le nom du site refusées (sauf si un autre site du serveur le fait déjà).
+    # Journaux techniques : dossier et rotation des journaux du site, durée du journal du système (seniors.env).
+    if DUREE_JOURNAUX="$(installer_regles_journaux "")"; then
+        info "Journaux techniques : durée $DUREE_JOURNAUX"
+    else
+        attention "Journaux techniques : dossier ou règles non installés ($SENIORS_JOURNAUX_SITE, $SENIORS_LOGROTATE)."
+    fi
     mettre_a_jour_site_nginx || true
     if [[ -e "$SENIORS_SITE_NGINX" ]]; then
         installer_noms_inconnus "$SOURCE/deploy/nginx/seniors-noms-inconnus.conf" \

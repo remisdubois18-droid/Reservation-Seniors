@@ -20,7 +20,8 @@
 #   - la liste des fiches anonymisées gardée hors de la base (/var/lib/seniors-effacements) ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - le site nginx « seniors », celui qui refuse les visites sans le nom du site (le site par défaut de Debian est
-#     remis), et leurs journaux (/var/log/nginx/seniors-*) ;
+#     remis), et leurs journaux (/var/log/nginx/seniors, et leur règle de rotation /etc/logrotate.d/seniors) ; le
+#     réglage du journal du système posé par Activités Seniors (/etc/systemd/journald.conf.d/seniors.conf) ;
 #   - le pare-feu local, s'il a été posé par ./deploy/regler-ouverture.sh (les règles de la DSI ne sont pas touchées).
 # Garde :
 #   - la dernière copie chiffrée (/root/seniors-derniere-copie-<date>.dump.chiffre) ;
@@ -238,6 +239,8 @@ main() {
     rm -f "$SENIORS_NOMS_INCONNUS"
     rm -f /etc/nginx/sites-available/seniors.ancien-*
     rm -f /var/log/nginx/seniors-*
+    rm -rf "$SENIORS_JOURNAUX_SITE"
+    rm -f "$SENIORS_LOGROTATE" "$SENIORS_JOURNALD"
     if command -v nginx >/dev/null && systemctl is-active --quiet nginx; then
         if nginx -t >/dev/null 2>&1; then
             systemctl reload nginx
