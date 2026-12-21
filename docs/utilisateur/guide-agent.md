@@ -1,7 +1,7 @@
 # Guide de l'agent
 
 Ce guide explique, pas à pas, ce que vous ferez chaque jour avec l'application **Activités Seniors**, sur la tablette
-ou sur l'ordinateur.
+ou sur l'ordinateur. Vous le retrouvez dans l'application : menu **Aide**.
 
 ## 1. Se connecter
 
@@ -19,7 +19,7 @@ ensuite vos **10 codes de secours** sur papier et rangez-les : ils servent si vo
 ni de téléphone) ; « Mon compte » l'indique. Si vos droits s'élargissent ensuite, l'application vous déconnecte et vous
 demandera le code à la connexion suivante.
 
-**Sans rien faire pendant une heure**, l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
+**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Pour partir, touchez **« Quitter »** en haut à
 droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
 
 ## 2. Faire le pointage
@@ -153,6 +153,7 @@ l'administration). Le jour de la séance, il ouvre ce lien : ses séances du jou
 touche la séance, marque **« Absent »** les personnes qui ne sont pas venues (tout le monde est « Présent » au départ),
 puis **« Valider le pointage »** et **« Oui, valider »**. Pour une erreur après validation, il prévient le service :
 un agent corrige le pointage. Le lien ne marche pas sans réseau.
+Une fiche d'une page, à lui remettre, l'explique : [fiche de l'intervenant extérieur](fiche-intervenant.md).
 
 ## 10. En cas de souci
 
