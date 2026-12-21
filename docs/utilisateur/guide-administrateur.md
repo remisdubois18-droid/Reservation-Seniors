@@ -224,7 +224,9 @@ La fiche d'un collègue (« Collègues et droits », touchez la personne) montre
    envoyez-leur un nouveau lien (« Renvoyer » sur leur fiche) ; pour un compte de l'annuaire, c'est le mot de passe de
    la collectivité qui se change. Si le téléphone de la double authentification est perdu aussi : « Réinitialiser ».
 3. Prévenez la DSI pour qu'elle **efface la tablette à distance** avec son outil de gestion des tablettes : les noms
-   des inscrits du jour et les pointages en attente gardés pour le mode hors connexion y sont effacés.
+   des inscrits du jour et les pointages en attente gardés pour le mode hors connexion y sont effacés. Même sans
+   cela, la tablette n'affiche plus les noms après la fin de la journée (marge du pointage sans réseau), et un
+   pointage fait sur la tablette après cette limite n'est pas enregistré.
 4. Vérifiez dans « Voir qui a modifié quoi » (catégorie « Connexions ») qu'aucune connexion suspecte n'a eu lieu.
 
 ## Régler les paramètres
@@ -233,7 +235,10 @@ Délai de retrait justifié (24 h), seuil d'absences répétées (3), période d
 du service (copie des e-mails), **contact technique et suppléant** (la personne à appeler en cas de panne ou de faille de
 sécurité : ils s'affichent en haut de « Je veux… », et un rappel s'y affiche tant que le contact n'est pas renseigné),
 création rapide de fiche au pointage, réservation de place par une inscription « à
-confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480). La carte **Données personnelles (RGPD)** rappelle la durée de conservation ; les durées et le texte « Vos données personnelles » se règlent à part (partie « Données personnelles » plus bas).
+confirmer », déconnexion après inactivité (60 minutes au départ, de 5 à 480), **marge du pointage sans réseau**
+(2 heures au départ, de 0 à 10 : sans réseau, la tablette garde les noms des inscrits et permet de pointer jusqu'à la
+fin de la dernière séance du jour plus cette marge, jamais plus de 10 heures après la connexion de l'agent ; un
+pointage fait plus tard sur la tablette n'est pas enregistré). La carte **Données personnelles (RGPD)** rappelle la durée de conservation ; les durées et le texte « Vos données personnelles » se règlent à part (partie « Données personnelles » plus bas).
 
 **Pour joindre le service** (carte « Le service ») : téléphone, horaires d'ouverture et adresse postale. Ils
 s'affichent en gros sur les pages ouvertes aux participants (lien personnel, « Vos données personnelles »,
@@ -522,3 +527,8 @@ réglage indique sa valeur par défaut.
 
 Si une tablette a pointé sans réseau une séance déjà pointée ailleurs, « Régler les écarts de pointage hors
 connexion » montre les différences ; choisissez la version à garder.
+
+Le journal (« Voir qui a modifié quoi », catégorie « Pointage ») note chaque pointage arrivé d'une tablette : adresse
+IP, identifiant de la tablette, et, quand un agent a envoyé à son nom les pointages laissés par une collègue sur la
+même tablette, le nom de cette collègue. Un pointage fait sur une tablette après la fin de la période sans réseau
+apparaît comme « fait après la fin de la session : non enregistré ».

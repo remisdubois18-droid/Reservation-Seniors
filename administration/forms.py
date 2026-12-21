@@ -225,7 +225,7 @@ class ParametresForm(forms.ModelForm):
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
-            "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes",
+            "a_confirmer_reserve_place", "creation_rapide_pointage", "inactivite_minutes", "marge_hors_reseau_heures",
             "attente_valable_apres_seuil", "renouvellement_jour",
             "renouvellement_mois", "rappel_renouvellement_jour", "rappel_renouvellement_mois",
             "rappel_renouvellement_destinataires", "reactivation_fiches",
@@ -285,6 +285,12 @@ class ParametresForm(forms.ModelForm):
                 "qu’à la confirmation. Par défaut : non."
             ),
             "creation_rapide_pointage": "Créer une fiche (nom, prénom) depuis l’écran de pointage.",
+            "marge_hors_reseau_heures": (
+                "Sans réseau, la tablette garde les noms des inscrits et permet de pointer jusqu’à la fin de la "
+                "dernière séance du jour plus ce nombre d’heures (de 0 à 10), et jamais plus de 10 heures après la "
+                "connexion de l’agent. Passé ce délai, la tablette n’affiche plus les noms, et un pointage fait plus "
+                "tard n’est pas enregistré. Par défaut : 2 heures."
+            ),
             "attente_valable_apres_seuil": (
                 "Par défaut : oui. Si non, la personne passe « à confirmer » quand une place se libère."
             ),

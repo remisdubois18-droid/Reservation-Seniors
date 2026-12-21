@@ -63,6 +63,11 @@ form.inline{display:inline}
 .role-strip .ic{width:20px;height:20px}
 .offline-strip{background:#3a2a36;color:#fff;font-size:16px;font-weight:600;padding:10px 24px;display:flex;gap:10px;align-items:center}
 .offline-strip.envoi{background:var(--green)}
+/* Pointages d'un collègue gardés sur la tablette (hors-connexion.js) : bouton blanc sur le bandeau sombre. */
+.offline-strip.collegues{flex-wrap:wrap}
+.offline-strip.collegues>span{flex:1 1 320px}
+.offline-strip.collegues .btn{background:#fff;color:#3a2a36;border-color:#fff}
+.offline-strip.collegues .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 /* Aperçu « Voir comme » (core/voir_comme.py) : bandeau très visible, texte blanc sur prune foncée (contraste 13:1). */
 .voir-comme-strip{background:var(--plum-dark);color:#fff;font-size:16px;font-weight:600;padding:10px 24px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border-bottom:4px solid var(--amber-line)}
 .voir-comme-strip>.ic{width:22px;height:22px;flex:none}

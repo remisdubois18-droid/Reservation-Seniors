@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -225,10 +225,14 @@ def deconnexion(request):
         journal.noter(request, C.CONNEXION, "deconnexion", "Déconnexion", cible_agent=request.user)
     sessions.retirer(request)
     logout(request)
-    response = redirect("accounts:login")
-    # Efface le cache du navigateur. Les données du mode hors connexion (séances du jour, noms des inscrits,
-    # pointages en attente) sont effacées par la page au moment du clic (accueil/static/accueil/hors-connexion.js) ;
-    # les préférences d'affichage du pointage, mémorisées sur l'appareil (7.2), sont conservées.
+    # « Quitter » envoie d'abord cette demande par fetch (accueil/static/accueil/hors-connexion.js, DRO-07) : la
+    # tablette n'efface les séances du jour et les noms des inscrits qu'après cette réponse ; sans réseau, la demande
+    # est gardée et renvoyée d'office au retour du réseau. Les pointages en attente d'envoi restent sur la tablette
+    # (ceux d'un collègue comme les siens : MET-01) ; les préférences d'affichage du pointage (7.2) aussi.
+    if request.headers.get("Accept", "").startswith("application/json"):
+        response = JsonResponse({"deconnecte": True})
+    else:
+        response = redirect("accounts:login")
     response["Clear-Site-Data"] = '"cache"'
     messages.success(request, "Vous êtes déconnecté(e).")
     return response

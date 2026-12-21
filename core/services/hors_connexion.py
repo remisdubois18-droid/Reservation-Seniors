@@ -7,25 +7,96 @@
   répété (coupure pendant la réponse) n'est traité qu'une fois.
 - Si la séance a été pointée entre-temps sur un autre appareil : les deux versions sont gardées (journal et
   EnvoiHorsConnexion), l'écart est montré à l'agent, qui choisit (`resoudre`).
+
+Tablette partagée (audit du 21 décembre 2026, DRO-08, DRO-09, MET-01) :
+- avec les données du jour, le serveur donne une date limite signée (`jeton_limite`), liée à l'agent, au jour et à
+  la session : la fin de la dernière séance du jour plus la marge réglée par l'administrateur
+  (Parametres.marge_hors_reseau_heures), jamais après la fin de la session (SESSION_COOKIE_AGE après la connexion).
+  Passé cette date, la page hors connexion n'affiche plus les noms et refuse de pointer ;
+- chaque envoi porte ce jeton. Un envoi reçu dans la session qui a donné le jeton est accepté (la session ne s'est
+  jamais terminée). Sinon, un pointage validé sur l'appareil après la limite (celle du jeton, et au plus la fin de
+  la séance plus la marge) n'est pas enregistré : il est gardé tel quel, refusé (motif APRES_FIN_DE_SESSION) et noté
+  au journal ;
+- un agent connecté peut envoyer, à son nom, les pointages qu'un collègue a laissés sur la tablette, s'il a le droit
+  de pointer la séance : le jeton du collègue est alors exigé, et le collègue est noté au journal ;
+- l'adresse IP et l'identifiant de l'appareil (tiré au hasard par la tablette) sont notés au journal pour chaque
+  envoi.
 """
 
 import datetime as dt
+import hashlib
 import re
 import uuid
 
+from django.conf import settings
+from django.core import signing
 from django.db import IntegrityError, transaction
 
 from core import journal, saisie, timeutils
 from core.journal import C, libelle_seance
-from core.models import EnvoiHorsConnexion, FeuillePointage, Participant, Seance
+from core.models import Agent, EnvoiHorsConnexion, FeuillePointage, Parametres, Participant, Seance
 from core.services import pointage
 
 Issue = EnvoiHorsConnexion.Issue
 _IDENTIFIANT = re.compile(r"[A-Za-z0-9_-]{8,64}")
+SEL_LIMITE = "seniors.hors_connexion.limite"
+APRES_FIN_DE_SESSION = "apres_fin_de_session"
+# Clé de la session où accounts.services.terminer_connexion note l'heure de connexion (core.middleware).
+_SESSION_CONNEXION_LE = "connexion_le"
 
 
 class EnvoiInvalide(Exception):
-    pass
+    """`args[0]` : motif (format, droits, conservation, jeton), renvoyé à la tablette."""
+
+    @property
+    def motif(self):
+        return self.args[0] if self.args else "format"
+
+
+def empreinte_session(request):
+    """Désigne la session dans le jeton, sans jamais livrer sa clé."""
+    cle = request.session.session_key or ""
+    return hashlib.sha256(f"hors-connexion|{cle}".encode("ascii")).hexdigest()[:24]
+
+
+def marge_hors_reseau():
+    return dt.timedelta(hours=Parametres.charger().marge_hors_reseau_heures)
+
+
+def fin_de_session(request):
+    """Fin de la session ouverte : SESSION_COOKIE_AGE après la connexion (maintenant si l'heure manque)."""
+    connexion = request.session.get(_SESSION_CONNEXION_LE)
+    if not isinstance(connexion, int):
+        return timeutils.now()
+    return dt.datetime.fromtimestamp(connexion, tz=dt.UTC) + dt.timedelta(seconds=settings.SESSION_COOKIE_AGE)
+
+
+def donnees_pour_l_appareil(request):
+    """Données du jour (donnees_du_jour), avec la date limite de leur usage sans réseau et son jeton signé."""
+    donnees = donnees_du_jour(request.droits)
+    limite = fin_de_session(request)
+    if donnees["seances"]:
+        derniere_fin = max(dt.datetime.fromisoformat(s["fin"]) for s in donnees["seances"])
+        limite = min(limite, derniere_fin + marge_hors_reseau())
+    contenu = {"a": str(request.user.uuid), "j": donnees["jour"], "l": int(limite.timestamp()),
+               "s": empreinte_session(request)}
+    donnees["limite"] = limite.isoformat()
+    donnees["jeton_limite"] = signing.dumps(contenu, salt=SEL_LIMITE, compress=False)
+    return donnees
+
+
+def lire_jeton(texte):
+    """Contenu du jeton donné avec les données du jour, ou None (absent, abîmé, signature fausse)."""
+    if not isinstance(texte, str) or not texte or len(texte) > 1000:
+        return None
+    try:
+        contenu = signing.loads(texte, salt=SEL_LIMITE)
+    except signing.BadSignature:
+        return None
+    if not isinstance(contenu, dict) or not all(isinstance(contenu.get(c), t) for c, t in (
+            ("a", str), ("j", str), ("l", int), ("s", str))):
+        return None
+    return contenu
 
 
 def donnees_du_jour(droits, jour=None):
@@ -75,6 +146,17 @@ def _lire(corps):
     return identifiant, seance_uuid, presences, valide_le
 
 
+def _facultatifs(corps):
+    """Identifiant de l'appareil et agent qui a pointé sur la tablette (s'il n'est pas celui qui envoie)."""
+    appareil = corps.get("appareil")
+    if appareil is not None and (not isinstance(appareil, str) or not _IDENTIFIANT.fullmatch(appareil)):
+        raise EnvoiInvalide("format")
+    origine = corps.get("agent")
+    if origine is not None and (not isinstance(origine, str) or _uuid(origine) is None):
+        raise EnvoiInvalide("format")
+    return appareil or "", str(_uuid(origine)) if origine else None
+
+
 def _ecart(feuille, presences_par_id):
     validees = dict(feuille.lignes.values_list("participant_id", "present"))
     differences = []
@@ -100,9 +182,12 @@ def _a_verifier(feuille, presences_par_id):
     return resultat
 
 
-def recevoir(agent, droits, corps):
-    """Traite un pointage envoyé par un appareil. Renvoie l'EnvoiHorsConnexion (issue : appliqué, identique…)."""
+def recevoir(agent, droits, corps, requete=None):
+    """Traite un pointage envoyé par un appareil. Renvoie l'EnvoiHorsConnexion (issue : appliqué, identique…).
+    `requete` : requête de l'envoi (adresse IP au journal, session comparée à celle du jeton)."""
     identifiant, seance_uuid, presences_uuid, valide_le = _lire(corps)
+    appareil, origine_uuid = _facultatifs(corps)
+    jeton = lire_jeton(corps.get("jeton"))
     deja = EnvoiHorsConnexion.objects.filter(identifiant_client=identifiant).first()
     if deja is not None:
         return deja
@@ -111,15 +196,43 @@ def recevoir(agent, droits, corps):
         raise EnvoiInvalide("droits")
     if seance.anonymisee_le is not None:
         raise EnvoiInvalide("conservation")  # durée de conservation dépassée : rien n'est gardé
+    collegue = origine_uuid is not None and origine_uuid != str(agent.uuid)
+    if jeton is not None and (jeton["j"] != seance.date.isoformat()
+                              or jeton["a"] != (origine_uuid if collegue else str(agent.uuid))):
+        raise EnvoiInvalide("jeton")
+    origine = None
+    if collegue:
+        # Pointage d'un collègue envoyé par l'agent connecté : seulement avec le jeton du collègue.
+        origine = Agent.objects.filter(uuid=origine_uuid).first() if jeton is not None else None
+        if origine is None:
+            raise EnvoiInvalide("jeton")
     presences = _par_identifiant(presences_uuid)
     maintenant = timeutils.now()
     valide_le = min(max(valide_le, seance.debut), maintenant)
     donnees = {"presences": presences_uuid, "valide_sur_appareil_le": valide_le.isoformat()}
+    if appareil:
+        donnees["appareil"] = appareil
+    if origine is not None:
+        donnees["agent_origine"] = {"uuid": str(origine.uuid), "nom": origine.nom_complet}
+    # Même session que celle qui a donné le jeton : elle ne s'est jamais terminée, la limite ne joue pas.
+    meme_session = (not collegue and jeton is not None and requete is not None
+                    and jeton["s"] == empreinte_session(requete))
+    hors_delai = False
+    if not meme_session:
+        limite = seance.fin + marge_hors_reseau()
+        if jeton is not None:
+            limite = min(limite, dt.datetime.fromtimestamp(jeton["l"], tz=dt.UTC))
+        donnees["limite"] = limite.isoformat()
+        hors_delai = valide_le > limite
+        if hors_delai:
+            donnees["motif"] = APRES_FIN_DE_SESSION
     try:
         with transaction.atomic():
             feuille = pointage.feuille_de(seance)
             issue = None
-            if feuille is None:
+            if hors_delai:
+                issue = Issue.REFUSE
+            elif feuille is None:
                 if not pointage.ouvert(seance):
                     issue = Issue.REFUSE
                 else:
@@ -146,18 +259,42 @@ def recevoir(agent, droits, corps):
             )
     except IntegrityError:  # même envoi reçu deux fois en même temps
         return EnvoiHorsConnexion.objects.get(identifiant_client=identifiant)
+    acteur = requete if requete is not None else agent
+    _noter_reception(acteur, envoi, origine, appareil)
     if donnees.get("a_verifier"):
-        journal.noter(agent, C.POINTAGE, "pointage_hors_connexion_a_verifier",
+        journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_a_verifier",
                       f"Pointage hors connexion : liste des inscrits changée après le chargement de l’appareil, "
                       f"pointage à vérifier — {libelle_seance(seance)}", seance=seance, details=donnees["a_verifier"])
     if issue == Issue.CONFLIT:
-        journal.noter(agent, C.POINTAGE, "pointage_hors_connexion_ecart",
+        journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_ecart",
                       f"Pointage hors connexion différent du pointage déjà validé — {libelle_seance(seance)}",
                       seance=seance, details=donnees)
     elif issue == Issue.IDENTIQUE:
-        journal.noter(agent, C.POINTAGE, "pointage_hors_connexion_identique",
+        journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_identique",
                       f"Pointage hors connexion identique au pointage validé — {libelle_seance(seance)}", seance=seance)
     return envoi
+
+
+def _noter_reception(acteur, envoi, origine, appareil):
+    """Chaque envoi reçu est noté au journal : adresse IP (celle de la requête), identifiant de l'appareil, agent qui
+    a pointé sur la tablette s'il n'est pas celui qui envoie."""
+    seance = envoi.seance
+    details = {"issue": envoi.issue, "appareil": appareil or "inconnu",
+               "valide_sur_appareil_le": envoi.valide_sur_appareil_le.isoformat()}
+    if origine is not None:
+        details["agent_origine"] = origine.nom_complet
+    if envoi.donnees.get("motif") == APRES_FIN_DE_SESSION:
+        details["limite"] = envoi.donnees.get("limite")
+        journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_apres_fin",
+                      f"Pointage hors connexion fait sur la tablette après la fin de la session : non enregistré — "
+                      f"{libelle_seance(seance)}", seance=seance, details=details)
+        return
+    if origine is not None:
+        resume = (f"Pointage hors connexion de {origine.nom_complet} envoyé par un collègue depuis la même tablette "
+                  f"— {libelle_seance(seance)}")
+    else:
+        resume = f"Pointage hors connexion reçu — {libelle_seance(seance)}"
+    journal.noter(acteur, C.POINTAGE, "pointage_hors_connexion_recu", resume, seance=seance, details=details)
 
 
 def _uuid(texte):

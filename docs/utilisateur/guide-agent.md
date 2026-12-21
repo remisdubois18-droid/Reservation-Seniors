@@ -26,8 +26,9 @@ ensuite, l'application vous déconnecte et vous demandera le code à la connexio
 
 **Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Un écran
 resté ouvert se masque alors derrière « Session terminée » : touchez « Se reconnecter ». Les pointages pas encore
-envoyés restent gardés sur la tablette. Pour partir, touchez **« Quitter »** en haut à
-droite (cela efface aussi les données gardées sur la tablette, sauf vos réglages d'affichage du pointage).
+envoyés restent gardés sur la tablette. Pour partir, touchez **« Quitter »** en haut à droite : cela efface aussi les
+séances du jour et les noms des inscrits gardés sur la tablette. Restent vos réglages d'affichage du pointage, et les
+pointages pas encore envoyés (voir « Pointer sans réseau »).
 
 ## 2. Faire le pointage
 
@@ -56,6 +57,10 @@ Dans certains lieux, la tablette capte mal. Ce n'est pas grave :
 1. **Avant de partir**, quand le réseau marche, connectez-vous et ouvrez l'Accueil : la tablette garde les séances du
    jour, les noms des inscrits et la page de pointage hors connexion. « Quitter » efface tout cela : il suffit de se
    reconnecter et d'ouvrir l'Accueil pour que la tablette le garde de nouveau.
+   La tablette ne garde les noms que pour la journée : jusqu'à **2 heures après la fin de la dernière séance du
+   jour** (durée réglée par l'administrateur), et jamais plus de 10 heures après votre connexion. Ensuite, la page
+   hors connexion n'affiche plus les noms et ne permet plus de pointer ; un pointage fait plus tard sur la tablette
+   n'est pas enregistré (un message le dit quand il arrive au serveur) : faites alors le pointage avec le réseau.
 2. Sur place, sans réseau, ouvrez l'application : la page **« Pointage hors connexion »** s'affiche. Pointez comme
    d'habitude et validez. Les noms sont rangés et écrits comme vous l'avez choisi sur l'écran de pointage (ordre
    alphabétique ou d'inscription, « Prénom Nom » ou « Nom Prénom »).
@@ -69,7 +74,19 @@ tout seul dès que la connexion le permet. Les absents cochés ne sont pas perdu
 Le bouton **« Pointage hors connexion »** de l'Accueil n'apparaît que lorsque la tablette n'a plus de réseau. Si la
 page hors connexion est ouverte alors que le réseau est là, « Faire le pointage » ouvre l'écran de pointage habituel.
 
-**Ne touchez pas « Quitter » tant qu'un pointage attend** : il serait effacé (l'application vous prévient).
+**« Quitter » sans réseau** : la déconnexion n'est pas possible tout de suite. La tablette efface aussitôt les noms
+des inscrits et affiche « Pas de réseau : la déconnexion n'est pas encore faite ». **Verrouillez la tablette** : la
+déconnexion se fera d'elle-même dès le retour du réseau (vos pointages en attente partent d'abord).
+
+**Pointages en attente et « Quitter »** : un pointage pas encore envoyé n'est jamais effacé. Si vous quittez avant son
+envoi, l'application vous le dit et le garde sur la tablette : il partira quand vous vous reconnecterez **sur cette
+tablette**.
+
+**Tablette partagée** : si une collègue a laissé des pointages en attente, un bandeau vous prévient à votre connexion
+(« 2 pointages de Claire Fabre attendent sur cette tablette… »). Elle peut se reconnecter sur cette tablette pour les
+envoyer ; ou bien touchez **« Les envoyer à mon nom »** : ils sont enregistrés à votre nom, et le journal garde le nom
+de la collègue. Seules les séances que vous avez le droit de pointer peuvent partir ainsi ; les autres restent sur la
+tablette pour elle.
 Si la séance avait déjà été pointée sur une autre tablette avec des différences, un message vous propose de choisir la
 version à garder. Si une personne a été inscrite (liste d'attente qui avance…) ou s'est retirée après le chargement de la tablette, le
 message d'envoi le signale (« À vérifier dans le pointage de la séance… ») : la personne inscrite entre-temps est

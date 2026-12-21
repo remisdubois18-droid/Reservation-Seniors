@@ -300,8 +300,9 @@ def hors_connexion(request):
 
 
 def donnees_hors_connexion(request):
-    """Séances du jour et noms des inscrits (jamais de coordonnées), à garder sur l'appareil."""
-    reponse = JsonResponse(hors_ligne.donnees_du_jour(request.droits))
+    """Séances du jour et noms des inscrits (jamais de coordonnées), à garder sur l'appareil, avec la date limite
+    signée de leur usage sans réseau (DRO-08)."""
+    reponse = JsonResponse(hors_ligne.donnees_pour_l_appareil(request))
     reponse["Cache-Control"] = "no-store"
     return reponse
 
@@ -315,9 +316,21 @@ def jeton(request):
 def envoyer(request):
     try:
         corps = json.loads(request.body.decode("utf-8"))
-        envoi = hors_ligne.recevoir(request.user, request.droits, corps)
-    except (ValueError, hors_ligne.EnvoiInvalide):
-        return JsonResponse({"issue": "refuse", "message": "Envoi refusé."}, status=400)
+        if not isinstance(corps, dict):
+            raise hors_ligne.EnvoiInvalide("format")
+        envoi = hors_ligne.recevoir(request.user, request.droits, corps, requete=request)
+    except ValueError:
+        return JsonResponse({"issue": "refuse", "motif": "format", "message": "Envoi refusé."}, status=400)
+    except hors_ligne.EnvoiInvalide as erreur:
+        # La tablette garde le pointage d'un collègue refusé pour « droits » ou « jeton » : il pourra l'envoyer
+        # lui-même en se reconnectant (hors-connexion.js).
+        motifs = {
+            "droits": "Envoi refusé : vous ne pouvez pas pointer cette séance.",
+            "jeton": "Envoi refusé : ce pointage doit être envoyé par l’agent qui l’a fait, en se reconnectant sur "
+            "cette tablette.",
+        }
+        return JsonResponse({"issue": "refuse", "motif": erreur.motif,
+                             "message": motifs.get(erreur.motif, "Envoi refusé.")}, status=400)
     messages_issue = {
         EnvoiHorsConnexion.Issue.APPLIQUE: "Pointage enregistré.",
         EnvoiHorsConnexion.Issue.IDENTIQUE: "Ce pointage était déjà enregistré, à l’identique.",
@@ -326,6 +339,9 @@ def envoyer(request):
         EnvoiHorsConnexion.Issue.REFUSE: "Ce pointage n’a pas pu être enregistré (séance pas encore commencée).",
     }
     message = messages_issue.get(envoi.issue, "Déjà traité.")
+    if envoi.donnees.get("motif") == hors_ligne.APRES_FIN_DE_SESSION:
+        message = ("Ce pointage a été fait sur la tablette après la fin de la période sans réseau : il n’a pas été "
+                   "enregistré. Faites le pointage de la séance avec le réseau.")
     a_verifier = envoi.donnees.get("a_verifier") or {}
     if envoi.issue == EnvoiHorsConnexion.Issue.APPLIQUE and a_verifier:
         nb = len(a_verifier.get("presentes_par_defaut", []))
@@ -342,6 +358,7 @@ def envoyer(request):
         message += " À vérifier dans le pointage de la séance : " + " ; ".join(parties) + "."
     return JsonResponse({
         "issue": envoi.issue,
+        "motif": envoi.donnees.get("motif", ""),
         "message": message,
         "ecart": reverse("accueil:ecart", args=[envoi.uuid]) if envoi.issue == EnvoiHorsConnexion.Issue.CONFLIT
         else "",
