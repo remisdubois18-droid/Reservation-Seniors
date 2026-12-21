@@ -9,8 +9,10 @@
 #   - les services (application, envoi des e-mails, tâches quotidiennes, sauvegarde de la nuit) ;
 #   - la base PostgreSQL « seniors » et son rôle : participants, adhésions, inscriptions, pointages, comptes des
 #     agents, journal, e-mails… ;
-#   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais et
-#     seniors-mise-a-jour-systeme, l'utilisateur système « seniors » ;
+#   - l'application (/opt/seniors), les commandes seniors-manage, seniors-infos-relais,
+#     seniors-mise-a-jour-systeme, seniors-copie-hors-serveur et seniors-controle-supervision, l'utilisateur
+#     système « seniors » ;
+#   - l'état lu par la supervision et les repères des alertes (/var/lib/seniors, /var/lib/seniors-alertes) ;
 #   - la configuration (/etc/seniors : clés, mots de passe de la messagerie et du compte de service de l'annuaire) ;
 #   - les sauvegardes (/var/backups/seniors) ;
 #   - le site nginx « seniors » et ses journaux (/var/log/nginx/seniors-*) ;
@@ -71,7 +73,8 @@ main() {
         elements+=("Base de données « $SENIORS_BASE » : $participants fiche(s) de participants, $agents compte(s) d'agents")
     fi
     if [[ -d "$SENIORS_RACINE" ]]; then
-        local versions commandes="seniors-manage, seniors-infos-relais, seniors-mise-a-jour-systeme"
+        local versions
+        local commandes="seniors-manage, seniors-infos-relais, seniors-mise-a-jour-systeme, seniors-copie-hors-serveur, seniors-controle-supervision"
         versions="$(find "$SENIORS_VERSIONS" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)"
         elements+=("Application : $SENIORS_RACINE (versions : $versions) et les commandes $commandes")
     fi
@@ -140,8 +143,10 @@ main() {
     info "1. Arrêt des services"
     local unites=() unite
     for unite in /etc/systemd/system/seniors*.service /etc/systemd/system/seniors*.timer; do
-        [[ -e "$unite" ]] && unites+=("$(basename "$unite")")
+        # Le modèle seniors-alerte@.service ne s'arrête pas (seules ses alertes en cours, ci-dessous).
+        [[ -e "$unite" && "$unite" != *@.service ]] && unites+=("$(basename "$unite")")
     done
+    systemctl stop 'seniors-alerte@*.service' >/dev/null 2>&1 || true
     if [[ ${#unites[@]} -gt 0 ]]; then
         systemctl disable --now "${unites[@]}" >/dev/null 2>&1 || true
         systemctl stop "${unites[@]}" >/dev/null 2>&1 || true
@@ -182,7 +187,8 @@ main() {
 
     info "4. Application, configuration et sauvegardes"
     rm -rf "$SENIORS_RACINE" "$SENIORS_CONFIG_DIR" /usr/local/bin/seniors-manage /usr/local/bin/seniors-infos-relais \
-        /usr/local/bin/seniors-mise-a-jour-systeme
+        /usr/local/bin/seniors-mise-a-jour-systeme /usr/local/bin/seniors-copie-hors-serveur \
+        /usr/local/bin/seniors-controle-supervision "$SENIORS_ETAT_DIR" /var/lib/seniors-alertes
     if [[ "$garder_sauvegardes" == "0" ]]; then
         rm -rf "$SENIORS_SAUVEGARDES"
     fi

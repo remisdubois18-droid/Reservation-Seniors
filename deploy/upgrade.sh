@@ -56,6 +56,8 @@ install -m 644 "$SOURCE"/deploy/systemd/*.service "$SOURCE"/deploy/systemd/*.tim
 install -m 755 "$SOURCE/scripts/manage.sh" /usr/local/bin/seniors-manage
 install -m 755 "$SOURCE/scripts/infos-relais.sh" /usr/local/bin/seniors-infos-relais
 install -m 755 "$SOURCE/scripts/mettre-a-jour-systeme.sh" /usr/local/bin/seniors-mise-a-jour-systeme
+install -m 755 "$SOURCE/scripts/copie-hors-serveur.sh" /usr/local/bin/seniors-copie-hors-serveur
+install -m 755 "$SOURCE/scripts/controle-supervision.sh" /usr/local/bin/seniors-controle-supervision
 retirer_reglages_abandonnes "$SENIORS_ENV_FICHIER"
 systemctl daemon-reload
 activer_version "$CIBLE"
@@ -69,6 +71,8 @@ if controle_sante; then
     fi
     # Site nginx : seules les protections de 1.5.2 sont ajoutées, les limites réglées (le reste est gardé tel quel).
     mettre_a_jour_site_nginx || true
+    # État lu par la supervision, tout de suite (ensuite : chaque nuit).
+    "$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
     # Le site nginx n'est pas récrit par la mise à jour : un site d'une version plus ancienne peut écrire un lien
     # personnel refusé dans le journal d'accès, et, derrière le relais, sert encore toute machine du réseau.

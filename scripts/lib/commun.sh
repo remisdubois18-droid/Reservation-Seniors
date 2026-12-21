@@ -887,3 +887,39 @@ retirer_reglages_abandonnes() {
     printf '%s\n' "# Laissé vide exprès : une version d'avant 1.0.0 remise en service n'affiche ainsi aucun nom." \
         'SENIORS_AUTHOR_NAME=' >>"$fichier"
 }
+
+# --- Supervision (scripts/etat-supervision.sh) et copie hors du serveur (scripts/copie-hors-serveur.sh) ----------
+# État du serveur écrit chaque nuit pour l'outil de supervision de la DSI (aucun secret, aucune donnée de participant).
+# shellcheck disable=SC2034  # variables utilisées par les scripts qui chargent ce fichier
+SENIORS_ETAT_DIR="/var/lib/seniors"
+# shellcheck disable=SC2034
+SENIORS_ETAT_FICHIER="$SENIORS_ETAT_DIR/etat-supervision.txt"
+# Au-delà, la copie hors du serveur est en retard : alerte.
+SENIORS_COPIE_MAX_JOURS=8
+
+# copie_hors_serveur_temoin : fichier qui contient la date de la dernière copie hors du serveur (AAAA-MM-JJ), ou
+# « dsi » si la DSI copie elle-même les sauvegardes et /etc/seniors avec ses outils. SENIORS_ESSAI_SAUVEGARDES :
+# autre dossier de sauvegardes (essais automatiques).
+copie_hors_serveur_temoin() {
+    printf '%s' "${SENIORS_ESSAI_SAUVEGARDES:-$SENIORS_SAUVEGARDES}/derniere-copie-hors-serveur"
+}
+
+# copie_hors_serveur_etat : l'état en quelques mots ; vrai si la copie est à jour (8 jours au plus, ou DSI).
+copie_hors_serveur_etat() {
+    local temoin contenu jour depuis
+    temoin="$(copie_hors_serveur_temoin)"
+    if [[ ! -r "$temoin" ]]; then
+        printf 'jamais faite'
+        return 1
+    fi
+    contenu="$(head -n 1 "$temoin")"
+    if [[ "$contenu" == dsi* ]]; then
+        printf 'assurée par la DSI'
+        return 0
+    fi
+    jour="${contenu%% *}"
+    [[ "$jour" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { printf 'date illisible'; return 1; }
+    depuis="$(date -u -d "$jour" +%s 2>/dev/null)" || { printf 'date illisible'; return 1; }
+    printf 'dernière le %s' "$(date -u -d "$jour" +%d/%m/%Y)"
+    (( ($(date -u +%s) - depuis) / 86400 <= SENIORS_COPIE_MAX_JOURS ))
+}
