@@ -37,6 +37,8 @@ ignore = [
 "core/management/commands/seed_demo.py" = ["E501"]
 # Outil de développement (aperçu navigable) : messages en console, données de démonstration en ligne.
 "outils/apercu/*.py" = ["E501", "E731", "T201", "S101", "DTZ001"]
+# Essai de charge, lancé à la main sur un poste de développement : résultats en console.
+"loadtest/*.py" = ["T201"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["accounts", "accueil", "activites", "administration", "core", "participants", "seniors", "statistiques"]

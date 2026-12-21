@@ -1,4 +1,4 @@
-"""Règles sous concurrence et tâches de nuit (audit du 21 décembre 2026 : COD-08, MET-05 à MET-10).
+"""Règles sous concurrence et tâches de nuit (audit du 21 décembre 2026 : COD-08, MET-05 à MET-11).
 
 Les tests « deux fils » lancent deux actions en même temps sur la base PostgreSQL de test (TransactionTestCase :
 chaque fil a sa propre connexion et voit ce que l'autre a validé). Un point de rendez-vous (Barrier) fait que les
@@ -193,6 +193,54 @@ class DeuxActionsEnMemeTemps(HeureFigee, TransactionTestCase):
             rapport = annee.bascule_annuelle()
         self.assertEqual(vues_ailleurs, [False])
         self.assertEqual(rapport["fiches_desactivees"], 3)  # avec la personne créée pour les autres tests
+
+    def test_met11_derniere_place_demandee_par_deux_personnes_en_meme_temps(self):
+        autre = creer_participant()
+        avec_rendez_vous = rendez_vous_apres(regles.verifier_inscription_possible, self.barriere)
+        with mock.patch.object(regles, "verifier_inscription_possible", avec_rendez_vous):
+            resultats = en_parallele(
+                lambda: regles.inscrire(self.agent, self.personne, self.s1),
+                lambda: regles.inscrire(creer_agent(), autre, self.s1),
+            )
+        self.assertFalse([r for r in resultats if isinstance(r, Exception)], resultats)
+        # Une seule place : l'une est inscrite, l'autre passe en liste d'attente, jamais deux inscrites.
+        self.assertEqual(sorted(r.statut for r in resultats), sorted([S.INSCRIT, S.EN_ATTENTE]))
+        self.assertEqual(Inscription.objects.filter(seance=self.s1, statut=S.INSCRIT).count(), 1)
+        self.assertEqual(Inscription.objects.get(seance=self.s1, statut=S.EN_ATTENTE).position, 1)
+
+    def test_met11_meme_personne_inscrite_deux_fois_en_meme_temps(self):
+        collegue = creer_agent()
+        avec_rendez_vous = rendez_vous_apres(regles.motif_inegibilite, self.barriere)
+        with mock.patch.object(regles, "motif_inegibilite", avec_rendez_vous):
+            resultats = en_parallele(
+                lambda: regles.inscrire(self.agent, self.personne, self.s1),
+                lambda: regles.inscrire(collegue, self.personne, self.s1),
+            )
+        refus = [r for r in resultats if isinstance(r, regles.Refus)]
+        self.assertEqual([r.code for r in refus], ["deja_inscrit"], resultats)
+        self.assertEqual(Inscription.objects.filter(participant=self.personne, seance=self.s1).count(), 1)
+
+    def test_met11_meme_envoi_hors_connexion_recu_deux_fois_en_meme_temps(self):
+        from core.permissions import Droits
+        from core.services import hors_connexion
+
+        seance = creer_seance(creer_activite(), date=MAINTENANT.date(), debut=(9, 0), fin=(10, 0))
+        inscrire_direct(self.personne, seance)
+        corps = {"id_client": "envoi-double-0001", "seance": str(seance.uuid),
+                 "valide_le": MAINTENANT.isoformat(), "presences": {str(self.personne.uuid): True}}
+        # Rendez-vous une fois vérifié qu'aucun envoi de cet identifiant n'existe : les deux le traitent.
+        avec_rendez_vous = rendez_vous_apres(hors_connexion._par_identifiant, self.barriere)
+        with mock.patch.object(hors_connexion, "_par_identifiant", avec_rendez_vous):
+            resultats = en_parallele(
+                lambda: hors_connexion.recevoir(self.agent, Droits(self.agent), dict(corps)),
+                lambda: hors_connexion.recevoir(self.agent, Droits(self.agent), dict(corps)),
+            )
+        self.assertFalse([r for r in resultats if isinstance(r, Exception)], resultats)
+        self.assertEqual(resultats[0].pk, resultats[1].pk)
+        self.assertEqual(EnvoiHorsConnexion.objects.filter(identifiant_client="envoi-double-0001").count(), 1)
+        self.assertEqual(EnvoiHorsConnexion.objects.get().issue, EnvoiHorsConnexion.Issue.APPLIQUE)
+        self.assertEqual(FeuillePointage.objects.filter(seance=seance).count(), 1)
+        self.assertEqual(Evenement.objects.filter(action="pointage_hors_connexion_identique").count(), 0)
 
     def test_met08_cloture_des_listes_d_attente_lancee_deux_fois_en_meme_temps(self):
         passee = creer_seance(creer_activite(), date=dt.date(2026, 11, 9))
