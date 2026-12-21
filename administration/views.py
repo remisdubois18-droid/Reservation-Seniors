@@ -156,7 +156,12 @@ def accueil(request):
         ("suivi", "Suivi", "Qui a fait quoi, écarts à régler.", "history", "r", suivi),
     ]
     themes = [theme for theme in themes if theme[5]]
-    return render(request, "administration/accueil.html", {"themes": themes, "a_renouveler": annee.bandeau(d)})
+    reglages = Parametres.charger()
+    return render(request, "administration/accueil.html", {
+        "themes": themes, "a_renouveler": annee.bandeau(d),
+        "contact_technique": reglages.contact_technique, "suppleant_technique": reglages.suppleant_technique,
+        "rappel_contacts": d.peut_gerer_parametres() and not reglages.contact_technique,
+    })
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------

@@ -89,6 +89,10 @@ class Parametres(models.Model):
     accessibilite_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, db_default=""
     )
+    contact_technique = models.CharField("contact technique", max_length=200, blank=True, db_default="")
+    suppleant_technique = models.CharField(
+        "suppléant du contact technique", max_length=200, blank=True, db_default=""
+    )
     creation_rapide_pointage = models.BooleanField(
         "création rapide d'une fiche depuis le pointage", default=False
     )

@@ -198,7 +198,7 @@ class ParametresForm(forms.ModelForm):
     class Meta:
         model = Parametres
         fields = [
-            "nom_service", "adresse_service", "telephone_service", "horaires_service", "adresse_postale_service",
+            "nom_service", "adresse_service", "contact_technique", "suppleant_technique", "telephone_service", "horaires_service", "adresse_postale_service",
             "accessibilite_etat", "accessibilite_date", "accessibilite_resultats", "accessibilite_contact",
             "accessibilite_schema_url", "accessibilite_plan_url", "delai_retrait_heures", "seuil_absences",
             "periode_absences",
@@ -215,6 +215,11 @@ class ParametresForm(forms.ModelForm):
                    "accessibilite_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                    "accessibilite_resultats": forms.Textarea(attrs={"rows": 6})}
         help_texts = {
+            "contact_technique": (
+                "La personne à appeler quand l’application ne marche plus ou qu’une mise à jour de sécurité est "
+                "urgente (nom, téléphone, adresse e-mail)."
+            ),
+            "suppleant_technique": "La personne qui la remplace en son absence (nom, téléphone, adresse e-mail).",
             "adresse_service": "Mise en copie des e-mails choisis dans « E-mails aux participants ».",
             "telephone_service": (
                 "Affiché en gros sur les pages ouvertes aux participants et en bas de leurs e-mails (repère "

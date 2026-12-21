@@ -197,6 +197,27 @@ class ParametresEtJournal(TestAvecHeure):
         self.assertEqual((p.renouvellement_jour, p.renouvellement_mois), (10, 12))
         self.assertTrue(Evenement.objects.filter(action="parametres_modifies").exists())
 
+    def test_contact_technique_et_suppleant_regles_par_le_service(self):
+        # Vide : un rappel aux administrateurs seulement, rien d'inventé.
+        page = self.client.get("/administration/")
+        self.assertContains(page, "Le contact technique n’est pas renseigné")
+        self.assertNotContains(page, "[à compléter]")
+        self.client.post("/administration/parametres/", {
+            "nom_service": "Service Seniors", "contact_technique": "Prestataire Exemple, 01 00 00 00 00",
+            "suppleant_technique": "Suppléant Exemple, suppleant@exemple.fr", "delai_retrait_heures": "24",
+            "seuil_absences": "3", "periode_absences": "annee_civile", "inactivite_minutes": "90",
+            "attente_valable_apres_seuil": "on", "renouvellement_jour": "15", "renouvellement_mois": "12",
+            "rappel_renouvellement_jour": "20", "rappel_renouvellement_mois": "12",
+            "rappel_renouvellement_destinataires": "comptes", "conservation_participants_mois": "24",
+            "mention_information": "Qui est responsable de vos données ?\nLa Ville.",
+        })
+        p = Parametres.charger()
+        self.assertEqual(p.contact_technique, "Prestataire Exemple, 01 00 00 00 00")
+        page = self.client.get("/administration/")
+        self.assertContains(page, "Prestataire Exemple, 01 00 00 00 00")
+        self.assertContains(page, "Suppléant Exemple")
+        self.assertNotContains(page, "n’est pas renseigné")
+
     def test_textes_des_emails_modifiables(self):
         self.client.post("/administration/e-mails/seance_annulee/", {
             "sujet": "Annulation : {activite}", "corps": "Bonjour {prenom}, c'est annulé.", "actif": "on",
