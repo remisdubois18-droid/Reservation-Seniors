@@ -652,7 +652,7 @@ poser_questions_annuaire() {
     SCHEMA_TAPE=""
     if [[ ( "${R_LDAP_SANS_CHIFFREMENT:-}" == oui || "${R_LDAP_STARTTLS:-}" == oui ) && -n "${R_LDAP_SERVEUR:-}" \
           && "$R_LDAP_SERVEUR" != ldap://* ]]; then
-        R_LDAP_SERVEUR="ldap://$R_LDAP_SERVEUR${R_LDAP_PORT:+:$R_LDAP_PORT}"
+        R_LDAP_SERVEUR="ldap://${R_LDAP_SERVEUR#*://}${R_LDAP_PORT:+:$R_LDAP_PORT}"
     fi
     question_serveur_annuaire R_LDAP_SERVEUR "Serveur de l'annuaire"
     if [[ -z "$R_LDAP_SERVEUR" ]]; then

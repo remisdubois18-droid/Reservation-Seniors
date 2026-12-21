@@ -50,7 +50,7 @@ class StartTLSReglages(SimpleTestCase):
 
 
 def connexion_simulee(start_tls=True):
-    connexion = mock.Mock(tls_started=start_tls is True)
+    connexion = mock.Mock(tls_started=start_tls is True, closed=False)
     if isinstance(start_tls, Exception):
         connexion.start_tls.side_effect = start_tls
     else:
@@ -95,6 +95,13 @@ class StartTLSAvantToutEnvoi(SimpleTestCase):
         self.assertEqual(len(connexions), 2)  # le serveur de secours essayé, sans repli en clair non plus
         for connexion, _mot_de_passe in connexions:
             connexion.bind.assert_not_called()
+
+    def test_aut07_connexion_refermee_jamais_liee_en_clair(self):
+        connexion = connexion_simulee()
+        connexion.closed = True
+        with self.assertRaises(ConnectionError):
+            directory._lier(connexion)
+        connexion.bind.assert_not_called()
 
     def test_aut07_ldaps_sans_starttls(self):
         with override_settings(SENIORS_LDAP_TLS="", SENIORS_LDAP_URI="ldaps://dc01.ex.fr:636"):
@@ -166,7 +173,13 @@ class RappelAuxAdministrateurs(TestAvecHeure):
         with override_settings(SENIORS_LDAP_EN_CLAIR_JUSQUAU="2026-11-01"):
             page = self._accueil(creer_agent("administrateur"))
         self.assertContains(page, "Connexion par l’annuaire coupée.")
-        self.assertContains(page, "jusqu’au 01/11/2026")
+        self.assertContains(page, "date réglée : 01/11/2026")
+
+    def test_aut07_rappel_date_trop_lointaine(self):
+        with override_settings(SENIORS_LDAP_EN_CLAIR_JUSQUAU="2027-06-30"):
+            page = self._accueil(creer_agent("administrateur"))
+        self.assertContains(page, "Connexion par l’annuaire coupée.")
+        self.assertContains(page, "à trois mois au plus")
 
     def test_aut07_pas_de_rappel_sans_liaison_en_clair_ni_droit(self):
         with override_settings(**STARTTLS):

@@ -133,7 +133,7 @@ def _probleme_en_clair():
     limite = aujourdhui + dt.timedelta(days=EN_CLAIR_JOURS_MAX)
     if fin > limite:
         return (f"SENIORS_LDAP_EN_CLAIR_JUSQUAU : trois mois au plus (le {_jour(limite)} au plus tard) ; la liaison "
-                "sans chiffrement doit rester provisoire")
+                "sans chiffrement doit rester limitée dans le temps")
     return ""
 
 
@@ -270,6 +270,9 @@ def _lier(connexion):
             connexion.open(read_server_info=False)
             if not connexion.start_tls(read_server_info=False) or not connexion.tls_started:
                 raise ConnectionError("StartTLS refusé par l'annuaire")
+            # bind() rouvrirait en clair une connexion fermée : jamais sans chiffrement établi.
+            if connexion.closed:
+                raise ConnectionError("connexion à l'annuaire fermée après StartTLS")
         except Exception:
             try:
                 connexion.unbind()

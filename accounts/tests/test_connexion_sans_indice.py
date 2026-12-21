@@ -92,6 +92,44 @@ class MemeReponsePourTous(TestCase):
         self.assertIn(REFUS, message_d_erreur(reponse))
 
 
+@override_settings(**LDAP)
+class ComptesDeLAnnuaire(TestCase):
+    """Refus d'un compte de l'annuaire (mauvais mot de passe, annuaire injoignable, connexion fermée) : même message
+    et même travail qu'une adresse inconnue."""
+
+    def setUp(self):
+        from ldap3 import MOCK_SYNC
+
+        from accounts.tests.test_annuaire_microsoft import serveur_ldap_factice
+
+        for cible, valeur in (("_serveur", serveur_ldap_factice()), ("_strategie", MOCK_SYNC)):
+            patch = mock.patch.object(directory, cible, return_value=valeur)
+            patch.start()
+            self.addCleanup(patch.stop)
+        Agent.objects.create(email="jean@ex.fr", nom_complet="Jean Dupré", mode_connexion=ModeConnexion.LDAP,
+                             identifiant_externe=GUID)
+
+    def _essai_compte(self, email, mot_de_passe):
+        hasher = type(get_hasher())
+        avant = TentativeConnexion.objects.count()
+        with mock.patch.object(hasher, "verify", autospec=True, side_effect=hasher.verify) as verify:
+            reponse = Client().post("/connexion/", {"email": email, "mot_de_passe": mot_de_passe})
+        self.assertEqual(verify.call_count, 1)
+        self.assertEqual(TentativeConnexion.objects.count(), avant + 1)
+        return message_d_erreur(reponse)
+
+    def test_aut05_annuaire_meme_reponse_et_meme_travail(self):
+        inconnu = self._essai_compte("personne@ex.fr", "Annuaire-1")
+        self.assertTrue(inconnu.startswith(REFUS))
+        self.assertEqual(self._essai_compte("jean@ex.fr", "faux"), inconnu)
+        with mock.patch.object(directory, "_serveur", side_effect=OSError("réseau")):
+            self.assertEqual(self._essai_compte("jean@ex.fr", "Annuaire-1"), inconnu)
+        # Connexion par l'annuaire fermée (réglages fautifs, liaison en clair arrivée à sa date de fin…).
+        with override_settings(SENIORS_LDAP_BASE_DN=""):
+            self.assertEqual(self._essai_compte("jean@ex.fr", "Annuaire-1"),
+                             self._essai_compte("personne@ex.fr", "Annuaire-1"))
+
+
 @override_settings(**OIDC)
 class BoutonMicrosoft(TestCase):
     def test_aut05_bouton_pour_tous_sans_nommer_de_compte(self):

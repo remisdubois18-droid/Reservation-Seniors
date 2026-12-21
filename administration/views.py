@@ -173,10 +173,7 @@ def _rappel_annuaire_en_clair(d):
 
     if not (d.peut_gerer_comptes() or d.peut_gerer_parametres()) or not directory.est_en_clair():
         return None
-    fin = directory.fin_en_clair()
-    if directory.en_clair_ferme():
-        return {"coupee": True, "fin": fin}
-    return {"coupee": False, "fin": fin}
+    return {"coupee": not directory.est_active(), "fin": directory.fin_en_clair()}
 
 
 # --- Comptes et droits ------------------------------------------------------------------------------

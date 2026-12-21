@@ -107,9 +107,13 @@ def verifier_mot_de_passe(request, email, mot_de_passe):
         resultat = directory.authentifier(agent.email, mot_de_passe, agent.identifiant_externe)
         if resultat.statut == directory.OK:
             return OK, agent
+        # Refus d'un compte de l'annuaire : même travail que tout autre refus (empreinte vérifiée, essai compté pour
+        # l'adresse IP), y compris quand l'annuaire ne répond pas ou que sa connexion est fermée (AUT-05).
+        check_password(mot_de_passe or "", _HASH_FACTICE)
         if resultat.statut in (directory.INDISPONIBLE, directory.MAL_CONFIGURE):
             journal.noter(None, C.CONNEXION, "annuaire_indisponible", f"Annuaire : {resultat.statut}",
                           cible_agent=agent)
+            noter_echec_ip(request.client_ip)
             return ANNUAIRE_INDISPONIBLE, None
         noter_echec(agent, request, "mot_de_passe")
         return REFUSE, None
