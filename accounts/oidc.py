@@ -25,6 +25,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -175,8 +176,12 @@ def _lire_config():
             ssl.create_default_context(cafile=fichier_ca)
         except (OSError, ssl.SSLError, ValueError):
             problemes.append("SENIORS_OIDC_CA_FILE est illisible ou ne contient pas de certificat d'autorité (PEM)")
-    site = urllib.parse.urlsplit(_texte("SENIORS_SITE_URL"))
-    if site.scheme != "https" and not (site.scheme == "http" and (site.hostname or "") in _HOTES_LOCAUX):
+    try:
+        site = urllib.parse.urlsplit(_texte("SENIORS_SITE_URL"))
+        hote_site = site.hostname or ""
+    except ValueError:
+        site, hote_site = None, ""
+    if site is None or (site.scheme != "https" and not (site.scheme == "http" and hote_site in _HOTES_LOCAUX)):
         problemes.append("SENIORS_SITE_URL doit commencer par https:// : c'est la base de l'adresse de retour")
     return _Config(emetteur, hote, port, client_id, locataire), problemes
 
@@ -414,7 +419,8 @@ def _objet_json(texte):
 
 
 def _est_nombre(valeur):
-    return isinstance(valeur, int | float) and not isinstance(valeur, bool)
+    """Nombre fini : ni booléen, ni NaN ni infini (que json.loads accepte)."""
+    return isinstance(valeur, int | float) and not isinstance(valeur, bool) and math.isfinite(valeur)
 
 
 def verifier_signature_rs256(message, signature, n, e):

@@ -119,6 +119,11 @@ class DispenseDuCode(Base):
         self.assertRedirects(reponse, "/connexion/code/", fetch_redirect_response=False)
 
     @override_settings(SENIORS_OIDC_TRUST_MFA=True)
+    def test_auth_time_nan_le_code_est_demande(self):
+        reponse = self._retour(amr=["pwd", "mfa"], auth_time=float("nan"))
+        self.assertRedirects(reponse, "/connexion/code/", fetch_redirect_response=False)
+
+    @override_settings(SENIORS_OIDC_TRUST_MFA=True)
     def test_mfa_de_cette_connexion_dispense_du_code(self):
         reponse = self._retour(amr=["pwd", "mfa"], auth_time=int(time.time()))
         self.assertRedirects(reponse, "/accueil/", fetch_redirect_response=False)
@@ -157,6 +162,8 @@ class VerificationDuJeton(Base):
             "iat texte": {"iat": "maintenant"},
             "nbf texte": {"nbf": "demain"},
             "nonce non texte": {"nonce": ["x"]},
+            "exp infini": {"exp": float("inf")},
+            "iat NaN": {"iat": float("nan")},
         }
         for nom, remplacements in cas.items():
             with self.subTest(nom):
@@ -292,6 +299,11 @@ class Configuration(TestCase):
             with self.subTest(nom), override_settings(**{**OIDC, **reglages}):
                 self.assertFalse(oidc.est_active(), nom)
                 self.assertTrue(oidc.problemes_config(), nom)
+
+    def test_adresse_du_site_illisible_sans_erreur_500(self):
+        with override_settings(**{**OIDC, "SENIORS_SITE_URL": "https://[seniors"}):
+            self.assertFalse(oidc.est_active())
+            self.assertEqual(Client().get("/connexion/").status_code, 200)
 
     def test_emetteur_avec_barre_finale_accepte(self):
         with override_settings(**{**OIDC, "SENIORS_OIDC_ISSUER": ISSUER + "/"}):

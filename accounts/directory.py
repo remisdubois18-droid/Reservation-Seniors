@@ -114,9 +114,9 @@ def problemes_config():
         problemes.append("compte de service (SENIORS_LDAP_BIND_DN et SENIORS_LDAP_BIND_PASSWORD) manquant")
     elif _caracteres_de_controle(settings.SENIORS_LDAP_BIND_DN):
         problemes.append("SENIORS_LDAP_BIND_DN contient un caractère de contrôle")
-    if not _filtre_bien_forme(settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT):
+    if not _filtre_bien_forme(_filtre_utilisateurs()):
         problemes.append(
-            "SENIORS_LDAP_USER_FILTER : un seul filtre entre parenthèses, parenthèses équilibrées, sans espace autour "
+            "SENIORS_LDAP_USER_FILTER : filtres entre parenthèses, parenthèses équilibrées, rien entre deux filtres "
             "(une parenthèse dans un nom de groupe s'écrit \\28 ou \\29)"
         )
     attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
@@ -132,19 +132,26 @@ def _caracteres_de_controle(texte):
     return any(unicodedata.category(c) == "Cc" for c in texte)
 
 
+def _filtre_utilisateurs():
+    return (settings.SENIORS_LDAP_USER_FILTER or "").strip() or FILTRE_DEFAUT
+
+
 def _filtre_bien_forme(texte):
-    """Un seul filtre entre parenthèses, parenthèses équilibrées, sans caractère de contrôle. La syntaxe fine est
-    vérifiée par ldap3 à chaque recherche et par la commande tester_annuaire (recherche d'essai)."""
+    """Un ou plusieurs filtres entre parenthèses, à la suite (ils sont réunis par « & » à la recherche), parenthèses
+    équilibrées, sans caractère de contrôle. La syntaxe fine est vérifiée par ldap3 à chaque recherche et par la
+    commande tester_annuaire (recherche d'essai)."""
     if _caracteres_de_controle(texte) or not (texte.startswith("(") and texte.endswith(")")):
         return False
     profondeur = 0
-    for position, caractere in enumerate(texte):
+    for caractere in texte:
         if caractere == "(":
             profondeur += 1
         elif caractere == ")":
             profondeur -= 1
-            if profondeur < 0 or (profondeur == 0 and position != len(texte) - 1):
+            if profondeur < 0:
                 return False
+        elif profondeur == 0:
+            return False  # texte entre deux filtres
     return profondeur == 0
 
 
@@ -253,7 +260,7 @@ def _chercher(serveur, login):
         return Resultat(MAL_CONFIGURE), None
     try:
         attribut = settings.SENIORS_LDAP_LOGIN_ATTRIBUTE or ATTRIBUT_DEFAUT
-        filtre_base = settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT
+        filtre_base = _filtre_utilisateurs()
         filtre = f"(&{filtre_base}({attribut}={_echapper(login)}))"
         service.search(
             settings.SENIORS_LDAP_BASE_DN,
@@ -407,7 +414,7 @@ def _controles(serveur, service, adresse):
                     "Vérifiez SENIORS_LDAP_BASE_DN (nom complet, ex. OU=Agents,DC=montlucon,DC=local).")
         return
     yield Etape(True, f"Endroit où chercher trouvé : {base}")
-    filtre = settings.SENIORS_LDAP_USER_FILTER or FILTRE_DEFAUT
+    filtre = _filtre_utilisateurs()
     groupe = groupe_du_filtre(filtre)
     if groupe:
         service.search(groupe, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[],
