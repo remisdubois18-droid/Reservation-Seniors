@@ -38,7 +38,7 @@ from core.journal import C
 from core.middleware import SESSION_ACTIVITE, SESSION_CONNEXION_LE, SESSION_MFA, SESSION_SANS_CODE
 from core.models import Agent, ModeConnexion
 from core.permissions import double_authentification_exigee
-from core.security import dans_reseau_collectivite, noter_echec_ip
+from core.security import dans_reseau_collectivite, noter_echec_ip, reseau_de
 from core.services import sessions
 
 SESSION_AGENT = "pre_mfa_agent"
@@ -90,6 +90,7 @@ def noter_echec(agent, request, motif):
     compté pour l'appareil : ni le compte (sauf mot de passe de l'annuaire), ni l'adresse IP, ni le frein global."""
     if appareils.reconnu(request, agent) and not (agent.mode_connexion == ModeConnexion.LDAP
                                                   and motif == "mot_de_passe"):
+        appareils.noter_echec(request, agent)
         journal.noter(None, C.CONNEXION, "connexion_echec", f"Échec de connexion ({motif}, appareil reconnu)",
                       cible_agent=agent, details={"ip": request.client_ip})
         return agent
@@ -103,7 +104,7 @@ def noter_echec(agent, request, motif):
             palier = min(agent.echecs_connexion // ECHECS_PAR_PALIER, len(PALIERS_MINUTES)) - 1
             agent.verrouille_jusqua = timeutils.now() + dt.timedelta(minutes=PALIERS_MINUTES[palier])
         agent.save(update_fields=["echecs_connexion", "verrouille_jusqua"])
-    noter_echec_ip(request.client_ip)
+    noter_echec_ip(reseau_de(request.client_ip))
     journal.noter(None, C.CONNEXION, "connexion_echec", f"Échec de connexion ({motif})", cible_agent=agent,
                   details={"ip": request.client_ip})
     return agent
@@ -114,11 +115,14 @@ def verifier_mot_de_passe(request, email, mot_de_passe):
     agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
     if agent is None:
         check_password(mot_de_passe or "", _HASH_FACTICE)  # durée comparable à un vrai essai
-        noter_echec_ip(request.client_ip)
+        noter_echec_ip(reseau_de(request.client_ip))
         return REFUSE, None
     if agent.mode_connexion == ModeConnexion.OIDC:
+        noter_echec_ip(reseau_de(request.client_ip))  # essai gratuit sinon (frein global, limite par adresse)
         return UTILISER_MICROSOFT, None
     if suspendu_pour(request, agent):
+        if not appareils.reconnu(request, agent):
+            noter_echec_ip(reseau_de(request.client_ip))
         return SUSPENDU, None
     if agent.mode_connexion == ModeConnexion.LDAP:
         resultat = directory.authentifier(agent.email, mot_de_passe, agent.identifiant_externe)
@@ -150,6 +154,7 @@ def demarrer_etape_code(request, agent, suite=None, mfa_externe=False):
     request.session[SESSION_DEBUT] = int(timeutils.now().timestamp())
     request.session[SESSION_MFA_EXTERNE] = bool(mfa_externe)
     request.session[SESSION_VERSION_ATTENTE] = agent.version_session
+    appareils.marquer_etape(request, agent)
     if suite:
         request.session[SESSION_SUITE] = suite
 
@@ -191,7 +196,7 @@ def terminer_connexion(request, agent, sans_code=False):
     (`sans_code`, voir double_authentification_exigee)."""
     suite = request.session.get(SESSION_SUITE)
     for cle in (SESSION_AGENT, SESSION_DEBUT, SESSION_SUITE, SESSION_SECRET, SESSION_MFA_EXTERNE,
-                SESSION_VERSION_ATTENTE):
+                SESSION_VERSION_ATTENTE, appareils.SESSION_ETAPE):
         request.session.pop(cle, None)
     activation.effacer_preuve(request)
     Agent.objects.filter(pk=agent.pk).update(echecs_connexion=0, verrouille_jusqua=None)

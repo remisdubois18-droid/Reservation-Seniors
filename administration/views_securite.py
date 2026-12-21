@@ -31,5 +31,5 @@ def securite(request):
     _, administrateurs = destinataires_alerte()
     return render(request, "administration/securite.html", {
         "form": form, "echecs": echecs, "intervalle": intervalle_frein(echecs),
-        "plages": plages_collectivite(), "administrateurs": administrateurs,
+        "plages": plages_collectivite(), "administrateurs": administrateurs, "mon_adresse": request.client_ip,
     })

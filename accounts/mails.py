@@ -69,11 +69,14 @@ def envoyer_bienvenue_externe(agent):
     corps = (
         f"Bonjour {agent.nom_complet},\n\n"
         f"Un compte vient d'être créé pour vous dans l'application Activités Seniors : {settings.SENIORS_SITE_URL}\n"
-        f"Vous vous connecterez avec {mode}.\n\n"
-        "Pour votre première connexion, ouvrez ce lien (valable 3 jours, une seule fois), puis connectez-vous dans "
-        "le même navigateur : l'application vous demandera d'installer une application d'authentification sur votre "
-        f"téléphone (double authentification).\n{emails_agents.LIEN}\n"
+        f"Vous vous connecterez avec {mode}.\n"
     )
+    if not agent.a_double_authentification:
+        corps += (
+            "\nPour votre première connexion, ouvrez ce lien (valable 3 jours, une seule fois), puis connectez-vous "
+            "dans le même navigateur : l'application vous demandera d'installer une application d'authentification "
+            f"sur votre téléphone (double authentification).\n{emails_agents.LIEN}\n"
+        )
     return emails_agents.mettre_en_file(agent, emails_agents.BIENVENUE, sujet, corps)
 
 

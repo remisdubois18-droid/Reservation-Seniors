@@ -534,3 +534,155 @@ class EssaisEnSerie(TestCase):
         reponse = client.post("/connexion/", {"email": "agent1@essai.fr", "mot_de_passe": MDP})
         self.assertNotContains(reponse, "Beaucoup d’essais", status_code=302)
         self.assertFalse(Evenement.objects.filter(action="essais_en_serie").exists())
+
+
+class CorrectionsApresRelecture(TestCase):
+    """Défauts trouvés par la relecture séparée du chantier 2."""
+
+    def test_un_attaquant_ne_prend_pas_la_part_des_autres(self):
+        """Frein : l'attaquant qui tape sans cesse l'adresse d'un compte suspendu ne bloque pas les autres réseaux."""
+        victime = creer_agent(email="victime@exemple.fr")
+        Agent.objects.filter(pk=victime.pk).update(verrouille_jusqua=timeutils.now() + dt.timedelta(hours=1))
+        TentativeConnexion.objects.bulk_create([TentativeConnexion(ip=f"198.51.100.{n}") for n in range(1, 40)])
+        attaquant = Client(REMOTE_ADDR="203.0.113.9")
+        legitime = creer_agent(email="legit@exemple.fr")
+        base = timeutils.now()
+        freines = 0
+        for i in range(10):
+            t = base + dt.timedelta(seconds=i * 3)
+            with mock.patch("core.timeutils.now", return_value=t):
+                attaquant.post("/connexion/", {"email": "victime@exemple.fr", "mot_de_passe": "x"})
+            with mock.patch("core.timeutils.now", return_value=t + dt.timedelta(milliseconds=10)):
+                reponse = Client(REMOTE_ADDR="192.0.2.1").post(
+                    "/connexion/", {"email": legitime.email, "mot_de_passe": MDP})
+            freines += "Beaucoup d’essais" in reponse.content.decode()
+        self.assertLessEqual(freines, 1)  # le premier essai de ce réseau a pu tomber dans l'intervalle
+        # Les essais sur un compte suspendu comptent comme des échecs pour l'adresse de l'attaquant.
+        self.assertGreaterEqual(TentativeConnexion.objects.filter(ip="203.0.113.9").count(), 1)
+
+    def test_meme_reseau_freine(self):
+        TentativeConnexion.objects.bulk_create([TentativeConnexion(ip=f"198.51.100.{n}") for n in range(1, 40)])
+        premier = Client(REMOTE_ADDR="203.0.113.10").post("/connexion/", {"email": "x@e.fr", "mot_de_passe": "x"})
+        second = Client(REMOTE_ADDR="203.0.113.11").post("/connexion/", {"email": "y@e.fr", "mot_de_passe": "x"})
+        self.assertNotContains(premier, "Beaucoup d’essais")
+        self.assertContains(second, "Beaucoup d’essais")
+
+    def test_reseau_de_la_collectivite_jamais_freine(self):
+        Parametres.objects.update_or_create(pk=1, defaults={"reseau_collectivite": "203.0.113.0/24"})
+        TentativeConnexion.objects.bulk_create([TentativeConnexion(ip=f"198.51.100.{n}") for n in range(1, 40)])
+        for n in (10, 11, 12):
+            reponse = Client(REMOTE_ADDR=f"203.0.113.{n}").post("/connexion/", {"email": "x@e.fr", "mot_de_passe": "x"})
+            self.assertNotContains(reponse, "Beaucoup d’essais")
+
+    def test_appliquer_un_profil_qui_retire_un_secteur_ferme_les_sessions(self):
+        from core.models import DroitSecteur, Ensemble
+
+        agent = creer_agent("animateur", email="a@exemple.fr")
+        DroitSecteur.objects.create(agent=agent, ensemble=Ensemble.objects.first(), niveau="modification")
+        client = Client()
+        connecter(client, agent)
+        comptes.appliquer_modele(None, agent, ModeleDroits.objects.get(code="animateur"))
+        self.assertEqual(client.get("/accueil/").status_code, 302)
+
+    @override_settings(SENIORS_OIDC_TRUST_MFA=False)
+    def test_session_sans_code_ne_rend_pas_l_appareil_reconnu(self):
+        ModeleDroits.objects.filter(code="animateur").update(double_authentification=False)
+        Parametres.objects.update_or_create(pk=1, defaults={"reseau_collectivite": "192.0.2.0/24"})
+        agent = creer_agent("animateur", email="lea@exemple.fr")
+        portable = Client(REMOTE_ADDR="192.0.2.5")
+        self.assertEqual(portable.post("/connexion/", {"email": agent.email, "mot_de_passe": MDP})["Location"],
+                         "/accueil/")
+        portable.post("/mon-compte/mot-de-passe/", {"actuel": MDP, "mot_de_passe": "Trois-Pommes-Vertes!",
+                                                    "confirmation": "Trois-Pommes-Vertes!"})
+        self.assertNotIn(appareils.NOM_COOKIE, portable.cookies)
+
+    @override_settings(SENIORS_OIDC_TRUST_MFA=False)
+    def test_pointeur_protege_sur_la_tablette(self):
+        ModeleDroits.objects.filter(code="animateur").update(double_authentification=False)
+        agent = creer_agent("animateur", email="lea@exemple.fr")
+        tablette = Client(REMOTE_ADDR=RESEAU_INTERNET)
+        connexion_complete(tablette, avec_mfa(creer_agent(email="paul@exemple.fr")))
+        tablette.post("/connexion/deconnexion/")
+        attaquant = Client(REMOTE_ADDR="198.51.100.77")
+        for _ in range(5):
+            attaquant.post("/connexion/", {"email": agent.email, "mot_de_passe": "faux"})
+        agent.refresh_from_db()
+        self.assertIsNotNone(agent.verrouille_jusqua)
+        reponse = tablette.post("/connexion/", {"email": agent.email, "mot_de_passe": MDP})
+        self.assertRedirects(reponse, "/accueil/", fetch_redirect_response=False)
+
+    def test_plafond_de_la_tablette_pour_le_pointeur(self):
+        ModeleDroits.objects.filter(code="animateur").update(double_authentification=False)
+        agent = creer_agent("animateur", email="lea@exemple.fr")
+        tablette = Client(REMOTE_ADDR=RESEAU_INTERNET)
+        connexion_complete(tablette, avec_mfa(creer_agent(email="paul@exemple.fr")))
+        tablette.post("/connexion/deconnexion/")
+        for _ in range(appareils.ESSAIS_PAR_QUART_D_HEURE):
+            tablette.post("/connexion/", {"email": agent.email, "mot_de_passe": "faux"})
+        agent.refresh_from_db()
+        self.assertIsNone(agent.verrouille_jusqua)  # échecs comptés pour la tablette seulement
+        for _ in range(5):
+            tablette.post("/connexion/", {"email": agent.email, "mot_de_passe": "faux"})
+        agent.refresh_from_db()
+        self.assertIsNotNone(agent.verrouille_jusqua)  # au-delà du plafond, règles ordinaires
+
+    def test_une_connexion_ne_compte_qu_un_essai(self):
+        from core.models import EssaiAppareil
+
+        agent = avec_mfa(creer_agent(email="claire@exemple.fr"))
+        client = Client()
+        connexion_complete(client, agent)
+        client.post("/connexion/deconnexion/")
+        EssaiAppareil.objects.all().delete()
+        connexion_complete(client, agent)
+        self.assertEqual(EssaiAppareil.objects.count(), 1)
+        client.post("/connexion/deconnexion/")
+        client.post("/connexion/", {"email": agent.email, "mot_de_passe": MDP})
+        client.post("/connexion/code/", {"code": "000000"})  # code faux : compté
+        self.assertEqual(EssaiAppareil.objects.count(), 3)
+
+    def test_compte_de_l_annuaire_reste_suspendu_sur_l_appareil_reconnu(self):
+        from accounts import services
+
+        agent = avec_mfa(creer_agent(email="jean@exemple.fr"))
+        client = Client()
+        connexion_complete(client, agent)
+        client.post("/connexion/deconnexion/")
+        Agent.objects.filter(pk=agent.pk).update(mode_connexion=ModeConnexion.LDAP, identifiant_externe="guid",
+                                                 verrouille_jusqua=timeutils.now() + dt.timedelta(minutes=30))
+        agent.refresh_from_db()
+        with mock.patch.object(services.directory, "authentifier") as annuaire:
+            reponse = client.post("/connexion/", {"email": agent.email, "mot_de_passe": MDP})
+        self.assertContains(reponse, "Trop d’essais pour ce compte")
+        annuaire.assert_not_called()
+
+    def test_preuve_dans_une_nouvelle_session(self):
+        agent = creer_agent(email="nouveau@exemple.fr")
+        comptes.envoyer_acces(agent)
+        agent.refresh_from_db()
+        client = Client()
+        client.get("/connexion/")
+        posee = client.session.session_key
+        client.get(chemin(activation.lien(agent)))
+        self.assertNotEqual(client.session.session_key, posee)
+
+    def test_plages_qui_contiennent_le_frontal_refusees(self):
+        for faux in ("127.0.0.0/8", "::ffff:192.0.2.0/120"):
+            with self.subTest(faux), self.assertRaises(ValueError):
+                lire_plages(faux)
+        with self.assertRaises(ValueError):
+            lire_plages("10.1.2.0/24", mandataires=["10.1.2.3"])
+
+    def test_acces_externe_deja_active_sans_lien(self):
+        agent = avec_mfa(Agent.objects.create(email="ines@ex.fr", nom_complet="Inès",
+                                              mode_connexion=ModeConnexion.OIDC, identifiant_externe="oid"))
+        message = comptes.envoyer_acces(agent)
+        self.assertNotIn(emails_agents.LIEN, message.corps)
+        self.assertTrue(emails_agents.encore_utile(message))
+
+    def test_lien_d_acces_externe_perime_n_est_pas_envoye(self):
+        agent = Agent.objects.create(email="ines@ex.fr", nom_complet="Inès", mode_connexion=ModeConnexion.OIDC,
+                                     identifiant_externe="oid")
+        message = comptes.envoyer_acces(agent)
+        with mock.patch("core.timeutils.now", return_value=timeutils.now() + dt.timedelta(hours=73)):
+            self.assertFalse(emails_agents.encore_utile(message))

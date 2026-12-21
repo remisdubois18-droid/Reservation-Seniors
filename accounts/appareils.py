@@ -25,7 +25,9 @@ pas : il désigne l'appareil, pas la session. Un seul compte par navigateur (le 
 
 Tablette reconnue (AUT-04) : un profil limité au pointage dont la double authentification est facultative ne se
 connecte sans code que depuis le réseau de la collectivité ou depuis un appareil reconnu, c'est-à-dire où un
-collègue a fait une connexion complète depuis moins de 90 jours (tablette_reconnue).
+collègue a fait une connexion complète depuis moins de 90 jours (tablette_reconnue). Sur cette tablette, ce compte
+reçoit la même protection : ni la suspension de son compte, ni la limite par adresse, ni le frein global ; seuls ses
+échecs sont comptés, sous le plafond de la tablette (mode TABLETTE).
 
 Ce que le cookie ne change PAS : le mot de passe et la double authentification restent exigés à chaque connexion ;
 le verrouillage du compte dans l'annuaire de la collectivité (3 échecs) s'applique à tous.
@@ -97,51 +99,104 @@ def _valable_pour(contenu, agent):
             and constant_time_compare(contenu["f"], empreinte(agent)))
 
 
-def _compter_essai(request, agent, appareil):
-    """Compte un essai de l'appareil ; vrai s'il reste dans les deux plafonds. Note le dépassement au journal."""
-    maintenant = timeutils.now()
-    EssaiAppareil.objects.create(appareil=appareil, le=maintenant)
+def _plafond_atteint(request, agent, appareil, maintenant, en_plus=0):
+    """`en_plus` : l'essai en cours, s'il n'est pas encore enregistré."""
     essais = EssaiAppareil.objects.filter(appareil=appareil)
-    quart = essais.filter(le__gte=maintenant - QUART_D_HEURE).count()
-    jour = essais.filter(le__gte=maintenant - JOUR).count()
-    EssaiAppareil.objects.filter(le__lt=maintenant - JOUR).delete()
+    quart = essais.filter(le__gte=maintenant - QUART_D_HEURE).count() + en_plus
+    jour = essais.filter(le__gte=maintenant - JOUR).count() + en_plus
     if quart == ESSAIS_PAR_QUART_D_HEURE + 1 or jour == ESSAIS_PAR_JOUR + 1:
         journal.noter(None, C.CONNEXION, "appareil_plafond",
                       "Appareil reconnu : trop d’essais, il est traité comme un appareil inconnu", cible_agent=agent,
                       details={"ip": request.client_ip})
-    return quart <= ESSAIS_PAR_QUART_D_HEURE and jour <= ESSAIS_PAR_JOUR
+    return quart > ESSAIS_PAR_QUART_D_HEURE or jour > ESSAIS_PAR_JOUR
+
+
+def _compter_essai(request, agent, appareil):
+    """Compte un essai de l'appareil (avant toute vérification) ; vrai s'il reste dans les deux plafonds."""
+    maintenant = timeutils.now()
+    EssaiAppareil.objects.create(appareil=appareil, le=maintenant)
+    EssaiAppareil.objects.filter(le__lt=maintenant - JOUR).delete()
+    return not _plafond_atteint(request, agent, appareil, maintenant)
+
+
+def _dans_les_plafonds(request, agent, appareil):
+    """Vrai si l'appareil n'a pas dépassé ses plafonds (sans compter d'essai : les échecs seront comptés)."""
+    return not _plafond_atteint(request, agent, appareil, timeutils.now(), en_plus=1)
+
+
+# Modes d'un appareil reconnu pour un compte (gardés pour la requête, et pour l'étape du code dans la session).
+PROPRIETAIRE = "proprietaire"  # le compte qui s'est connecté complètement sur cet appareil
+TABLETTE = "tablette"  # compte sans double authentification exigée, sur une tablette reconnue (AUT-04)
+SESSION_ETAPE = "pre_mfa_appareil"  # étape du code : l'essai de cette connexion est déjà compté
+
+
+def _mode(request, agent):
+    """(mode, clé de comptage) de cet appareil pour ce compte, ou (None, None)."""
+    contenu = _contenu(request)
+    if contenu is None or agent is None or not agent.is_active:
+        return None, None
+    if _valable_pour(contenu, agent):
+        return PROPRIETAIRE, contenu["n"]
+    from core.permissions import double_authentification_exigee
+
+    if contenu["u"] != agent.pk and not double_authentification_exigee(agent):
+        proprietaire = Agent.objects.filter(pk=contenu["u"], is_active=True).first()
+        if _valable_pour(contenu, proprietaire):
+            return TABLETTE, f"t-{contenu['n']}"
+    return None, None
 
 
 def reconnu(request, agent):
-    """Vrai si la requête vient d'un appareil reconnu pour CE compte, dans ses plafonds d'essais.
-
-    Le premier appel d'une requête pour un appareil valable COMPTE un essai (avant toute vérification du mot de passe
-    ou du code) ; la réponse est gardée pour le reste de la requête."""
+    """Vrai si la requête vient d'un appareil reconnu pour CE compte, dans ses plafonds d'essais :
+    - appareil où ce compte s'est connecté complètement : à l'étape du mot de passe, un essai est COMPTÉ d'avance
+      (avant toute vérification) ; à l'étape du code de la même connexion, rien de plus n'est compté d'avance, mais
+      chaque code faux l'est (noter_echec) ;
+    - compte limité au pointage, sans code, sur une tablette reconnue (AUT-04) : seuls les échecs comptent, sous un
+      plafond propre à la tablette (une tablette partagée par plusieurs animateurs n'épuise pas ses essais).
+    La réponse est gardée pour le reste de la requête."""
     if request is None or agent is None or not agent.pk:
         return False
     memoire = _memoire(request)
     if agent.pk not in memoire:
-        contenu = _contenu(request)
-        memoire[agent.pk] = _valable_pour(contenu, agent) and _compter_essai(request, agent, contenu["n"])
-    return memoire[agent.pk]
+        mode, cle = _mode(request, agent)
+        if mode == PROPRIETAIRE and request.session.get(SESSION_ETAPE) != agent.pk:
+            ok = _compter_essai(request, agent, cle)
+        elif mode is not None:
+            ok = _dans_les_plafonds(request, agent, cle)
+        else:
+            ok = False
+        memoire[agent.pk] = (mode, cle) if ok else (None, None)
+    return memoire[agent.pk][0] is not None
+
+
+def noter_echec(request, agent):
+    """Échec (mot de passe ou code) sur un appareil reconnu : compté pour l'appareil (sauf le mot de passe du
+    propriétaire, déjà compté d'avance par reconnu)."""
+    mode, cle = _memoire(request).get(agent.pk, (None, None))
+    deja_compte = mode == PROPRIETAIRE and request.session.get(SESSION_ETAPE) != agent.pk
+    if mode is not None and not deja_compte:
+        EssaiAppareil.objects.create(appareil=cle, le=timeutils.now())
+
+
+def marquer_etape(request, agent):
+    """Mot de passe juste sur l'appareil du compte : l'étape du code de cette connexion ne compte pas d'essai d'avance
+    (chaque code faux, lui, est compté)."""
+    if _memoire(request).get(agent.pk, (None, None))[0] == PROPRIETAIRE:
+        request.session[SESSION_ETAPE] = agent.pk
 
 
 def agent_reconnu(request, email):
     """Compte de l'adresse tapée si cet appareil est reconnu pour lui (et dans ses plafonds), sinon None. Aucune
     lecture en base sans cookie : une adresse sans compte et une adresse avec compte coûtent la même chose."""
-    contenu = _contenu(request)
-    if contenu is None:
+    if _contenu(request) is None:
         return None
-    agent = Agent.objects.filter(pk=contenu["u"], is_active=True).first()
-    if agent is None or agent.email.lower() != (email or "").strip().lower():
-        return None
+    agent = Agent.objects.filter(email__iexact=(email or "").strip(), is_active=True).first()
     return agent if reconnu(request, agent) else None
 
 
 def tablette_reconnue(request):
     """Vrai si un collègue a fait une connexion complète sur cet appareil (cookie valable, compte toujours actif et
-    inchangé). Appelée seulement après un mot de passe juste : elle ne compte pas d'essai (une tablette partagée par
-    plusieurs animateurs n'épuise pas le plafond de l'appareil)."""
+    inchangé). Appelée seulement après un mot de passe juste : elle ne compte pas d'essai."""
     contenu = _contenu(request)
     if contenu is None:
         return False

@@ -5,12 +5,30 @@ ouvertes (liste de « Collègues ») ; essais des appareils reconnus ; frein glo
 alertes de sécurité et plages du réseau de la collectivité dans les paramètres.
 
 Colonnes ajoutées avec une valeur par défaut en base et tables nouvelles : l'ancienne version fonctionne avec.
+
+Données : l'activation reste ouverte (jusqu'à 72 heures après la création) pour les comptes créés depuis moins de
+72 heures qui ne l'ont pas encore faite ; les autres comptes sans double authentification la feront avec un lien
+renvoyé par l'administration. Toutes les sessions ouvertes avant la mise à jour sont fermées (numéro de version
+augmenté) : chacun se reconnecte une fois, et aucune session sans code ouverte depuis Internet ne survit.
 """
 
-import django.db.models.deletion
+import datetime as dt
 import uuid
+
+import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from django.db.models import F
+from django.utils import timezone
+
+
+def ouvrir_et_fermer(apps, schema_editor):
+    Agent = apps.get_model("core", "Agent")
+    recents = Agent.objects.filter(is_active=True, totp_confirme_le__isnull=True,
+                                   cree_le__gte=timezone.now() - dt.timedelta(hours=72))
+    for agent in recents:
+        Agent.objects.filter(pk=agent.pk).update(activation_ouverte_le=agent.cree_le)
+    Agent.objects.update(version_session=F("version_session") + 1)
 
 
 class Migration(migrations.Migration):
@@ -48,8 +66,23 @@ class Migration(migrations.Migration):
                         verbose_name="ID",
                     ),
                 ),
-                ("dernier_essai", models.DateTimeField(blank=True, null=True)),
                 ("derniere_alerte", models.DateTimeField(blank=True, null=True)),
+            ],
+        ),
+        migrations.CreateModel(
+            name="FreinReseau",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("reseau", models.CharField(max_length=64, unique=True)),
+                ("dernier_essai", models.DateTimeField()),
             ],
         ),
         migrations.AddField(
@@ -119,4 +152,5 @@ class Migration(migrations.Migration):
                 "ordering": ["-derniere_activite"],
             },
         ),
+        migrations.RunPython(ouvrir_et_fermer, migrations.RunPython.noop),
     ]

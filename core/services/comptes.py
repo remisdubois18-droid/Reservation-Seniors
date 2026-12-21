@@ -120,8 +120,10 @@ def perd_des_droits(avant, apres):
 
 
 @transaction.atomic
-def regler_droits(par, agent, droits, secteurs, modele=None):
-    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None}."""
+def regler_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=False):
+    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None} ;
+    `secteurs_retires` : des exceptions par secteur plus hautes que le nouveau niveau ont été effacées juste avant
+    (appliquer_modele) : c'est une perte de droits."""
     agent = Agent.objects.select_for_update().get(pk=agent.pk)
     _verifier_compte(par, agent)
     if _acteur(par) is not None:
@@ -165,7 +167,7 @@ def regler_droits(par, agent, droits, secteurs, modele=None):
         changements[f"secteur {genre} {pk}"] = {"avant": anciens.get((genre, pk)), "apres": niveau}
     if changements:
         journal.noter(par, C.COMPTE, "droits_modifies", "Droits modifiés", cible_agent=agent, details=changements)
-    if perd_des_droits(avant, agent.droits_dict()) or baisse_secteur:
+    if perd_des_droits(avant, agent.droits_dict()) or baisse_secteur or secteurs_retires:
         fermer_toutes_les_sessions(agent, par, "droits retirés")
     return changements
 
@@ -176,8 +178,11 @@ def appliquer_modele(par, agent, modele):
     _verifier_compte(par, agent)
     _verifier_droits(par, modele)
     droits = modele.droits_dict()
+    nouveau = _rang("niveau_general", droits["niveau_general"])
+    retires = any(_rang("niveau_general", niveau) > nouveau
+                  for niveau in agent.droits_secteurs.values_list("niveau", flat=True))
     agent.droits_secteurs.all().delete()
-    return regler_droits(par, agent, droits, {}, modele=modele)
+    return regler_droits(par, agent, droits, {}, modele=modele, secteurs_retires=retires)
 
 
 @transaction.atomic

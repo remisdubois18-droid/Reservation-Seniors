@@ -14,6 +14,7 @@ from core.models.comptes import (
     DroitSecteur,
     EssaiAppareil,
     FreinConnexion,
+    FreinReseau,
     ModeConnexion,
     ModeleDroits,
     Niveau,
@@ -78,5 +79,6 @@ __all__ = [
     "DemandeMotDePasse",
     "EssaiAppareil",
     "FreinConnexion",
+    "FreinReseau",
     "SessionAgent",
 ]

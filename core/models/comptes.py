@@ -296,11 +296,17 @@ class EssaiAppareil(models.Model):
 
 class FreinConnexion(models.Model):
     """Frein global aux échecs de connexion, tous comptes et toutes adresses confondus (INT-01) : une seule ligne
-    (pk = 1). `dernier_essai` : dernier essai de mot de passe accepté d'un appareil non reconnu pendant que le frein
-    agit ; `derniere_alerte` : dernière alerte envoyée aux administrateurs (core/security.py)."""
+    (pk = 1). `derniere_alerte` : dernière alerte envoyée aux administrateurs (core/security.py)."""
 
-    dernier_essai = models.DateTimeField(null=True, blank=True)
     derniere_alerte = models.DateTimeField(null=True, blank=True)
+
+
+class FreinReseau(models.Model):
+    """Frein global, réseau par réseau (/24 en IPv4, /48 en IPv6) : dernier essai de mot de passe accepté depuis ce
+    réseau pendant que le frein agit. Chaque réseau a sa part : un attaquant ne peut pas prendre celle des autres."""
+
+    reseau = models.CharField(max_length=64, unique=True)
+    dernier_essai = models.DateTimeField()
 
 
 class DemandeMotDePasse(models.Model):

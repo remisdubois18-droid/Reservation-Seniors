@@ -6,7 +6,7 @@
 <h1 class="mb8">Sécurité des connexions</h1>
 <p class="lead mb20">Réglages réservés à l’administrateur.</p>
 <div class="card pad-lg mb20"><h2 class="h2">Essais de connexion en ce moment</h2>
-  {% if intervalle %}<div class="notice r" role="status">{% ic 'alert' %}<div class="grow">{{ echecs }} essais de connexion refusés dans la dernière heure : les appareils non reconnus ne peuvent essayer qu’un mot de passe toutes les {{ intervalle }} secondes, pour tout le site. Les collègues sur leur appareil habituel ne sont pas gênés. Voir le journal, catégorie « Connexions ».</div></div>
+  {% if intervalle %}<div class="notice r" role="status">{% ic 'alert' %}<div class="grow">{{ echecs }} essais de connexion refusés dans la dernière heure : chaque réseau ne peut essayer qu’un mot de passe toutes les {{ intervalle }} secondes depuis un appareil non reconnu. Les collègues sur leur appareil habituel, sur une tablette reconnue ou sur le réseau de la collectivité ne sont pas gênés. Voir le journal, catégorie « Connexions ».</div></div>
   {% else %}<p class="d">{{ echecs }} essai{{ echecs|pluriel:",s" }} de connexion refusé{{ echecs|pluriel:",s" }} dans la dernière heure : rien d’anormal.</p>{% endif %}
 </div>
 <form method="post" novalidate>{% csrf_token %}
@@ -16,6 +16,7 @@
     {% if not form.instance.alerte_securite_email %}<p class="small">Sans adresse, l’alerte part vers : {% for a in administrateurs %}{{ a.nom_complet }}{% if not forloop.last %}, {% endif %}{% empty %}aucun administrateur actif{% endfor %}.</p>{% endif %}</div>
   <div class="card pad-lg mb20"><h2 class="h2">Réseau de la collectivité</h2>
     {% include "core/_champ.html" with champ=form.reseau_collectivite %}
+    <p class="small">L’application voit votre poste avec l’adresse <b>{{ mon_adresse|default:"inconnue" }}</b>. Si cette adresse est celle de tous les postes de la mairie, c’est la bonne plage ; si c’est celle du frontal de la DSI, il faut d’abord régler le frontal (la DSI).</p>
     {% if not plages %}<p class="small">Aucune plage : un profil dont la double authentification est facultative ne se connecte sans code que depuis une tablette reconnue.</p>{% endif %}</div>
   <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:parametres' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
