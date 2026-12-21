@@ -178,24 +178,9 @@ if [[ "$AUTOMATIQUE" == "1" && "${SENIORS_SANS_APT:-0}" != "1" ]]; then
     export NEEDRESTART_SUSPEND=1
     apt-get "${APT_OPTIONS[@]}" install --no-install-recommends unattended-upgrades needrestart >/dev/null \
         || probleme "Installation de unattended-upgrades et needrestart impossible."
-    cat >"$SENIORS_APT_AUTO" <<'FIN'
-// Activités Seniors (deploy/regler-systeme.sh) : chaque jour, Debian rafraîchit la liste des mises à jour et
-// installe tout seul ses correctifs (paquet unattended-upgrades, réglages de Debian dans 50unattended-upgrades).
-APT::Periodic::Enable "1";
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-FIN
-    chmod 644 "$SENIORS_APT_AUTO"
-    install -d -m 755 "$(dirname "$SENIORS_NEEDRESTART")"
-    cat >"$SENIORS_NEEDRESTART" <<'FIN'
-# Activités Seniors (deploy/regler-systeme.sh) : après chaque mise à jour, redémarrer sans question les services qui
-# utilisent encore une ancienne bibliothèque.
-$nrconf{restart} = 'a';
-FIN
-    chmod 644 "$SENIORS_NEEDRESTART"
-    if [[ "$SYSTEMD" == "1" ]]; then
-        systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
-    fi
+    ecrire_correctifs_automatiques "deploy/regler-systeme.sh"
+    activer_taches_apt \
+        || probleme "Les tâches quotidiennes de Debian (apt-daily, apt-daily-upgrade) n'ont pas pu être activées."
 fi
 if apt-config dump 2>/dev/null | maj_auto_dans_config; then
     ok "Correctifs automatiques actifs."
