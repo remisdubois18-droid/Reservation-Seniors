@@ -1329,20 +1329,39 @@ relancer_taches_de_fond() {
     systemctl start seniors-emails.timer seniors-quotidien.timer
 }
 
+unite_lance_l_application() {
+    # unite_lance_l_application FICHIER : vrai si ce service systemd (ou le service lancé par ce minuteur) lance un
+    # programme de l'application (/opt/seniors/…).
+    local fichier="$1" service
+    if [[ "$fichier" == *.timer ]]; then
+        service="$(sed -n 's/^Unit=[[:space:]]*//p' "$fichier" | head -n 1)"
+        fichier="$(dirname "$fichier")/${service:-$(basename "${fichier%.timer}").service}"
+    fi
+    [[ -f "$fichier" ]] && grep -qE '^Exec[A-Za-z]*=.*/opt/seniors/' "$fichier"
+}
+
 installer_unites_et_commandes() {
     # installer_unites_et_commandes DOSSIER [DOSSIER_SYSTEMD] [DOSSIER_COMMANDES] : met en place les services
     # systemd et les commandes (seniors-manage…) de la version DOSSIER. Un service qui n'existe pas dans cette version
-    # (ajouté par une version plus récente, retour arrière) est arrêté et retiré : il lancerait un script qui ne le
-    # connaît pas. Les réglages locaux (dossiers seniors*.d) ne sont pas touchés.
+    # (ajouté par une version plus récente, retour arrière) et qui lance un programme de l'application
+    # (/opt/seniors/…) est arrêté et retiré : il lancerait un script qui ne le connaît pas. Un service qui ne dépend pas
+    # de l'application (pare-feu local : nft) reste en place. Les réglages locaux (dossiers seniors*.d) ne sont pas
+    # touchés.
     local dossier="$1" systemd="${2:-/etc/systemd/system}" commandes="${3:-/usr/local/bin}" unite nom
+    local -a a_retirer=()
+    # D'abord la liste (un minuteur se juge par le service qu'il lance), puis le retrait.
     for unite in "$systemd"/seniors*.service "$systemd"/seniors*.timer; do
         [[ -f "$unite" ]] || continue
         nom="$(basename "$unite")"
-        if [[ ! -f "$dossier/deploy/systemd/$nom" ]]; then
-            systemctl disable --now "$nom" >/dev/null 2>&1 || true
-            rm -f -- "$unite"
-            info "Service $nom retiré (absent de la version $(version_de "$dossier"))."
+        if [[ ! -f "$dossier/deploy/systemd/$nom" ]] && unite_lance_l_application "$unite"; then
+            a_retirer+=("$unite")
         fi
+    done
+    for unite in "${a_retirer[@]}"; do
+        nom="$(basename "$unite")"
+        systemctl disable --now "$nom" >/dev/null 2>&1 || true
+        rm -f -- "$unite"
+        info "Service $nom retiré (absent de la version $(version_de "$dossier"))."
     done
     install -m 644 "$dossier"/deploy/systemd/*.service "$dossier"/deploy/systemd/*.timer "$systemd"/
     install -m 755 "$dossier/scripts/manage.sh" "$commandes/seniors-manage"
