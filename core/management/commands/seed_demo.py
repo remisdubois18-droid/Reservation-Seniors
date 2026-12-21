@@ -94,6 +94,13 @@ EMAILS_DEMO = [email for email, _nom, _profil in COMPTES]
 # Noms réservés aux réseaux internes : jamais publiés sur Internet (RFC 6761, RFC 6762, RFC 8375, .internal de
 # l'ICANN).
 SUFFIXES_INTERNES = (".localhost", ".local", ".internal", ".home.arpa")
+# Plages d'adresses internes, listées une à une : machine locale, réseaux privés (RFC 1918), lien local, adresses
+# locales uniques IPv6 (RFC 4193). Jamais « is_private » de Python, qui range aussi parmi les adresses privées des
+# tunnels joignables depuis Internet (Teredo 2001::/32, 6to4 2002::/16).
+RESEAUX_INTERNES = tuple(ipaddress.ip_network(reseau) for reseau in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+    "::1/128", "fc00::/7", "fe80::/10",
+))
 # Caractères des mots de passe tirés au hasard : sans ceux qu'on confond à la lecture (0 et O, 1, l et I).
 ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -105,7 +112,10 @@ def adresse_interne(url):
     internes. Un nom de domaine public (seniors-recette.ville.fr) n'est jamais considéré comme interne : rien ne
     prouve qu'il n'est pas joignable depuis Internet.
     """
-    hote = (urlsplit(url).hostname or "").rstrip(".").lower()
+    try:
+        hote = (urlsplit(url).hostname or "").rstrip(".").lower()
+    except ValueError:  # adresse mal formée (crochet non fermé…) : jamais considérée comme interne
+        return False
     if not hote:
         return False
     try:
@@ -114,7 +124,7 @@ def adresse_interne(url):
         return hote == "localhost" or "." not in hote or hote.endswith(SUFFIXES_INTERNES)
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
-    return ip.is_loopback or ip.is_link_local or (ip.is_private and not ip.is_unspecified)
+    return any(ip in reseau for reseau in RESEAUX_INTERNES if reseau.version == ip.version)
 
 
 def mot_de_passe_aleatoire(agent=None):

@@ -4,6 +4,7 @@
 import datetime as dt
 import json
 import re
+import unicodedata
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
@@ -72,6 +73,12 @@ def confidentialite(request):
     })
 
 
+def _une_ligne(texte):
+    """Texte sur une seule ligne : tout caractère de contrôle ou séparateur de ligne (y compris U+0085, U+2028,
+    U+2029) devient une espace. Aucun réglage ne peut ainsi ajouter un champ au fichier security.txt."""
+    return "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in texte).strip()
+
+
 def contenu_security_txt(parametres):
     """Texte de /.well-known/security.txt (RFC 9116), ou None tant que le contact de sécurité ou la date de fin de
     validité ne sont pas renseignés dans « Régler les paramètres » (rien n'est inventé)."""
@@ -80,14 +87,14 @@ def contenu_security_txt(parametres):
     # Fin de validité : le dernier jour réglé à 23 h 59 min 59 s, heure de Paris, écrite en temps universel.
     fin = timeutils.aware(dt.datetime.combine(parametres.securite_expiration, dt.time(23, 59, 59)))
     lignes = [
-        f"# Signaler une faille de sécurité de l’application {parametres.nom_service}.",
-        f"Contact: mailto:{parametres.securite_contact}",
+        f"# Signaler une faille de sécurité de l’application {_une_ligne(parametres.nom_service)}.",
+        f"Contact: mailto:{_une_ligne(parametres.securite_contact)}",
         f"Expires: {fin.astimezone(dt.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         "Preferred-Languages: fr",
         f"Canonical: {settings.SENIORS_SITE_URL}/.well-known/security.txt",
     ]
     if parametres.securite_delai_reponse:
-        lignes.insert(1, f"# Délai de première réponse : {parametres.securite_delai_reponse}")
+        lignes.insert(1, f"# Délai de première réponse : {_une_ligne(parametres.securite_delai_reponse)}")
     return "\n".join(lignes) + "\n"
 
 

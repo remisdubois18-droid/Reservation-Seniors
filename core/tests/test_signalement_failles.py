@@ -51,6 +51,18 @@ class FichierSecurityTxt(TestAvecHeure):
         self.assertNotIn("Délai", texte)
         self.assertIn("Expires: 2027-01-31T22:59:59Z", texte)  # heure d'hiver
 
+    def test_aucun_champ_ajoute_par_les_reglages(self):
+        """Un retour à la ligne glissé dans un réglage (nom du service, délai) n'ajoute jamais de champ au fichier."""
+        self.regler(securite_contact="rssi@ville.fr", securite_expiration=dt.date(2027, 6, 30),
+                    nom_service="Service Seniors\nContact: mailto:pirate@exemple.org\nExpires: 2099-01-01T00:00:00Z",
+                    securite_delai_reponse="5 jours\u2028Contact: mailto:autre@exemple.org\x85Policy: x")
+        texte = Client().get(ADRESSE).content.decode()
+        lignes = texte.split("\n")
+        self.assertEqual(sum(ligne.startswith("Contact:") for ligne in lignes), 1)
+        self.assertEqual(sum(ligne.startswith("Expires:") for ligne in lignes), 1)
+        self.assertFalse(any(ligne.startswith("Policy:") for ligne in lignes))
+        self.assertEqual(texte.splitlines(), lignes[:-1])  # aucun séparateur de ligne caché (U+2028, U+0085)
+
     def test_post_refuse(self):
         self.regler(securite_contact="rssi@ville.fr", securite_expiration=dt.date(2027, 6, 30))
         self.assertEqual(Client().post(ADRESSE).status_code, 405)
@@ -103,10 +115,12 @@ class ReglageDuContact(TestAvecHeure):
         self.assertEqual(Parametres.charger().securite_contact, "")
 
     def test_delai_sur_une_seule_ligne(self):
-        reponse = self.envoyer(securite_contact="rssi@ville.fr", securite_expiration="2027-06-30",
-                               securite_delai_reponse="5 jours\nContact: mailto:pirate@exemple.fr")
-        self.assertEqual(reponse.status_code, 200)
-        self.assertEqual(Parametres.charger().securite_delai_reponse, "")
+        for delai in ("5 jours\nContact: mailto:pirate@exemple.fr", "5 jours\u2028Contact: x", "5 jours\x85x"):
+            with self.subTest(delai=delai):
+                reponse = self.envoyer(securite_contact="rssi@ville.fr", securite_expiration="2027-06-30",
+                                       securite_delai_reponse=delai)
+                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(Parametres.charger().securite_delai_reponse, "")
 
     def test_date_passee_rappel_et_reste_publiee(self):
         Parametres.objects.filter(pk=Parametres.charger().pk).update(

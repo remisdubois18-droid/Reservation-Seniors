@@ -1,8 +1,10 @@
 """Paramètres modifiables par l'administration, modèles d'e-mails, file d'envoi et liste « À contacter »."""
 
+import unicodedata
 import uuid
 
-from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 # Mention d'information des participants, rédigée par le délégué à la protection des données de la collectivité.
@@ -29,6 +31,12 @@ données de la collectivité : dpo@mairie-montlucon.fr
 Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, \
 ou vous opposer à leur traitement, en contactant la maison des aînés. Si vous estimez que vos droits ne sont pas \
 respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n’est prise à partir de vos données."""
+
+
+def valider_une_ligne(valeur):
+    """Une seule ligne : ni caractère de contrôle, ni séparateur de ligne (U+0085, U+2028, U+2029)."""
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valeur):
+        raise ValidationError("Une seule ligne, sans caractère spécial.")
 
 
 class Parametres(models.Model):
@@ -130,7 +138,7 @@ class Parametres(models.Model):
     )
     securite_delai_reponse = models.CharField(
         "délai de première réponse annoncé", max_length=120, blank=True, default="", db_default="",
-        validators=[RegexValidator(r"^[^\x00-\x1f\x7f]*$", "Une seule ligne, sans caractère spécial.")],
+        validators=[valider_une_ligne],
     )
     securite_expiration = models.DateField("informations de sécurité valables jusqu’au", null=True, blank=True)
     donnees_demo = models.BooleanField("données de démonstration chargées", default=False, editable=False)

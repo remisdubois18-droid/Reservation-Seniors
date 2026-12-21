@@ -100,6 +100,22 @@ class MotsDePasseDeDemonstration(TestAvecHeure):
         # Les données ne sont pas rechargées : seuls les mots de passe changent.
         self.assertEqual(Activite.objects.count(), 6)
 
+    def test_sessions_et_codes_de_secours_fermes(self):
+        from django.test import Client
+
+        from core.models import Agent, CodeSecours
+        from core.tests.fabriques import connecter
+
+        self.charger()
+        admin = Agent.objects.get(email="admin@exemple.fr")
+        CodeSecours.objects.create(agent=admin, empreinte="x" * 64)
+        client = Client()
+        connecter(client, admin)
+        self.assertEqual(client.get("/administration/").status_code, 200)
+        self.charger("--nouveaux-mots-de-passe")
+        self.assertFalse(CodeSecours.objects.filter(agent=admin).exists())
+        self.assertEqual(client.get("/administration/").status_code, 302)  # session fermée : retour à la connexion
+
     def test_nouveaux_mots_de_passe_sans_compte_refuse(self):
         with self.assertRaises(CommandError):
             self.charger("--nouveaux-mots-de-passe")
@@ -120,8 +136,12 @@ class MotsDePasseDeDemonstration(TestAvecHeure):
             self.assertTrue(adresse_interne(url), url)
         for url in ("https://seniors-recette.ville.fr", "https://seniors.exemple.fr", "https://8.8.8.8",
                     "https://172.32.0.1", "https://0.0.0.0", "", "https://", "https://localhost.ville.fr",
-                    "https://[2a00:1450:4007:80e::200e]"):
+                    "https://[2a00:1450:4007:80e::200e]", "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]",
+                    "http://[2002:a00:1::]", "http://[::ffff:8.8.8.8]", "http://[::1", "https://100.64.0.1"):
             self.assertFalse(adresse_interne(url), url)
+
+
+MIGRATION = "core.migrations.0031_comptes_demo_sans_mot_de_passe_connu"
 
 
 class MigrationDesComptesDeDemonstration(TestCase):
@@ -129,11 +149,15 @@ class MigrationDesComptesDeDemonstration(TestCase):
     de passe public et leur double authentification, sans toucher aux autres comptes ni à une base de production."""
 
     def neutraliser(self):
+        """Fonction de la migration, avec les modèles tels qu'ils sont à ce point de l'historique des migrations."""
         import importlib
 
-        from django.apps import apps
+        from django.db import connection
+        from django.db.migrations.loader import MigrationLoader
 
-        module = importlib.import_module("core.migrations.0031_comptes_demo_sans_mot_de_passe_connu")
+        module = importlib.import_module(MIGRATION)
+        noeud = ("core", MIGRATION.rsplit(".", 1)[1])
+        apps = MigrationLoader(connection).project_state(noeud, at_end=False).apps
         module.neutraliser(apps, None)
 
     def preparer(self):
