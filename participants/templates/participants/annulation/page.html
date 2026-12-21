@@ -15,5 +15,5 @@
 <div class="card pad-lg"><p class="lead">Vous n’avez pas d’activité à venir.</p></div>
 {% endif %}
 <div class="card pad-lg mt20"><h2 class="h2">{% ic 'shield' %}Vos données personnelles</h2><p class="mt8 mb16">Vous pouvez demander une copie de vos données, leur correction ou leur effacement.</p><a class="btn btn-secondary" href="{% url 'annulation:donnees' %}">Demander mes données ou leur effacement</a></div>
-<p class="muted mt20">Pour toute autre demande (inscription, changement), contactez le {{ service }}. Ce lien est personnel : ne le transférez pas.{% if valable_jusquau %} Il fonctionne jusqu’au {{ valable_jusquau|date_texte:True }} ; les prochains e-mails du service en contiendront un à jour.{% endif %}</p>
+<p class="muted mt20">Pour toute autre demande (inscription, changement), contactez le {{ service }}. Ce lien est personnel : ne le transférez pas.{% if valable_jusquau %} Il fonctionne jusqu’au {{ valable_jusquau|date_texte:True }} ; chaque nouvel e-mail du service le prolonge.{% endif %}</p>
 {% endblock %}
