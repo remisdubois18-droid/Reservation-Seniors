@@ -8,6 +8,7 @@
 <div class="rows">{% for a in absences %}
   <div class="prow">{% aico a.seance.activite 'sm' %}<div class="nm">{{ a.seance.activite.nom }}<small>{{ a.seance.date|date_longue }} {{ a.seance.date.year }} · {{ a.seance.heure_debut|heure }}</small></div><span class="pill pill-red">{{ a.nature }}</span></div>
 {% endfor %}</div>
+{% if autres %}<p class="muted mt16">{% if autres == 1 %}Une autre absence compte, sur une activité que vous ne voyez pas.{% else %}{{ autres }} autres absences comptent, sur des activités que vous ne voyez pas.{% endif %}</p>{% endif %}
 {% if a_confirmer %}
 <h2 class="h2 mt32">Inscriptions à confirmer</h2>
 <div class="rows">{% for i in a_confirmer %}

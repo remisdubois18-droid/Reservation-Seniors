@@ -289,7 +289,9 @@ def absences_repetees(request):
     a_qualifier = list(absences.retraits_a_qualifier(request.droits))
     for inscription in a_qualifier:
         inscription.peut_justifier = request.droits.peut_gerer_seance(inscription.seance)
-    personnes = absences.personnes_au_seuil()
+    # DRO-05 : seulement les personnes et les séances des activités que l'agent peut lire ; le détail d'une personne
+    # demande l'accès à sa fiche.
+    personnes = absences.personnes_au_seuil(droits=request.droits)
     activites = request.droits.activites_de_la_fiche()
     if activites is not None:
         # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, sans le nombre d'absences prises
@@ -298,6 +300,8 @@ def absences_repetees(request):
         personnes = [p for p in personnes if p.participant.pk in animes]
         for personne in personnes:
             personne.a_confirmer = [i for i in personne.a_confirmer if i.seance.activite_id in activites]
+    for personne in personnes:
+        personne.voir_detail = request.droits.peut_voir_fiche(personne.participant)
     return render(
         request,
         "participants/absences.html",
@@ -317,25 +321,32 @@ def absences_repetees(request):
 def absence_detail(request, uuid):
     _section(request)
     participant = get_object_or_404(Participant, uuid=uuid, anonymise_le__isnull=True)
+    # DRO-05 : le détail d'une personne précise demande l'accès à sa fiche, et ne montre que les séances des
+    # activités que l'agent peut lire ; pour l'animateur sans accès aux fiches, ses activités seulement (RGP-10).
+    if not request.droits.peut_voir_fiche(participant):
+        raise PermissionDenied
     activites = request.droits.activites_de_la_fiche()
     a_confirmer = (
-        participant.inscriptions.filter(statut=Statut.A_CONFIRMER)
+        participant.inscriptions.filter(
+            statut=Statut.A_CONFIRMER, seance__activite_id__in=request.droits.activites_lisibles
+        )
         .select_related("seance__activite")
         .order_by("seance__date")
     )
     if activites is not None:
-        # Animateur sans accès aux fiches (RGP-10) : ses inscrits seulement, et leurs absences dans ses activités.
-        if not request.droits.peut_voir_fiche(participant):
-            raise PermissionDenied
+        # Animateur sans accès aux fiches (RGP-10) : leurs absences et inscriptions dans ses activités.
         a_confirmer = a_confirmer.filter(seance__activite_id__in=activites)
     for inscription in a_confirmer:
         inscription.peut_confirmer = request.droits.peut_confirmer_inscription(inscription)
+    visibles = absences.detail(participant, droits=request.droits, activites=activites)
     return render(
         request,
         "participants/absence_detail.html",
         {
             "participant": participant,
-            "absences": absences.detail(participant, activites=activites),
+            "absences": visibles,
+            # Nombre d'absences comptées ailleurs : pas pour l'animateur sans accès aux fiches (RGP-10).
+            "autres": 0 if activites is not None else max(absences.nombre_absences(participant) - len(visibles), 0),
             "limite_a_ses_activites": activites is not None,
             "a_confirmer": a_confirmer,
             "periode": absences.periode(),
