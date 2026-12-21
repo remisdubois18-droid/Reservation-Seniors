@@ -3,10 +3,10 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from accounts import activation
-from accounts.mails import envoyer_lien_mot_de_passe, lien_mot_de_passe
 from core import journal
 from core.journal import C
 from core.models import Agent, ModeleDroits
+from core.services.emails_agents import envoyer_lien_mot_de_passe, lien_mot_de_passe
 
 
 class Command(BaseCommand):

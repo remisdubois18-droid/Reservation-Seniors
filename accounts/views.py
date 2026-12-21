@@ -24,10 +24,9 @@ from accounts.forms import (
     EmailForm,
     NouveauMotDePasseForm,
 )
-from accounts.jetons import jeton_valable
-from accounts.mails import avertir_compte, enregistrer_demande
 from core import journal, timeutils
 from core.chiffrement import SecretIllisible, chiffrer, dechiffrer
+from core.jetons_mot_de_passe import jeton_valable
 from core.journal import C
 from core.middleware import SESSION_CODE_DEMANDE, SESSION_EXPIREE, SESSION_SANS_CODE, est_connecte
 from core.models import Agent, ModeConnexion, TentativeConnexion
@@ -42,6 +41,7 @@ from core.security import (
     reseau_de,
 )
 from core.services import sessions
+from core.services.emails_agents import avertir_compte, enregistrer_demande
 
 EMETTEUR = "Activités Seniors"
 SESSION_OIDC = "oidc_tentative"
@@ -243,7 +243,8 @@ def deconnexion(request):
 def mot_de_passe_oublie(request):
     """Même réponse, avec le même travail donc dans le même temps, que l'adresse soit celle d'un compte ou non : la
     page ne cherche pas le compte et rien ne part pendant la requête. Elle enregistre l'empreinte de l'adresse ; la
-    minuterie d'envoi fait le reste (accounts/mails.py). Toutes les demandes comptent dans la limite par adresse IP."""
+    minuterie d'envoi fait le reste (core/services/emails_agents.py). Toutes les demandes comptent dans la limite par
+    adresse IP."""
     form = EmailForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         ip = reseau_de(request.client_ip)

@@ -35,6 +35,7 @@ FICHIERS_DU_CODE = [
     *sorted((RACINE / "scripts" / "lib").glob("*.sh")),
     *sorted(RACINE.glob("*/management/commands/*.py")),
     *sorted(RACINE.glob("*/*.py")),
+    *sorted(RACINE.glob("*/services/*.py")),
     *sorted(RACINE.glob("*/templates/**/*.html")),
     *sorted(RACINE.glob("*/templates/**/*.txt")),
 ]
