@@ -2,6 +2,38 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.24.1] — 2026-12-21
+
+**Tests et organisation du code** (audit du 21 décembre 2026, constats COD-04, COD-05, COD-06, COD-07 et MET-11).
+**Aucune migration de la base.** Rien ne change à l'écran pour les agents.
+
+- **Cause des pannes de connexion notée (COD-07)** : quand l'annuaire ou le compte Microsoft ne répond pas, le journal
+  du serveur reçoit une ligne « seniors.auth » (serveur, opération, classe et message de l'erreur), sans mot de passe,
+  secret, code ni jeton (masqués). À lire avec `journalctl -u seniors --since today | grep seniors.auth` (procédure,
+  étape E5). Socle commun : à reporter dans Rendevo.
+- **Code cryptographique mieux vérifié (COD-04)** : un test pour chaque refus de la vérification du jeton Microsoft et
+  du document de découverte (`accounts/tests/test_oidc_refus.py`, 99 % du fichier couvert), 518 signatures RSA de
+  référence du projet Wycheproof (licence Apache 2.0, `THIRD-PARTY-NOTICES.md` §7.7), valeurs connues du chiffrement
+  du secret de double authentification (`core/tests/test_chiffrement.py`). L'option d'une bibliothèque reconnue
+  (cryptography, PyJWT, joserfc) est décrite, non retenue : `docs/securite/cryptographie.md`. Socle commun : à
+  reporter dans Rendevo.
+- **Tests de bout en bout dans l'intégration continue (COD-05)** : nouveau travail « e2e » (Chromium, Playwright,
+  axe-core à versions fixées dans `e2e/package-lock.json`) : tablette partagée, accessibilité de 15 pages, menu sur
+  tablette, écran « Session terminée », pointage hors connexion. Les tests préparent eux-mêmes données et sessions :
+  `manage.py preparer_e2e`, par une vraie connexion (mot de passe, puis code) ; il refuse tout sauf une base locale
+  dédiée `seniors_e2e` en développement, et remplace `e2e/session_demo.py`. Le test des alertes ne dépend plus de
+  systemd (il échouait dans l'intégration continue).
+- **Règles de gestion sorties des vues (COD-06)**, chacune avec son journal dans la même transaction :
+  changement de mot de passe, renvoi du lien d'accès, renouvellement du lien personnel, création, réglage et
+  suppression d'un e-mail créé par l'administration, ligne « À contacter » marquée prévenue (plus deux fois en même
+  temps). Les e-mails aux agents, les jetons des liens et l'activation de la double authentification passent dans
+  `core` (`core/services/emails_agents.py`, `core/jetons.py`, `core/services/activation.py`) : `core` ne dépend plus
+  de l'application `accounts` (test `core/tests/test_dependances.py`). Les liens déjà envoyés restent valables.
+- **Concurrence réelle et essai de charge (MET-11)** : dernière place demandée par deux personnes, même personne
+  inscrite deux fois, même envoi hors connexion reçu deux fois en même temps (deux connexions à PostgreSQL) ;
+  `loadtest/charge.py` reprend les mesures de l'audit (3 000 personnes, 59 000 inscriptions), sur un poste de
+  développement seulement.
+
 ## [1.24.0] — 2026-12-21
 
 **Fiabilité du pointage hors connexion, de la messagerie et des pages lourdes** (audit du 21 décembre 2026, constats
