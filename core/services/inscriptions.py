@@ -99,21 +99,31 @@ def _verrouiller(seance):
     return Seance.objects.select_for_update(of=("self",)).select_related("activite").get(pk=seance.pk)
 
 
-def _verrouiller_personnes(ids, seances=()):
-    """Verrouille les fiches `ids` et celles des personnes en liste d'attente de `seances` (que le passage automatique
-    peut inscrire), en une seule requête, dans l'ordre des identifiants. À appeler AVANT de verrouiller une séance.
+def verrouiller_personnes(ids, seances=(), attentes=False):
+    """Verrouille, en une seule requête et dans l'ordre des identifiants, les fiches `ids` et celles des personnes en
+    liste d'attente de `seances` (que le passage automatique peut inscrire). Avec `attentes` : aussi les listes
+    d'attente des séances à venir où les personnes `ids` attendent (relancer_attentes peut les faire avancer).
+
+    À appeler une fois, AU DÉBUT de l'action, avant toute séance : tout ce que l'action pourra verrouiller ensuite
+    est déjà à elle, et deux actions simultanées prennent les fiches dans le même ordre (pas d'attente croisée).
     Renvoie {id: fiche relue après le verrou}."""
-    filtre = Q(pk__in=list(ids))
-    if seances:
+    ids = list(ids)
+    seance_ids = {getattr(s, "pk", s) for s in seances}
+    if attentes and ids:
+        seance_ids |= set(Inscription.objects.filter(
+            participant__in=ids, statut=Statut.EN_ATTENTE, seance__date__gte=timeutils.today()
+        ).values_list("seance", flat=True))
+    filtre = Q(pk__in=ids)
+    if seance_ids:
         filtre |= Q(pk__in=Inscription.objects.filter(
-            seance__in=[s.pk for s in seances], statut=Statut.EN_ATTENTE
+            seance__in=seance_ids, statut=Statut.EN_ATTENTE
         ).values("participant"))
     return {p.pk: p for p in Participant.objects.select_for_update().filter(filtre).order_by("pk")}
 
 
 def _verrouiller_personne(participant_id, seances=()):
-    """La fiche verrouillée et relue (actif, etc. à jour) ; voir _verrouiller_personnes."""
-    fiche = _verrouiller_personnes([participant_id], seances).get(participant_id)
+    """La fiche verrouillée et relue (actif, etc. à jour) ; voir verrouiller_personnes."""
+    fiche = verrouiller_personnes([participant_id], seances).get(participant_id)
     if fiche is None:
         raise Participant.DoesNotExist
     return fiche
@@ -335,7 +345,7 @@ def retirer(agent, inscription, *, justifie=None, motif="", promouvoir_apres=Tru
     """Retire une inscription. Retrait tardif d'un inscrit : `justifie` (True/False) est obligatoire (RG-09),
     sauf pour une annulation faite par la personne avec son lien (`par_la_personne`) : sans réglage contraire,
     elle reste « à qualifier » (justifie=None) jusqu'au choix d'un agent."""
-    _verrouiller_personnes([inscription.participant_id], [inscription.seance])
+    verrouiller_personnes([inscription.participant_id], [inscription.seance], attentes=True)
     seance = _verrouiller(inscription.seance)
     inscription = Inscription.objects.select_for_update().get(pk=inscription.pk)
     if inscription.statut == Statut.RETIRE:
@@ -435,6 +445,7 @@ def relancer_attentes(participant, acteur=None, date=None):
     Appelé quand un obstacle de RG-18 disparaît : créneau libéré (retrait), adhésion renouvelée ou réactivée,
     formules modifiées. L'ordre de la liste d'attente est respecté (les personnes devant passent d'abord).
     """
+    verrouiller_personnes([participant.pk], attentes=True)  # déjà fait par l'appelant le plus souvent
     attentes = Inscription.objects.filter(
         participant=participant, statut=Statut.EN_ATTENTE, seance__date__gte=timeutils.today()
     ).select_related("seance")
@@ -454,7 +465,7 @@ def promouvoir(seance, acteur=None):
     passée (elle reste sur la liste) et la suivante est prise. La personne inscrite est prévenue par e-mail
     (adresse du service en copie) ou ajoutée à la liste « À contacter » si elle n'a pas d'e-mail (RG-19, RG-20).
     """
-    _verrouiller_personnes([], [seance])
+    verrouiller_personnes([], [seance])
     seance = _verrouiller(seance)
     if seance.annulee or seance.est_commencee():
         return []
@@ -554,10 +565,10 @@ def cloturer_seances_passees():
     Les lignes déjà prises par un autre passage simultané sont laissées de côté (skip_locked) : chacune n'est
     retirée, et comptée au journal, qu'une fois."""
     maintenant = timeutils.now()
+    heure = timeutils.local_now()
     restantes = (
-        Inscription.objects.filter(
-            statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER], seance__date__lte=timeutils.today()
-        )
+        Inscription.objects.filter(statut__in=[Statut.EN_ATTENTE, Statut.A_CONFIRMER])
+        .filter(Q(seance__date__lt=heure.date()) | Q(seance__date=heure.date(), seance__heure_fin__lte=heure.time()))
         .select_related("seance__activite", "participant")
         .select_for_update(skip_locked=True, of=("self",))
     )

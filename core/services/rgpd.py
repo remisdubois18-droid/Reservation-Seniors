@@ -107,6 +107,8 @@ def anonymiser(agent, participant, motif="Demande de la personne"):
     futures = participant.inscriptions.exclude(statut=Inscription.Statut.RETIRE).filter(
         seance__date__gte=timeutils.today()
     )
+    # Toutes les fiches que les retraits peuvent toucher, d'abord (ordre de core/services/inscriptions.py).
+    regles.verrouiller_personnes([participant.pk], futures.values_list("seance", flat=True), attentes=True)
     for inscription in futures.select_related("seance"):
         if not inscription.seance.est_commencee():
             regles.retirer(agent, inscription, justifie=True, motif="Fiche anonymisée")

@@ -53,12 +53,17 @@ def _desactiver_fiche(participant_id, jour, maintenant):
     d'inscriptions annulées, ou None si la fiche n'est plus à désactiver (renouvelée entre-temps, par exemple)."""
     annee = jour.year
     with transaction.atomic():
-        # La fiche d'abord (même ordre que les inscriptions : la personne, puis ses séances).
-        participant = Participant.objects.select_for_update().filter(pk=participant_id).first()
+        # Les fiches d'abord, en une fois (ordre de core/services/inscriptions.py) : la personne, et celles que
+        # l'annulation de ses inscriptions peut faire passer depuis une liste d'attente.
+        futures = Inscription.objects.filter(participant_id=participant_id, seance__date__gte=jour).exclude(
+            statut=Inscription.Statut.RETIRE
+        )
+        participant = regles.verrouiller_personnes(
+            [participant_id], futures.values_list("seance", flat=True), attentes=True
+        ).get(participant_id)
         if participant is None or not fiches_a_renouveler(annee).filter(pk=participant_id).exists():
             return None
         annulees = 0
-        futures = participant.inscriptions.exclude(statut=Inscription.Statut.RETIRE).filter(seance__date__gte=jour)
         for inscription in futures.select_related("seance"):
             if inscription.seance.est_commencee(maintenant):
                 continue
