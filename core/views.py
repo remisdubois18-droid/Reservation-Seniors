@@ -58,11 +58,12 @@ def blocs_mention(texte):
     ]
 
 
-# Partie « Combien de temps ? » du texte d'information, et phrase sur la conservation des inscriptions.
-TITRE_DUREE = re.compile(r"combien de temps", re.IGNORECASE)
-PHRASE_DUREE = re.compile(r"conserv", re.IGNORECASE)
-OBJET_DUREE = re.compile(r"inscri|activit|particip", re.IGNORECASE)
+# Partie « Combien de temps ? » (ou « Durée de conservation ? ») du texte d'information, et morceau de phrase sur la
+# conservation des inscriptions des participants.
+TITRE_DUREE = re.compile(r"combien de temps|dur[ée]e|conserv", re.IGNORECASE)
+OBJET_DUREE = re.compile(r"inscri|particip", re.IGNORECASE)
 NOMBRE_DE_MOIS = re.compile(r"\b\d{1,3}(?=\s+mois\b)")
+MORCEAUX = re.compile(r"[^.;,:]+[.;,:]?")
 
 
 def phrase_duree(mois):
@@ -72,8 +73,9 @@ def phrase_duree(mois):
 def avec_duree(texte, mois):
     """La durée de conservation des participants écrite dans le texte suit celle qui est réglée (RGP-07).
 
-    Seule la partie « Combien de temps ? » est touchée, et dans cette partie seulement la phrase qui parle de
-    conservation des inscriptions (activités, participants) : « conservées 24 mois » devient « conservées 36 mois ».
+    Seule la partie « Combien de temps ? » est touchée, et dans cette partie seulement le premier morceau de phrase
+    qui parle des inscriptions ou des participants avec un nombre de mois : « conservées 24 mois » devient
+    « conservées 36 mois ».
     Si cette partie existe sans une telle phrase, la phrase de la durée réglée y est ajoutée. Renvoie (texte, partie
     trouvée) : sans partie « Combien de temps ? », la page l'ajoute elle-même."""
     lignes, dans_la_partie, partie_trouvee, phrase_trouvee = [], False, False, False
@@ -84,10 +86,16 @@ def avec_duree(texte, mois):
                 lignes.append(phrase_duree(mois))
             dans_la_partie = bool(TITRE_DUREE.search(propre))
             partie_trouvee = partie_trouvee or dans_la_partie
-        elif dans_la_partie and PHRASE_DUREE.search(propre) and OBJET_DUREE.search(propre) \
-                and NOMBRE_DE_MOIS.search(propre):
-            ligne = NOMBRE_DE_MOIS.sub(str(mois), ligne, count=1)
-            phrase_trouvee = True
+        elif dans_la_partie and not phrase_trouvee:
+            # Seul le morceau de phrase (entre deux signes de ponctuation) qui parle des inscriptions ou des
+            # participants et donne un nombre de mois change : « 1 mois pour les images, 24 mois pour les
+            # inscriptions » ne touche que le second.
+            morceaux = MORCEAUX.findall(ligne)
+            for rang, morceau in enumerate(morceaux):
+                if OBJET_DUREE.search(morceau) and NOMBRE_DE_MOIS.search(morceau):
+                    morceaux[rang] = NOMBRE_DE_MOIS.sub(str(mois), morceau, count=1)
+                    ligne, phrase_trouvee = "".join(morceaux), True
+                    break
         lignes.append(ligne)
     if dans_la_partie and not phrase_trouvee:
         lignes.append(phrase_duree(mois))

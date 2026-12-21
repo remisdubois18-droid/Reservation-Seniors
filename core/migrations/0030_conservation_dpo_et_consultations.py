@@ -30,10 +30,11 @@ def sans_nom_d_intervenant(apps, schema_editor):
     Intervenant = apps.get_model("core", "Intervenant")
 
     def identifiant(nom, details):
-        trouve = Intervenant.objects.filter(nom=nom).values_list("uuid", flat=True).first()
+        # Identifiant seulement si le nom désigne un seul intervenant (jamais celui d'un homonyme).
+        trouves = list(Intervenant.objects.filter(nom=nom).values_list("uuid", flat=True)[:2])
         details = {cle: valeur for cle, valeur in (details or {}).items() if cle != "nom"}
-        if trouve:
-            details["intervenant"] = str(trouve)
+        if len(trouves) == 1:
+            details["intervenant"] = str(trouves[0])
         return details
 
     for e in Evenement.objects.filter(action__in=("lien_pointage_envoye", "lien_pointage_revoque",
