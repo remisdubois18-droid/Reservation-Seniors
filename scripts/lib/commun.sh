@@ -1229,6 +1229,15 @@ purger_copies_horaires() {
         2>/dev/null || true
 }
 
+retirer_empreintes_orphelines() {
+    # retirer_empreintes_orphelines DOSSIER : supprime les empreintes (seniors-….dump.sha256) dont la copie a été
+    # retirée (durée de conservation dépassée).
+    local empreinte
+    while IFS= read -r -d '' empreinte; do
+        [[ -e "${empreinte%.sha256}" ]] || rm -f -- "$empreinte"
+    done < <(find "$1" -maxdepth 1 -type f -name 'seniors-*.dump.sha256' -print0 2>/dev/null)
+}
+
 plage_sauvegarde_horaire() {
     # plage_sauvegarde_horaire JOURS DE A : écrit la ligne OnCalendar= de systemd pour une copie à la 5e minute de
     # chaque heure, de DE heures à A heures, les JOURS (lun-ven, lun-sam ou tous). Code ≠ 0 si la plage est invalide.

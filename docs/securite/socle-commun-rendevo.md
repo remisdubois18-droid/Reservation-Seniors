@@ -58,6 +58,17 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 - Dépôt dans le dossier personnel du compte choisi, sans qu'un lien symbolique posé par ce compte puisse détourner
   une écriture de root ; date de la dernière copie notée, alerte au-delà de 8 jours.
 
+**Sauvegarde de chaque nuit** (`scripts/backup.sh`, chantier 27, tests `core/tests/test_exploitation.py`), reprise de
+`backup.sh` de Rendevo :
+
+- Table des sessions jamais copiée (`--exclude-table-data=django_session`), ni la trace des sessions ouvertes des
+  agents (`core_sessionagent` : adresse IP et appareil gardés seulement le temps de la session, comme
+  `core_staffsession` dans Rendevo). Les agents se reconnectent après une restauration.
+- Empreinte SHA-256 écrite avec chaque copie (`seniors-….dump.sha256`, vérifiable par `sha256sum -c`), retirée avec
+  elle à la fin de la durée de conservation.
+- Place libre vérifiée avant de commencer, restes d'une copie interrompue retirés, une seule copie à la fois, copie
+  gardée seulement si `pg_restore` la relit et qu'elle contient des données.
+
 ## Reste à reprendre
 
 ### Connexion par l’annuaire et Microsoft (le message de refus unique relève du chantier 13)
@@ -75,9 +86,8 @@ Comparaison faite avec Rendevo 1.4.2 (branche `claude/project-thread-r4edaf`), e
 
 | Contrôle de Rendevo | Ce qu'il ferme dans Seniors |
 | --- | --- |
-| Table des sessions jamais copiée dans la sauvegarde de chaque nuit (`backup.sh` ; la copie hors du serveur l'exclut déjà) | Une copie de sauvegarde volée permet de reprendre des sessions déjà passées par la double authentification (valables jusqu'à 10 h), et une restauration les fait revivre. |
 | Restauration avec le rôle de l'application, en une seule transaction, arrêt à la première erreur | Une copie fabriquée pourrait exécuter des commandes avec le rôle « postgres ». |
-| Empreinte SHA-256 écrite avec chaque sauvegarde de la nuit et vérifiée à la restauration (la copie hors du serveur a déjà les siennes) | Copie abîmée détectée avant la restauration. |
+| Empreinte SHA-256 vérifiée à la restauration (`restore.sh` ; elle est déjà écrite avec chaque sauvegarde de la nuit, et la copie hors du serveur a les siennes) | Copie abîmée détectée avant la restauration. |
 | Vérification, après une restauration, que la clé du serveur lit encore les secrets restaurés | Agents qui ne peuvent plus se connecter sans que personne le sache. |
 | Connexion à la base fermée aux autres rôles (`REVOKE CONNECT … FROM PUBLIC`) ; valeurs des scripts vérifiées (version, dossier de retour arrière, durées) ; `umask 077` | Précautions supplémentaires. |
 

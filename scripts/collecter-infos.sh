@@ -155,7 +155,7 @@ collecte() {
         done
     fi
     ligne "Commandes installées" "$(ls /usr/local/bin 2>/dev/null | grep '^seniors' | paste -sd' ' -)"
-    ligne "Sauvegardes" "$(ls -1 /var/backups/seniors 2>/dev/null | wc -l) fichier(s), dernière : $(ls -1t /var/backups/seniors 2>/dev/null | head -n 1)"
+    ligne "Sauvegardes" "$(ls -1 /var/backups/seniors/*.dump 2>/dev/null | wc -l) copie(s), dernière : $(ls -1t /var/backups/seniors/*.dump 2>/dev/null | head -n 1 | xargs -r basename)"
 
     titre "Site web (nginx)"
     ligne "nginx" "$(systemctl is-active nginx 2>/dev/null; true)"
