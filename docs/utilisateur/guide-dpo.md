@@ -19,5 +19,8 @@ administrateur crée un compte DPO.
   effacement. Le délai de réponse est d'un mois ; la date limite est affichée.
 - **Exporter ou anonymiser une fiche**, sur demande seulement : l'effacement est définitif.
 - **Tenir à jour le texte d'information** « Vos données personnelles », lu par les participants.
+- **Renseigner votre adresse e-mail** sur le même écran : vous recevez alors un avis, avec l'ancien et le nouveau
+  texte, à chaque changement du texte d'un e-mail aux participants, à chaque e-mail créé et à chaque changement de la
+  page « Vos données personnelles ».
 
 Le détail de chaque geste est dans la partie « Données personnelles » ci-dessous, reprise du guide de l'administrateur.

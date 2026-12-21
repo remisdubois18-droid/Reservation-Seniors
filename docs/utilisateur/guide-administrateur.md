@@ -242,6 +242,13 @@ enregistrement : relisez une fois les textes des e-mails après la mise à jour.
 - **Texte** : les repères entre accolades (`{prenom}`, `{activite}`, `{date}`, `{seances}`, `{telephone_service}`…)
   sont remplacés automatiquement ; `{annulation}` ajoute la phrase avec le lien personnel d'annulation. Les
   coordonnées du service (Régler les paramètres) sont ajoutées d'office en bas de chaque e-mail.
+- **Rétablir le texte d'origine** (en bas de la page de l'e-mail, quand son texte a été changé) : l'objet et le texte
+  reprennent ceux livrés avec l'application ; les réglages (envoyé ou non, copie, délai) ne changent pas.
+- **Chaque changement de texte est surveillé** : l'ancien et le nouveau texte sont notés au journal (« Voir l'ancien
+  et le nouveau texte »), et chaque administrateur, ainsi que le délégué à la protection des données si son adresse
+  est renseignée (voir « Données personnelles »), reçoit un e-mail d'avis avec les deux textes. Il en va de même à la
+  création d'un e-mail et à chaque changement de la page « Vos données personnelles ». Si vous recevez un avis que
+  personne n'attendait, vérifiez le texte et rétablissez-le.
 - **Régler le lien d'annulation** : chaque personne a un lien personnel (dans la confirmation et le rappel) pour voir
   ses prochaines activités et annuler sa venue, sans compte. Vous pouvez le désactiver pour tous, et choisir ce que
   devient une annulation faite après le délai de retrait : **à qualifier par un agent** (par défaut), justifiée ou non
@@ -279,7 +286,8 @@ questionnaire après la séance…
 
 Comme les autres, ces e-mails ne partent qu'aux fiches actives qui ont une adresse, jamais deux fois pour la même
 personne et la même séance. Une personne sans adresse n'est pas ajoutée à « À contacter » pour eux. Création,
-réglages, texte et suppression sont notés au journal.
+réglages, texte et suppression sont notés au journal (avec l'objet et le texte) ; la création et chaque changement de
+texte sont aussi signalés par e-mail aux administrateurs et au délégué à la protection des données.
 
 ## Suivre les e-mails envoyés
 
@@ -325,7 +333,7 @@ avec son état.
 
 ## Voir qui a modifié quoi
 
-« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type.
+« Je veux… » → **Voir qui a modifié quoi (journal)**. Le **journal** garde toutes les actions sensibles (qui, quoi, quand), avec des filtres par dates, agent et type. Pour un texte d'e-mail ou la page « Vos données personnelles », **« Voir l'ancien et le nouveau texte »** déplie les deux versions.
 
 ## Données personnelles
 
@@ -368,6 +376,11 @@ page « Mes données personnelles » du lien personnel annonce à chaque personn
 chose. La page est en lien en bas de chaque e-mail aux participants et de la page d'annulation. Le lien « Voir la
 page » l'ouvre : bouton **Imprimer**, pour la remettre à l'adhésion. Si la durée de conservation change, changez-la
 aussi dans ce texte.
+
+**Adresse e-mail du délégué à la protection des données** (même écran, réglée par le DPO ou l'administrateur) : elle
+reçoit, avec les administrateurs, un avis à chaque changement du texte d'un e-mail, à chaque e-mail créé et à chaque
+changement de la page « Vos données personnelles ». Laissée vide, seuls les administrateurs sont prévenus. Quand elle
+change, l'ancienne adresse est prévenue aussi.
 
 **Motifs en texte libre** : le motif d'un retrait n'est montré qu'aux comptes qui voient le téléphone et l'e-mail de
 la personne ; il est effacé quand la fiche est anonymisée. Le motif d'annulation d'une séance est effacé quand la

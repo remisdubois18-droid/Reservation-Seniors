@@ -8,8 +8,8 @@ modifier une séance, consulter les coordonnées), adressez-vous à un agent du 
 
 - **Accueil** : les séances du jour, avec le bouton **« Faire le pointage »**.
 - **Activités** : les séances de la semaine et la liste des inscrits (prénom et nom), **en lecture seulement**.
-- **Participants** : les fiches de vos inscrits, en lecture, et la page **Absences répétées**. Vous ne voyez ni le
-  téléphone ni l'adresse e-mail des personnes.
+- **Participants** : les fiches de vos inscrits, en lecture, et la page **Absences répétées** (le détail des absences
+  seulement pour vos inscrits). Vous ne voyez ni le téléphone ni l'adresse e-mail des personnes.
 - **Aide** : ce guide et les autres, depuis le menu.
 
 Si un écran ou un bouton manque, c'est que votre rôle ne le permet pas : demandez à un administrateur ce qui est
