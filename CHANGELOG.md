@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.22.2] — 2026-12-21
+
+**Connexion par l'annuaire : trois écarts corrigés** (suite de COD-02 et AUT-02, `docs/securite/socle-commun-rendevo.md`).
+Aucune migration.
+
+- **Mot de passe vide, fait seulement d'espaces ou contenant le caractère nul** : refusé dès le début, avant toute
+  lecture du compte et tout essai réservé, avec le même message que tout autre refus.
+- **Règle de verrouillage de l'annuaire abaissée** alors que la période compte déjà autant d'essais que la nouvelle
+  limite : la suspension est posée sans envoyer un mot de passe de plus.
+- **« Débloquer » pendant une vérification interrompue avant l'envoi** : un seul essai rendu, jamais deux.
+  « Débloquer » rend aussi un essai quand la limite est atteinte sans suspension encore posée. Textes du journal
+  (« Compte débloqué (suspension levée ; annuaire : un seul essai rendu) ») et de la confirmation corrigés.
+
 ## [1.22.1] — 2026-12-21
 
 **Aide aux débutants** (audit du 21 décembre 2026, constats UTI-05 à UTI-08). **Aucune migration.** La logique de
