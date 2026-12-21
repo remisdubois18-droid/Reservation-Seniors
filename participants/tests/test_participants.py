@@ -30,7 +30,7 @@ class ListeEtFiche(TestAvecHeure):
         reponse = self.client.get("/participants/")
         self.assertContains(reponse, "Dupont Bernard")
         self.assertContains(reponse, f"/participants/fiche/{self.p.uuid}/")
-        self.assertContains(reponse, 'data-filtre="#liste-fiches"')
+        self.assertContains(reponse, 'id="recherche-fiches" method="post"')  # recherche sans nom dans l'adresse
 
     def test_fiche_avec_coordonnees_et_adhesion(self):
         reponse = self.client.get(f"/participants/fiche/{self.p.uuid}/")

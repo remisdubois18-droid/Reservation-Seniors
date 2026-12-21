@@ -11,7 +11,9 @@
 {% if a_annuler %}<h2 class="h2 mt24">Renouvellement annulé</h2><div class="card pad"><div class="recap-liste">{% for p in a_annuler %}<div class="ligne">{% ic 'x' %}<span class="grow">{{ p.nom_affiche }}</span></div>{% endfor %}</div></div>{% endif %}
 <form method="post" class="form-foot">{% csrf_token %}
   {% for u in coches %}<input type="hidden" name="renouveler" value="{{ u }}">{% endfor %}
-  <a class="btn btn-quiet btn-lg" href="{% url 'participants:renouvellement' %}">{% ic 'arrowL' %}Revenir</a>
+  {% for u in affiches %}<input type="hidden" name="affiches" value="{{ u }}">{% endfor %}
+  {% if page_retour %}<input type="hidden" name="page" value="{{ page_retour }}">{% endif %}
+  <a class="btn btn-quiet btn-lg" href="{% url 'participants:renouvellement' %}{% if page_retour %}?page={{ page_retour }}{% endif %}">{% ic 'arrowL' %}Revenir</a>
   <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}Oui, enregistrer</button>
 </form>
 {% endblock %}

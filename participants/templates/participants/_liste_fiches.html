@@ -1,0 +1,11 @@
+{% if q|length >= longueur_min %}<p class="muted small mb8">{{ nb_resultats }} {{ nb_resultats|pluriel:"résultat,résultats" }}{% if trop %} : seuls les {{ personnes|length }} premiers sont affichés, précisez la recherche{% endif %}.</p>{% endif %}
+<ul class="md-list">
+  {% for p in personnes %}
+  <li><a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}"{% if p == selection %} aria-current="page"{% endif %}>
+    <span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
+    <span>{{ p.nom }} {{ p.prenom }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
+  </a></li>
+  {% empty %}<li class="muted">Aucun résultat.</li>
+  {% endfor %}
+</ul>
+{% if page and page.has_other_pages %}<nav class="row mt12" aria-label="Pages de la liste">{% if page.has_previous %}<a class="btn btn-quiet btn-sm" href="?{% if vue == 'desactivees' %}vue=desactivees&amp;{% endif %}page={{ page.previous_page_number }}">{% ic 'chevL' %}Précédente</a>{% endif %}<span class="spacer"></span><span class="muted small">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span><span class="spacer"></span>{% if page.has_next %}<a class="btn btn-quiet btn-sm" href="?{% if vue == 'desactivees' %}vue=desactivees&amp;{% endif %}page={{ page.next_page_number }}">Suivante{% ic 'chevR' %}</a>{% endif %}</nav>{% endif %}

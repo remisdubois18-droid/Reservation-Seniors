@@ -174,14 +174,17 @@ class RenouvellementEtBascule(TestAvecHeure):
         self.assertContains(page, "Le renouvellement s’ouvre le 15/12/2026")
         self.regler_heure(2026, 12, 15)
         connecter(client, self.agent)
-        recap = client.post("/participants/renouvellement/", {"renouveler": [str(renouvele.uuid)]})
+        affiches = [str(renouvele.uuid), str(reste.uuid)]
+        recap = client.post("/participants/renouvellement/", {"renouveler": [str(renouvele.uuid)],
+                                                              "affiches": affiches})
         self.assertContains(recap, "Enregistrer ces changements ?")
-        client.post("/participants/renouvellement/", {"renouveler": [str(renouvele.uuid)], "confirme": "1"})
+        client.post("/participants/renouvellement/", {"renouveler": [str(renouvele.uuid)], "confirme": "1",
+                                                      "affiches": affiches})
         self.assertEqual(renouvele.adhesions.get(annee=2026).statut, Adhesion.Statut.RENOUVELEE)
         self.assertTrue(renouvele.adhesions.filter(annee=2027).exists())
         self.assertFalse(reste.adhesions.filter(annee=2027).exists())
         # Décocher annule le renouvellement.
-        client.post("/participants/renouvellement/", {"confirme": "1"})
+        client.post("/participants/renouvellement/", {"confirme": "1", "affiches": affiches})
         self.assertFalse(renouvele.adhesions.filter(annee=2027).exists())
 
     def test_rg26_bascule_du_1er_janvier(self):
