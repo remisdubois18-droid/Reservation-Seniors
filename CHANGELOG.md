@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [1.23.0] — 2026-12-21
+
+**Accessibilité des formulaires, du clavier et des messages** (audit du 21 décembre 2026, constats ACC-03 à ACC-08).
+Aucune migration.
+
+- **Erreurs des formulaires** (ACC-03) : aide et erreur de chaque champ reliées au champ (`aria-describedby`, y
+  compris pour les groupes de cases) ; en cas d'erreur, résumé en haut du formulaire (`role="alert"`, focus dessus au
+  chargement) avec un lien vers chaque champ, et titre de la page qui commence par « Erreur : ». Résumé ajouté aux
+  formulaires qui n'en avaient pas (connexion, code, mots de passe, inscription, annulation de séance,
+  renouvellement, journal, consultations…).
+- **Clavier** (ACC-04) : lien « Aller au contenu » visible quand il reçoit le focus ; sur le pointage, un bouton
+  qui reçoit le focus ne passe plus sous la barre « Valider le pointage » ; sur un écran peu haut (500 px au plus),
+  l'en-tête et la barre ne restent plus collés.
+- **Messages** (ACC-05) : zone vide au chargement puis messages remis peu après, pour être annoncés par les lecteurs
+  d'écran ; erreurs et avertissements gardés jusqu'à leur fermeture ; bouton « Fermer » sur chaque message ; les
+  autres messages restent tant que le pointeur ou le focus est dessus. Sur le pointage, ils s'affichent en haut.
+- **Pointage hors connexion** (ACC-06) : boutons Présent/Absent groupés et nommés par la personne, comme sur l'écran
+  en ligne, pictogrammes cachés aux lecteurs d'écran ; focus remis sur le titre après chaque nouvel affichage.
+  Contrôlé par `e2e/hors_connexion.js`.
+- **Contrastes** (ACC-07) : contour des champs et des boutons Présent/Absent à 3,7:1 sur blanc, cases de choix
+  bordées plus foncé ; mentions « Pointage à 14h00 », « Séance annulée »… lisibles (plus de transparence).
+- **Avant la déconnexion pour inactivité** (ACC-08) : la page reçoit du serveur le temps qui reste (inactivité ou
+  durée maximale, la plus proche). Deux minutes avant, ce temps est relu sans rien prolonger (adresse
+  `/session/maintien/`, requête marquée automatique) ; s'il est toujours court, une fenêtre « Votre session va se
+  fermer » propose « Rester connecté », qui envoie une requête ordinaire : le serveur la compte comme une activité.
+  La durée de déconnexion et la durée maximale d'une session (10 heures) ne changent pas. Contrôlé par
+  `e2e/fin_de_session.js`.
+
 ## [1.22.2] — 2026-12-21
 
 **Connexion par l'annuaire : trois écarts corrigés** (suite de COD-02 et AUT-02, `docs/securite/socle-commun-rendevo.md`).

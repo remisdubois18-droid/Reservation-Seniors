@@ -39,7 +39,8 @@ Test de bout en bout du mode hors connexion (Chromium et Playwright installés) 
 `e2e/tablette_partagee.js` (données fictives préparées par `e2e/tablette_partagee_donnees.py`). Accessibilité du menu sur tablette (800 px, avec axe-core) : en-tête de
 `e2e/menu_tablette.js`. Contrôle axe de 15 pages à 1280 et 800 px : `e2e/accessibilite.js` (session préparée par
 `e2e/session_demo.py`). Écran « Session terminée » d'une page laissée ouverte (limite d'inactivité donnée par le
-serveur, script commun `core/static/core/fin-de-session.js`) : en-tête de `e2e/fin_de_session.js`.
+serveur, script commun `core/static/core/fin-de-session.js`, avec la fenêtre « Votre session va se fermer » deux
+minutes avant la fermeture par le serveur) : en-tête de `e2e/fin_de_session.js`.
 
 Les mêmes contrôles tournent dans l'intégration continue (`.github/workflows/ci.yml`) à chaque envoi sur GitHub et
 sur chaque demande de fusion (onglet Actions) : une version ne se livre que si elle y passe. Le test de bout en bout

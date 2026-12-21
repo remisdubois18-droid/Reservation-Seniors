@@ -3,7 +3,6 @@
 from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
-from core.middleware import est_connecte, secondes_restantes
 from core.models import Parametres
 
 
@@ -26,7 +25,7 @@ def site(request):
     # Numéro de version : seulement pour un agent connecté (double authentification faite). Une page sans compte
     # (connexion, liens personnels, pages d'erreur) ne dit pas quelle version tourne (audit du 21 décembre 2026,
     # PUB-07).
-    from core.middleware import est_connecte
+    from core.middleware import est_connecte, secondes_restantes
 
     if getattr(request, "user", None) is not None and hasattr(request, "session") and est_connecte(request):
         contexte["version"] = settings.SENIORS_VERSION

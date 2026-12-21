@@ -24,8 +24,10 @@ ni de téléphone), mais seulement depuis le réseau de la collectivité ou une 
 déjà connecté avec son code) ; ailleurs, le code est demandé. « Mon compte » l'indique. Si vos droits s'élargissent
 ensuite, l'application vous déconnecte et vous demandera le code à la connexion suivante.
 
-**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Un écran
-resté ouvert se masque alors derrière « Session terminée » : touchez « Se reconnecter ». Les pointages pas encore
+**Sans rien faire pendant une heure** (durée réglée par l'administrateur), l'application vous déconnecte. Remplir
+un formulaire sans l'enregistrer ne compte pas : deux minutes avant la déconnexion, une fenêtre « Votre session va se
+fermer » s'affiche ; touchez **« Rester connecté »** pour garder ce que vous êtes en train de saisir. Un écran
+resté ouvert se masque ensuite derrière « Session terminée » : touchez « Se reconnecter ». Les pointages pas encore
 envoyés restent gardés sur la tablette. Pour partir, touchez **« Quitter »** en haut à droite : cela efface aussi les
 séances du jour et les noms des inscrits gardés sur la tablette. Restent vos réglages d'affichage du pointage, et les
 pointages pas encore envoyés (voir « Pointer sans réseau »).
