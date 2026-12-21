@@ -15,7 +15,7 @@
     {% for cle, valeur in post.items %}{% if cle|slice:":5" == "etat-" %}<input type="hidden" name="{{ cle }}" value="{{ valeur }}">{% endif %}{% endfor %}
     {% if version_feuille is not None %}<input type="hidden" name="version" value="{{ version_feuille }}">{% endif %}{% if ecart_appareil %}<input type="hidden" name="ecart_vu" value="1">{% endif %}
     <a class="btn btn-quiet btn-lg" href="{% url 'accueil:pointage' seance.uuid %}{% if correction %}?corriger=1{% endif %}">{% ic 'arrowL' %}Revenir</a>
-    <button class="btn btn-green btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{% if ecart_appareil %}Oui, garder ma saisie{% else %}Oui, valider{% endif %}</button>
+    <button class="btn btn-primary btn-lg" type="submit" name="confirme" value="1">{% ic 'check' %}{% if ecart_appareil %}Oui, garder ma saisie{% else %}Oui, valider{% endif %}</button>
   </form>
 </div>
 {% endblock %}

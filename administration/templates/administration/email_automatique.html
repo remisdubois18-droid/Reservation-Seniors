@@ -39,7 +39,7 @@
     <p class="mb8"><b>Objet :</b> {{ apercu.0 }}</p>
     <pre class="courriel">{{ apercu.1 }}</pre>
   </div>{% endif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if email %}Enregistrer{% else %}Créer l’e-mail{% endif %}</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if email %}Enregistrer{% else %}Créer l’e-mail{% endif %}</button></div>
 </form>
 {% if email %}
 <section class="card pad-lg mt20" aria-labelledby="titre-supprimer">

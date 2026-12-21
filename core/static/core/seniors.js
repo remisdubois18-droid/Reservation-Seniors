@@ -86,7 +86,7 @@
     document.getElementById('confirmation-texte').textContent = texte || '';
     var oui = document.getElementById('confirmation-oui');
     oui.querySelector('span').textContent = bouton || 'Oui, confirmer';
-    oui.className = 'btn ' + (classe || 'btn-green');
+    oui.className = 'btn ' + (classe || 'btn-primary');
     siOui = rappel;
     dialog.showModal();
   }

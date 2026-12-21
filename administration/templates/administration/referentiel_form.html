@@ -10,6 +10,6 @@
   {% for champ in form %}
     {% if champ.field.widget.input_type == 'radio' or champ.field.widget.allow_multiple_selected %}{% include "core/_choix.html" %}{% else %}{% include "core/_champ.html" %}{% endif %}
   {% endfor %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if ref.retour == 'administration:sites' %}{% url 'administration:sites' %}{% else %}{% url 'administration:referentiel' ref.code %}{% endif %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if ref.retour == 'administration:sites' %}{% url 'administration:sites' %}{% else %}{% url 'administration:referentiel' ref.code %}{% endif %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

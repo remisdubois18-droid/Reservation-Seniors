@@ -22,10 +22,10 @@ from activites.forms import (
     SeanceForm,
     SeancesRepeteesForm,
 )
-from core import saisie, timeutils
+from core import recherche, saisie, timeutils
 from core.decorators import exige
 from core.feries import ferie
-from core.models import Activite, Adhesion, Inscription, Parametres, Participant, Seance
+from core.models import AContacter, Activite, Adhesion, Inscription, Parametres, Participant, Seance
 from core.services import inscriptions as regles
 from core.services import pointage
 from core.services import seances as services_seances
@@ -388,10 +388,11 @@ def inscrire_recherche(request, uuid):
         .distinct()
         .order_by("nom", "prenom")
     )
+    liste = recherche.montrer(request, participants)
     return render(
         request,
         "activites/inscrire_recherche.html",
-        {"seance": seance, "participants": participants, "deja": deja, "formules": formules},
+        {"seance": seance, "deja": deja, "formules": formules, **liste},
     )
 
 
@@ -427,7 +428,9 @@ def inscrire_personne(request, uuid, participant_uuid):
         request.POST if request.method == "POST" else None,
         initial={"jusqu_au": regles.date_fin_par_defaut(seance)},
     )
-    contexte.update({"statut": statut, "position": position, "form": form})
+    contexte.update({"statut": statut, "position": position, "form": form,
+                     "complet": statut == Statut.A_CONFIRMER and regles.places_libres(seance) <= 0,
+                     "position_si_confirmee": regles.liste_attente(seance).count() + 1})
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["chaque_semaine"]:
             date_fin = form.cleaned_data["jusqu_au"] or regles.date_fin_par_defaut(seance)
@@ -472,6 +475,23 @@ def _inscription_geree(request, uuid):
     return inscription
 
 
+def _inscrits_depuis_attente(seance):
+    return Inscription.objects.filter(seance=seance, statut=Statut.INSCRIT, depuis_liste_attente=True
+                                      ).select_related("participant")
+
+
+def _message_retrait(inscription, seance, nouveaux):
+    """« X est retiré(e). Sa place est donnée à Y (prévenu(e) par e-mail / à appeler). » (UTI-04)"""
+    texte = f"{inscription.participant.nom_affiche} est retiré(e)."
+    for nouveau in nouveaux:
+        a_appeler = AContacter.objects.filter(
+            participant=nouveau.participant, seance=seance, prevenu_le__isnull=True,
+            raison=AContacter.Raison.INSCRIT_DEPUIS_ATTENTE).exists()
+        texte += (f" Sa place est donnée à {nouveau.participant.nom_affiche} "
+                  f"({'à appeler' if a_appeler else 'prévenu(e) par e-mail'}).")
+    return texte
+
+
 def retirer(request, uuid):
     _section(request)
     inscription = _inscription_geree(request, uuid)
@@ -493,8 +513,10 @@ def retirer(request, uuid):
                 )
                 messages.success(request, f"{len(retirees)} séance(s) retirée(s).")
             else:
+                deja = set(_inscrits_depuis_attente(seance).values_list("pk", flat=True))
                 regles.retirer(request.user, inscription, justifie=form.justifie, motif=form.cleaned_data["motif"])
-                messages.success(request, f"{inscription.participant.nom_affiche} est retiré(e).")
+                nouveaux = list(_inscrits_depuis_attente(seance).exclude(pk__in=deja))
+                messages.success(request, _message_retrait(inscription, seance, nouveaux))
         except regles.Refus as refus:
             form.add_error(None, refus.message)
         else:

@@ -247,7 +247,7 @@ class Rgp10AbsencesRepeteesDeLAnimateur(Rgp10HistoriqueDeLAnimateur):
         client = Client()
         connecter(client, self.animateur)
         liste = client.get("/participants/absences-repetees/")
-        self.assertContains(liste, "Rose Martin")
+        self.assertContains(liste, "MARTIN Rose")
         self.assertNotContains(liste, "Paul Autre")
         self.assertContains(liste, "Seuil atteint")
         detail = client.get(f"/participants/absences-repetees/{self.rose.uuid}/")

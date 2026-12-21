@@ -8,8 +8,8 @@
 {% if correction %}<div class="pt-hint a">{% ic 'edit' %}<div class="grow">Vous corrigez un pointage déjà validé. Chaque changement est enregistré (avant, après, qui, quand).</div></div>
 {% else %}<div class="pt-hint">{% ic 'info' %}<div class="grow">Tout le monde est noté <b>présent</b>. Touchez « Absent » pour les personnes qui ne sont pas venues.</div></div>{% endif %}
 <div class="pt-tools no-print">
-  <button type="button" class="btn btn-quiet btn-sm" id="bouton-ordre" hidden>{% ic 'list' %}<span>Ordre alphabétique</span></button>
-  <button type="button" class="btn btn-quiet btn-sm" id="bouton-affichage" hidden>{% ic 'user' %}<span>Afficher « Nom Prénom »</span></button>
+  <div class="seg" role="group" aria-label="Ordre de la liste" id="choix-ordre" hidden><span class="seg-lib" aria-hidden="true">Trier :</span><button type="button" class="seg-btn" data-valeur="inscription" aria-pressed="true">par inscription</button><button type="button" class="seg-btn" data-valeur="alpha" aria-pressed="false">par nom</button></div>
+  <div class="seg" role="group" aria-label="Affichage des noms" id="choix-affichage" hidden><span class="seg-lib" aria-hidden="true">Noms :</span><button type="button" class="seg-btn" data-valeur="prenom" aria-pressed="true">Prénom Nom</button><button type="button" class="seg-btn" data-valeur="nom" aria-pressed="false">Nom Prénom</button></div>
   <span class="spacer"></span>
   {% if ajout_autorise %}<a class="btn btn-secondary btn-sm" href="{% url 'accueil:ajouter' seance.uuid %}" id="bouton-ajouter">{% ic 'userPlus' %}Ajouter une personne{% if complet %} (complet){% endif %}</a>{% endif %}
 </div>
@@ -28,7 +28,7 @@
   </div>
   <div class="pt-bar"><div class="pt-bar-in">
     <div class="pt-sum" aria-live="polite"><span><i class="dot p"></i><b id="nb-presents">—</b><span id="lib-presents">présents</span></span><span><i class="dot a"></i><b id="nb-absents">—</b><span id="lib-absents">absents</span></span></div>
-    <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}{% if correction %}Enregistrer la correction{% else %}Valider le pointage{% endif %}</button>
+    <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if correction %}Enregistrer la correction{% else %}Valider le pointage{% endif %}</button>
   </div></div>
 </form>
 {% endblock %}

@@ -5,12 +5,12 @@
 <a class="back" href="{% url 'accueil:jour' %}">{% ic 'arrowL' %}Accueil</a>
 <div class="page-head"><div><h1>Écarts de pointage hors connexion</h1><div class="sub">Pointages faits hors connexion alors que la séance avait déjà été pointée sur un autre appareil. Les deux versions sont gardées : choisissez celle à retenir.</div></div></div>
 <div class="rows">{% for e in a_regler %}
-  <a class="lrow" href="{% url 'accueil:ecart' e.uuid %}">{% aico e.seance.activite 'sm' %}<div class="grow"><div class="t1">{{ e.seance.activite.nom }}</div><div class="t2">{{ e.seance.date|date_longue }} · {{ e.seance.heure_debut|heure }} · envoyé par {{ e.agent|default:"—" }} le {{ e.recu_le|date_heure }}</div></div><span class="pill pill-amber">À régler</span>{% ic 'chevR' 'chev' %}</a>
+  <a class="lrow" href="{% url 'accueil:ecart' e.uuid %}">{% aico e.seance.activite 'sm' %}<div class="grow"><div class="t1">{{ e.seance.activite.nom }}</div><div class="t2">{{ e.seance.date|date_courte }} · {{ e.seance.heure_debut|heure }} · envoyé par {{ e.agent|default:"—" }} le {{ e.recu_le|date_heure }}</div></div><span class="pill pill-amber">À régler</span>{% ic 'chevR' 'chev' %}</a>
 {% empty %}<div class="card pad lead">Aucun écart à régler.</div>{% endfor %}</div>
 {% if refuses %}<h2 class="h2 mt32">Envois refusés</h2>
 <p class="muted">Pointages envoyés par une tablette mais pas enregistrés (séance pas encore commencée, date limite dépassée…). Ouvrez-les pour voir les présences reçues et les appliquer au pointage.</p>
 <div class="rows">{% for e in refuses %}
-  <a class="lrow" href="{% url 'accueil:ecart' e.uuid %}">{% aico e.seance.activite 'sm' %}<div class="grow"><div class="t1">{{ e.seance.activite.nom }}</div><div class="t2">{{ e.seance.date|date_longue }} · {{ e.seance.heure_debut|heure }} · envoyé par {{ e.agent|default:"—" }} le {{ e.recu_le|date_heure }}</div></div><span class="pill pill-red">Refusé</span>{% ic 'chevR' 'chev' %}</a>
+  <a class="lrow" href="{% url 'accueil:ecart' e.uuid %}">{% aico e.seance.activite 'sm' %}<div class="grow"><div class="t1">{{ e.seance.activite.nom }}</div><div class="t2">{{ e.seance.date|date_courte }} · {{ e.seance.heure_debut|heure }} · envoyé par {{ e.agent|default:"—" }} le {{ e.recu_le|date_heure }}</div></div><span class="pill pill-red">Refusé</span>{% ic 'chevR' 'chev' %}</a>
 {% endfor %}</div>{% endif %}
 {% if regles %}<h2 class="h2 mt32">Déjà réglés</h2><div class="card pad"><div class="hist">{% for e in regles %}<div class="hist-item"><time>{{ e.resolu_le|date_heure }}</time><div class="grow"><b>{{ e.seance.activite.nom }}</b> du {{ e.seance.date|date:"d/m" }} — {% if e.issue == 'refuse' %}envoi refusé, laissé de côté{% else %}{{ e.get_issue_display }}{% endif %}</div><span class="muted small">par {{ e.resolu_par|default:"—" }}</span></div>{% endfor %}</div></div>{% endif %}
 {% endblock %}

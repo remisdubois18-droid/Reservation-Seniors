@@ -13,7 +13,7 @@
     {% include "core/_champ.html" with champ=form.email %}{% include "core/_choix.html" with champ=form.activites_pointees %}{% include "core/_champ.html" with champ=form.lien_valable_jusqu_au %}</div>
   {% elif instance and peut_lien and not lien_reglable %}<div class="card pad-lg mb20"><h2 class="h2">{% ic 'tablet' %}Lien de pointage (intervenant extérieur)</h2>
     <p class="muted">Ce lien ouvre le pointage d’activités dont vous ne pouvez pas modifier les séances : son adresse, ses activités et son envoi sont réglés par une personne qui peut les modifier. Vous pouvez seulement le rendre inutilisable.</p></div>{% endif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:intervenants' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:intervenants' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% if instance and peut_lien and instance.exterieur %}
 <div class="card pad-lg mt24"><h2 class="h2">Envoyer le lien</h2>
@@ -22,8 +22,8 @@
   {% if instance.pointage_empreinte %}<p class="small mb16">{% if instance.lien_utilise_le %}Dernière utilisation du lien : le {{ instance.lien_utilise_le|date_heure }}.{% else %}Le lien n’a pas encore été utilisé.{% endif %}</p>{% endif %}
   <p class="small muted mb16">Chaque envoi crée un nouveau lien : celui envoyé avant ne fonctionne plus.</p>
   <div class="row">
-    {% if lien_reglable %}<form method="post" data-confirmer="Envoyer le lien de pointage ?" data-confirmer-texte="Un e-mail avec son lien personnel part à {{ instance.email|default:'son adresse' }}." data-confirmer-bouton="Oui, envoyer">{% csrf_token %}<input type="hidden" name="action" value="envoyer_lien"><button class="btn btn-green" type="submit">{% ic 'mail' %}{% if lien_ok %}Renvoyer le lien{% else %}Envoyer le lien de pointage{% endif %}</button></form>{% endif %}
-    {% if instance.pointage_empreinte %}<form method="post" data-confirmer="Rendre le lien inutilisable ?" data-confirmer-texte="Le lien déjà envoyé ne fonctionnera plus." data-confirmer-bouton="Oui, le rendre inutilisable">{% csrf_token %}<input type="hidden" name="action" value="rendre_inutilisable"><button class="btn btn-quiet" type="submit">{% ic 'lock' %}Rendre le lien inutilisable</button></form>{% endif %}
+    {% if lien_reglable %}<form method="post" data-confirmer="Envoyer le lien de pointage ?" data-confirmer-texte="Un e-mail avec son lien personnel part à {{ instance.email|default:'son adresse' }}." data-confirmer-bouton="Oui, envoyer">{% csrf_token %}<input type="hidden" name="action" value="envoyer_lien"><button class="btn btn-primary" type="submit">{% ic 'mail' %}{% if lien_ok %}Renvoyer le lien{% else %}Envoyer le lien de pointage{% endif %}</button></form>{% endif %}
+    {% if instance.pointage_empreinte %}<form method="post" data-confirmer="Rendre le lien inutilisable ?" data-confirmer-classe="btn-red" data-confirmer-texte="Le lien déjà envoyé ne fonctionnera plus." data-confirmer-bouton="Oui, le rendre inutilisable">{% csrf_token %}<input type="hidden" name="action" value="rendre_inutilisable"><button class="btn btn-quiet" type="submit">{% ic 'lock' %}Rendre le lien inutilisable</button></form>{% endif %}
   </div></div>
 {% endif %}
 {% endblock %}

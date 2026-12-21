@@ -15,7 +15,7 @@
     <div class="notice p mb16">{% ic 'info' %}<div class="grow">Repères remplacés automatiquement :<ul class="reperes">{% for r, aide in reperes %}<li><code>{{ "{" }}{{ r }}{{ "}" }}</code> : {{ aide }}</li>{% endfor %}</ul></div></div>
     {% include "core/_champ.html" with champ=form.sujet %}{% include "core/_champ.html" with champ=form.corps %}
   </div>
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:emails' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% if peut_retablir %}<form method="post" action="{% url 'administration:email_texte_origine' modele.code %}" class="card pad mt20 row wrap" data-confirmer="Rétablir le texte d’origine ?" data-confirmer-texte="L’objet et le texte de cet e-mail reprennent ceux livrés avec l’application. Le texte actuel reste dans le journal, et les administrateurs sont prévenus." data-confirmer-bouton="Oui, rétablir">{% csrf_token %}
   <div class="grow">Le texte de cet e-mail a été changé depuis l’installation.</div>

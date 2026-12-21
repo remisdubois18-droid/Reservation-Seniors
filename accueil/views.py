@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from core import saisie, timeutils
+from core import recherche, saisie, timeutils
 from core.feries import ferie
 from core.models import (
     AContacter,
@@ -243,7 +243,7 @@ def ajouter(request, uuid):
         return redirect(url_pointage)
     if services.feuille_de(seance) is not None:
         url_pointage += "?corriger=1"
-    if request.method == "POST":
+    if request.method == "POST" and "chercher" not in request.POST:
         try:
             # Une seule transaction : si l'ajout est refusé (séance complète…), la fiche rapide n'est pas gardée.
             with transaction.atomic():
@@ -277,9 +277,10 @@ def ajouter(request, uuid):
         .exclude(adhesions__annee=seance.date.year, adhesions__statut=Adhesion.Statut.DESACTIVEE)
         .distinct()
     )
+    liste = recherche.montrer(request, personnes.order_by("nom", "prenom", "pk"))
     return render(request, "accueil/pointage_ajouter.html", {
         "seance": seance,
-        "personnes": personnes.order_by("nom", "prenom"),
+        **liste,
         "places_libres": regles.places_libres(seance),
         "rapide": services.creation_rapide_autorisee() and request.droits.peut_modifier_participants(),
         "formules": seance.activite.formules.order_by("nom"),

@@ -32,9 +32,11 @@
   <div class="app-right">
     {% if voir_comme %}<span class="who">
       <span class="avatar">{{ user.initiales }}</span>
+      <span class="who-prenom" aria-hidden="true">{{ user.nom_complet|premier_mot }}</span>
       <span class="who-txt"><b>{{ user.nom_complet }}</b> <small>{{ user.libelle_profil }}</small></span>
     </span>{% else %}<a class="who" href="{% url 'accounts:mon_compte' %}" title="Mon compte ({{ user.nom_complet }})" aria-label="{{ user.initiales }} {{ user.nom_complet }} {{ user.libelle_profil }}, mon compte">
       <span class="avatar">{{ user.initiales }}</span>
+      <span class="who-prenom" aria-hidden="true">{{ user.nom_complet|premier_mot }}</span>
       <span class="who-txt"><b>{{ user.nom_complet }}</b> <small>{{ user.libelle_profil }}</small></span>
     </a>{% endif %}
     <form method="post" action="{% url 'accounts:logout' %}" class="inline js-deconnexion">{% csrf_token %}
@@ -55,7 +57,7 @@
 <dialog class="modal" id="confirmation" aria-labelledby="confirmation-titre" aria-describedby="confirmation-texte">
   <div class="modal-head"><h2 id="confirmation-titre"></h2></div>
   <div class="modal-body" id="confirmation-texte"></div>
-  <div class="modal-actions"><button type="button" class="btn btn-quiet" data-fermer>Non, revenir</button><button type="button" class="btn btn-green" id="confirmation-oui">{% ic 'check' %}<span>Oui</span></button></div>
+  <div class="modal-actions"><button type="button" class="btn btn-quiet" data-fermer>Non, revenir</button><button type="button" class="btn btn-primary" id="confirmation-oui">{% ic 'check' %}<span>Oui</span></button></div>
 </dialog>
 </body>
 </html>

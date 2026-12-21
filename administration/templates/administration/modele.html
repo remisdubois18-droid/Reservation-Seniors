@@ -24,7 +24,7 @@
     {% if not identite.double_authentification.value %}<div class="notice r mt16" role="alert">{% ic 'alert' %}<div class="grow"><b>Double authentification facultative : à réserver aux tablettes de pointage.</b> Le mot de passe seul suffit alors, mais seulement depuis {% if plages_collectivite %}le réseau de la collectivité ({% for p in plages_collectivite %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}) ou {% endif %}une tablette reconnue (une tablette où un collègue s’est déjà connecté avec son code). Ailleurs, sur Internet, le code est demandé comme à tous.{% if not plages_collectivite %} Le réseau de la collectivité n’est pas réglé : seule la tablette reconnue permet de se connecter sans code.{% endif %} Un mot de passe deviné ou volé donne alors accès aux noms des inscrits.</div></div>{% endif %}
   </div>
   {% include "administration/_droits_champs.html" %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:modeles' %}">Annuler</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if modele %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button></div>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'administration:modeles' %}">Ne pas enregistrer</a><button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if modele %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button></div>
 </form>
 {% if modele %}
 <section class="card pad-lg mt20" aria-labelledby="titre-supprimer">

@@ -10,14 +10,15 @@
   <div class="done-actions"><a class="btn btn-primary btn-lg" href="{% url 'activites:seance' seance.uuid %}">{% ic 'arrowL' %}Retour à la séance</a></div>
 {% else %}
   {% if statut == 'en_attente' %}<div class="notice a mt20">{% ic 'hourglass' %}<div class="grow">La séance est complète : la personne sera placée sur la liste d’attente, en position <b>{{ position }}</b>.</div></div>
-  {% elif statut == 'a_confirmer' %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Cette personne a atteint le seuil d’absences répétées : l’inscription sera <b>à confirmer</b> par un agent. Sans confirmation, elle ne sera pas inscrite.</div></div>{% endif %}
+  {% elif statut == 'a_confirmer' %}<div class="notice a mt20">{% ic 'alert' %}<div class="grow">Cette personne a atteint le seuil d’absences répétées : l’inscription sera <b>à confirmer</b> par un agent. Sans confirmation, elle ne sera pas inscrite.</div></div>
+  {% if complet %}<div class="notice a mt12">{% ic 'hourglass' %}<div class="grow">La séance est complète : une fois l’inscription confirmée, la personne sera placée sur la liste d’attente, en position <b>{{ position_si_confirmee }}</b>.</div></div>{% endif %}{% endif %}
   <form method="post" class="card pad mt20" novalidate>{% csrf_token %}
     {% include "core/_erreurs_form.html" %}
     {% include "core/_champ.html" with champ=form.chaque_semaine %}
     <p class="muted small mb12">Inscrit la personne à toutes les séances suivantes de {{ seance.activite.nom }}, le même jour à la même heure. Un récapitulatif s’affiche avant de confirmer.</p>
     {% include "core/_champ.html" with champ=form.jusqu_au %}
-    <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seance' seance.uuid %}">Annuler</a>
-      <button class="btn btn-green btn-lg" type="submit">{% ic 'check' %}{% if statut == 'en_attente' %}Oui, liste d’attente{% else %}Oui, inscrire{% endif %}</button></div>
+    <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% url 'activites:seance' seance.uuid %}">Ne pas enregistrer</a>
+      <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}{% if statut == 'en_attente' %}Oui, liste d’attente{% else %}Oui, inscrire{% endif %}</button></div>
   </form>
 {% endif %}
 {% endblock %}

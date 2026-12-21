@@ -228,7 +228,7 @@
     window.SeniorsConfirmer(pluriel(liste.length, 'Envoyer ce pointage à votre nom ?', 'Envoyer ces pointages à votre nom ?'),
       texteCollegues(groupes.map(function (g) { return { nom: g.nom, envois: g.envoyables }; })) + '. ' +
       pluriel(liste.length, 'Il sera enregistré', 'Ils seront enregistrés') + ' à votre nom ; le journal garde le ' +
-      'nom de la personne qui a pointé. Seules les séances que vous avez le droit de pointer peuvent partir ainsi.', 'Oui, les envoyer', 'btn-green', function () { envoyer(liste); });
+      'nom de la personne qui a pointé. Seules les séances que vous avez le droit de pointer peuvent partir ainsi.', 'Oui, les envoyer', 'btn-primary', function () { envoyer(liste); });
   }
 
   // --- Pointages refusés (MET-02) ----------------------------------------------------------------------
@@ -712,7 +712,7 @@
     var resume = el('div', 'pt-sum');
     resume.setAttribute('aria-live', 'polite');
     interieur.appendChild(resume);
-    var valider = el('button', 'btn btn-green btn-lg', 'Valider le pointage');
+    var valider = el('button', 'btn btn-primary btn-lg', 'Valider le pointage');
     valider.type = 'button';
     interieur.appendChild(valider);
     barre.appendChild(interieur);
@@ -737,7 +737,7 @@
       var texte = (s.inscrits.length - e.absents.length) + ' présent(s), ' + e.absents.length + ' absent(s).' +
         (e.absents.length ? ' Absent(s) : ' + e.absents.join(', ') + '.' : '');
       if (!donneesDuJour() || depassee(s.limite)) { verifierLimite(true); return; }
-      window.SeniorsConfirmer('Valider le pointage ?', texte, 'Oui, valider', 'btn-green', function () {
+      window.SeniorsConfirmer('Valider le pointage ?', texte, 'Oui, valider', 'btn-primary', function () {
         if (!donneesDuJour() || depassee(s.limite)) { verifierLimite(true); return; }
         enregistrer(s.uuid, s.activite, e.presences);
         message('Pointage gardé sur la tablette : il sera envoyé dès le retour de la connexion.');
@@ -863,7 +863,7 @@
           pluriel(f.length, 'Un pointage n’est pas encore envoyé', f.length + ' pointages ne sont pas encore envoyés'),
           'En attente sur cette tablette : ' + parties.join(', ').replace(/, ([^,]*)$/, ' et $1') + '. Ils ne ' +
           'sont pas effacés : chacun partira quand la personne qui l’a fait se reconnectera sur cette tablette' +
-          (miens ? ' (vous, pour les vôtres)' : '') + '.', 'Me déconnecter', 'btn-green', quitter);
+          (miens ? ' (vous, pour les vôtres)' : '') + '.', 'Me déconnecter', 'btn-primary', quitter);
       });
     });
     var bouton = document.getElementById('hc-collegues-envoyer');

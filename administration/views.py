@@ -34,7 +34,7 @@ from administration.forms import (
     ProfilForm,
     TexteInformationForm,
 )
-from core import consultations, journal, saisie, timeutils
+from core import consultations, journal, recherche, saisie, timeutils
 from core import voir_comme as apercu
 from core.decorators import exige
 from core.journal import C
@@ -423,7 +423,7 @@ def compte_action(request, uuid, action):
     return render(request, "core/confirmer.html", {
         "question": question, "texte": f"{agent.nom_complet} — {texte}", "bouton": bouton, "icone": icone,
         "retour": retour,
-        "classe_bouton": "btn-red" if action in ("desactiver", "fermer-sessions") else "btn-green",
+        "classe_bouton": "btn-red" if action in ("desactiver", "fermer-sessions") else "btn-primary",
     })
 
 
@@ -903,8 +903,9 @@ def _debut_du_jour(jour, decalage=0):
 def rgpd_recherche(request):
     """Choisir la personne qui fait une demande (export ou anonymisation), fiches actives ou désactivées."""
     _section(request)
-    form_lien = LienPersonnelForm(request.POST or None, instance=Parametres.charger())
-    if request.method == "POST":
+    recherche_en_cours = request.method == "POST" and "chercher" in request.POST
+    form_lien = LienPersonnelForm(None if recherche_en_cours else (request.POST or None), instance=Parametres.charger())
+    if request.method == "POST" and not recherche_en_cours:
         if form_lien.is_valid():
             if form_lien.has_changed():
                 lien_personnel.changer_duree(form_lien.cleaned_data["lien_personnel_jours"])
@@ -912,15 +913,17 @@ def rgpd_recherche(request):
                               details={"lien_personnel_jours": str(form_lien.cleaned_data["lien_personnel_jours"])})
             messages.success(request, "Durée de validité du lien enregistrée.")
             return redirect("administration:rgpd_recherche")
-    personnes = Participant.objects.filter(anonymise_le__isnull=True).order_by("nom", "prenom")
+    liste = recherche.montrer(request, Participant.objects.filter(anonymise_le__isnull=True).order_by(
+        "nom", "prenom", "pk"))
+    personnes = liste["personnes"]
     aujourd_hui = timeutils.today()
     demandes = list(demandes_donnees.a_traiter())
     for demande in demandes:
         demande.repondre_avant = demandes_donnees.repondre_avant(demande.recue_le)
         demande.en_retard = demandes_donnees.en_retard(demande, aujourd_hui)
-    consultations.noter(request, consultations.Type.RGPD_RECHERCHE, nombre=personnes.count())
+    consultations.noter(request, consultations.Type.RGPD_RECHERCHE, nombre=len(personnes))
     return render(request, "administration/rgpd_recherche.html",
-                  {"personnes": personnes, "demandes": demandes, "form_lien": form_lien},
+                  {**liste, "demandes": demandes, "form_lien": form_lien},
                   status=400 if form_lien.errors else 200)
 
 

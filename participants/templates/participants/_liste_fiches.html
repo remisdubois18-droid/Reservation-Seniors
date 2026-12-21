@@ -3,7 +3,7 @@
   {% for p in personnes %}
   <li><a class="md-item{% if p == selection %} on{% endif %}" href="{% url 'participants:fiche' p.uuid %}"{% if p == selection %} aria-current="page"{% endif %}>
     <span class="avatar{% if not p.actif %} grey{% endif %}">{{ p.initiales }}</span>
-    <span>{{ p.nom }} {{ p.prenom }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
+    <span>{{ p|nom_liste }}<small>{% for a in p.adhesion_annee %}{% for f in a.formules.all %}{{ f.nom }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune formule{% endfor %}{% empty %}Pas d’adhésion {{ annee }}{% endfor %}</small></span>
   </a></li>
   {% empty %}<li class="muted">Aucun résultat.</li>
   {% endfor %}

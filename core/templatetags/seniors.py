@@ -46,6 +46,34 @@ def date_texte(valeur, annee=False):
 
 
 @register.filter
+def date_courte(valeur):
+    """Date courte des listes, toujours de cette forme : « mar. 22 déc. »."""
+    if isinstance(valeur, dt.datetime):
+        valeur = valeur.astimezone(timeutils.PARIS).date()
+    if not valeur:
+        return ""
+    return f"{timeutils.JOURS[valeur.weekday()][:3]}. {valeur.day} {MOIS_COURTS[valeur.month - 1]}"
+
+
+@register.filter
+def premier_mot(texte):
+    """Premier mot d'un texte (le prénom d'un « Prénom Nom »)."""
+    return (texte or "").split(" ", 1)[0]
+
+
+@register.filter
+def nom_liste(personne):
+    """Listes triées par nom : « DUPONT Marie » (nom en capitales)."""
+    return f"{(personne.nom or '').upper()} {personne.prenom or ''}".strip()
+
+
+@register.filter
+def nom_phrase(personne):
+    """Dans une phrase : « Marie Dupont »."""
+    return f"{personne.prenom or ''} {personne.nom or ''}".strip()
+
+
+@register.filter
 def date_relative(valeur):
     """« Aujourd'hui », « Demain », « Hier » ou la date longue."""
     aujourd_hui = timeutils.today()

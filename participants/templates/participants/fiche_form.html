@@ -18,7 +18,7 @@
   {% if "note" in form.fields %}{% include "core/_champ.html" with champ=form.note %}{% endif %}
   {% if form.doublons and form.homonyme_confirme.errors %}<ul class="notice a mb16" role="status">{% for d in form.doublons %}<li><b>{{ d.nom }}</b>{% if d.formules %} · {{ d.formules }}{% endif %}{% if d.url %} · <a class="lien" href="{{ d.url }}" target="_blank" rel="noopener">Ouvrir cette fiche<span class="sr"> (s’ouvre dans un nouvel onglet)</span></a>{% endif %}</li>{% endfor %}</ul>{% endif %}
   {% if form.homonyme_confirme.errors or form.data.homonyme_confirme %}{% include "core/_champ.html" with champ=form.homonyme_confirme %}{% endif %}
-  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if participant %}{% url 'participants:fiche' participant.uuid %}{% else %}{% url 'participants:liste' %}{% endif %}">Annuler</a>
+  <div class="form-foot"><a class="btn btn-quiet btn-lg" href="{% if participant %}{% url 'participants:fiche' participant.uuid %}{% else %}{% url 'participants:liste' %}{% endif %}">Ne pas enregistrer</a>
     <button class="btn btn-primary btn-lg" type="submit">{% ic 'check' %}Enregistrer</button></div>
 </form>
 {% endblock %}

@@ -41,7 +41,7 @@ class Dro05AbsencesParSecteur(TestAvecHeure):
 
     def test_dro05_liste_sans_les_personnes_des_autres_sites(self):
         page = self.client.get("/participants/absences-repetees/").content.decode()
-        self.assertIn("Absente-Ici", page)
+        self.assertIn("ABSENTE-ICI", page)
         self.assertNotIn("Absent-Ailleurs", page)
 
     def test_dro05_inscription_a_confirmer_d_un_autre_site_masquee(self):

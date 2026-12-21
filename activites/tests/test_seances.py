@@ -249,9 +249,9 @@ class RechercheSelonLaFormule(TestAvecHeure):
         client = Client()
         connecter(client, creer_agent("agent"))
         page = client.get(f"/activites/seance/{seance.uuid}/inscrire/")
-        self.assertContains(page, bonne.nom)
+        self.assertContains(page, bonne.nom.upper())
         for absent in (autre, ancienne, desactivee):
-            self.assertNotContains(page, absent.nom)
+            self.assertNotContains(page, absent.nom.upper())
         self.assertContains(page, "(Formule 1) sont proposées")
 
 

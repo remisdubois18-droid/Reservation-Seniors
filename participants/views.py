@@ -6,9 +6,6 @@ serveur web garde les adresses) : il part dans l'en-tête X-Recherche (recherche
 JavaScript). Une fiche s'ouvre sans recharger la liste. Les fiches désactivées restent consultables, en lecture seule.
 """
 
-import unicodedata
-from urllib.parse import unquote
-
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -19,6 +16,7 @@ from django.urls import reverse
 from core import consultations, saisie, timeutils
 from core.decorators import exige
 from core.models import AContacter, Adhesion, Inscription, LignePointage, Parametres, Participant, Seance
+from core.recherche import LONGUEUR_MIN, PAR_PAGE, RESULTATS_MAX, chercher, normaliser, texte_cherche  # noqa: F401
 from core.services import absences
 from core.services import participants as services
 from participants.forms import FicheForm, FormulesForm
@@ -28,11 +26,6 @@ Statut = Inscription.Statut
 
 def _section(request):
     request.section = "participants"
-
-
-PAR_PAGE = 50
-RESULTATS_MAX = 50
-LONGUEUR_MIN = 2
 
 
 def _liste(request, vue):
@@ -51,29 +44,6 @@ def _avec_adhesions(qs):
             to_attr="adhesion_annee",
         )
     )
-
-
-def normaliser(texte):
-    """Sans accents ni majuscules, espaces simples : « Hélène  Dupré » → « helene dupre »."""
-    decompose = unicodedata.normalize("NFD", texte or "")
-    return " ".join("".join(c for c in decompose if not unicodedata.combining(c)).lower().split())
-
-
-def texte_cherche(request):
-    """Texte cherché : en-tête X-Recherche (encodé comme une adresse) ou champ « q » d'un formulaire POST."""
-    if request.method == "POST":
-        texte = request.POST.get("q", "")
-    else:
-        texte = unquote(request.headers.get("X-Recherche", ""))
-    return " ".join(texte.split())[:100]
-
-
-def chercher(qs, texte):
-    """Identifiants des fiches de `qs` dont « nom prénom » ou « prénom nom » contient le texte (sans tenir compte des
-    accents), dans l'ordre de `qs`. Seuls les noms sont lus, et ils restent sur le serveur."""
-    cle = normaliser(texte)
-    return [pk for pk, nom, prenom in qs.values_list("pk", "nom", "prenom")
-            if cle in normaliser(f"{nom} {prenom} {prenom} {nom}")]
 
 
 def _fiches_montrees(request, qs, texte):
@@ -317,7 +287,8 @@ def renouveler(request, uuid):
     return render(
         request,
         "participants/renouveler.html",
-        {"participant": participant, "form": form, "annee_suivante": annee + 1, "deja": suivante is not None},
+        {"participant": participant, "form": form, "annee_suivante": annee + 1, "deja": suivante is not None,
+         "formules_suivante": [f.nom for f in suivante.formules.all()] if suivante else []},
     )
 
 
@@ -483,11 +454,23 @@ def preparer_renouvellement(request):
     suivante = annee + 1
     base = _fiches_renouvellement()
     ouvert = services.renouvellement_ouvert()
+    # DES-05 : filtre « pas encore renouvelées » (GET ou champ caché du formulaire).
+    vue = "a_faire" if (request.POST.get("vue") or request.GET.get("vue")) == "a_faire" else ""
+    toutes = base
+    if vue:
+        base = base.exclude(adhesions__annee=suivante)
+    tout_filtre = request.method == "POST" and ouvert and request.POST.get("tout_filtre") == "1"
     if request.method == "POST" and ouvert and "chercher" not in request.POST:
-        affiches = [u for u in (saisie.identifiant(v) for v in request.POST.getlist("affiches")[:RESULTATS_MAX * 2])
-                    if u is not None]
-        personnes = _avec_adhesions_utiles(base.filter(uuid__in=affiches), annee, suivante)
-        coches = set(request.POST.getlist("renouveler"))
+        if tout_filtre:
+            # « Cocher tout le monde » sur tout le filtre : le serveur reprend la liste, la confirmation est chiffrée.
+            personnes = _avec_adhesions_utiles(base, annee, suivante)
+            coches = {str(p.uuid) for p in personnes}
+            affiches = []
+        else:
+            affiches = [u for u in (saisie.identifiant(v)
+                                    for v in request.POST.getlist("affiches")[:RESULTATS_MAX * 2]) if u is not None]
+            personnes = _avec_adhesions_utiles(toutes.filter(uuid__in=affiches), annee, suivante)
+            coches = set(request.POST.getlist("renouveler"))
         a_renouveler = [p for p in personnes if str(p.uuid) in coches and p.adh_suivante is None]
         a_annuler = [p for p in personnes if str(p.uuid) not in coches and p.adh_suivante is not None]
         sans_formule = [p for p in a_renouveler if p.adh_actuelle is None or not p.adh_actuelle.formules.all()]
@@ -499,12 +482,17 @@ def preparer_renouvellement(request):
                 services.annuler_renouvellement(request.user, p, suivante)
             messages.success(request, f"{len(a_renouveler) - len(sans_formule)} fiche(s) renouvelée(s), "
                                       f"{len(a_annuler)} renouvellement(s) annulé(s).")
-            return redirect(reverse("participants:renouvellement") + (
-                f"?page={request.POST['page']}" if request.POST.get("page", "").isdigit() else ""))
+            retour = []
+            if vue:
+                retour.append("vue=a_faire")
+            if not tout_filtre and request.POST.get("page", "").isdigit():
+                retour.append(f"page={request.POST['page']}")
+            return redirect(reverse("participants:renouvellement") + ("?" + "&".join(retour) if retour else ""))
         return render(request, "participants/renouvellement_recap.html", {
             "a_renouveler": a_renouveler, "a_annuler": a_annuler, "sans_formule": sans_formule,
             "coches": coches, "suivante": suivante, "affiches": [str(p.uuid) for p in personnes],
             "page_retour": request.POST.get("page", "") if request.POST.get("page", "").isdigit() else "",
+            "tout_filtre": tout_filtre, "vue": vue, "annee_actuelle": annee,
         })
     texte = texte_cherche(request) if "chercher" in request.POST else ""
     if len(texte) >= LONGUEUR_MIN:
@@ -525,6 +513,8 @@ def preparer_renouvellement(request):
         "suivante": suivante,
         "ouvert": ouvert,
         "ouverture": services.date_ouverture_renouvellement(),
-        "total": base.count(),
-        "nb_renouvelees": base.filter(adhesions__annee=suivante).distinct().count(),
+        "total": toutes.count(),
+        "nb_renouvelees": toutes.filter(adhesions__annee=suivante).distinct().count(),
+        "vue": vue,
+        "nb_filtre": base.count(),
     })
