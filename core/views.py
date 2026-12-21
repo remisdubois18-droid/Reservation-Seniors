@@ -236,6 +236,7 @@ def manifeste(request):
 FICHIERS_HORS_CONNEXION = (
     "core/seniors.css",
     "core/seniors.js",
+    "core/fin-de-session.js",
     "core/icone.svg",
     "core/icone-192.png",
     "accueil/pointage.js",

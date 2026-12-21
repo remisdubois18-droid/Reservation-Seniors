@@ -34,6 +34,8 @@ def site(request):
                 "section": getattr(request, "section", ""),
                 # Aperçu « Voir comme » en cours (core/voir_comme.py) : bandeau en haut de chaque page.
                 "voir_comme": getattr(request, "voir_comme", None),
+                # Fin de session vue de la page (core/static/core/fin-de-session.js, DRO-12).
+                "session_limite": parametres.inactivite_minutes * 60,
             }
         )
     return contexte

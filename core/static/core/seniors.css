@@ -568,3 +568,8 @@ a.pill{min-height:48px;display:inline-flex;align-items:center}
 @media print{.copie dl{break-inside:avoid;border-color:#999}.copie h2{break-after:avoid}}
 /* Journal : ancien et nouveau texte d'un e-mail ou de la page publique (DRO-06) */
 .texte-journal{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.95em;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;margin:6px 0 0}
+/* Écran « Session terminée » (core/static/core/fin-de-session.js, DRO-12) : couvre toute la page */
+.session-terminee{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--paper)}
+.session-terminee-boite{max-width:560px;background:var(--white);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:32px;text-align:center}
+.session-terminee-boite h1{margin:0 0 12px}
+.session-terminee-boite p{margin:0 0 24px;color:var(--muted)}
