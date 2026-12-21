@@ -315,7 +315,8 @@ durcir_site_nginx() {
     if (( 10#$hsts > 0 )); then hsts="\"max-age=$((10#$hsts))\""; else hsts='""'; fi
     resultat="$(printf '%s\n' "$contenu" | \
         AJ_DELAIS="$(grep -q 'client_header_timeout' <<< "$contenu" || echo 1)" \
-        AJ_HSTS="$(grep -q 'listen 443' <<< "$contenu" && ! grep -q 'seniors_hsts' <<< "$contenu" && echo 1)" awk '
+        AJ_HSTS="$(grep -q 'listen 443' <<< "$contenu" && grep -q '^log_format seniors ' <<< "$contenu" \
+            && ! grep -q 'seniors_hsts' <<< "$contenu" && echo 1)" awk '
         BEGIN { dl = ENVIRON["AJ_DELAIS"]; hs = ENVIRON["AJ_HSTS"] }
         /^server \{$/ {
             jetons = 0
@@ -371,7 +372,8 @@ autre_serveur_par_defaut() {
         [[ -e "$fichier" ]] || continue
         [[ "$(readlink -f "$fichier")" == "$SENIORS_NOMS_INCONNUS" ]] && continue
         [[ "$(readlink -f "$fichier")" == /etc/nginx/sites-available/default ]] && continue
-        if grep -qE '^[^#]*default_server' "$fichier"; then
+        # Serveur par défaut sur le port 80 ou 443 (ceux d'Activités Seniors) ; un autre port ne compte pas.
+        if grep -qE '^[^#]*listen[[:space:]]+([^;[:space:]]*:)?(80|443)[[:space:];][^#]*default_server' "$fichier"; then
             printf '%s\n' "$fichier"
             return 0
         fi
@@ -441,14 +443,16 @@ mettre_a_jour_site_nginx() {
     # la DSI, nom, réglages faits à la main). Ancien site gardé à côté ; remis si nginx refuse le nouveau.
     local site=/etc/nginx/sites-available/seniors provisoire ancien
     [[ -f "$site" ]] || return 0
+    local statut=0
     provisoire="$(mktemp)"
-    if ! limites_nginx < "$site" | durcir_site_nginx > "$provisoire"; then
-        rm -f "$provisoire"
-        return 1
-    fi
+    # Une protection qui ne trouve pas sa place (site modifié à la main) n'empêche pas d'ajouter les autres :
+    # limites_nginx recopie alors le site tel quel, durcir_site_nginx fait sa part.
+    limites_nginx < "$site" > "$provisoire.limites" || statut=1
+    durcir_site_nginx < "$provisoire.limites" > "$provisoire"
+    rm -f "$provisoire.limites"
     if cmp -s "$provisoire" "$site"; then
         rm -f "$provisoire"
-        return 0
+        return "$statut"
     fi
     ancien="$site.ancien-$(date +%Y%m%d-%H%M%S)"
     cp -p "$site" "$ancien"
@@ -459,7 +463,7 @@ mettre_a_jour_site_nginx() {
             systemctl reload nginx
         fi
         ok "Site nginx à jour (protections de cette version ajoutées) ; ancien site : $ancien"
-        return 0
+        return "$statut"
     fi
     install -m 644 "$ancien" "$site"
     attention "nginx refuse le site mis à jour : site d'avant remis. Voir « nginx -t »."
@@ -814,7 +818,8 @@ hotes_sorties_application() {
     local uri hote
     hote="$(valeur_dans "$1" SENIORS_SMTP_HOST)"
     if [[ -n "$hote" ]]; then printf '%s\n' "$hote"; fi
-    for uri in $(valeur_dans "$1" SENIORS_LDAP_URI); do
+    # Serveurs séparés par des espaces ou des virgules, comme les lit l'application (accounts/directory.py).
+    for uri in $(valeur_dans "$1" SENIORS_LDAP_URI | tr ',' ' '); do
         hote="${uri#*://}"
         hote="${hote%%/*}"
         if [[ "$hote" == \[* ]]; then hote="${hote#[}"; hote="${hote%%]*}"; else hote="${hote%%:*}"; fi
@@ -840,7 +845,9 @@ ecrire_filtrage_sorties() {
         fi
         mapfile -t -O "${#adresses[@]}" adresses <<< "$trouvees"
     done
-    mapfile -t -O "${#adresses[@]}" adresses < <(awk '$1 == "nameserver" { print $2 }' "$SENIORS_RESOLV" 2>/dev/null)
+    # Serveurs de noms (sans la zone d'une adresse locale au lien, « fe80::1%eth0 », que systemd n'accepte pas).
+    mapfile -t -O "${#adresses[@]}" adresses < <(awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' \
+        "$SENIORS_RESOLV" 2>/dev/null)
     mapfile -t adresses < <(printf '%s\n' "${adresses[@]}" | grep -v '^$' | sort -u)
     for unite in "${SENIORS_UNITES_APPLI[@]}"; do
         dossier="$SENIORS_SYSTEMD_DIR/$unite.d"

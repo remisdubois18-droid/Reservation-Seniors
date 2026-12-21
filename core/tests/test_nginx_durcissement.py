@@ -102,7 +102,7 @@ class MiseAJourDuSiteEnPlace(SimpleTestCase):
     def test_appele_a_l_installation_et_a_la_mise_a_jour(self):
         commun = (RACINE / "scripts" / "lib" / "commun.sh").read_text(encoding="utf-8")
         self.assertIn("| limites_nginx | durcir_site_nginx", commun)
-        self.assertIn('limites_nginx < "$site" | durcir_site_nginx > "$provisoire"', commun)
+        self.assertIn('durcir_site_nginx < "$provisoire.limites" > "$provisoire"', commun)
         for script in ("deploy/install.sh", "deploy/upgrade.sh"):
             with self.subTest(script=script):
                 texte = (RACINE / script).read_text(encoding="utf-8")

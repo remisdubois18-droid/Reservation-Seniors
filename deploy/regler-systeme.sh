@@ -16,7 +16,8 @@
 #   - active, si demandé, les correctifs de sécurité automatiques de Debian (comme seniors-mise-a-jour-systeme) ;
 #   - limite, si demandé (--filtrer-sorties), les adresses que l'application peut joindre : ce serveur, le relais
 #     d'envoi des e-mails, les serveurs de l'annuaire et les serveurs de noms ; impossible avec la connexion par le
-#     compte Microsoft ; mis à jour à chaque passage, et par ./deploy/install.sh --messagerie ou --annuaire ;
+#     compte Microsoft ; mis à jour à chaque passage (à relancer si l'adresse du relais ou de l'annuaire change), et
+#     par ./deploy/install.sh (messagerie, annuaire) ;
 #   - vérifie tout : paquets, Python 3.13, PostgreSQL, heure, correctifs automatiques, espace disque, et, si Activités
 #     Seniors est installé, nginx et l'application (/sante).
 # Il n'y a ni PHP ni autre langage à installer : l'application est écrite en Python, ses bibliothèques sont dans

@@ -130,6 +130,25 @@ class AdressesMalFormees(Base):
                 reponse = self._envoyer_hors_connexion(valide_le=valide_le)
                 self.assertEqual(reponse.status_code, 400)
 
+    def test_pointage_hors_connexion_avec_une_personne_qui_n_est_pas_un_identifiant(self):
+        # Gardée telle quelle dans l'envoi, une clé avec un octet nul serait refusée par PostgreSQL.
+        for cle in ("\x00", "pas-un-identifiant"):
+            with self.subTest(cle=cle):
+                reponse = self._envoyer_hors_connexion(presences={cle: True})
+                self.assertEqual(reponse.status_code, 400)
+
+    def test_ajout_rapide_avec_une_formule_qui_n_est_pas_un_nombre(self):
+        reponse = self.client.post(f"/accueil/pointage/{self.seance.uuid}/ajouter/",
+                                   {"rapide": "1", "nom": "Martin", "prenom": "Rose", "formule": "²"})
+        self.assertEqual(reponse.status_code, 302)
+
+    def test_profil_avec_un_octet_nul(self):
+        agent = creer_agent()
+        reponse = self.client.post(f"/administration/collegues/{agent.uuid}/droits/", {"modele": "agent\x00"})
+        self.assertEqual(reponse.status_code, 404)
+        reponse = self.client.post("/administration/voir-comme/", {"profil": "agent\x00"})
+        self.assertNotEqual(reponse.status_code, 500)
+
     def test_lecture_prudente(self):
         self.assertIsNone(saisie.identifiant("pas-un-identifiant"))
         self.assertEqual(saisie.identifiant(str(self.marie.uuid)), self.marie.uuid)
@@ -137,6 +156,8 @@ class AdressesMalFormees(Base):
         self.assertIsNone(saisie.date("2026-02-30"))
         self.assertEqual(saisie.date("2026-11-10"), MARDI)
         self.assertEqual(saisie.texte(" Ma\x00rie\n ", 80), "Ma rie")
+        self.assertEqual(saisie.code("agent\x00", 50), "")
+        self.assertEqual(saisie.code("agent", 50), "agent")
 
 
 class NomDuServiceSurUneLigne(Base):

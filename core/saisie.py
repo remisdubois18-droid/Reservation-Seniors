@@ -45,6 +45,13 @@ def texte(valeur, longueur):
     return _CONTROLE.sub(" ", str(valeur or "")).strip()[:longueur]
 
 
+def code(valeur, longueur):
+    """Code cherché tel quel (profil préréglé…) : vide s'il contient un caractère de contrôle, qui ne peut être que
+    fabriqué (et l'octet nul est refusé par PostgreSQL)."""
+    valeur = str(valeur or "")
+    return "" if a_des_controles(valeur) else valeur[:longueur]
+
+
 def a_des_controles(valeur):
     """Vrai si le texte contient un retour à la ligne, une tabulation ou un autre caractère de contrôle."""
     return bool(_CONTROLE.search(valeur or ""))

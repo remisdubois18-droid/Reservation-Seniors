@@ -151,8 +151,10 @@ main() {
     if [[ -e /etc/nginx/sites-enabled/seniors-noms-inconnus ]]; then
         rm -f /etc/nginx/sites-enabled/seniors-noms-inconnus
         # Site par défaut de Debian remis, comme avant l'installation (sauf si un autre site joue ce rôle).
+        # Sans IPv6, il n'est pas remis : il écoute sur « [::] » et nginx refuserait de démarrer.
         if [[ -f /etc/nginx/sites-available/default && ! -e /etc/nginx/sites-enabled/default \
-            && -z "$(autre_serveur_par_defaut)" ]]; then
+            && -z "$(autre_serveur_par_defaut)" ]] \
+            && { [[ -e /proc/net/if_inet6 ]] || ! grep -q 'listen \[::\]' /etc/nginx/sites-available/default; }; then
             ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
         fi
     fi

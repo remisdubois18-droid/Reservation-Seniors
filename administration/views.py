@@ -249,7 +249,7 @@ def compte_droits(request, uuid):
     _section(request)
     agent = _agent_gerable(request, uuid)
     if request.method == "POST" and request.POST.get("modele"):
-        modele = get_object_or_404(ModeleDroits, code=request.POST["modele"])
+        modele = get_object_or_404(ModeleDroits, code=saisie.code(request.POST["modele"], 50))
         try:
             comptes.appliquer_modele(request.user, agent, modele)
         except comptes.ErreurCompte as erreur:
@@ -402,7 +402,7 @@ def _droits_permis(acteur, form):
 def modele_creer(request):
     """Nouveau profil préréglé, à partir des droits d'un profil existant (« ?depuis=code ») ou de rien."""
     _section(request)
-    depuis = ModeleDroits.objects.filter(code=saisie.texte(request.GET.get("depuis"), 50)).first()
+    depuis = ModeleDroits.objects.filter(code=saisie.code(request.GET.get("depuis"), 50)).first()
     initial = depuis.droits_dict() if depuis else {
         "niveau_general": Niveau.LECTURE, "acces_coordonnees": "aucune", "participants": Niveau.AUCUN,
     }
@@ -451,7 +451,7 @@ def voir_comme(request):
     """Lance l'aperçu : « compte » (uuid d'un collègue) ou « profil » (code d'un profil préréglé)."""
     compte = profil = None
     if request.POST.get("profil"):
-        profil = ModeleDroits.objects.filter(code=request.POST["profil"]).first()
+        profil = ModeleDroits.objects.filter(code=saisie.code(request.POST["profil"], 50)).first()
         retour = reverse("administration:modeles")
     else:
         compte = Agent.objects.select_related("profil").filter(uuid=_uuid_ou_none(request.POST.get("compte"))).first()

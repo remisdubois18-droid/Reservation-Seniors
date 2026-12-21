@@ -68,6 +68,8 @@ def _lire(corps):
         raise EnvoiInvalide("format")
     if _uuid(seance_uuid) is None or not saisie.date_heure_valable(valide_le):
         raise EnvoiInvalide("format")
+    if any(_uuid(cle) is None for cle in presences):  # gardées telles quelles dans l'envoi : identifiants seulement
+        raise EnvoiInvalide("format")
     if valide_le.tzinfo is None:
         valide_le = timeutils.aware(valide_le)
     return identifiant, seance_uuid, presences, valide_le
