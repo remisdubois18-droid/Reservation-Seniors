@@ -56,6 +56,7 @@ from core.models import (
 )
 from core.permissions import (
     acces_pointage_seul,
+    comptes_sans_code,
     double_authentification_exigee,
     est_administrateur,
     peut_donner_droits,
@@ -105,8 +106,8 @@ def accueil(request):
         activites += [
             ("calendar", "Créer ou modifier une activité", reverse("administration:activites"),
              "Nom, site, lieu, places, formules, animateurs"),
-            ("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]),
-             "Ce à quoi une personne a droit"),
+            *([("card", "Gérer les formules", reverse("administration:referentiel", args=["formules"]),
+                "Ce à quoi une personne a droit")] if d.peut_regler_listes() else []),
             ("pin", "Gérer les sites et les lieux", reverse("administration:sites"),
              "Sites avec adresse, salles rattachées"),
         ]
@@ -203,6 +204,7 @@ def accueil(request):
         "conservation_a_regler": conservation.reglages_manquants(reglages) if d.peut_gerer_donnees_personnelles()
         else [],
         "rappel_verrouillage_annuaire": _rappel_verrouillage_annuaire(request.user),
+        "rappel_reseau": est_administrateur(request.user) and not plages_collectivite() and len(comptes_sans_code()),
     })
 
 

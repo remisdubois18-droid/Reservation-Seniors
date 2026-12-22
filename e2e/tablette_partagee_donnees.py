@@ -70,4 +70,5 @@ for nom_activite in ("Gym douce (essai)", "Chorale (essai)"):  # deux séances :
         Inscription.objects.create(participant=personne, seance=seance, statut=Inscription.Statut.INSCRIT)
 print(f"SENIORS_SESSION_A={session(claire)}")  # noqa: T201
 print(f"SENIORS_SESSION_A2={session(claire)}")  # noqa: T201
+print(f"SENIORS_SESSION_A3={session(claire)}")  # noqa: T201
 print(f"SENIORS_SESSION_B={session(bruno)}")  # noqa: T201

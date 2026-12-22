@@ -59,9 +59,10 @@ def intervenant(request, uuid=None):
     _section(request)
     instance = get_object_or_404(Intervenant, uuid=uuid) if uuid else None
     d = request.droits
-    peut_base, peut_lien = d.peut_gerer_referentiels(), d.peut_gerer_comptes()
+    peut_base = d.peut_regler_intervenant(instance) if instance else d.peut_gerer_referentiels()
+    peut_lien = d.peut_gerer_comptes()
     reglable = lien_reglable(d, instance)
-    if instance is None and not peut_base:
+    if not peut_base and (instance is None or not peut_lien):
         raise PermissionDenied
     action = request.POST.get("action") if request.method == "POST" else None
     if action in ("envoyer_lien", "rendre_inutilisable"):

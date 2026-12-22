@@ -17,6 +17,8 @@ SENIORS_SAUVEGARDES="/var/backups/seniors"
 # lu par la supervision). Réappliquée après une restauration (reappliquer_effacements).
 SENIORS_EFFACEMENTS_DIR="/var/lib/seniors-effacements"
 SENIORS_EFFACEMENTS="$SENIORS_EFFACEMENTS_DIR/effacements.txt"
+# Fiches déjà anonymisées juste avant la copie de la dernière mise à jour (deploy/upgrade.sh, deploy/rollback.sh).
+SENIORS_EFFACEMENTS_AVANT_MAJ="$SENIORS_RACINE/.effacements-avant-maj"
 SENIORS_BASE="seniors"
 SENIORS_UNITES=(seniors.service seniors-emails.timer seniors-quotidien.timer seniors-sauvegarde.timer)
 # Site nginx actif (lien vers sites-available/seniors) : dit si ce serveur est derrière le relais de la DSI.
@@ -68,6 +70,59 @@ gerer() {
 effacements_notes() {
     # Vrai si la liste des fiches anonymisées gardée hors de la base contient au moins un identifiant.
     [[ -s "$SENIORS_EFFACEMENTS" ]]
+}
+
+fiches_anonymisees() {
+    # Identifiants des fiches anonymisées de la base en service, un par ligne. Échec si la base ne répond pas.
+    runuser -u postgres -- psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$SENIORS_BASE" \
+        -c "SELECT uuid FROM core_participant WHERE anonymise_le IS NOT NULL" 2>/dev/null </dev/null
+}
+
+completer_liste_effacements() {
+    # À lancer application arrêtée, juste avant de remplacer la base : ajoute à $SENIORS_EFFACEMENTS les fiches
+    # anonymisées de la base en service qui y manquent (écriture ratée, rattrapée d'habitude la nuit), pour qu'elles
+    # soient refaites sur la copie restaurée. Faux si la base ne répond pas ou si la liste ne s'écrit pas.
+    local fiches manquantes dossier
+    fiches="$(fiches_anonymisees)" || return 1
+    [[ -n "$fiches" ]] || return 0
+    dossier="$(dirname "$SENIORS_EFFACEMENTS")"
+    if [[ ! -f "$SENIORS_EFFACEMENTS" ]]; then
+        [[ -d "$dossier" ]] || install -d -o "$SENIORS_UTILISATEUR" -g "$SENIORS_UTILISATEUR" -m 700 "$dossier" || return 1
+        install -o "$SENIORS_UTILISATEUR" -g "$SENIORS_UTILISATEUR" -m 600 /dev/null "$SENIORS_EFFACEMENTS" || return 1
+    fi
+    manquantes="$(grep -vxFf "$SENIORS_EFFACEMENTS" <<<"$fiches" || true)"
+    [[ -z "$manquantes" ]] || printf '%s\n' "$manquantes" >> "$SENIORS_EFFACEMENTS"
+}
+
+noter_effacements_avant_maj() {
+    # noter_effacements_avant_maj : au début d'une mise à jour, juste AVANT la copie de la base, note les fiches déjà
+    # anonymisées (identifiants techniques seuls). Elles le sont aussi dans la copie : un retour arrière avec la base
+    # ne les ferait pas revenir. Échec : pas de liste, le retour arrière reste prudent.
+    local provisoire
+    rm -f "$SENIORS_EFFACEMENTS_AVANT_MAJ"
+    provisoire="$(mktemp)"
+    if fiches_anonymisees > "$provisoire"; then
+        install -m 600 "$provisoire" "$SENIORS_EFFACEMENTS_AVANT_MAJ"
+    fi
+    rm -f "$provisoire"
+}
+
+effacements_depuis_la_maj() {
+    # Vrai si une fiche au moins a été anonymisée depuis la copie d'avant la mise à jour : elle reviendrait en clair avec
+    # cette copie. Fiches lues dans la liste ET dans la base (la liste n'est complétée que la nuit suivante si son
+    # écriture a échoué). Base illisible : vrai, par prudence.
+    local actuelles copie avant=/dev/null
+    actuelles="$(fiches_anonymisees)" || return 0
+    if [[ -f "$SENIORS_EFFACEMENTS" ]]; then actuelles+=$'\n'"$(cat "$SENIORS_EFFACEMENTS")"; fi
+    # Liste d'avant absente (mise à jour faite par une version plus ancienne), ou plus récente que la copie (mise à jour
+    # suivante interrompue avant sa copie) : elle ne décrit pas la copie, toute fiche anonymisée compte.
+    copie="$(cat "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj" 2>/dev/null || true)"
+    if [[ -f "$SENIORS_EFFACEMENTS_AVANT_MAJ" && -f "$copie" && ! "$SENIORS_EFFACEMENTS_AVANT_MAJ" -nt "$copie" ]]; then
+        avant="$SENIORS_EFFACEMENTS_AVANT_MAJ"
+    fi
+    # Sans -q : avec pipefail, une lecture interrompue passerait pour « aucune ».
+    # shellcheck disable=SC2143
+    [[ -n "$(grep -v '^[[:space:]]*$' <<<"$actuelles" | grep -vxFf "$avant")" ]]
 }
 
 sait_reappliquer_effacements() {
@@ -550,12 +605,41 @@ site_filtre_le_relais() {
 
 site_a_jour() {
     # site_a_jour FICHIER : vrai si le site nginx en place a les protections de cette version qu'une mise à jour
-    # n'ajoute pas d'elle-même : liens personnels jamais écrits dans le journal d'accès (même refusés) ; derrière le
-    # relais, seuls le relais et ce serveur servis. Sinon, il est à récrire (./deploy/regler-ouverture.sh).
+    # n'ajoute pas d'elle-même : liens personnels jamais écrits dans le journal d'accès (même refusés) ; limite des
+    # connexions comptée sur les seuls envois du formulaire ; derrière le relais, seuls le relais et ce serveur servis.
+    # Sinon, il est à récrire (./deploy/regler-ouverture.sh).
     [[ -r "$1" ]] || return 1
     # shellcheck disable=SC2016  # « $seniors_journal » : texte cherché dans le site, pas une variable du script
     grep -qF 'if=$seniors_journal;' "$1" || return 1
+    # shellcheck disable=SC2016
+    grep -qF 'limit_req_zone $seniors_essai_connexion ' "$1" || return 1
     [[ -z "$(relais_du_site "$1")" ]] || site_filtre_le_relais "$1"
+}
+
+proposer_ouverture() {
+    # proposer_ouverture : après une mise à jour, site nginx d'une version plus ancienne : propose de le récrire tout de
+    # suite (deploy/regler-ouverture.sh de la version en service). Jamais sans clavier ni avec --oui. Faux s'il reste à
+    # récrire.
+    [[ -e "$SENIORS_SITE_NGINX" ]] || return 0
+    site_a_jour "$SENIORS_SITE_NGINX" && return 0
+    local relais reponse=""
+    relais="$(relais_du_site "$SENIORS_SITE_NGINX")"
+    if [[ -t 0 && "${OUI:-0}" != "1" ]]; then
+        printf '\n' >&2
+        info "Dernière étape : l'entrée du serveur (site nginx)."
+        printf '    %s\n' "Le site nginx vient d'une version plus ancienne : ses nouvelles protections attendent." \
+            "Les réponses actuelles sont proposées entre crochets : Entrée les garde ; à la fin, « o » applique." >&2
+        [[ -z "$relais" ]] || printf '    %s\n' "Ensuite, le site ne répondra plus qu'au relais ($relais)." >&2
+        read -r -p "  Régler l'entrée du serveur maintenant ? [O/n] " reponse || reponse=n
+        if [[ ! "$reponse" =~ ^[nN] ]]; then
+            "$SENIORS_COURANTE/deploy/regler-ouverture.sh" || attention "Réglage de l'entrée du serveur interrompu."
+            site_a_jour "$SENIORS_SITE_NGINX" && return 0
+        fi
+    fi
+    attention "RESTE À FAIRE : l'entrée du serveur (site nginx d'une version précédente$([[ -n "$relais" ]] \
+        && echo " ; il répond encore à toute machine du réseau")). Commande à lancer (en root) :" \
+        "/opt/seniors/current/deploy/regler-ouverture.sh"
+    return 1
 }
 
 liaison_valide() { [[ "$1" == https || "$1" == http ]]; }

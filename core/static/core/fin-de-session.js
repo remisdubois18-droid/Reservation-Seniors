@@ -20,7 +20,11 @@
    durée maximale d'une session, la plus proche). Deux minutes avant, le temps restant est relu sans rien prolonger
    (un autre onglet a pu servir) ; s'il est toujours court, une fenêtre « Votre session va se fermer » propose
    « Rester connecté », qui envoie une requête ordinaire (non automatique) : le serveur la compte comme une activité.
-   Rien ne change aux règles de fermeture : la durée maximale d'une session ne se prolonge pas. */
+   Rien ne change aux règles de fermeture : la durée maximale d'une session ne se prolonge pas.
+
+   Page de pointage hors connexion : sans réseau, le temps restant du serveur ne peut être ni relu ni prolongé. Le
+   décompte n'y bloque donc pas l'agent qui pointe. Restent appliqués : l'écran masqué quand personne ne le touche
+   (data-limite), la date limite signée (hors-connexion.js), et la fin de session dès que le serveur répond. */
 'use strict';
 
 (function () {
@@ -44,7 +48,8 @@
     avertissements.forEach(function (a) { a.fait = false; });
   }
 
-  function terminer() {
+  // motif (facultatif) : texte montré à la place de l'explication habituelle.
+  function terminer(motif) {
     if (terminee) return;
     terminee = true;
     if (fenetre && fenetre.open) { try { fenetre.close(); } catch (e) { /* rien */ } }
@@ -65,8 +70,9 @@
     titre.id = 'session-terminee-titre';
     titre.textContent = 'Session terminée';
     var texte = document.createElement('p');
-    texte.textContent = 'Personne n’a utilisé l’écran depuis un moment : la page est masquée pour protéger les '
-      + 'informations des participants. Les pointages pas encore envoyés restent gardés sur l’appareil.';
+    texte.textContent = typeof motif === 'string' ? motif
+      : 'Personne n’a utilisé l’écran depuis un moment : la page est masquée pour protéger les '
+        + 'informations des participants. Les pointages pas encore envoyés restent gardés sur l’appareil.';
     var bouton = document.createElement('button');
     bouton.type = 'button';
     bouton.className = 'btn btn-primary btn-lg';
@@ -89,7 +95,12 @@
   var finServeur = restantServeur >= 0 && URL_MAINTIEN ? maintenant() + restantServeur * 1000 : null;
   var fenetre = null;
   var lectureEnCours = false;
+  var fenetreFermee = false;  // fermée par l'agent parce que le serveur ne répond pas : elle ne revient pas d'elle-même
+  var ESSAI_HORS_RESEAU = 30000;  // millisecondes entre deux relectures quand le serveur ne répond pas
+  var dernierEchec = 0;
   var dureeMaximaleAnnoncee = false;  // la fenêtre ne revient pas : rester connecté n'y changerait rien
+
+  function pageHorsConnexion() { return !!document.getElementById('hors-connexion'); }
 
   function secondesServeur() {
     return finServeur === null ? Infinity : Math.floor((finServeur - maintenant()) / 1000);
@@ -108,6 +119,8 @@
       .then(function (d) {
         var restant = Math.max(0, parseInt(d.restant, 10) || 0);
         finServeur = maintenant() + restant * 1000;
+        dernierEchec = 0;
+        fenetreFermee = false;
         return restant;
       });
   }
@@ -160,14 +173,26 @@
         try { rester.focus(); } catch (e) { /* rien */ }
       }, function () {
         if (terminee) return;
-        texte.textContent = 'Le serveur ne répond pas. Vérifiez la connexion, puis touchez de nouveau « Rester '
-          + 'connecté ».';
+        texte.textContent = 'Le serveur ne répond pas. Touchez de nouveau « Rester connecté » quand la connexion '
+          + 'revient, ou continuez sans attendre pour finir ce que vous faites.';
         rester.disabled = false;
+        proposerDeContinuer(actions);
         try { rester.focus(); } catch (e) { /* rien */ }
       });
     });
     if (typeof fenetre.showModal === 'function') fenetre.showModal(); else fenetre.setAttribute('open', '');
     try { rester.focus(); } catch (e) { /* rien */ }
+  }
+
+  // Sans réponse du serveur, la fenêtre ne doit pas empêcher d'enregistrer (un pointage part alors dans la file).
+  function proposerDeContinuer(actions) {
+    if (actions.querySelector('.js-continuer')) return;
+    var continuer = document.createElement('button');
+    continuer.type = 'button';
+    continuer.className = 'btn btn-secondary btn-lg js-continuer';
+    continuer.textContent = 'Continuer sans attendre';
+    continuer.addEventListener('click', function () { fenetreFermee = true; fermerFenetre(); });
+    actions.appendChild(continuer);
   }
 
   function fermerFenetre() {
@@ -181,8 +206,13 @@
   function verifierServeur() {
     if (terminee || finServeur === null || lectureEnCours) return;
     var restant = secondesServeur();
-    if (restant <= 0) { fermerFenetre(); terminer(); return; }
-    if (restant > AVANCE || fenetre || dureeMaximaleAnnoncee) return;
+    var horsConnexion = pageHorsConnexion();
+    if (restant <= 0) {
+      fermerFenetre();
+      if (!horsConnexion) { terminer(); return; }
+    }
+    if (restant > AVANCE || fenetre || (restant > 0 && (dureeMaximaleAnnoncee || fenetreFermee))) return;
+    if (horsConnexion && (!navigator.onLine || maintenant() - dernierEchec < ESSAI_HORS_RESEAU)) return;
     // Relire d'abord, sans prolonger : une autre page ouverte a pu garder la session active.
     lectureEnCours = true;
     demanderRestant(true).then(function (r) {
@@ -191,7 +221,8 @@
       if (r <= AVANCE) ouvrirFenetre();
     }, function () {
       lectureEnCours = false;
-      if (!terminee) ouvrirFenetre();
+      dernierEchec = maintenant();
+      if (!terminee && !horsConnexion) ouvrirFenetre();
     });
   }
 

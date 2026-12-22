@@ -9,23 +9,46 @@ autorisés sont acceptés :
   compris.
 
 Une adresse est repérée sous toutes ses formes courantes, même collée à un autre signe : avec un protocole
-(« https://… », « ftp://… »), commençant par « www. », ou nom de domaine seul suivi d'un chemin (« site.com/page »)
-ou d'une terminaison courante (« site.com »). Les adresses e-mail ne sont pas des sites. Une adresse dont l'hôte est
-ambigu (identifiant avant « @ », barre oblique inversée, caractères codés ou inattendus) est refusée.
+(« https://… », « ftp://… »), commençant par « www. », nom de domaine seul suivi d'un chemin (« site.com/page ») ou
+d'une terminaison existante (« site.com »), adresse en chiffres (« 192.0.2.1 »). Les adresses e-mail ne sont pas des
+sites : les textes peuvent citer celle d'une association. Une adresse dont l'hôte est ambigu (identifiant avant « @ »,
+barre oblique inversée, caractères codés ou inattendus) est refusée.
 """
 
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from django.conf import settings
 
 DOMAINES_TOUJOURS = ("cnil.fr",)
 
-# Terminaisons qu'une messagerie transforme d'elle-même en lien, même sans « www. » ni protocole. Les terminaisons qui
-# sont aussi des mots courts du français (de, la, me, es…) n'y sont pas : « Av.de la Gare » n'est pas une adresse.
+# Terminaisons qu'une messagerie transforme d'elle-même en lien, même sans « www. » ni protocole : toujours une adresse.
 TERMINAISONS = frozenset("""
     fr com net org info biz eu be ch uk us io co ly ru cn tk ml ga cf gq xyz top site online app link click shop
     store club live space website tech icu vip tv cc bzh paris cloud dev
+""".split())
+
+# Toutes les terminaisons existantes. Certaines sont aussi des mots du français : un oubli d'espace après un point ou
+# une abréviation (« Av.de la Gare », « terminée.La suite ») n'est pas une adresse.
+TERMINAISONS_EXISTANTES = frozenset(
+    mot for ligne in (Path(__file__).parent / "terminaisons.txt").read_text(encoding="utf-8").splitlines()
+    if not ligne.startswith("#") for mot in ligne.split()
+)
+_MOTS_DU_FRANCAIS = frozenset("""
+    ad ai art as au auto avocat bar bio blog bon ca camp car caravan cat ce ci contact courses cuisinella day de des
+    dentiste direct do email en es est et eu express expert fan film final fin finance fit football forum fr gratis
+    hockey hotel ici il immo ink international la le les lu ma maison marketing me media mes menu moi mon music na ne
+    ni no nos note on orange ou page paris parties photo photos pictures pizza place plus pour prof promo pub radio re
+    rencontre restaurant rugby sa salon sas se services ses si ski sm social solutions son sport st studio style sur ta
+    taxi te tennis tes theatre tickets total tours train tu un va vacations vi video villas vin vision vote voyage vu
+    yoga zone zero
+""".split())
+_ABREVIATIONS = frozenset("""
+    all anc apt arr art asso assoc av ave bat bât bd bld boul cap cf ch chem coll dep dép dept dépt dim doc dr env esp
+    etc ets ex fbg fg gal hab hameau imp inf jeu jul juil janv févr fév sept oct nov déc lun mar mer ven sam lot max me
+    mgr min mlle mm mme mr nb no num obs parc pl pr prof ps qu qq quai réf ref res rés resp rte ste st sq sect suiv sup
+    svp tel tél trav univ vol zac
 """.split())
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -35,9 +58,11 @@ _AVEC_PROTOCOLE = re.compile(r"[\w+.-]*://[^\s<>\"]*", re.IGNORECASE)
 # Nom de domaine sans protocole (« www.site.fr », « site.com/page »), avec son éventuelle suite ; pas la partie d'une
 # adresse e-mail qui suit « @ ».
 _SANS_PROTOCOLE = re.compile(
-    r"(?<![\w@-])(?P<hote>(?:[\w-]+\.)+(?P<fin>[^\W\d_]{2,63}))(?![\w-])(?P<suite>[/:?#@\\][^\s<>\"]*)?",
+    r"(?<![\w@-])(?P<hote>(?:[\w-]+\.)+(?P<fin>xn--[\w-]+|[^\W\d_]{2,63}))(?![\w-])(?P<suite>[/:?#@\\][^\s<>\"]*)?",
     re.IGNORECASE,
 )
+# Adresse en chiffres : quatre nombres, ni plus (« 04.70.02.55.00 » est un téléphone) ni moins (« 12.11.2026 »).
+_EN_CHIFFRES = re.compile(r"(?<![\w@-])(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\.?\w)(?P<suite>[/:?#@\\][^\s<>\"]*)?")
 _HOTE_VALIDE = re.compile(r"[\w-]+(?:\.[\w-]+)+")
 PONCTUATION_FINALE = ".,;:!?»)]}'\""
 
@@ -116,12 +141,34 @@ def _hote_avec_protocole(adresse):
     return _hote(re.split(r"[/?#]", reste, maxsplit=1)[0])
 
 
+def _terminaison_de_site(hote, fin):
+    """Vrai si un nom écrit seul (« site.com », sans « www. » ni chemin) est l'adresse d'un site."""
+    if fin.lower().startswith("xn--") or ord(fin[0]) > 0x24F or fin.lower() in TERMINAISONS:
+        return True  # terminaison codée ou d'un autre alphabet, terminaison courante
+    if fin.lower() not in TERMINAISONS_EXISTANTES:
+        return False  # « M.Dupont », « séance.Merci »
+    if fin.lower() not in _MOTS_DU_FRANCAIS:
+        return True
+    if hote.lower() in _SITES_COURTS and hote.islower():
+        return True
+    avant = hote.lower().split(".")[-2]
+    # Espace oublié après le point : « terminée.La suite… », « SÉANCE TERMINÉE.LA SUITE », « terminée.la suite ».
+    if fin.istitle() or (hote.isupper() and not re.search(r"[\d-]", hote)) or not avant.isascii():
+        return False
+    return len(avant) > 1 and avant not in _ABREVIATIONS  # « Av.de la Gare », « M.de Villars »
+
+
+# Points que les navigateurs lisent comme « . » dans une adresse.
+_POINTS = str.maketrans({"．": ".", "。": ".", "｡": "."})
+_SITES_COURTS = frozenset(("t.me", "wa.me", "g.co"))
+
+
 def adresses(texte):
     """Adresses de sites trouvées dans le texte : liste de (adresse telle qu'écrite, hôte ou None si ambigu).
 
     Le texte est lu tel quel (rien n'est effacé avant) : une adresse e-mail glissée dans une adresse de site
     (« https://cnil.fr:x@site-piege ») ne masque jamais le vrai hôte."""
-    texte = texte or ""
+    texte = (texte or "").translate(_POINTS)
     trouvees, masque = [], list(texte)
     for m in _AVEC_PROTOCOLE.finditer(texte):
         if "://" == m.group():
@@ -136,10 +183,15 @@ def adresses(texte):
         if any(debut <= m.start() < fin for debut, fin in emails):
             continue
         hote, suite = m["hote"], m["suite"] or ""
-        if not (hote.lower().startswith("www.") or suite or m["fin"].lower() in TERMINAISONS):
-            continue  # « M.Dupont », « séance.Merci » : pas une adresse
+        if not (hote.lower().startswith("www.") or suite or _terminaison_de_site(hote, m["fin"])):
+            continue
         autorite = hote + re.split(r"[/?#]", suite, maxsplit=1)[0]
         trouvees.append(((hote + suite).rstrip(PONCTUATION_FINALE), _hote(autorite)))
+    for m in _EN_CHIFFRES.finditer(reste):
+        nombres = [int(n) for n in re.split(r"[/:?#@\\]", m.group(), maxsplit=1)[0].split(".")]
+        # « article 3.2.1.4 » : numérotation, sauf suivie d'une page ou d'un port.
+        if max(nombres) < 256 and (max(nombres) > 9 or m["suite"]):
+            trouvees.append((m.group().rstrip(PONCTUATION_FINALE), None))
     return trouvees
 
 

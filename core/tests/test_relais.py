@@ -240,6 +240,17 @@ class ScriptsRelais(SimpleTestCase):
                   .replace(" if=$seniors_journal;", ";"))
         self.assertEqual(self._lire_site(ancien, 'site_a_jour "$1" || echo non'), "non\n")
 
+    def test_site_d_une_version_precedente_signale_sans_clavier(self):
+        # Fin de mise à jour : sans clavier, rien n'est récrit, la commande à lancer est donnée ; à jour, rien n'est dit.
+        a_jour = bash("site_nginx deploy/nginx/seniors-frontal.conf seniors.ville.fr 192.0.2.10 http")
+        script = 'SENIORS_SITE_NGINX="$1"; proposer_ouverture 2>&1 </dev/null || echo reste'
+        self.assertEqual(self._lire_site(a_jour, script), "")
+        ancien = a_jour.replace("limit_req_zone $seniors_essai_connexion", "limit_req_zone $binary_remote_addr")
+        dit = self._lire_site(ancien, script)
+        self.assertIn("RESTE À FAIRE", dit)
+        self.assertIn("/opt/seniors/current/deploy/regler-ouverture.sh", dit)
+        self.assertTrue(dit.endswith("reste\n"))
+
     def test_site_sans_relais_inchange(self):
         # Sans relais, le site installé est exactement celui d'avant (seniors.conf, nom du site remplacé).
         attendu = (NGINX / "seniors.conf").read_text(encoding="utf-8").replace("seniors.exemple.fr", "seniors.ville.fr")

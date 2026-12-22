@@ -671,12 +671,13 @@ MIGRATIONS_PAR_VERSION = {
     "1.25.0": (),
     "1.26.0": (),
     "1.26.1": (),
+    "1.26.2": (),
 }
 DERNIERE_AVANT_1_0_0 = 26
 PROCEDURE_MAJ = RACINE / "docs" / "exploitation" / "procedure-mise-a-jour.md"
 PROCEDURE_WORD = RACINE / "docs" / "exploitation" / "PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
-FICHE_SAUVEGARDE = RACINE / "docs" / "projet" / "PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.2.docx"
-DAT = RACINE / "docs" / "projet" / "PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.1.docx"
+FICHE_SAUVEGARDE = RACINE / "docs" / "projet" / "PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.3.docx"
+DAT = RACINE / "docs" / "projet" / "PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.2.docx"
 
 
 def texte_word(chemin):

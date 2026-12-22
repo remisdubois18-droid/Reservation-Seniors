@@ -3,6 +3,7 @@ données, journal des consultations, effacements gardés hors de la base (audit 
 RGP-07, RGP-08, RGP-12, UTI-02)."""
 
 import datetime as dt
+import os
 import tempfile
 from io import StringIO
 from pathlib import Path
@@ -535,7 +536,7 @@ class Rgp12Scripts(SimpleTestCase):
         self.assertLess(texte.index("\ngerer migrate"), texte.index("\ngerer reappliquer_effacements"))
         self.assertLess(texte.index("\ngerer reappliquer_effacements"), texte.index("\nsystemctl start"))
         retour = self.lire("deploy/rollback.sh")
-        appel = retour.index("\n    reappliquer_effacements")
+        appel = retour.index("then reappliquer_effacements; fi")
         self.assertLess(retour.index('activer_version "$VERSION_CIBLE"'), appel)
         self.assertLess(appel, retour.index("systemctl restart seniors.service"))
 
@@ -563,6 +564,57 @@ class Rgp12Scripts(SimpleTestCase):
             with self.assertRaises(AssertionError):
                 bash('gerer() { echo lancé; }; SENIORS_EFFACEMENTS="$1" SENIORS_DOSSIER_GESTION=/nulle-part '
                      'reappliquer_effacements', str(liste))
+
+    def test_retour_avec_la_base_fiches_deja_anonymisees_avant_la_mise_a_jour(self):
+        # Seules comptent les fiches anonymisées depuis la copie d'avant la mise à jour : les autres le sont aussi dedans.
+        avant, apres = "6f1c4c3e-6a51-4cf4-9a43-5c2c1f0f2a10", "0b9d3f58-0d0a-4f0e-8d57-3c1f7a0c9e11"
+        script = ('SENIORS_RACINE="$1"; SENIORS_EFFACEMENTS="$1/liste"; SENIORS_EFFACEMENTS_AVANT_MAJ="$1/avant"; '
+                  'runuser() { [[ ! -e "$SENIORS_RACINE/panne" ]] && cat "$SENIORS_RACINE/base"; }; '
+                  'effacements_depuis_la_maj && echo refus || echo permis')
+        with tempfile.TemporaryDirectory() as racine:
+            def ecrire(nom, texte, age=0):
+                chemin = Path(racine, nom)
+                chemin.write_text(texte, encoding="utf-8")
+                os.utime(chemin, (1_800_000_000 - age,) * 2)
+
+            def resultat():
+                return bash(script, racine).strip()
+
+            ecrire("copie", "x")
+            ecrire(".derniere-sauvegarde-avant-maj", str(Path(racine, "copie")))
+            ecrire("base", f"{avant}\n")
+            self.assertEqual(resultat(), "refus")  # pas de liste d'avant : toute fiche compte, même pas encore notée
+            ecrire("liste", f"{avant}\n")
+            self.assertEqual(resultat(), "refus")
+            ecrire("avant", f"{avant}\n", age=5)
+            self.assertEqual(resultat(), "permis")
+            ecrire("liste", f"{avant}\n{apres}\n")
+            self.assertEqual(resultat(), "refus")  # demande d'effacement depuis la mise à jour
+            ecrire("liste", "")
+            ecrire("base", f"{avant}\n{apres}\n")
+            self.assertEqual(resultat(), "refus")  # pas encore notée hors de la base
+            ecrire("avant", "", age=5)
+            ecrire("base", "")
+            self.assertEqual(resultat(), "permis")
+            ecrire("base", f"{apres}\n")
+            self.assertEqual(resultat(), "refus")
+            ecrire("avant", f"{apres}\n", age=-5)
+            ecrire("liste", f"{apres}\n")
+            self.assertEqual(resultat(), "refus")  # liste plus récente que la copie : elle ne la décrit pas
+            ecrire("avant", f"{apres}\n", age=5)
+            ecrire("panne", "")
+            self.assertEqual(resultat(), "refus")  # base illisible : prudence
+
+    def test_liste_des_effacements_completee_avant_de_remplacer_la_base(self):
+        script = ('SENIORS_EFFACEMENTS="$1/dossier/liste"; install() { [[ "$1" == -d ]] && mkdir "${@: -1}" || touch '
+                  '"${@: -1}"; }; runuser() { cat "$BASE"; }; BASE="$1/base"; '
+                  'completer_liste_effacements && cat "$SENIORS_EFFACEMENTS" || echo échec')
+        with tempfile.TemporaryDirectory() as racine:
+            self.assertEqual(bash(script, racine), "échec\n")  # base illisible
+            Path(racine, "base").write_text("a\nb\n", encoding="utf-8")
+            self.assertEqual(bash(script, racine), "a\nb\n")
+            Path(racine, "base").write_text("b\nc\n", encoding="utf-8")
+            self.assertEqual(bash(script, racine), "a\nb\nc\n")
 
     def test_rgp12_retour_arriere_avec_la_base_refuse_vers_une_version_trop_ancienne(self):
         texte = self.lire("deploy/rollback.sh")

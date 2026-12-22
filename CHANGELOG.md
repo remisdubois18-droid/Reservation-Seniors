@@ -4,8 +4,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [Non publié]
 
+## [1.26.2] — 2026-12-22
+
+**Ajustements de la 1.26.1 : mise à jour, retour en arrière, tablette partagée, connexions.** **Aucune migration.**
+
+- **Fin de la mise à jour** : quand l'entrée du serveur (site nginx) vient d'une version plus ancienne, le script propose de
+  la régler tout de suite (`deploy/regler-ouverture.sh`, Entrée garde les réponses) ; sans clavier, le bilan donne la
+  commande à lancer.
+- **Retour en arrière avec la base** : seules comptent les fiches anonymisées depuis la mise à jour ; la commande qui supprime
+  la base quittée est affichée à la fin.
+- **Tablette partagée** : sans réseau, la page de pointage reste utilisable jusqu'à la date limite et garde les choix en
+  cours après un rechargement ; « Quitter » n'attend plus qu'un court instant un réseau qui ne répond pas ;
+  un seul agent à la fois par tablette, même avec plusieurs onglets.
+- **Connexions** : seuls les envois du formulaire comptent dans la limite de nginx, relevée pour les équipes qui sortent par
+  une même adresse ; rappel à l'administrateur quand le réseau de la collectivité est à indiquer (Administration,
+  « Sécurité des connexions »).
+- **Activités, sites, lieux et intervenants** : écrans adaptés aux réglages par site ou par activité.
+- **Adresses de sites dans les textes** : plus de formes reconnues (`core/terminaisons.txt`) ; les adresses e-mail restent permises.
+- **Supervision** : l'état du serveur est récrit après la sauvegarde de la nuit.
 - **Dossier de projet en Word mis à jour** (`docs/projet/`, remis dans `documentation/` du kit) : les six documents
-  décrivent la version 1.26.1 ; ils passent en version 1.1, la fiche de sauvegarde en 1.2. Aucun changement du code de l'application.
+  décrivent la version 1.26.2 ; ils passent en version 1.2, la fiche de sauvegarde en 1.3.
+- **Procédure Word complétée** : questions de la fin de la mise à jour, liaison avec le relais, date de fin de la liaison
+  sans chiffrement avec l'annuaire, et étape A8 « Revenir à la version d'avant ».
 
 ## [1.26.1] — 2026-12-22
 

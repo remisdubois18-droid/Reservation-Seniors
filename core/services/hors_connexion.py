@@ -78,6 +78,8 @@ def donnees_pour_l_appareil(request):
     """Données du jour (donnees_du_jour), avec la date limite de leur usage sans réseau (pour la journée et pour
     chaque séance) et son jeton signé, lié à l'agent, au jour, à la session et à l'identifiant de la tablette."""
     donnees = donnees_du_jour(request.droits)
+    # Agent de la session : un onglet resté ouvert par l'agent précédent ne garde pas ces séances à son nom.
+    donnees["agent"] = str(request.user.uuid)
     fin_session = fin_de_session(request)
     limite = fin_session
     for seance in donnees["seances"]:

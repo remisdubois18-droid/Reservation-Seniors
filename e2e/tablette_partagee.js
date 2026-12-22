@@ -3,7 +3,8 @@
 
    Usage :
      SENIORS_ENV=dev .venv/bin/python manage.py shell < e2e/tablette_partagee_donnees.py   # affiche les variables
-     SENIORS_URL=http://127.0.0.1:8000 SENIORS_SESSION_A=… SENIORS_SESSION_A2=… SENIORS_SESSION_B=… \
+     SENIORS_URL=http://127.0.0.1:8000 SENIORS_SESSION_A=… SENIORS_SESSION_A2=… \
+     SENIORS_SESSION_A3=… SENIORS_SESSION_B=… \
        node e2e/tablette_partagee.js
 
    Déroulé (une seule tablette : un seul navigateur, partagé par Claire Fabre puis Bruno Martin) :
@@ -15,7 +16,10 @@
    3. Claire se reconnecte ; date limite passée (simulée sur la tablette) : la page hors connexion n'affiche plus
       les noms et ne permet plus de pointer.
    4. Claire pointe de nouveau sans réseau puis quitte avec le réseau : son pointage reste sur la tablette. Bruno se
-      connecte : le bandeau nomme Claire ; il envoie le pointage à son nom. */
+      connecte : le bandeau nomme Claire ; il envoie le pointage à son nom.
+   Aussi : les choix en cours survivent à un rechargement sans réseau (1) ; « Quitter » avec un réseau qui ne répond
+   pas aboutit en moins de 30 secondes (2) ; un onglet resté ouvert de Claire est masqué quand Bruno se connecte et ne
+   touche ni à ses séances ni à sa demande de déconnexion (4). */
 'use strict';
 
 const { chromium } = require('playwright');
@@ -52,13 +56,19 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
   let resultat = 'ÉCHEC';
 
   // Pointe sans réseau la première séance de la page hors connexion (un absent).
-  async function pointerSansReseau() {
+  async function pointerSansReseau(recharger) {
     await ctx.setOffline(true);
     await page.goto(BASE + '/accueil/');
     await page.waitForSelector('#hors-connexion .lrow');
     await page.locator('#hors-connexion button', { hasText: 'Faire le pointage' }).first().click();
     await page.waitForSelector('#hors-connexion .pt-row');
     await page.locator('#hors-connexion .pt-btn.a').first().click();
+    if (recharger) {
+      await page.goto(BASE + '/accueil/');
+      await page.locator('#hors-connexion button', { hasText: 'Faire le pointage' }).first().click();
+      verifier(await page.locator('#hors-connexion input[value="absent"]').first().isChecked(),
+        'choix en cours perdu après un rechargement sans réseau');
+    }
     await page.locator('#hors-connexion button', { hasText: 'Valider le pointage' }).click();
     await page.locator('#confirmation-oui').click();
     await attendre(async () => (await file(page)).length === 1, 'pointage mis en file');
@@ -110,7 +120,7 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     const jeton = JSON.parse(await stocke(page, 'seniors.hc.jeton'));
     verifier(jeton && jeton.jeton && jeton.limite, 'date limite signée absente : ' + JSON.stringify(jeton));
     verifier(Date.parse(jeton.limite) > Date.now(), 'date limite déjà passée : ' + jeton.limite);
-    await pointerSansReseau();
+    await pointerSansReseau(true);
     const [envoi] = await file(page);
     verifier(envoi.jeton === jeton.jeton, 'le pointage n’emporte pas le jeton');
     verifier(/^[0-9a-f]{32}$/.test(envoi.appareil), 'identifiant de tablette absent');
@@ -123,7 +133,12 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     const texteQuitter = await page.locator('#confirmation-texte').textContent();
     verifier(texteQuitter.includes('1 pointage de vous') && texteQuitter.includes('ne sont pas effacés'),
       'confirmation inattendue : ' + texteQuitter);
+    // Réseau présent, mais qui ne répond jamais.
+    await ctx.route((url) => url.pathname.indexOf('/accueil/hors-connexion/') === 0 && url.pathname !== PAGE_HC, () => {});
+    await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { value: true, configurable: true }));
     await page.locator('#confirmation-oui').click();
+    await attendre(async () => await stocke(page, 'seniors.hc.depart') !== null, '« Quitter » sans réponse du réseau', 30000);
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' });
     await page.waitForURL((url) => url.pathname === PAGE_HC, { timeout: 30000 });
     await page.waitForSelector('#hors-connexion .card');
     const attente = await page.locator('#hors-connexion').textContent();
@@ -184,9 +199,42 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     verifier((await file(page)).length === 1, 'pointage de Claire effacé à sa déconnexion');
     verifier(await stocke(page, 'seniors.hc.donnees') === null, 'données de Claire non effacées');
 
+    // Onglet de Claire resté ouvert (une page déjà chargée, comme si elle n'avait pas quitté celui-là).
+    await session(process.env.SENIORS_SESSION_A3);
+    const ancien = await ctx.newPage();
+    ancien.on('pageerror', (e) => erreurs.push(e.message));
+    await ancien.route((url) => url.pathname === '/accueil/hors-connexion/envoyer/', (route) => route.abort('failed'));
+    await ancien.goto(BASE + '/accueil/');
+    await attendre(async () => await stocke(ancien, 'seniors.hc.donnees') !== null, 'séances de Claire gardées');
+    // Et sa page hors connexion, avec les noms des inscrits : elle se masque aussi.
+    const ancienneHC = await ctx.newPage();
+    ancienneHC.on('pageerror', (e) => erreurs.push(e.message));
+    await ancienneHC.route((url) => url.pathname === '/accueil/hors-connexion/envoyer/', (route) => route.abort('failed'));
+    await ancienneHC.goto(BASE + PAGE_HC);
+    await ancienneHC.waitForSelector('#hors-connexion .jour-ligne');
+
     await session(process.env.SENIORS_SESSION_B);
     await page.goto(BASE + '/accueil/');
     await page.waitForSelector('#hc-collegues:not([hidden])');
+    await ancien.waitForSelector('#session-terminee', { timeout: 5000 });
+    verifier(!(await ancien.locator('#contenu').isVisible()), 'ancien onglet de Claire encore lisible');
+    await ancienneHC.waitForSelector('#session-terminee', { timeout: 5000 });
+    verifier(!(await ancienneHC.locator('#hors-connexion').isVisible()), 'page hors connexion de Claire encore lisible');
+    await ancienneHC.close();
+    const idBruno = await page.evaluate(() => document.body.dataset.agent);
+    await attendre(async () => (JSON.parse(await stocke(page, 'seniors.hc.donnees')) || {}).agent === idBruno,
+      'séances de Bruno gardées à son nom');
+    // Retour du réseau vu par l'ancien onglet, puis demande de déconnexion de Bruno : il n'y touche pas.
+    await ancien.evaluate((id) => {
+      localStorage.setItem('seniors.hc.depart', JSON.stringify({ agent: id, demande_le: new Date().toISOString() }));
+      window.dispatchEvent(new Event('online'));
+    }, idBruno);
+    await new Promise((r) => setTimeout(r, 1500));
+    verifier(await stocke(ancien, 'seniors.hc.depart') !== null, 'demande de Bruno effacée par l’ancien onglet');
+    verifier(JSON.parse(await stocke(ancien, 'seniors.hc.donnees')).agent === idBruno,
+      'séances de Bruno remplacées par l’ancien onglet');
+    await ancien.evaluate(() => localStorage.removeItem('seniors.hc.depart'));
+    await ancien.close();
     const bandeau = await page.locator('#hc-collegues-texte').textContent();
     verifier(bandeau.includes('1 pointage de Claire Fabre attend sur cette tablette') &&
       bandeau.includes('pour l’envoyer'), 'bandeau : ' + bandeau);

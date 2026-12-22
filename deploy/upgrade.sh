@@ -14,6 +14,8 @@
 # réception courts, l'en-tête HSTS des réponses de nginx et la version cachée sur le port 80 y sont ajoutés ou réglés ;
 # ancien site gardé à côté. Visites sans le nom du site refusées (deploy/nginx/seniors-noms-inconnus.conf).
 # Connexion par l'annuaire sans chiffrement réglée sans date de fin : date fixée à 90 jours et annoncée (AUT-07).
+# Site nginx d'une version plus ancienne : à la fin, propose de le récrire (deploy/regler-ouverture.sh) ; jamais avec
+# --oui, qui dit seulement que cela reste à faire.
 # Adresse des alertes (panne et sécurité) : demandée une seule fois, si aucune n'est réglée ; jamais avec --oui.
 # Options : --oui (sans question), --aide.
 # =============================================================================
@@ -90,6 +92,7 @@ trap 'arret_imprevu $LINENO' ERR
 
 ETAPE="copie de la base"
 info "Sauvegarde de la base avant mise à jour"
+noter_effacements_avant_maj
 SAUVEGARDE="$("$SOURCE/scripts/backup.sh" --prefixe avant-maj)"
 ok "Sauvegarde : $SAUVEGARDE"
 echo "$SAUVEGARDE" > "$SENIORS_RACINE/.derniere-sauvegarde-avant-maj"
@@ -157,13 +160,14 @@ if systemctl restart seniors.service && controle_sante; then
     # environnement Python, plusieurs centaines de Mo.
     nettoyer_versions "$SENIORS_VERSIONS" 3 "$CIBLE" "$ANCIENNE" || attention "Anciennes versions non retirées."
     ok "Mise à jour vers $NOUVELLE_VERSION terminée."
-    # Le site nginx n'est pas récrit par la mise à jour : un site d'une version plus ancienne peut écrire un lien
-    # personnel refusé dans le journal d'accès, et, derrière le relais, sert encore toute machine du réseau.
-    if [[ -e "$SENIORS_SITE_NGINX" ]] && ! site_a_jour "$SENIORS_SITE_NGINX"; then
-        attention "Site nginx d'une version précédente$([[ -n "$(relais_du_site "$SENIORS_SITE_NGINX")" ]] \
-            && echo " (derrière le relais : il répond encore à toute machine du réseau)")." \
-            "Le récrire : ./deploy/regler-ouverture.sh (Entrée garde les réponses)."
+    # Comptes dispensés du code de sécurité : seulement depuis le réseau de la collectivité ou une tablette reconnue.
+    if comptes="$(gerer verifier_comptes_sans_code 2>/dev/null)" && [[ -n "$comptes" ]]; then
+        while IFS= read -r ligne; do attention "$ligne"; done <<<"$comptes"
     fi
+    # Le site nginx n'est pas récrit par la mise à jour : un site d'une version plus ancienne peut écrire un lien
+    # personnel refusé dans le journal d'accès, et, derrière le relais, sert encore toute machine du réseau. Lancé par
+    # le script du kit (SENIORS_MAJ_KIT), c'est lui qui pose la question.
+    [[ -n "${SENIORS_MAJ_KIT:-}" ]] || proposer_ouverture || true
 else
     ETAPE=""
     attention "La nouvelle version ne répond pas : retour à la version précédente."

@@ -520,7 +520,7 @@ class JournauxSansLiensPersonnels(SimpleTestCase):
                 bloc = bloc[:bloc.index("    }")]
                 self.assertIn("access_log off;", bloc)
                 self.assertIn("error_log /var/log/nginx/seniors/seniors-error.log crit;", bloc)
-                self.assertIn("limit_req zone=seniors_connexion", bloc)
+                self.assertIn("limit_req zone=seniors_essais", bloc)
 
     def test_pub01_port_80_sans_relais(self):
         texte = (NGINX / "seniors.conf").read_text(encoding="utf-8")

@@ -20,6 +20,8 @@ Niveau d'un agent sur une activité : droit réglé sur l'activité, sinon sur s
 
 import functools
 
+from django.db.models import Q
+
 from core import timeutils
 from core.models import (
     CHAMPS_DROITS,
@@ -95,6 +97,41 @@ class Droits:
 
     def peut_modifier_activite(self, activite):
         return self.niveau_activite(activite) == Niveau.MODIFICATION
+
+    # --- Référentiels (activités, sites, lieux, formules) ----------------------------------------
+    # Le droit « activités et listes » vaut partout, sauf pour un compte qui a des réglages par site ou par activité :
+    # il ne règle alors que ce qu'il peut modifier (ses sites, ses activités). L'administrateur règle tout.
+
+    def _regle_partout(self):
+        par_activite, par_ensemble = self._exceptions
+        return (not par_activite and not par_ensemble) or est_administrateur(self.user)
+
+    def peut_regler_activite(self, activite):
+        return self.peut_gerer_referentiels() and (self._regle_partout() or self.peut_modifier_activite(activite))
+
+    def peut_regler_site(self, site):
+        """Le site lui-même (nom, adresse), et ce qui y est créé."""
+        niveau = self._exceptions[1].get(site.pk, self.user.niveau_general) if self.actif else Niveau.AUCUN
+        return self.peut_gerer_referentiels() and (self._regle_partout() or niveau == Niveau.MODIFICATION)
+
+    def peut_regler_lieu(self, lieu):
+        """Un lieu partagé se règle seulement par qui peut régler tous ses sites (sites désactivés à part)."""
+        sites = list(lieu.sites.all())
+        sites = [site for site in sites if site.actif] or sites
+        return all(self.peut_regler_site(site) for site in sites) if sites else self.peut_regler_listes()
+
+    def peut_regler_intervenant(self, intervenant):
+        """Nom et statut d'un intervenant : il faut pouvoir régler toutes les activités où il apparaît."""
+        if self.peut_regler_listes():
+            return True
+        activites = Activite.objects.filter(Q(intervenants_pointage=intervenant) | Q(intervenant_defaut=intervenant)
+                                            | Q(seances__intervenant=intervenant)).distinct()
+        return self.peut_gerer_referentiels() and all(self.peut_regler_activite(a) for a in activites)
+
+    def peut_regler_listes(self):
+        """Ce qui sert à tous les sites : formules, création d'un site, lieux sans site."""
+        return self.peut_gerer_referentiels() and (
+            self._regle_partout() or self.user.niveau_general == Niveau.MODIFICATION)
 
     # --- Séances, inscriptions, pointage ----------------------------------------------------
 
@@ -390,6 +427,12 @@ def double_authentification_exigee(agent):
     if not acces_pointage_seul(agent):
         return True
     return DroitSecteur.objects.filter(agent=agent, niveau=Niveau.MODIFICATION).exists()
+
+
+def comptes_sans_code():
+    """Comptes actifs à qui le code de double authentification n'est pas demandé."""
+    dispensables = Agent.objects.filter(is_active=True, profil__double_authentification=False)
+    return [agent for agent in dispensables.select_related("profil") if not double_authentification_exigee(agent)]
 
 
 # --- Qui règle qui : administrateur, gestion des comptes, profil DPO (version 1.4.2) ------------------------------

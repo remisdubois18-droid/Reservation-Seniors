@@ -18,7 +18,8 @@ Type=oneshot
 ExecStartPre=+/usr/bin/install -d -m 700 /var/backups/seniors
 ExecStart=/opt/seniors/current/scripts/backup.sh
 # Puis, réussite ou échec, l'état lu par la supervision (EXP-01) ; son échec ne change pas le résultat de la sauvegarde.
-ExecStopPost=-/opt/seniors/current/scripts/etat-supervision.sh
+# « + » : sans les limites ci-dessous, comme pour les tâches de la nuit (il écrit dans /var/lib/seniors).
+ExecStopPost=-+/opt/seniors/current/scripts/etat-supervision.sh
 TimeoutStartSec=60min
 SyslogIdentifier=seniors-sauvegarde
 # --- Durcissement : root, mais seulement ce qu'il faut pour passer à l'utilisateur postgres ----------------------

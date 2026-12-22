@@ -162,7 +162,7 @@ def seance(request, uuid):
             # Séance commencée : une personne arrivée au dernier moment s'ajoute encore (RG-14, ajout sur place).
             "peut_ajouter_sur_place": pointage.ouvert(seance) and request.droits.peut_ajouter_sur_place(seance),
             "commencee": commencee,
-            "peut_modifier_activite": request.droits.peut_gerer_referentiels(),
+            "peut_modifier_activite": request.droits.peut_regler_activite(seance.activite),
             "animee_par": animee_par(seance),
             "salle_partagee": [] if seance.annulee else services_seances.salle_occupee(
                 seance.lieu, seance.date, seance.heure_debut, seance.heure_fin, exclure=seance),

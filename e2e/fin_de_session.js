@@ -14,7 +14,10 @@
      l'écran et du lecteur d'écran) ;
    - que l'avertissement réutilisable (SeniorsSession.avant) est appelé avant la fin ;
    - deux minutes avant la fermeture par le serveur, la fenêtre « Votre session va se fermer » (ACC-08) : temps
-     restant relu sans prolonger, focus sur « Rester connecté », qui envoie une requête ordinaire. */
+     restant relu sans prolonger, focus sur « Rester connecté », qui envoie une requête ordinaire ;
+   - serveur qui ne répond pas : cette fenêtre peut être fermée pour finir ce qu'on fait ;
+   - page de pointage hors connexion, sans réseau : l'agent qui touche l'écran n'est ni arrêté par cette fenêtre ni
+     coupé à la fin du décompte du serveur ; sans geste, la page est masquée comme les autres. */
 'use strict';
 
 const { chromium } = require('playwright');
@@ -90,6 +93,47 @@ async function controlerAvertissement(contexte, adresse) {
   console.log(`${adresse} : avertissement avant la fin correct`);
 }
 
+// Le serveur ne répond pas : la fenêtre d'avertissement n'empêche pas de finir.
+async function controlerSansReponse(contexte, adresse) {
+  const page = await contexte.newPage();
+  await page.clock.install();
+  await page.route((url) => url.pathname === '/session/maintien/', (route) => route.abort('failed'));
+  await page.goto(BASE + adresse);
+  const restant = Number(await page.locator('body').getAttribute('data-restant'));
+  await page.clock.runFor((restant - 100) * 1000);
+  const fenetre = page.getByRole('dialog', { name: 'Votre session va se fermer' });
+  await fenetre.waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: 'Rester connecté' }).click();
+  await page.getByRole('button', { name: 'Continuer sans attendre' }).click();
+  await page.clock.runFor(30 * 1000);
+  verifier(await fenetre.count() === 0, `${adresse} : la fenêtre fermée est revenue`);
+  verifier(await page.locator('#contenu').isVisible(), `${adresse} : contenu masqué avant la fin`);
+  await page.close();
+  console.log(`${adresse} : fenêtre fermée quand le serveur ne répond pas`);
+}
+
+async function controlerHorsConnexion(contexte) {
+  const adresse = '/accueil/hors-connexion/';
+  const page = await contexte.newPage();
+  await page.clock.install();
+  await page.goto(BASE + adresse);
+  const restant = Number(await page.locator('body').getAttribute('data-restant'));
+  const limite = Number(await page.locator('body').getAttribute('data-limite'));
+  await contexte.setOffline(true);
+  // Un geste toutes les cinq minutes, jusqu'après la fin du décompte du serveur.
+  for (let passe = 0; passe < restant + 300; passe += 300) {
+    await page.clock.runFor(300 * 1000);
+    verifier(await page.locator('#session-bientot-finie').count() === 0, `${adresse} : fenêtre bloquante sans réseau`);
+    verifier(await page.locator('#session-terminee').count() === 0, `${adresse} : agent actif coupé sans réseau`);
+    await page.mouse.click(5, 5);
+  }
+  await page.clock.runFor((limite + 10) * 1000);
+  verifier(await page.locator('#session-terminee').isVisible(), `${adresse} : page non masquée sans geste`);
+  await contexte.setOffline(false);
+  await page.close();
+  console.log(`${adresse} : pointage sans réseau non bloqué, page masquée sans geste`);
+}
+
 (async () => {
   verifier(process.env.SENIORS_SESSION, 'SENIORS_SESSION manquant');
   const navigateur = await chromium.launch();
@@ -100,6 +144,8 @@ async function controlerAvertissement(contexte, adresse) {
   try {
     await controler(contexte, '/accueil/');
     await controlerAvertissement(contexte, '/accueil/');
+    await controlerSansReponse(contexte, '/accueil/');
+    await controlerHorsConnexion(contexte);
     if (process.env.SENIORS_SEANCE) await controler(contexte, `/accueil/pointage/${process.env.SENIORS_SEANCE}/`);
   } finally {
     await navigateur.close();

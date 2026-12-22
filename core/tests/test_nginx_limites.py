@@ -61,8 +61,15 @@ class LimitesGenerales(SimpleTestCase):
                 # /connexion/, /annuler/ et /pointage/ restent les leurs.
                 page = modele(nom).split("    location / {\n", 1)[1]
                 self.assertTrue(page.startswith("        limit_req zone=seniors_site burst=20 nodelay;"))
-                self.assertIn("limit_req zone=seniors_connexion burst=10 nodelay;", actives)
+                self.assertIn("limit_req zone=seniors_essais burst=30 nodelay;", actives)
                 self.assertIn("limit_req zone=seniors_annulation burst=20 nodelay;", actives)
+
+    def test_connexion_seuls_les_envois_comptent(self):
+        # Ouvrir la page de connexion ne compte pas dans la limite des essais : toute la mairie sort par une adresse.
+        for nom in MODELES:
+            with self.subTest(modele=nom):
+                self.assertIn('map $request_method $seniors_essai_connexion {\n    POST $binary_remote_addr;\n'
+                              '    default "";\n}\n', modele(nom))
 
     def test_site_d_avant_complete_a_l_identique(self):
         # Mise à jour d'un serveur installé avant 1.5.2 : le site en place reçoit exactement les lignes du modèle.
@@ -81,7 +88,7 @@ class LimitesGenerales(SimpleTestCase):
         self.assertIn("limit_req zone=seniors_site burst=50 nodelay;", actives)
         self.assertIn("limit_conn seniors_simultanees 60;", actives)
         # Les autres limites ne bougent pas.
-        self.assertIn("limit_req_zone $binary_remote_addr zone=seniors_connexion:10m rate=10r/m;", actives)
+        self.assertIn("limit_req_zone $seniors_essai_connexion zone=seniors_essais:10m rate=30r/m;", actives)
         # Revenir aux valeurs par défaut.
         self.assertEqual(limites(site), modele("seniors-frontal.conf"))
 
@@ -116,7 +123,7 @@ class LienDeMotDePasseHorsJournal(SimpleTestCase):
                 bloc = texte.split("    location ^~ /connexion/mot-de-passe/ {\n", 1)[1].split("\n    }\n", 1)[0]
                 self.assertIn("access_log off;", bloc)
                 self.assertIn("error_log /var/log/nginx/seniors/seniors-error.log crit;", bloc)
-                self.assertIn("limit_req zone=seniors_connexion burst=10 nodelay;", bloc)
+                self.assertIn("limit_req zone=seniors_essais burst=30 nodelay;", bloc)
                 # Même transmission à l'application que /connexion/ (copie de son emplacement).
                 connexion = texte.split("    location /connexion/ {\n", 1)[1].split("\n    }\n", 1)[0]
                 self.assertEqual(bloc.split("\n")[2:], connexion.split("\n"))

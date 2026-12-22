@@ -197,6 +197,11 @@ for minuteur in seniors-sauvegarde.timer seniors-sauvegarde-horaire.timer; do
     fi
 done
 
+# Personnes effacées depuis la copie : toutes notées avant de quitter la base en service. N'empêche pas de restaurer une
+# base perdue.
+completer_liste_effacements || attention "Base en service illisible : seuls les effacements déjà notés dans \
+$SENIORS_EFFACEMENTS seront refaits."
+
 # =============================================================================
 # Copie de précaution de l'état actuel
 # =============================================================================

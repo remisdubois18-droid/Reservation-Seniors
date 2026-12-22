@@ -12,6 +12,8 @@
 {% if conservation_a_regler %}<div class="notice a mb20">{% ic 'shield' %}<div class="grow">Durées de conservation pas encore renseignées par le délégué à la protection des données : {{ conservation_a_regler|join:", " }}. Tant qu’elles sont vides, ces données sont gardées sans limite. <a href="{% url 'administration:conservation' %}">Régler la conservation des données</a></div></div>{% endif %}
 {% if rappel_verrouillage_annuaire %}<div class="notice a mb20" role="status">{% ic 'shield' %}<div class="grow">La règle de verrouillage de l’annuaire de la collectivité n’est pas indiquée : la règle par défaut s’applique (3 mots de passe faux, puis 30 minutes). Demandez-la à la DSI.</div><a class="btn btn-secondary" href="{% url 'administration:securite' %}">L’indiquer</a></div>
 {% endif %}
+{% if rappel_reseau %}<div class="notice a mb20" role="status">{% ic 'shield' %}<div class="grow"><b>{{ rappel_reseau }} {{ rappel_reseau|pluriel:"collègue se connecte,collègues se connectent" }} sans code de sécurité</b>, ce qui n’est permis que depuis le réseau de la collectivité ou une tablette reconnue. Ce réseau n’est pas encore indiqué.</div><a class="btn btn-secondary" href="{% url 'administration:securite' %}">L’indiquer</a></div>
+{% endif %}
 {% if themes|length > 1 %}
 <nav class="admin-sommaire" aria-label="Thèmes de l’administration">
   {% for code, titre, sous_titre, icone, couleur, taches in themes %}

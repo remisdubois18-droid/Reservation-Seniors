@@ -26,7 +26,9 @@
 #   3. application seulement : mise à jour par deploy/upgrade.sh --oui : copie de sécurité de la base, nouvelle
 #      version, contrôle du site ; en cas d'échec, l'ancienne version revient toute seule (rien à faire si la version
 #      en service est déjà la @VERSION@). Seule question possible, une seule fois, au début : l'adresse qui reçoit les
-#      alertes (panne et sécurité), si aucune n'est réglée ; Entrée garde celle proposée, sans clavier rien n'est demandé ;
+#      alertes (panne et sécurité), si aucune n'est réglée ; Entrée garde celle proposée, sans clavier rien n'est demandé.
+#      À la fin, si l'entrée du serveur (site nginx) vient d'une version plus ancienne, son réglage est proposé
+#      (deploy/regler-ouverture.sh ; Entrée garde les réponses) ; sinon le bilan dit que cela reste à faire ;
 #   4. système seulement : logiciels de Debian mis à jour par scripts/mettre-a-jour-systeme.sh --oui (si le serveur
 #      joint les dépôts de Debian ou le miroir de la DSI ; sinon rien n'est changé), puis redémarrage du serveur,
 #      seulement si Debian le demande (nouveau noyau) : le site est coupé environ une minute.
@@ -104,7 +106,7 @@ exec > >(tee -ai "$JOURNAL") 2>&1
 
 ARCHIVE_NOM="seniors-$VERSION.tar.gz"
 if [[ "$PARTIE" == "application" ]]; then
-    info "Activités Seniors : mise à jour de l'APPLICATION seulement, vers la version $VERSION (une seule question, la première fois). Debian n'est pas touché."
+    info "Activités Seniors : mise à jour de l'APPLICATION seulement, vers la version $VERSION (questions seulement la première fois : adresse des alertes, entrée du serveur). Debian n'est pas touché."
 else
     info "Activités Seniors : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question. L'application reste à sa version."
 fi
@@ -175,6 +177,7 @@ CODE_EN_SERVICE="$(cat "$AVANT/.empreinte-code" 2>/dev/null || true)"
 
 # --- 3. L'application (script de l'application seulement) ---------------------------------------------------------
 APPLI="non demandé"
+ENTREE="à jour"
 CODE=0
 if [[ "$PARTIE" == "application" ]]; then
     if [[ "$EN_SERVICE" == "$VERSION" && "$CODE_EN_SERVICE" != "$CODE_KIT" ]]; then
@@ -196,13 +199,13 @@ if [[ "$PARTIE" == "application" ]]; then
         fi
         # Entrée vide (</dev/null) : ensuite, aucune question ne peut attendre une réponse ; --oui y répond.
         rm -f "$SENIORS_RACINE/.base-modifiee-par-maj"
-        if (cd "$SOURCE" && SENIORS_ALERTES_EMAIL="$ALERTES" bash ./deploy/upgrade.sh --oui </dev/null); then
+        if (cd "$SOURCE" && SENIORS_MAJ_KIT=1 SENIORS_ALERTES_EMAIL="$ALERTES" bash ./deploy/upgrade.sh --oui </dev/null); then
             APPLI="mise à jour vers $VERSION"
         else
             APRES="$(readlink -f "$SENIORS_RACINE/current" 2>/dev/null || true)"
             if [[ -e "$SENIORS_RACINE/.base-modifiee-par-maj" ]]; then
                 # La nouvelle version a déjà changé la base : l'ancienne tourne sur une base qui n'est plus la sienne.
-                APPLI="ÉCHEC : INTERVENTION nécessaire (base de données déjà modifiée par la $VERSION ; remettre la copie d'avant : /opt/seniors/current/deploy/rollback.sh --restaurer-base)"
+                APPLI="ÉCHEC : INTERVENTION nécessaire (base de données déjà modifiée par la $VERSION ; remettre la copie d'avant : $SENIORS_RACINE/releases/$VERSION/deploy/rollback.sh --restaurer-base)"
                 CODE=2
             elif [[ "$APRES" == "$AVANT" ]]; then
                 APPLI="ÉCHEC : ancienne version $EN_SERVICE remise en service"
@@ -213,6 +216,13 @@ if [[ "$PARTIE" == "application" ]]; then
             fi
         fi
     fi
+fi
+
+# Entrée du serveur (site nginx) : la mise à jour ne la récrit pas. Proposée tout de suite, avec les réponses déjà données.
+if [[ "$PARTIE" == "application" && "$CODE" == 0 && -r "$SENIORS_RACINE/current/scripts/lib/commun.sh" ]]; then
+    # shellcheck disable=SC2016  # $1 est celui du shell lancé
+    bash -c '. "$1/scripts/lib/commun.sh"; proposer_ouverture' _ "$(readlink -f "$SENIORS_RACINE/current")" ||
+        ENTREE="À FAIRE : /opt/seniors/current/deploy/regler-ouverture.sh"
 fi
 
 # --- 4. Debian (script du système seulement) -------------------------------------------------------------------------
@@ -243,6 +253,7 @@ else
 fi
 info "    Application            : $APPLI"
 info "    Debian                 : $DEBIAN_BILAN"
+if [[ "$PARTIE" == "application" && "$CODE" == 0 ]]; then info "    Entrée du serveur      : $ENTREE"; fi
 if [[ "$PARTIE" == "application" ]]; then
     info "    Redémarrage            : aucun (le serveur n'est pas touché)"
 elif [[ "$A_REDEMARRER" == "1" && "$REDEMARRAGE" == "1" && "$CODE" -eq 0 ]]; then

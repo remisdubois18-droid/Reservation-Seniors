@@ -45,6 +45,7 @@ pg_admin() {{
     return 0
 }}
 runuser() {{ echo "runuser $*" >> "$JOURNAL"; cat > /dev/null; return "${{FAUX_RESTAURATION:-0}}"; }}
+completer_liste_effacements() {{ echo "completer_liste_effacements" >> "$JOURNAL"; }}
 gerer() {{
     echo "gerer $*" >> "$JOURNAL"
     # Terminal fermé pendant cette étape : plus aucun message ne peut s'écrire.
@@ -120,6 +121,7 @@ class RestaurationEssai(_Restauration):
         restauration = self.premiere(lignes, "runuser ")
         echange = self.premiere(lignes, "RENAME TO")
         self.assertLess(self.premiere(lignes, "backup.sh --prefixe avant-restauration"), creation)
+        self.assertLess(self.premiere(lignes, "completer_liste_effacements"), creation)
         self.assertLess(creation, fermeture)
         self.assertLess(fermeture, restauration)
         self.assertLess(restauration, echange)

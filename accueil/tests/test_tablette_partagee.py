@@ -90,6 +90,7 @@ class DateLimiteSignee(Base):
         self.assertEqual(contenu["j"], "2026-11-10")
         self.assertEqual(contenu["l"], int(heure(17, 30).timestamp()))
         self.assertEqual(contenu["d"], APPAREIL)
+        self.assertEqual(donnees["agent"], str(self.claire.uuid))  # un ancien onglet d'un autre agent se masque
         limites = [dt.datetime.fromisoformat(s["limite"]) for s in donnees["seances"]]
         self.assertEqual(limites, [heure(12, 30), heure(17, 30)])  # chaque séance : sa fin plus la marge
 
@@ -326,7 +327,7 @@ class PageDeLaTablette(Base):
         self.assertNotIn("effacer(CLE_FILE)", self.js)
 
     def test_quitter_attend_la_reponse_du_serveur(self):
-        self.assertIn("envoyer().then(deconnecterServeur).then(partirLocalement", self.js)
+        self.assertIn("envoyerAvantDepart().then(deconnecterServeur).then(partirLocalement", self.js)
         self.assertIn("departSansReseau", self.js)
         self.assertIn("Verrouillez la tablette", self.js)
 
