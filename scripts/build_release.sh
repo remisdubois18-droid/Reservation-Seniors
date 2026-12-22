@@ -247,7 +247,7 @@ Le kit est rangé en deux parties :
                     l'application et tous ses scripts : installation (deploy/assistant.sh), mise à jour, réglages
                     séparés (système, annuaire, ouverture vers l'extérieur, messagerie), désinstallation
     $SCRIPT_APPLI
-                    la mise à jour sans question de l'APPLICATION seule (partie A)
+                    la mise à jour de l'APPLICATION seule (partie A)
     $SCRIPT_SYSTEME
                     la mise à jour sans question du SYSTÈME seul, Debian (partie A)
     seniors-fiche-infos.sh

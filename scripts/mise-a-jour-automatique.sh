@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Activités Seniors — mise à jour SANS AUCUNE QUESTION, d'une seule partie du serveur : l'APPLICATION, ou le SYSTÈME.
+# Activités Seniors — mise à jour en une seule commande, d'une seule partie du serveur : l'APPLICATION, ou le SYSTÈME.
 #
 # Ce modèle donne DEUX scripts, fabriqués pour une seule version par scripts/build_release.sh et rangés ensemble
 # (dossier serveur/) dans le kit kit-RESSE-@VERSION@.zip :
@@ -25,7 +25,8 @@
 #   2. archive copiée et ouverte dans un dossier de root (/var/lib/seniors-mise-a-jour), vérifiée de nouveau ;
 #   3. application seulement : mise à jour par deploy/upgrade.sh --oui : copie de sécurité de la base, nouvelle
 #      version, contrôle du site ; en cas d'échec, l'ancienne version revient toute seule (rien à faire si la version
-#      en service est déjà la @VERSION@) ;
+#      en service est déjà la @VERSION@). Seule question possible, une seule fois, au début : l'adresse qui reçoit les
+#      alertes (panne et sécurité), si aucune n'est réglée ; Entrée garde celle proposée, sans clavier rien n'est demandé ;
 #   4. système seulement : logiciels de Debian mis à jour par scripts/mettre-a-jour-systeme.sh --oui (si le serveur
 #      joint les dépôts de Debian ou le miroir de la DSI ; sinon rien n'est changé), puis redémarrage du serveur,
 #      seulement si Debian le demande (nouveau noyau) : le site est coupé environ une minute.
@@ -103,7 +104,7 @@ exec > >(tee -ai "$JOURNAL") 2>&1
 
 ARCHIVE_NOM="seniors-$VERSION.tar.gz"
 if [[ "$PARTIE" == "application" ]]; then
-    info "Activités Seniors : mise à jour de l'APPLICATION seulement, vers la version $VERSION (sans question). Debian n'est pas touché."
+    info "Activités Seniors : mise à jour de l'APPLICATION seulement, vers la version $VERSION (une seule question, la première fois). Debian n'est pas touché."
 else
     info "Activités Seniors : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question. L'application reste à sa version."
 fi
@@ -185,9 +186,17 @@ if [[ "$PARTIE" == "application" ]]; then
     else
         info ""
         info "== Application : $EN_SERVICE → $VERSION"
-        # Entrée vide (</dev/null) : aucune question ne peut attendre une réponse ; --oui y répond.
+        # Adresse des alertes : seule question, posée une seule fois, avant tout changement, si rien n'est réglé (jamais
+        # sans clavier). Fonctions de la version du kit, dans un autre shell.
+        ALERTES=""
+        if [[ -t 0 && -f "$SOURCE/scripts/lib/reponses.sh" ]]; then
+            # shellcheck disable=SC2016  # $1 est celui du shell lancé
+            ALERTES="$(bash -c '. "$1/scripts/lib/commun.sh"; . "$1/scripts/lib/reponses.sh"
+                question_alertes_mise_a_jour "$1"' _ "$SOURCE")" || ALERTES=""
+        fi
+        # Entrée vide (</dev/null) : ensuite, aucune question ne peut attendre une réponse ; --oui y répond.
         rm -f "$SENIORS_RACINE/.base-modifiee-par-maj"
-        if (cd "$SOURCE" && bash ./deploy/upgrade.sh --oui </dev/null); then
+        if (cd "$SOURCE" && SENIORS_ALERTES_EMAIL="$ALERTES" bash ./deploy/upgrade.sh --oui </dev/null); then
             APPLI="mise à jour vers $VERSION"
         else
             APRES="$(readlink -f "$SENIORS_RACINE/current" 2>/dev/null || true)"

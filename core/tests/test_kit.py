@@ -7,7 +7,7 @@
   seniors.montlucon.fr ;
 - les deux scripts de mise à jour sans question (modèle scripts/mise-a-jour-automatique.sh) : le modèle refuse de
   servir ; une fois rempli, le script de l'application refuse une archive abîmée, ne réinstalle pas la version en
-  service, met à jour sinon, et ne touche jamais à Debian ; celui du système met à jour Debian sans jamais toucher à
+  service, met à jour sinon, ne touche jamais à Debian et ne pose que la question de l'adresse des alertes ; celui du système met à jour Debian sans jamais toucher à
   l'application (essais en root seulement : le script l'exige) ;
 - les valeurs communes à tous les documents d'exploitation (audit du 21 décembre 2026, EXP-06) : expéditeur des
   e-mails, fréquence des copies, migrations de chaque version (liste des versions qui ne changent pas la base), statut
@@ -17,6 +17,7 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -26,6 +27,7 @@ from unittest import skipUnless
 
 from django.test import SimpleTestCase
 
+from core.tests.test_adresse_alertes import au_clavier
 from core.tests.test_relais import BASH, RACINE, bash
 
 DOSSIER = RACINE / "docs" / "exploitation" / "dossier-exploitation.md"
@@ -283,12 +285,13 @@ class MiseAJourAutomatique(SimpleTestCase):
 
     def test_aide(self):
         resultat = subprocess.run([BASH, str(AUTO), "--aide"], capture_output=True, text=True, timeout=30, check=True)  # noqa: S603
-        self.assertIn("SANS AUCUNE QUESTION", resultat.stdout)
+        self.assertIn("Seule question possible, une seule fois", resultat.stdout)
 
     # --- Essais complets, en root (le script l'exige) ----------------------------------------------------------------
 
     def _preparer(self, dossier, en_service="0.2.3", upgrade_reussit=True, base_modifiee=False, debian_ko=False,
-                  meme_code=True, partie="application", noyau_nouveau=False):
+                  meme_code=True, partie="application", noyau_nouveau=False,
+                  questions=False):
         """Faux serveur (racine de l'application) et faux kit 9.9.9 ; renvoie le script rempli et son environnement."""
         racine = dossier / "opt"
         (racine / "releases" / en_service).mkdir(parents=True)
@@ -304,6 +307,11 @@ class MiseAJourAutomatique(SimpleTestCase):
         else:
             repere = f'echo 9.9.9 > "{racine}/.base-modifiee-par-maj"\n' if base_modifiee else ""
             corps = f'{repere}echo "ÉCHEC Mise à jour annulée." >&2; exit 1\n'
+        if questions:
+            # Vraies fonctions de la question sur les alertes ; upgrade.sh note la réponse reçue.
+            shutil.copytree(RACINE / "scripts" / "lib", source / "scripts" / "lib")
+            shutil.copy(RACINE / "deploy" / "install.sh", source / "deploy")
+            corps = f'printf %s "$SENIORS_ALERTES_EMAIL" > "{dossier}/alertes.txt"\n{corps}'
         (source / "deploy" / "upgrade.sh").write_text(f'[[ "$1" == --oui ]] || exit 9\n{corps}')
         debian = 'echo "    Application                : version 9.9.9, NE RÉPOND PAS" >&2; exit 1\n' if debian_ko else ""
         (source / "scripts" / "mettre-a-jour-systeme.sh").write_text(
@@ -374,6 +382,18 @@ class MiseAJourAutomatique(SimpleTestCase):
             self.assertEqual(len(list((Path(tmp) / "journaux").iterdir())), 1)
             laisses = [f.name for f in (Path(tmp) / "travail").iterdir() if f.name != ".verrou"]
             self.assertEqual(laisses, [], "dossier de travail laissé")
+
+    @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
+    def test_adresse_des_alertes_demandee_une_fois_puis_passee_a_la_mise_a_jour(self):
+        """Seule question du script de l'application : posée au clavier, passée à upgrade.sh ; jamais sans clavier."""
+        for frappe, attendu in (("\n", "dsiinfra@mairie-montlucon.fr"), ("dsi@ville.fr\n", "dsi@ville.fr"), (None, "")):
+            with self.subTest(frappe=frappe), tempfile.TemporaryDirectory() as tmp:
+                script, env, _, _ = self._preparer(Path(tmp), questions=True)
+                resultat = (self._lancer(script, env) if frappe is None
+                            else au_clavier([BASH, str(script), "--sans-redemarrage"], frappe, env))
+                self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+                self.assertEqual((Path(tmp) / "alertes.txt").read_text(), attendu)
+                self.assertEqual("Adresse e-mail prévenue des pannes" in resultat.stdout, frappe is not None)
 
     @skipUnless(os.geteuid() == 0, "le script de mise à jour se lance en root")
     def test_systeme_seul(self):
@@ -650,6 +670,7 @@ MIGRATIONS_PAR_VERSION = {
     "1.24.1": (),
     "1.25.0": (),
     "1.26.0": (),
+    "1.26.1": (),
 }
 DERNIERE_AVANT_1_0_0 = 26
 PROCEDURE_MAJ = RACINE / "docs" / "exploitation" / "procedure-mise-a-jour.md"

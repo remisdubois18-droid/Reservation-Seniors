@@ -157,6 +157,8 @@ SMTP_PORT=587
 SMTP_IDENTIFIANT=
 EXPEDITEUR_ADRESSE=rendevo1@mairie-montlucon.fr
 EXPEDITEUR_NOM=Service Seniors
+# Adresse qui reçoit les alertes de panne et de sécurité (plusieurs : séparées par des virgules ; aucun = pas d'adresse).
+ALERTES_EMAIL=dsiinfra@mairie-montlucon.fr
 # Annuaire de la collectivité : laisser vide ici, puis, après l'installation, reprendre les réglages du
 # conservatoire avec ./deploy/regler-annuaire.sh --depuis-conservatoire (le groupe du service senior est demandé à part).
 LDAP_SERVEUR=
@@ -953,6 +955,32 @@ poser_questions_messagerie() {
     demander R_EXPEDITEUR_NOM "Nom affiché de l'expéditeur"
 }
 
+reprendre_alertes() {
+    # L'adresse réglée dans l'application l'emporte sur la réponse gardée de l'installation (peut-être ancienne) : elle
+    # est proposée à l'écran, et laissée telle quelle avec --oui, sauf fichier donné par --reponses.
+    local en_place
+    if [[ "$OUI" == "1" && "$FICHIER_REPONSES" != "$SENIORS_REPONSES" ]]; then return 0; fi
+    en_place="$(alertes_en_place)"
+    if [[ -z "$en_place" && -e "$ALERTES_REPERE" ]]; then en_place=aucun; fi
+    if [[ -z "$en_place" ]]; then return 0; fi
+    if [[ "$OUI" == "1" ]]; then R_ALERTES_EMAIL=""; else R_ALERTES_EMAIL="$en_place"; fi
+}
+
+question_alertes() {
+    # Une adresse est proposée à l'écran seulement ; avec --oui et sans réponse dans le fichier, rien n'est écrit.
+    if [[ "$SEULEMENT_MESSAGERIE" == "1" && ! -f "$SENIORS_COURANTE/core/management/commands/regler_alertes.py" ]]; then
+        R_ALERTES_EMAIL=""  # version en service trop ancienne pour ce réglage
+        return 0
+    fi
+    if [[ "$OUI" == "1" ]]; then
+        alertes_valides "${R_ALERTES_EMAIL:-}" \
+            || echec "Adresse e-mail invalide : ALERTES_EMAIL=$R_ALERTES_EMAIL (fichier $FICHIER_REPONSES)"
+        return 0
+    fi
+    R_ALERTES_EMAIL="${R_ALERTES_EMAIL:-$(alertes_proposees "$SOURCE")}"
+    R_ALERTES_EMAIL="$(demander_alertes "$R_ALERTES_EMAIL")"
+}
+
 ecrire_messagerie() {
     # Réglages de la messagerie dans seniors.env (le mot de passe ne va QUE là).
     local depart
@@ -1163,12 +1191,14 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
     [[ -f "$SENIORS_ENV_FICHIER" ]] || echec "Activités Seniors n'est pas installé : lancez ./deploy/assistant.sh."
     lire_reponses "$FICHIER_REPONSES"
     reponses_depuis_config "$SENIORS_ENV_FICHIER" "$SOURCE/deploy/env/seniors.env.example"
+    reprendre_alertes
     SMTP_MDP="${SENIORS_SMTP_PASSWORD:-$(valeur_dans "$SENIORS_ENV_FICHIER" SENIORS_SMTP_PASSWORD)}"
     printf "\n\033[1;34m  Activités Seniors : envoi des e-mails\033[0m\n" >&2
     explication "Réglages actuels proposés (Entrée = garder ; le mot de passe en place est gardé si l'on tape Entrée)."
     while true; do
         poser_questions_messagerie
         [[ -n "$R_SMTP_SERVEUR" ]] || { info "Aucun relais indiqué : rien n'a été modifié."; exit 0; }
+        question_alertes
         demander_valide R_ADMIN_EMAIL "Adresse qui recevra l'e-mail de test" email_valide "Adresse e-mail invalide"
         [[ "$OUI" == "1" ]] && break
         reponse=""
@@ -1200,6 +1230,7 @@ if [[ "$SEULEMENT_MESSAGERIE" == "1" ]]; then
             exit 1
         fi
     fi
+    regler_alertes "${R_ALERTES_EMAIL:-}"
     ecrire_reponses "$SENIORS_REPONSES"
     exit "$RESULTAT"
 fi
@@ -1367,6 +1398,7 @@ if [[ "${SENIORS_SANS_APT:-0}" != "1" ]] && ! command -v openssl >/dev/null; the
 fi
 
 lire_reponses "$FICHIER_REPONSES"
+reprendre_alertes
 [[ -r "$FICHIER_REPONSES" ]] && explication "Réponses précédentes proposées ($FICHIER_REPONSES)."
 EXISTANTE=0
 [[ -f "$SENIORS_ENV_FICHIER" ]] && EXISTANTE=1
@@ -1424,6 +1456,7 @@ poser_questions() {
 
     if [[ "$EXISTANTE" == "0" || "$messagerie_a_regler" == "1" ]]; then
         poser_questions_messagerie
+        question_alertes  # même sans relais : l'adresse sert dès que les e-mails partent
         MESSAGERIE_A_ECRIRE=1
     else
         MESSAGERIE_A_ECRIRE=0
@@ -1485,6 +1518,7 @@ recapitulatif() {
         else
             printf '  Messagerie     : %s\n' "plus tard (aucun e-mail ne partira d'ici là)" >&2
         fi
+        printf '  Alertes        : %s\n' "${R_ALERTES_EMAIL:-(aucune adresse)}" >&2
     else
         printf '  Messagerie     : %s\n' "réglages actuels gardés" >&2
     fi
@@ -1706,6 +1740,7 @@ elif [[ "$ANNUAIRE_A_ECRIRE" == "1" ]]; then
 fi
 
 etape 9 "Sauvegarde, administrateur, vérification"
+if [[ "$MESSAGERIE_A_ECRIRE" == "1" ]]; then regler_alertes "${R_ALERTES_EMAIL:-}"; fi
 "$SOURCE/scripts/backup.sh" >/dev/null && ok "Sauvegarde faite dans $SENIORS_SAUVEGARDES."
 # État lu par la supervision, tout de suite après la première sauvegarde (ensuite : chaque nuit).
 "$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true
@@ -1772,8 +1807,10 @@ if [[ "$AVEC_NGINX" == "1" ]] && ! parefeu_en_place; then
     echo "    - Pare-feu local (facultatif, si la DSI n'en a pas devant ce serveur) : ./deploy/regler-ouverture.sh" >&2
 fi
 echo "    - Premiers réglages dans l'application : docs/exploitation/procedure-installation.md, § 8." >&2
-echo "    - Alertes de panne : renseigner l'adresse qui les reçoit (Administration → « Régler les paramètres »)," >&2
-echo "      et brancher seniors-controle-supervision sur l'outil de supervision de la DSI" \
+if [[ -z "$(alertes_en_place)" ]]; then
+    echo "    - Alertes de panne : renseigner l'adresse qui les reçoit (Administration → « Régler les paramètres »)." >&2
+fi
+echo "    - Brancher seniors-controle-supervision sur l'outil de supervision de la DSI" \
     "(docs/exploitation/supervision.md)." >&2
 echo >&2
 if [[ "$AVEC_NGINX" == "1" ]]; then
