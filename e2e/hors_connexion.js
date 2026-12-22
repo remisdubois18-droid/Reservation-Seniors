@@ -59,7 +59,8 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // Fuseau du service, comme sur la tablette : la page compare le jour des données au sien.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'Europe/Paris' });
   const hote = new URL(BASE).hostname;
   await ctx.addCookies([{ name: 'seniors_session', value: process.env.SENIORS_SESSION, domain: hote, path: '/' }]);
   const page = await ctx.newPage();
@@ -199,9 +200,29 @@ const file = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('seni
     verifier(bandeau.startsWith('Hors connexion — 1 pointage'), 'bandeau inattendu : ' + bandeau);
     await page.screenshot({ path: SORTIE + '/hors-connexion-attente.png' });
 
+    // Au retour du réseau, la première réponse des données du jour, calculée avant l'envoi, n'arrive qu'après lui
+    // (réseau lent) : elle ne doit pas proposer de refaire le pointage qui vient d'être enregistré.
+    const [envoiB] = await file(page);
+    let calculees = false;
+    await page.route((url) => url.pathname === '/accueil/hors-connexion/donnees/', async (route) => {
+      if (calculees) { await route.continue(); return; }
+      const reponse = await route.fetch();
+      calculees = true;
+      await attendre(async () => (await file(page)).length === 0, 'envoi').catch(() => {});
+      await route.fulfill({ response: reponse });
+    });
+    await page.route((url) => url.pathname === '/accueil/hors-connexion/envoyer/', async (route) => {
+      await attendre(async () => calculees, 'données du jour calculées').catch(() => {});
+      await route.continue();
+    });
+
     await ctx.setOffline(false);
     await attendre(async () => (await file(page)).length === 0, 'envoi au retour du réseau');
     await page.waitForSelector('#bandeau-hors-connexion', { state: 'hidden' });
+    await attendre(async () => page.evaluate((uuid) => JSON.parse(localStorage.getItem('seniors.hc.donnees')).seances
+      .some((s) => s.uuid === uuid && s.pointe), envoiB.seance),
+    'séance montrée comme pointée après l’envoi (données calculées avant lui)');
+    verifier(calculees, 'rafraîchissement au retour du réseau non observé');
     verifier(erreurs.length === 0, 'erreurs JavaScript : ' + erreurs.join(' | '));
     resultat = 'OK';
   } catch (erreur) {

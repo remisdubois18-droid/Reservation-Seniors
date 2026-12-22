@@ -5,7 +5,7 @@
    - Pages : réseau d'abord ; sans réseau, la page de pointage hors connexion est montrée à la place.
    - Fichiers statiques : cache d'abord, mis à jour en arrière-plan.
    - La déconnexion vide ce cache : à chaque rafraîchissement des données du jour, la page demande donc de
-     recharger la page hors connexion pour l'agent connecté (message « garder-page »).
+     recharger la page hors connexion pour l'agent connecté, avec les fichiers qui manquent (message « garder-page »).
    - Aucune donnée personnelle n'est mise en cache ici : les séances du jour et les noms des inscrits sont gardés
      par la page (stockage local) ; à la déconnexion, la page les efface et vide ce cache. */
 'use strict';
@@ -38,14 +38,26 @@ function estStatique(url) { return url.pathname.indexOf('/static/') === 0; }
 // est abandonnée, pour ne pas remettre sur l'appareil la page de l'agent qui vient de partir.
 var generation = 0;
 
+// Remet en cache les fichiers de l'application qui y manquent. « Quitter » vide ce cache et le navigateur peut ensuite
+// servir styles et scripts depuis sa propre mémoire, sans passer par ici : sans ce complément, la page hors connexion
+// s'ouvrirait sans son script (« Chargement des séances… » sans fin) et l'agent ne pourrait pas pointer.
+// Au plus 5 secondes : un fichier qui ne répond pas (réseau faible) n'empêche pas de ranger la page.
+function completerFichiers(cache) {
+  var complement = Promise.all((CONFIG.fichiers || []).map(function (fichier) {
+    return cache.match(fichier).then(function (present) { return present ? undefined : cache.add(fichier); });
+  }));
+  return Promise.race([complement, new Promise(function (resoudre) { setTimeout(resoudre, 5000); })]);
+}
+
 // Range la page hors connexion seulement si la réponse est correcte et non redirigée (une session terminée
-// redirige vers la page de connexion, qui ne doit pas prendre sa place).
+// redirige vers la page de connexion, qui ne doit pas prendre sa place), et après les fichiers dont elle a besoin.
 function rangerPage(reponse, numero) {
   if (!CONFIG.page || numero !== generation || !reponse.ok || reponse.redirected || reponse.type !== 'basic') {
     return Promise.resolve();
   }
   return caches.open(CACHE).then(function (cache) {
-    if (numero === generation) return cache.put(CONFIG.page, reponse);
+    return completerFichiers(cache).catch(function () { /* réseau faible : nouvel essai au prochain rafraîchissement */ })
+      .then(function () { if (numero === generation) return cache.put(CONFIG.page, reponse); });
   });
 }
 

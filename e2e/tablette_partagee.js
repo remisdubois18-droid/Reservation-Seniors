@@ -42,7 +42,8 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // Fuseau du service, comme sur la tablette : la page compare le jour des données au sien.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'Europe/Paris' });
   const hote = new URL(BASE).hostname;
   const session = (valeur) => ctx.addCookies([{ name: 'seniors_session', value: valeur, domain: hote, path: '/' }]);
   const page = await ctx.newPage();
@@ -63,12 +64,39 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     await attendre(async () => (await file(page)).length === 1, 'pointage mis en file');
   }
 
+  // Attend le rafraîchissement des données du jour demandé par la page affichée (il part à DOMContentLoaded). Des
+  // données déjà présentes ne suffisent pas : celles d'un chargement précédent sont remplacées, avec leur jeton et leur
+  // date limite, quand la réponse arrive, donc parfois au milieu de l'étape suivante.
+  async function attendreRafraichissement() {
+    await page.waitForFunction(() => {
+      const chargement = performance.getEntriesByType('navigation')[0];
+      const fait = Number(localStorage.getItem('seniors.hc.rafraichi') || 0);
+      return chargement.domContentLoadedEventStart > 0 && localStorage.getItem('seniors.hc.donnees') !== null &&
+        fait >= Math.floor(performance.timeOrigin + chargement.domContentLoadedEventStart);
+    }, null, { timeout: 10000 });
+  }
+
   async function ouvrirAccueil() {
     await page.goto(BASE + '/accueil/');
     await page.evaluate(() => navigator.serviceWorker.ready);
-    await page.waitForFunction(() => localStorage.getItem('seniors.hc.donnees') !== null, null, { timeout: 10000 });
+    await attendreRafraichissement();
     await page.reload();  // page contrôlée par le service worker
-    await page.waitForFunction(() => localStorage.getItem('seniors.hc.donnees') !== null, null, { timeout: 10000 });
+    await attendreRafraichissement();
+    // « Quitter » a vidé le cache : la page hors connexion y est remise en arrière-plan, pour l'agent connecté.
+    await attendre(async () => page.evaluate(async (adresse) => {
+      const reponse = await caches.match(adresse);
+      return !!reponse && (await reponse.text()).includes('data-agent="' + document.body.dataset.agent + '"');
+    }, PAGE_HC), 'page hors connexion gardée sur la tablette');
+    // Ses styles et scripts sont gardés avec elle : sans son script, elle resterait sur « Chargement… » sans réseau.
+    const manquants = await page.evaluate(async (adresse) => {
+      const html = await (await caches.match(adresse)).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const fichiers = Array.from(doc.querySelectorAll('script[src], link[rel="stylesheet"]'))
+        .map((e) => e.getAttribute('src') || e.getAttribute('href'));
+      const gardes = await Promise.all(fichiers.map((f) => caches.match(f)));
+      return fichiers.filter((f, n) => !gardes[n]);
+    }, PAGE_HC);
+    verifier(manquants.length === 0, 'fichiers de la page hors connexion non gardés : ' + manquants.join(', '));
   }
 
   try {
@@ -158,7 +186,9 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     verifier((await file(page)).length === 1, 'pointage de Claire envoyé sans l’accord de Bruno');
     await page.locator('#hc-collegues-envoyer').click();
     await page.locator('#confirmation-oui').click();
-    await attendre(async () => (await file(page)).length === 0, 'envoi du pointage de Claire par Bruno');
+    // L'accueil est rechargé dès l'envoi enregistré (DES-01) : une lecture interrompue par ce rechargement est refaite.
+    await attendre(async () => (await file(page).catch(() => [null])).length === 0,
+      'envoi du pointage de Claire par Bruno');
     await page.waitForSelector('#hc-collegues', { state: 'hidden' });
     // Les messages sont remis dans leur zone peu après le chargement, pour être annoncés (ACC-05).
     await page.locator('#toasts .toast', { hasText: 'Pointage de Claire Fabre' }).waitFor({ timeout: 5000 })

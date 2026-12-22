@@ -2,6 +2,21 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [Non publié]
+
+**Tablette partagée : pointage sans réseau fiable après « Quitter »**. **Aucune migration.**
+
+- **Page hors connexion gardée avec ses fichiers** : « Quitter » vide la réserve de fichiers de la tablette ; après une
+  reconnexion, la page hors connexion y revenait sans ses styles ni ses scripts. Sans réseau, elle pouvait rester sur
+  « Chargement des séances… » et empêcher de pointer. Les fichiers manquants sont désormais remis avant la page,
+  ou au rafraîchissement suivant si le réseau est trop faible (`core/static/core/sw.js`).
+- **Pointage enregistré jamais reproposé** : au retour du réseau, des données du jour calculées avant l'envoi mais
+  reçues après lui remontraient « Faire le pointage » pour la séance ; la
+  séance en est maintenant retirée et les données sont demandées de nouveau.
+- **Essai navigateur de la tablette** : il attend la fin de la mise à jour lancée par la page rechargée (cause de ses
+  échecs irréguliers), vérifie que les fichiers de la page hors connexion sont gardés, et utilise
+  l'heure de Paris avec des séances bornées à la journée.
+
 ## [1.26.0] — 2026-12-21
 
 **Cohérence et finition des écrans** (audit du 21 décembre 2026, constats DES-04 à DES-11 et UTI-04). **Aucune migration.**
