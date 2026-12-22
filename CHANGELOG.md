@@ -12,6 +12,9 @@ scripts**. **Aucune migration.**
   réglée. L'adresse proposée vient du modèle de réponses (`ALERTES_EMAIL`), jamais du code de l'application ; `aucun` =
   pas d'adresse ; sans clavier ou avec `--oui`, rien n'est demandé. Nouvelle commande `seniors-manage regler_alertes`,
   qui garde une adresse de sécurité réglée à part.
+- **Réponses proposées entre crochets** dans l'installation et les réglages, comme pour Rendevo : Entrée garde la valeur,
+  `aucun` l'efface. Avant, elle était déjà écrite sur la ligne : la réponse tapée en suivant la procédure s'y ajoutait
+  (port « 587587 », « Service SeniorsService Seniors »).
 
 - **Page hors connexion gardée avec ses fichiers** : « Quitter » vide la réserve de fichiers de la tablette ; après une
   reconnexion, la page hors connexion y revenait sans ses styles ni ses scripts. Sans réseau, elle pouvait rester sur

@@ -217,21 +217,30 @@ titre() { printf '\n\033[1m%s\033[0m\n' "$*" >&2; }
 explication() { printf '  \033[2m%s\033[0m\n' "$@" >&2; }
 
 demander() {
-    # demander VARIABLE "Question" : la valeur actuelle est proposée (modifiable, Entrée = la garder).
+    # demander VARIABLE "Question" : la valeur actuelle est proposée entre crochets, comme pour Rendevo (Entrée = la
+    # garder, « aucun » = l'effacer). Jamais préremplie sur la ligne : la procédure dit d'écrire la réponse en entier.
     local variable="$1" reponse
     [[ "$OUI" == "1" ]] && return 0
-    read -r -e -i "${!variable:-}" -p "  $2 : " reponse
+    if [[ -n "${!variable:-}" && -z "${CROCHETS_EXPLIQUES:-}" ]]; then
+        explication "Entre crochets [ ] : la réponse proposée. Entrée = la garder ; aucun = l'effacer."
+        CROCHETS_EXPLIQUES=1
+    fi
+    read -r -e -p "  $2${!variable:+ [${!variable}]} : " reponse || echec "Saisie interrompue."
     reponse="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<< "$reponse")"
+    if [[ -z "$reponse" ]]; then return 0; fi
+    if [[ "${reponse,,}" == aucun ]]; then reponse=""; fi
     printf -v "$variable" '%s' "$reponse"
 }
 
 demander_valide() {
-    # demander_valide VARIABLE "Question" CONTRÔLE "Message si refusé"
+    # demander_valide VARIABLE "Question" CONTRÔLE "Message si refusé" : après un refus, la valeur d'avant est proposée.
+    local avant="${!1:-}"
     while true; do
         demander "$1" "$2"
         if "$3" "${!1:-}"; then return 0; fi
         [[ "$OUI" == "1" ]] && echec "$4 : « ${!1:-} » (fichier $FICHIER_REPONSES)"
         attention "$4"
+        printf -v "$1" '%s' "$avant"
     done
 }
 
@@ -528,11 +537,11 @@ question_relais() {
     # Remplit R_RELAIS : adresses du relais de la DSI placé devant ce serveur, ou vide (pas de relais) ; puis, avec un
     # relais, R_RELAIS_LIAISON (https ou http) et CERT_POUR_RELAIS.
     local question="Adresse IP du relais de la DSI placé devant ce serveur (Entrée = aucun)"
-    [[ -n "${R_RELAIS:-}" ]] && question="Adresse IP du relais de la DSI placé devant ce serveur (effacer = aucun)"
+    [[ -n "${R_RELAIS:-}" ]] && question="Adresse IP du relais de la DSI placé devant ce serveur (aucun = pas de relais)"
     titre "Relais de la DSI (Nginx Proxy Manager)"
     explication "Si la DSI publie le site sur Internet par son relais, c'est le relais qui gère le certificat HTTPS" \
         "public ; ce serveur ne reçoit alors les visites que du relais." \
-        "Sans relais : laisser vide, ce serveur gère lui-même son certificat." \
+        "Sans relais : Entrée (ou aucun, si une adresse est proposée), ce serveur gère lui-même son certificat." \
         "Plusieurs adresses : séparées par des virgules."
     local refus="Adresse invalide : une adresse IP (ex. 192.0.2.10), ni 127.0.0.1 ni un réseau ;"
     refus+=" plusieurs : séparées par des virgules"
@@ -640,8 +649,9 @@ question_ip_annuaire() {
     if [[ -z "${!variable}" ]] && ! getent hosts "$nom" >/dev/null 2>&1; then
         explication "« $nom » n'est pas connu du DNS de ce serveur : donnez son adresse IP (fournie par la DSI)."
     fi
+    [[ -z "${!variable}" ]] || explication "Adresse proposée : aucun = passer par le DNS."
     demander_valide "$variable" "Adresse IP de $nom, inscrite dans /etc/hosts (Entrée vide = passer par le DNS)" \
-        ipv4_ou_vide "Adresse IPv4 invalide (ex. 10.0.0.5), ou rien"
+        ipv4_ou_vide "Adresse IPv4 invalide (ex. 10.0.0.5), ou aucun"
 }
 
 poser_questions_annuaire() {
@@ -655,7 +665,7 @@ poser_questions_annuaire() {
         "n'est créé tout seul : l'administrateur choisit, compte par compte, qui se connecte ainsi." \
         "À demander à la DSI : nom des serveurs, certificat de leur autorité, compte de service, groupe des agents" \
         "(ce sont les mêmes que pour Rendevo, le site du conservatoire : ./deploy/regler-annuaire.sh --depuis-conservatoire)." \
-        "Vide = pas de connexion par l'annuaire (réglable plus tard : ./deploy/regler-annuaire.sh)."
+        "Vide ou aucun = pas de connexion par l'annuaire (réglable plus tard : ./deploy/regler-annuaire.sh)."
     explication "Nom complet du serveur, tel qu'il figure dans son certificat (ex. dc01.ville.local), pas son adresse IP." \
         "Liaison chiffrée par StartTLS (port 389), ou sans chiffrement sur décision de la DSI : écrire ldap://nom:389."
     SCHEMA_TAPE=""
@@ -713,14 +723,15 @@ poser_questions_annuaire() {
     # Adresse IP proposée seulement pour le serveur auquel elle se rapporte (autre serveur = autre adresse).
     [[ "${R_LDAP_SERVEUR,,}" == "${serveur_avant,,}" ]] || R_LDAP_IP=""
     question_ip_annuaire R_LDAP_IP "$R_LDAP_SERVEUR"
-    explication "Second serveur, de secours : il sert quand le premier ne répond pas (Entrée = aucun)."
+    explication "Second serveur, de secours : il sert quand le premier ne répond pas (vide ou aucun = pas de secours)."
     while true; do
         question_serveur_annuaire R_LDAP_SECOURS "Serveur de secours"
         R_LDAP_SECOURS="${R_LDAP_SECOURS#ldap://}"
         R_LDAP_SECOURS="${R_LDAP_SECOURS#ldaps://}"
         [[ "${R_LDAP_SECOURS%:*}" != "$R_LDAP_SERVEUR" ]] && break
         [[ "$OUI" == "1" ]] && echec "Le serveur de secours est le même que le premier (fichier $FICHIER_REPONSES)."
-        attention "C'est le même serveur que le premier : indiquez l'autre, ou rien."
+        attention "C'est le même serveur que le premier : indiquez l'autre, ou aucun."
+        R_LDAP_SECOURS=""
     done
     if [[ -n "$R_LDAP_SECOURS" ]]; then
         [[ "${R_LDAP_SECOURS%:*}" == "${secours_avant%:*}" ]] || R_LDAP_SECOURS_IP=""
@@ -746,9 +757,9 @@ poser_questions_annuaire() {
                 "Port invalide (en général 636)"
         fi
         explication "Certificat de l'autorité qui a signé celui des serveurs de l'annuaire (fichier .cer ou .pem de la" \
-            "DSI, déposé par exemple dans /root/). Entrée sans rien : autorités publiques reconnues par Debian."
+            "DSI, déposé par exemple dans /root/). Vide ou aucun : autorités publiques reconnues par Debian."
         demander_valide R_LDAP_CERTIFICAT "Fichier du certificat de l'autorité" preparer_ca_annuaire \
-            "Indiquez le certificat de l'autorité (.cer ou .pem), ou rien"
+            "Indiquez le certificat de l'autorité (.cer ou .pem), ou aucun"
     fi
     explication "Compte de service en lecture seule, créé par la DSI pour l'application : nom complet" \
         "(CN=svc-seniors,OU=…,DC=ville,DC=local) ou identifiant (svc-seniors@ville.local)."
@@ -774,7 +785,7 @@ poser_questions_annuaire() {
     if [[ -z "$R_LDAP_FILTRE" ]]; then
         explication "Groupe des agents autorisés (conseillé) : seuls ses membres, directement ou par un groupe qu'il" \
             "contient, pourront être rattachés. Nom complet (ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local)." \
-            "Vide = tous les comptes actifs de l'endroit choisi. Les comptes désactivés sont toujours exclus."
+            "Vide ou aucun = tous les comptes actifs de l'endroit choisi. Les comptes désactivés sont toujours exclus."
         demander_valide R_LDAP_GROUPE "Groupe des agents autorisés" nom_complet_ou_vide \
             "Nom complet invalide (ex. CN=GG_Seniors,OU=Groupes,DC=ville,DC=local)"
     fi
@@ -784,7 +795,7 @@ poser_questions_annuaire() {
     demander_valide R_LDAP_ATTRIBUT "Champ de l'adresse e-mail (mail ou userPrincipalName)" attribut_annuaire_valide \
         "Réponse attendue : mail ou userPrincipalName"
     if [[ "${R_LDAP_ATTRIBUT,,}" == mail ]]; then R_LDAP_ATTRIBUT=mail; else R_LDAP_ATTRIBUT=userPrincipalName; fi
-    explication "Adresse e-mail d'un agent autorisé, cherchée dans l'annuaire lors de l'essai (vide = pas de recherche)."
+    explication "Adresse e-mail d'un agent autorisé, cherchée dans l'annuaire lors de l'essai (vide ou aucun = pas de recherche)."
     demander_valide R_LDAP_TEST "Adresse pour l'essai" email_ou_vide "Adresse e-mail invalide"
 }
 
@@ -937,7 +948,7 @@ poser_questions_messagerie() {
     R_SMTP_PORT="${R_SMTP_PORT:-587}"
     demander_valide R_SMTP_PORT "Port (587 = STARTTLS, 465 = SSL, 25 = sans chiffrement)" port_valide \
         "Port invalide (un nombre, en général 587)"
-    explication "Identifiant : laisser vide si le relais accepte ce serveur sans mot de passe (autorisé par son adresse IP)."
+    explication "Identifiant : vide (ou aucun, si une valeur est proposée) si le relais accepte ce serveur sans mot de passe (autorisé par son adresse IP)."
     demander R_SMTP_IDENTIFIANT "Identifiant"
     if [[ -n "$R_SMTP_IDENTIFIANT" && "$OUI" != "1" ]]; then
         local saisie=""
@@ -1122,8 +1133,8 @@ if [[ "$SEULEMENT_ANNUAIRE" == "1" ]]; then
                 "dans $FICHIER_REPONSES) ; celui du conservatoire n'est pas repris."
         fi
     elif [[ -n "$ANNUAIRE_AVANT" ]]; then
-        explication "Réglages actuels proposés (Entrée = garder). Pour couper la connexion par l'annuaire : effacer" \
-            "le nom du serveur."
+        explication "Réglages actuels proposés (Entrée = garder). Pour couper la connexion par l'annuaire : écrire" \
+            "aucun à la place du nom du serveur."
     fi
     while true; do
         poser_questions_annuaire
@@ -1482,7 +1493,7 @@ poser_questions() {
     else
         titre "Premier administrateur"
         explication "Il reçoit un e-mail pour choisir son mot de passe, puis active la double authentification" \
-            "sur son téléphone. Les autres comptes se créent ensuite dans l'application. Vide = plus tard."
+            "sur son téléphone. Les autres comptes se créent ensuite dans l'application. Vide ou aucun = plus tard."
         demander_valide R_ADMIN_EMAIL "Son adresse e-mail professionnelle" email_ou_vide "Adresse e-mail invalide"
         if [[ -n "$R_ADMIN_EMAIL" ]]; then
             R_ADMIN_EMAIL="${R_ADMIN_EMAIL,,}"

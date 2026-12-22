@@ -152,6 +152,21 @@ class QuestionAlertesTests(SimpleTestCase):
         self.assertEqual(self.installation("", oui="1", gardee="ancienne@ville.fr"), "")  # rien d'écrit
         self.assertEqual(self.installation("", oui="1", gardee="dsi@ville.fr", fichier="/root/choisi"), "dsi@ville.fr")
 
+    def test_reponses_entre_crochets_jamais_en_double(self):
+        """La procédure dit d'écrire la réponse en entier, même si elle est proposée."""
+        texte = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8")
+        fonctions = "\n".join(re.search(rf"(?ms)^{nom}\(\) \{{.*?^\}}", texte)[0]
+                              for nom in ("demander", "demander_valide"))
+        fonctions = "explication() { :; }; " + fonctions
+        corps = (f'set -Eeuo pipefail; OUI=0; port() {{ [[ "$1" =~ ^[0-9]+$ && "$1" -le 65535 ]]; }}\n{fonctions}\n'
+                 'R=587; demander_valide R Port port "Port invalide"; echo "=$R"')
+        for frappe, attendu in (("587\n", "587"), ("\n", "587"), ("25\n", "25"), ("faux\n\n", "587"), ("aucun\n\n", "587")):
+            with self.subTest(frappe):
+                resultat = au_clavier(self.commande(corps), frappe, self.env)
+                self.assertEqual(resultat.stdout.strip().splitlines()[-1], f"={attendu}", resultat.stderr)
+        corps = f'set -Eeuo pipefail; OUI=0\n{fonctions}\nR=10.0.0.5; demander R Relais; echo "=$R"'
+        self.assertEqual(au_clavier(self.commande(corps), "aucun\n", self.env).stdout.strip().splitlines()[-1], "=")
+
     def test_repere_garde_seulement_pour_aucun(self):
         """Une base restaurée sans adresse doit faire reposer la question : seul « aucun » la retient."""
         for reponse, attendu in (("aucun", True), (DSI, False)):
