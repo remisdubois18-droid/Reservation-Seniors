@@ -2,6 +2,11 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
+## [Non publié]
+
+- **Dossier de projet en Word mis à jour** (`docs/projet/`, remis dans `documentation/` du kit) : les six documents
+  décrivent la version 1.26.1 ; ils passent en version 1.1, la fiche de sauvegarde en 1.2. Aucun changement du code de l'application.
+
 ## [1.26.1] — 2026-12-22
 
 **Tablette partagée : pointage sans réseau fiable après « Quitter »** ; **adresse des alertes demandée par les
