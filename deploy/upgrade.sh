@@ -14,6 +14,7 @@
 # réception courts, l'en-tête HSTS des réponses de nginx et la version cachée sur le port 80 y sont ajoutés ou réglés ;
 # ancien site gardé à côté. Visites sans le nom du site refusées (deploy/nginx/seniors-noms-inconnus.conf).
 # Connexion par l'annuaire sans chiffrement réglée sans date de fin : date fixée à 90 jours et annoncée (AUT-07).
+# Adresse des alertes (panne et sécurité) : demandée une seule fois, si aucune n'est réglée ; jamais avec --oui.
 # Options : --oui (sans question), --aide.
 # =============================================================================
 set -Eeuo pipefail
@@ -41,6 +42,11 @@ NOUVELLE_VERSION="$(version_de "$SOURCE")"
 REPERE_BASE="$SENIORS_RACINE/.base-modifiee-par-maj"
 info "Version actuelle : $(version_de "$ANCIENNE") → nouvelle : $NOUVELLE_VERSION"
 confirmer "Continuer la mise à jour ?" || exit 0
+# Réponse déjà donnée au script du kit (scripts/mise-a-jour-automatique.sh), sinon demandée ici ; écrite une fois la
+# nouvelle version en service.
+ALERTES="${SENIORS_ALERTES_EMAIL:-}"
+if [[ -z "$ALERTES" && "${OUI:-0}" != "1" ]]; then ALERTES="$(question_alertes_mise_a_jour "$SOURCE")"; fi
+alertes_valides "$ALERTES" || ALERTES=""
 
 # Arrêt imprévu (migration ou contrôle en échec, disque plein…) : dire où en est le serveur et quoi faire.
 ETAPE=""
@@ -139,6 +145,11 @@ if systemctl restart seniors.service && controle_sante; then
     if [[ -e "$SENIORS_SITE_NGINX" ]]; then
         installer_noms_inconnus "$SOURCE/deploy/nginx/seniors-noms-inconnus.conf" \
             "$(relais_du_site "$SENIORS_SITE_NGINX")" || true
+    fi
+    regler_alertes "$ALERTES" --si-vide
+    if [[ -z "$(alertes_en_place)" && ! -e "$ALERTES_REPERE" ]]; then
+        attention "Aucune adresse ne reçoit les alertes de panne et de sécurité : à indiquer dans" \
+            "Administration → « Régler les paramètres »."
     fi
     # État lu par la supervision, tout de suite (ensuite : chaque nuit).
     "$SENIORS_COURANTE/scripts/etat-supervision.sh" >/dev/null 2>&1 || true

@@ -64,6 +64,10 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     await attendre(async () => (await file(page)).length === 1, 'pointage mis en file');
   }
 
+  // Tentative d'envoi arrêtée par le blocage de l'étape 4.
+  const attendreEnvoiBloque = () => page.waitForEvent('requestfailed', {
+    predicate: (r) => new URL(r.url()).pathname === '/accueil/hors-connexion/envoyer/', timeout: 20000 });
+
   // Attend le rafraîchissement des données du jour demandé par la page affichée (il part à DOMContentLoaded). Des
   // données déjà présentes ne suffisent pas : celles d'un chargement précédent sont remplacées, avec leur jeton et leur
   // date limite, quand la réponse arrive, donc parfois au milieu de l'étape suivante.
@@ -165,8 +169,14 @@ const stocke = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle)
     await pointerSansReseau();
     // Le pointage de Claire ne part pas avant son « Quitter » (envoi bloqué) : il reste sur la tablette.
     await page.route((url) => url.pathname === '/accueil/hors-connexion/envoyer/', (route) => route.abort('failed'));
+    // Chaque tentative est attendue avant de changer de page : un envoi en cours pendant le changement de page peut
+    // échapper au blocage et atteindre le serveur (au nom de Claire, sans que la tablette en reçoive la réponse).
+    let envoiBloque = attendreEnvoiBloque();
     await ctx.setOffline(false);
+    await envoiBloque;
+    envoiBloque = attendreEnvoiBloque();
     await page.goto(BASE + '/accueil/');
+    await envoiBloque;
     await page.locator('form.js-deconnexion button').click();
     await page.locator('#confirmation-oui').click();
     await page.waitForURL((url) => url.pathname.indexOf('/connexion/') === 0, { timeout: 30000 });

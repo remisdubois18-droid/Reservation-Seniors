@@ -19,6 +19,8 @@ SENIORS_REPONSES="/root/seniors-installation.conf"
 # RELAIS : adresse(s) du relais de la DSI placé devant ce serveur, séparées par des virgules ; vide = pas de relais.
 # RELAIS_LIAISON : comment le relais joint ce serveur : https (recommandé : certificat interne sur ce serveur) ou http
 # (seulement sur un réseau dédié, isolé des postes) ; vide = https pour une nouvelle installation.
+# ALERTES_EMAIL : adresses qui reçoivent les alertes de panne et de sécurité, séparées par des virgules ; « aucun » =
+# pas d'adresse. Réglage gardé dans la base (seniors-manage regler_alertes).
 # LDAP_… : annuaire de la collectivité (vide = pas de connexion par l'annuaire). LDAP_SECOURS : second serveur,
 # essayé quand le premier ne répond pas (« nom:port » s'il écoute sur un autre port). LDAP_GROUPE : nom complet du groupe
 # des agents autorisés ; LDAP_FILTRE : filtre écrit à la main par la DSI, gardé tel quel (vide en général) ;
@@ -28,7 +30,7 @@ SENIORS_REPONSES="/root/seniors-installation.conf"
 # trois mois au plus). LDAP_IP, LDAP_SECOURS_IP : adresses IPv4 des serveurs, inscrites dans /etc/hosts (vide = le DNS
 # les trouve).
 REPONSES_CLES=(NOM_DU_SITE COLLECTIVITE SMTP_SERVEUR SMTP_PORT SMTP_IDENTIFIANT EXPEDITEUR_ADRESSE EXPEDITEUR_NOM
-    LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_STARTTLS LDAP_SANS_CHIFFREMENT LDAP_EN_CLAIR_JUSQUAU LDAP_IP
+    ALERTES_EMAIL LDAP_SERVEUR LDAP_SECOURS LDAP_PORT LDAP_STARTTLS LDAP_SANS_CHIFFREMENT LDAP_EN_CLAIR_JUSQUAU LDAP_IP
     LDAP_SECOURS_IP LDAP_CERTIFICAT LDAP_COMPTE
     LDAP_BASE LDAP_GROUPE LDAP_FILTRE LDAP_ATTRIBUT LDAP_TEST
     ADMIN_EMAIL ADMIN_NOM RELAIS RELAIS_LIAISON CERTIFICAT CERTIFICAT_FICHIER CLE_FICHIER)
@@ -39,6 +41,77 @@ REPONSES_PERSONNELLES=(ADMIN_EMAIL ADMIN_NOM LDAP_TEST)
 REPONSES_REGLAGES_REPRIS="SENIORS_SITE_URL SENIORS_ALLOWED_HOSTS SENIORS_LICENSEE_NAME SENIORS_MAIL_FROM \
 SENIORS_SMTP_HOST SENIORS_SMTP_PORT SENIORS_SMTP_USER SENIORS_LDAP_URI SENIORS_LDAP_CA_FILE SENIORS_LDAP_TLS \
 SENIORS_LDAP_EN_CLAIR_JUSQUAU SENIORS_LDAP_BIND_DN SENIORS_LDAP_BASE_DN SENIORS_LDAP_USER_FILTER SENIORS_LDAP_LOGIN_ATTRIBUTE"
+
+# --- Adresse qui reçoit les alertes (panne et sécurité) : une seule question, la même que pour Rendevo ---------------
+ALERTES_QUESTION="Adresse e-mail prévenue des pannes et des alertes de sécurité (plusieurs : séparées par des virgules ; \
+aucun = pas d'adresse)"
+# Repère : réponse « aucun » donnée sur ce serveur (la mise à jour ne repose pas la question).
+ALERTES_REPERE="$SENIORS_RACINE/.alertes-demandees"
+
+alertes_valides() {
+    # alertes_valides TEXTE : vrai si TEXTE est vide, « aucun », ou jusqu'à 10 adresses séparées par des virgules.
+    local adresse
+    local -a adresses=()
+    [[ -z "$1" || "${1,,}" == aucun ]] && return 0
+    [[ "$1" != *$'\n'* && ${#1} -le 500 ]] || return 1
+    IFS=, read -r -a adresses <<< "$1"
+    (( ${#adresses[@]} >= 1 && ${#adresses[@]} <= 10 )) || return 1
+    for adresse in "${adresses[@]}"; do
+        adresse="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<< "$adresse")"
+        [[ "$adresse" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$adresse" != *..* ]] || return 1
+    done
+}
+
+alertes_proposees() {
+    # alertes_proposees DOSSIER_DE_LA_VERSION : adresse proposée quand rien n'est réglé, lue dans le modèle du fichier de
+    # réponses (deploy/install.sh --modele) : elle n'est écrite qu'à cet endroit.
+    bash "$1/deploy/install.sh" --modele | sed -n 's/^ALERTES_EMAIL=//p'
+}
+
+alertes_en_place() {
+    # Adresses déjà réglées dans la base (pannes, sinon sécurité) ; rien si aucune, ou si la version en service ne
+    # connaît pas encore ces réglages.
+    local champ valeur
+    for champ in adresses_alertes alerte_securite_email; do
+        valeur="$(runuser -u postgres -- psql -d "$SENIORS_BASE" -tAc \
+            "SELECT $champ FROM core_parametres WHERE id = 1" 2>/dev/null)" || valeur=""
+        if [[ -n "$valeur" ]]; then printf '%s\n' "$valeur"; return 0; fi
+    done
+}
+
+demander_alertes() {
+    # demander_alertes PROPOSÉE : pose la question jusqu'à une réponse valable, écrite sur la sortie. L'adresse proposée
+    # est entre crochets (Entrée = la garder), pas préremplie : la procédure dit d'écrire la réponse en entier.
+    local reponse
+    while true; do
+        read -r -p "  $ALERTES_QUESTION [$1] : " reponse || return 1
+        reponse="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<< "$reponse")"
+        reponse="${reponse:-$1}"
+        if alertes_valides "$reponse"; then printf '%s\n' "$reponse"; return 0; fi
+        attention "Adresse e-mail invalide"
+    done
+}
+
+question_alertes_mise_a_jour() {
+    # question_alertes_mise_a_jour DOSSIER_DE_LA_VERSION : pose la question une seule fois, à la mise à jour, si aucune
+    # adresse n'est réglée ; écrit la réponse sur la sortie (rien = pas de question). Entrée = l'adresse proposée.
+    [[ -t 0 && ! -e "$ALERTES_REPERE" && -z "$(alertes_en_place)" ]] || return 0
+    demander_alertes "$(alertes_proposees "$1")" || true
+}
+
+regler_alertes() {
+    # regler_alertes ADRESSES [--si-vide] : écrit la réponse dans la base (version en service) et retient la
+    # réponse « aucun ». Un échec est annoncé, sans arrêter le script.
+    local resultat
+    [[ -n "$1" ]] || return 0
+    if resultat="$(gerer regler_alertes ${2:+"$2"} -- "$1" 2>&1)"; then
+        ok "$(tail -n 1 <<< "$resultat")"
+        if [[ "${1,,}" == aucun ]]; then : > "$ALERTES_REPERE" || true; else rm -f "$ALERTES_REPERE" || true; fi
+    else
+        attention "Adresse des alertes non enregistrée : à régler dans Administration → « Régler les paramètres »" \
+            "($(tail -n 1 <<< "$resultat"))."
+    fi
+}
 
 est_secret() {
     # est_secret NOM : vrai pour une clé ou un mot de passe (jamais écrit dans le fichier des réponses).

@@ -7,8 +7,8 @@
 #     ./deploy/regler-messagerie.sh
 #
 # Serveur du relais, port, identifiant et mot de passe (saisie masquée ; Entrée garde celui en place), adresse et nom
-# de l'expéditeur, puis e-mail de test (scripts/tester-email.sh). Si le test échoue, les réglages d'avant peuvent
-# être remis.
+# de l'expéditeur, adresse prévenue des pannes et des alertes de sécurité, puis e-mail de test
+# (scripts/tester-email.sh). Si le test échoue, les réglages d'avant peuvent être remis.
 #
 # C'est ./deploy/install.sh --messagerie : mêmes questions, mêmes contrôles, mêmes options (--oui, --reponses FICHIER ;
 # ./deploy/install.sh --aide). Réponses gardées dans /root/seniors-installation.conf (jamais un mot de passe).

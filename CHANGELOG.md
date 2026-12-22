@@ -2,10 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation : `VERSION`.
 
-## [Non publié]
+## [1.26.1] — 2026-12-22
 
-**Tablette partagée : pointage sans réseau fiable après « Quitter »**. **Aucune migration.**
+**Tablette partagée : pointage sans réseau fiable après « Quitter »** ; **adresse des alertes demandée par les
+scripts**. **Aucune migration.**
 
+- **Adresse prévenue des pannes et des alertes de sécurité** : une seule question, à l'installation
+  (`deploy/assistant.sh`), dans `deploy/regler-messagerie.sh` et une seule fois à la mise à jour, si aucune adresse n'est
+  réglée. L'adresse proposée vient du modèle de réponses (`ALERTES_EMAIL`), jamais du code de l'application ; `aucun` =
+  pas d'adresse ; sans clavier ou avec `--oui`, rien n'est demandé. Nouvelle commande `seniors-manage regler_alertes`,
+  qui garde une adresse de sécurité réglée à part.
+- **Réponses proposées entre crochets** dans l'installation et les réglages, comme pour Rendevo : Entrée garde la valeur,
+  `aucun` l'efface. Avant, elle était déjà écrite sur la ligne : la réponse tapée en suivant la procédure s'y ajoutait
+  (port « 587587 », « Service SeniorsService Seniors »).
 - **Page hors connexion gardée avec ses fichiers** : « Quitter » vide la réserve de fichiers de la tablette ; après une
   reconnexion, la page hors connexion y revenait sans ses styles ni ses scripts. Sans réseau, elle pouvait rester sur
   « Chargement des séances… » et empêcher de pointer. Les fichiers manquants sont désormais remis avant la page,
@@ -15,7 +24,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
   séance en est maintenant retirée et les données sont demandées de nouveau.
 - **Essai navigateur de la tablette** : il attend la fin de la mise à jour lancée par la page rechargée (cause de ses
   échecs irréguliers), vérifie que les fichiers de la page hors connexion sont gardés, et utilise
-  l'heure de Paris avec des séances bornées à la journée.
+  l'heure de Paris avec des séances bornées à la journée. Il attend aussi que chaque envoi bloqué
+  soit arrêté avant de changer de page (un envoi parti à cet instant échappait au blocage).
 
 ## [1.26.0] — 2026-12-21
 
