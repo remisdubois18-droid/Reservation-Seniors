@@ -53,8 +53,10 @@ bruno = agent("bruno.e2e@exemple.fr", "Bruno Martin")
 ensemble, _ = Ensemble.objects.get_or_create(nom="Maison des Aînés (essai)")
 formule, _ = Formule.objects.get_or_create(nom="Formule essai")
 maintenant = timeutils.local_now()
-debut = (maintenant - dt.timedelta(minutes=30)).time().replace(second=0, microsecond=0)
-fin = (maintenant + dt.timedelta(minutes=60)).time().replace(second=0, microsecond=0)
+# Bornées à la journée : heures valables aussi près de minuit (même règle que manage.py preparer_e2e).
+debut = max(maintenant - dt.timedelta(minutes=30), maintenant.replace(hour=0, minute=0)).time()
+fin = min(maintenant + dt.timedelta(minutes=60), maintenant.replace(hour=23, minute=59)).time()
+debut, fin = debut.replace(second=0, microsecond=0), fin.replace(second=0, microsecond=0)
 seances = []
 for nom_activite in ("Gym douce (essai)", "Chorale (essai)"):  # deux séances : une par étape de pointage
     activite, _ = Activite.objects.get_or_create(nom=nom_activite, defaults={"ensemble": ensemble})

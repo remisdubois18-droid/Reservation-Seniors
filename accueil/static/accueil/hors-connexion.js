@@ -313,7 +313,10 @@
     return corps;
   }
 
+  // Séances dont le pointage a été réglé avec le serveur pendant la vie de la page (voir rafraichir).
+  var seancesReglees = [];
   function oublierSeance(uuid) {
+    seancesReglees.push(uuid);
     var donnees = lire(CLE_DONNEES, null);
     if (!donnees) return;
     donnees.seances = (donnees.seances || []).filter(function (s) { return s.uuid !== uuid; });
@@ -430,6 +433,7 @@
     if (depart || departEnAttente() || !navigator.onLine) return;
     var derniere = lire(CLE_RAFRAICHI, 0);
     if (!force && Date.now() - derniere < 5 * 60 * 1000) return;
+    var regleesAuDepart = seancesReglees.length;
     // L'identifiant de la tablette entre dans le jeton : le pointage laissé ici ne part, au nom d'un collègue, que
     // depuis cette même tablette.
     fetch(URL_DONNEES + '?appareil=' + encodeURIComponent(idAppareil()), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
@@ -437,6 +441,11 @@
       .then(function (d) {
         if (!d || depart || departEnAttente()) return;
         serveurJoint = true;
+        // Au retour du réseau, un pointage de la file a été réglé pendant cette demande : ces données, calculées avant
+        // lui, proposeraient de refaire un pointage déjà enregistré. La séance en est retirée (comme oublierSeance), et
+        // les données sont demandées de nouveau.
+        var recentes = seancesReglees.slice(regleesAuDepart);
+        d.seances = d.seances.filter(function (s) { return recentes.indexOf(s.uuid) === -1; });
         d.agent = agent;
         ecrire(CLE_JETON, { agent: agent, jour: d.jour, limite: d.limite, jeton: d.jeton_limite });
         // Date limite déjà passée (séances du jour finies depuis plus que la marge) : les noms ne sont pas gardés.
@@ -444,6 +453,7 @@
         ecrire(CLE_RAFRAICHI, Date.now());
         rendrePage();
         garderPage();
+        if (recentes.length) rafraichir(true);
       })
       .catch(function () { /* hors ligne */ });
   }
