@@ -84,7 +84,8 @@ class Collegues(TestAvecHeure):
         self.assertContains(reponse, "Le compte est créé")
         agent = Agent.objects.get(email="ines@exemple.fr")
         self.assertEqual(agent.profil.code, "agent")
-        self.assertFalse(agent.comptes)  # profil Agent : ne gère pas les comptes (audit du 21/12/2026, DRO-02)
+        self.assertTrue(agent.comptes)  # profil Agent : gère les comptes des collègues (version 1.27.0)
+        self.assertFalse(agent.journal or agent.parametres or agent.donnees_personnelles)
         self.assertContains(reponse, "va recevoir dans la minute un e-mail")
         self.assertEqual(len(mail.outbox), 0)  # mis en file : il part avec la minuterie d'envoi
         emails.envoyer_file()

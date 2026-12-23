@@ -3,7 +3,7 @@
 {% block contenu %}
 <a class="back" href="{% url 'administration:comptes' %}">{% ic 'arrowL' %}Collègues et droits</a>
 <div class="page-head"><div><h1>Qui peut faire quoi ?</h1><div class="sub">Les droits de chaque profil préréglé. Chaque collègue reçoit un profil ; ses droits peuvent ensuite être ajustés un par un (Collègues et droits).</div></div>
-  <a class="btn btn-primary" href="{% url 'administration:modele_creer' %}">{% ic 'plus' %}Créer un profil</a></div>
+  {% if peut_regler_profils %}<a class="btn btn-primary" href="{% url 'administration:modele_creer' %}">{% ic 'plus' %}Créer un profil</a>{% endif %}</div>
 <div class="card pad mb24">
   <table class="matrice">
     <caption class="sr">Droits de chaque profil préréglé</caption>
@@ -13,15 +13,15 @@
     {% endfor %}</tbody>
   </table>
 </div>
-<h2 class="h2">Modifier ou supprimer un profil préréglé</h2>
+{% if peut_regler_profils %}<h2 class="h2">Modifier ou supprimer un profil préréglé</h2>
 <p class="muted mb16">Modifier un profil s’applique aux comptes créés ensuite ; les comptes existants gardent leurs droits. Seule la double authentification vaut tout de suite pour les comptes du profil. Supprimer un profil ne retire aucun droit aux comptes qui l’avaient.</p>
 <div class="rows">{% for m in modeles %}
   <a class="lrow" href="{% url 'administration:modele' m.code %}"><div class="grow"><div class="t1">{{ m.nom }}</div><div class="t2">{{ m.description }}</div></div>{% ic 'edit' 'chev' %}</a>
-{% endfor %}</div>
+{% endfor %}</div>{% else %}<p class="muted">Les profils sont communs à tout le service : seuls l’administrateur et les responsables les créent, les modifient ou les suppriment.</p>{% endif %}
 <h2 class="h2 mt24">Voir l’outil comme un profil</h2>
-<p class="muted mb16">Aperçu de l’outil avec les droits d’un profil, comme le verrait un nouveau compte qui le reçoit (sans réglage par site ni activité animée), en lecture seule, pendant 30 minutes au plus. Les profils qui gèrent les comptes voient déjà toute l’administration : l’aperçu ne leur est pas proposé.</p>
-<div class="rows">{% for m in modeles %}{% if not m.comptes %}
+<p class="muted mb16">Aperçu de l’outil avec les droits d’un profil, comme le verrait un nouveau compte qui le reçoit (sans réglage par site ni activité animée), en lecture seule, pendant 30 minutes au plus. L’administrateur et les responsables voient déjà toute l’administration : l’aperçu n’est pas proposé pour eux.</p>
+<div class="rows">{% for m in apercus %}
   <div class="lrow"><div class="grow"><div class="t1">{{ m.nom }}</div></div>
     <form method="post" action="{% url 'administration:voir_comme' %}" class="inline">{% csrf_token %}<input type="hidden" name="profil" value="{{ m.code }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="Voir comme le profil {{ m.nom }}">{% ic 'eye' %}Voir comme</button></form></div>
-{% endif %}{% endfor %}</div>
+{% endfor %}</div>
 {% endblock %}

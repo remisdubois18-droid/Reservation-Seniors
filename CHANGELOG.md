@@ -4,6 +4,24 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [Non publié]
 
+## [1.27.0] — 2026-12-23
+
+**Les agents créent les comptes de leurs collègues, sans passer par la DSI.** **Migration** `core 0048` (un droit ajouté ;
+l'ancienne version fonctionne avec).
+
+- **Profil « Agent »** : il crée, règle et désactive les comptes des autres agents, des gestionnaires et des animateurs, et
+  envoie les liens de pointage des intervenants. Il ne règle ni son propre compte, ni un compte administrateur, DPO ou
+  responsable, et ne donne jamais un droit qu'il n'a pas. Paramètres, textes des e-mails et journal ne changent pas.
+- **Comptes en place** : la mise à jour ajoute ce droit aux comptes « Agent » et le note au journal ; un compte dont
+  l'administrateur a changé les droits reste tel quel.
+- **Profil « Responsable »** (comptes et journal) : toujours donné par l'administrateur seul.
+- **Profils préréglés**, communs à tout le service : créés, modifiés ou supprimés par l'administrateur ou un responsable ;
+  un agent voit le tableau « Qui peut faire quoi ? ».
+- **« Voir comme »** : reste proposé pour le profil et les comptes « Agent ».
+- **Comptes de l'annuaire et de Microsoft** : chacun n'est rattaché qu'à un seul compte de l'application.
+- **Fiche d'un collègue** : appareils connectés et adresses IP affichés à qui peut régler ce compte.
+- **Guides et documents Word** mis à jour (dossier de projet en version 1.3, fiche de sauvegarde en 1.4).
+
 ## [1.26.2] — 2026-12-22
 
 **Ajustements de la 1.26.1 : mise à jour, retour en arrière, tablette partagée, connexions.** **Aucune migration.**

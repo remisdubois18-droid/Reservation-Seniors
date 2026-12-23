@@ -6,7 +6,7 @@ Règles (les mêmes que dans l'outil du conservatoire) :
 - Seul un agent qui gère les comptes (droit `comptes`) peut lancer un aperçu.
 - Cible : un compte actif (autre que soi) ou un profil préréglé. Pour un profil, l'aperçu utilise un agent
   transitoire, JAMAIS enregistré en base, avec les droits du profil, sans exception par secteur ni activité animée.
-  Une cible qui gère elle-même les comptes est refusée (elle voit déjà l'administration).
+  Une cible administrateur ou responsable (comptes et journal) est refusée : elle voit déjà l'administration.
 - L'aperçu est gardé dans la session (cible et heure de début). Il se termine par « Revenir à mon compte », à la
   déconnexion, au bout de 30 minutes, ou dès que la cible ou l'agent réel ne remplit plus les conditions.
 - Pendant l'aperçu, chaque requête est traitée avec les droits de la cible : `request.user` est la cible (ou
@@ -32,7 +32,14 @@ from django.urls import Resolver404, resolve
 
 from core import journal, timeutils
 from core.models import ORDRE_NIVEAU, Agent, ModeleDroits, Niveau
-from core.permissions import Droits, animation_hors_de_portee, anime_des_activites
+from core.permissions import (
+    Droits,
+    animation_hors_de_portee,
+    anime_des_activites,
+    est_administrateur,
+    est_responsable,
+    referentiels_plus_larges,
+)
 
 SESSION_VOIR_COMME = "voir_comme"
 DUREE_SECONDES = 30 * 60
@@ -88,6 +95,9 @@ class DroitsApercu(Droits):
 
     def peut_voir_coordonnees(self, participant):
         return super().peut_voir_coordonnees(participant) and self.reel.peut_voir_coordonnees(participant)
+
+    def voit_toutes_les_coordonnees(self):
+        return super().voit_toutes_les_coordonnees() and self.reel.voit_toutes_les_coordonnees()
 
     def peut_saisir_coordonnees_nouvelle_fiche(self):
         return super().peut_saisir_coordonnees_nouvelle_fiche() and self.reel.peut_saisir_coordonnees_nouvelle_fiche()
@@ -159,6 +169,8 @@ def droits_en_plus(agent_reel, cible):
             plus = plus or reel == Niveau.AUCUN
         elif anime and champ == "peut_pointer":
             plus = plus or not reel
+        elif champ == "referentiels":
+            plus = plus or referentiels_plus_larges(cible, agent_reel)
         if plus:
             en_plus.append(texte)
     return en_plus
@@ -172,26 +184,32 @@ def _refus_droits_en_plus(agent_reel, cible, nom):
                            "comptes et profils qui n’ont pas plus de droits que vous.")
 
 
+def voit_toute_l_administration(r):
+    """Vrai pour un compte ou un profil administrateur ou responsable : l'aperçu n'est pas proposé. Un agent, qui gère
+    seulement les comptes de ses collègues, peut être vu."""
+    return est_administrateur(r) or est_responsable(r)
+
+
 def verifier_compte(agent_reel, cible):
     """Lève CibleRefusee si le compte ne peut pas être une cible."""
     if cible is None or not cible.is_active:
         raise CibleRefusee("Ce compte n’existe plus ou est désactivé : l’aperçu n’est pas possible.")
     if cible.pk == agent_reel.pk:
         raise CibleRefusee("Vous ne pouvez pas voir l’outil comme vous-même.")
-    if cible.comptes:
+    if voit_toute_l_administration(cible):
         raise CibleRefusee(f"{cible.nom_complet} gère les comptes et voit déjà toute l’administration : "
-                           "l’aperçu ne vous apprendrait rien. Il n’est proposé que pour les comptes qui ne gèrent "
-                           "pas les comptes.")
+                           "l’aperçu ne vous apprendrait rien. Il n’est pas proposé pour les administrateurs et les "
+                           "responsables.")
     _refus_droits_en_plus(agent_reel, cible, cible.nom_complet)
 
 
 def verifier_profil(agent_reel, modele):
     if modele is None:
         raise CibleRefusee("Ce profil n’existe plus : l’aperçu n’est pas possible.")
-    if modele.comptes:
+    if voit_toute_l_administration(modele):
         raise CibleRefusee(f"Le profil « {modele.nom} » gère les comptes et voit déjà toute l’administration : "
-                           "l’aperçu ne vous apprendrait rien. Il n’est proposé que pour les profils qui ne gèrent "
-                           "pas les comptes.")
+                           "l’aperçu ne vous apprendrait rien. Il n’est pas proposé pour les administrateurs et les "
+                           "responsables.")
     _refus_droits_en_plus(agent_reel, agent_transitoire(modele), f"Le profil « {modele.nom} »")
 
 

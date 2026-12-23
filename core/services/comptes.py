@@ -15,6 +15,7 @@ from core.permissions import (
     peut_donner_droits,
     peut_gerer_compte,
     peut_modifier_profil,
+    peut_regler_profils,
     refus_gestion,
 )
 from core.services import activation
@@ -36,9 +37,13 @@ class ErreurCompte(Exception):
 # Garde-fous « qui règle qui » (core/permissions.py, version 1.4.2), revérifiés ici quelle que soit la page. `par`
 # vaut None pour une commande lancée sur le serveur (createadmin…) : pas de contrôle.
 REFUS_DROITS = ("Vous ne pouvez pas donner ces droits : seul l’administrateur donne des droits que vous n’avez pas, "
-                "la gestion des comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
+                "la gestion des comptes avec le journal (Responsable), les paramètres et textes des e-mails, ou les "
+                "données personnelles (DPO).")
 REFUS_PROFIL = ("Seul l’administrateur modifie ce profil : il donne des droits que vous n’avez pas, la gestion des "
-                "comptes, les paramètres et textes des e-mails, ou les données personnelles (DPO).")
+                "comptes avec le journal (Responsable), les paramètres et textes des e-mails, ou les données "
+                "personnelles (DPO).")
+REFUS_REGLER_PROFILS = ("Les profils sont communs à tout le service : seuls l’administrateur et les responsables les "
+                        "créent, les modifient ou les suppriment.")
 REFUS_EMAIL = ("Seul l’administrateur change l’adresse e-mail d’un compte, son mode de connexion ou le compte de "
                "l’annuaire ou de Microsoft qui lui est rattaché.")
 
@@ -69,9 +74,14 @@ def _verifier_droits(par, droits, secteurs=None):
         raise ErreurCompte(REFUS_DROITS)
 
 
-def _verifier_profil(par, modele):
+def _verifier_profil(par, modele=None):
+    """`modele` : profil à modifier ou à supprimer ; None pour un nouveau profil."""
     acteur = _acteur(par)
-    if acteur is not None and not peut_modifier_profil(acteur, modele):
+    if acteur is None:
+        return
+    if not peut_regler_profils(acteur):
+        raise ErreurCompte(REFUS_REGLER_PROFILS)
+    if modele is not None and not peut_modifier_profil(acteur, modele):
         raise ErreurCompte(REFUS_PROFIL)
 
 
@@ -88,6 +98,13 @@ def _gestionnaires_restants(sauf):
     return bool(autres)
 
 
+def _verifier_identifiant(mode, identifiant, sauf=None):
+    """Un compte de l'annuaire ou de Microsoft n'est rattaché qu'à un seul compte de l'application."""
+    if mode != ModeConnexion.LOCAL and Agent.objects.filter(
+            mode_connexion=mode, identifiant_externe=identifiant).exclude(pk=sauf).exists():
+        raise ErreurCompte("Ce compte de l’annuaire ou de Microsoft est déjà rattaché à un autre compte.")
+
+
 @transaction.atomic
 def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant_externe=""):
     _verifier_droits(par, modele)
@@ -96,6 +113,7 @@ def creer(par, email, nom_complet, modele, mode=ModeConnexion.LOCAL, identifiant
         raise ErreurCompte("Un compte existe déjà avec cette adresse e-mail.")
     if mode != ModeConnexion.LOCAL and not identifiant_externe:
         raise ErreurCompte("L’identifiant dans l’annuaire ou chez Microsoft est obligatoire pour ce mode de connexion.")
+    _verifier_identifiant(mode, identifiant_externe)
     agent = Agent(email=email, nom_complet=nom_complet.strip(), mode_connexion=mode,
                   identifiant_externe=identifiant_externe if mode != ModeConnexion.LOCAL else "")
     agent.appliquer_modele(modele)
@@ -272,6 +290,8 @@ def modifier_identite(par, agent, nom_complet, email, mode, identifiant_externe)
         raise ErreurCompte("Un autre compte utilise déjà cette adresse e-mail.")
     if mode != ModeConnexion.LOCAL and not identifiant_externe:
         raise ErreurCompte("L’identifiant dans l’annuaire ou chez Microsoft est obligatoire pour ce mode de connexion.")
+    if (mode, identifiant) != (agent.mode_connexion, agent.identifiant_externe):
+        _verifier_identifiant(mode, identifiant, sauf=agent.pk)
     changements = {}
     for champ, valeur in (("nom_complet", nom_complet.strip()), ("email", email), ("mode_connexion", mode),
                           ("identifiant_externe", identifiant_externe if mode != ModeConnexion.LOCAL else "")):
@@ -350,6 +370,7 @@ def _code_libre(nom):
 @transaction.atomic
 def creer_modele(par, nom, description, droits, double_authentification=True):
     """Nouveau profil préréglé (rôle), proposé ensuite à « Ajouter un collègue »."""
+    _verifier_profil(par)
     _verifier_droits(par, droits)
     dernier = ModeleDroits.objects.order_by("-ordre").first()
     modele = ModeleDroits(code=_code_libre(nom), nom=nom.strip(), description=description.strip(),

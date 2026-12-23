@@ -437,14 +437,15 @@ def comptes_sans_code():
 
 # --- Qui règle qui : administrateur, gestion des comptes, profil DPO (version 1.4.2) ------------------------------
 # Choix du propriétaire (18/12/2026), comme dans l'outil du conservatoire : seul l'administrateur crée les comptes
-# DPO et touche aux comptes administrateurs. Depuis l'audit du 21 décembre 2026 (DRO-02), le profil « Agent » ne gère
-# plus les comptes : seuls l'administrateur et le profil « Responsable » (choisi par l'administrateur) les gèrent. Une
-# personne qui gère les comptes sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun
-# droit de plus que les siens (activités animées comprises), jamais le sien, ni un compte administrateur, ni un
-# compte qui a un droit réservé à l'administrateur ; elle ne donne jamais plus de droits qu'elle n'en a, ni un droit
-# réservé à l'administrateur.
+# DPO et touche aux comptes administrateurs. Choix du propriétaire (23/12/2026, version 1.27.0) : le profil « Agent »
+# gère les comptes de ses collègues, y compris ceux des autres agents, sans passer par la DSI. Une personne qui gère
+# les comptes sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que
+# les siens (activités animées comprises), jamais le sien, ni un compte administrateur, ni un compte réservé à
+# l'administrateur (reserve_a_l_administrateur) ; elle ne donne jamais plus de droits qu'elle n'en a, ni un réglage
+# réservé à l'administrateur. Les profils préréglés ne sont créés, modifiés ou supprimés que par l'administrateur ou
+# un responsable (peut_regler_profils).
 
-# Administrateur : tous les droits au plus haut (profils « Administrateur » et « Agent » de départ).
+# Administrateur : tous les droits au plus haut (profil « Administrateur » de départ).
 DROITS_ADMINISTRATEUR = {
     "niveau_general": Niveau.MODIFICATION,
     "acces_coordonnees": AccesCoordonnees.TOUTES,
@@ -453,10 +454,10 @@ DROITS_ADMINISTRATEUR = {
 }
 ORDRE_COORDONNEES = {AccesCoordonnees.AUCUNE: 0, AccesCoordonnees.SECTEURS: 1, AccesCoordonnees.TOUTES: 2}
 # Droits que seul l'administrateur donne (audit du 21 décembre 2026, DRO-02 et DRO-03) : les données personnelles
-# (profil DPO), la gestion des comptes (profil « Responsable », choisi nommément par l'administrateur) et les
-# paramètres et textes des e-mails. Une personne qui gère les comptes sans être administrateur ne règle donc jamais
-# un compte qui a l'un de ces droits.
-DROITS_RESERVES_A_L_ADMINISTRATEUR = ("donnees_personnelles", "comptes", "parametres")
+# (profil DPO) et les paramètres et textes des e-mails. S'y ajoute la gestion des comptes AVEC le journal (profil
+# « Responsable », choisi nommément par l'administrateur). Une personne qui gère les comptes sans être administrateur
+# ne règle donc jamais un compte qui a l'un de ces réglages.
+DROITS_RESERVES_A_L_ADMINISTRATEUR = ("donnees_personnelles", "parametres")
 
 
 def _valeur(r, champ):
@@ -466,6 +467,16 @@ def _valeur(r, champ):
 def est_administrateur(r):
     """Vrai si les réglages `r` (compte, profil ou dict de droits) donnent tous les droits au plus haut."""
     return all(_valeur(r, champ) == valeur for champ, valeur in DROITS_ADMINISTRATEUR.items())
+
+
+def est_responsable(r):
+    """Vrai si les réglages `r` donnent à la fois la gestion des comptes et le journal (profil « Responsable »)."""
+    return bool(_valeur(r, "comptes")) and bool(_valeur(r, "journal"))
+
+
+def reserve_a_l_administrateur(r):
+    """Vrai si seul l'administrateur donne les réglages `r`, et règle un compte qui les a."""
+    return est_responsable(r) or any(_valeur(r, champ) for champ in DROITS_RESERVES_A_L_ADMINISTRATEUR)
 
 
 def _rang(champ, valeur):
@@ -514,6 +525,20 @@ def _niveaux_secteurs(r, secteurs=None):
     return [ORDRE_NIVEAU.get(niveau, 0) for niveau in niveaux]
 
 
+def _a_des_exceptions(r, secteurs=None):
+    """Vrai si `r` a des réglages par site ou par activité (`secteurs` : ceux demandés dans un formulaire)."""
+    if secteurs is not None:
+        return any(secteurs.values())
+    return _compte_enregistre(r) and DroitSecteur.objects.filter(agent=r).exists()
+
+
+def referentiels_plus_larges(r, reference, secteurs=None):
+    """Vrai si `r` réglerait les activités, sites et listes de tout le service alors que `reference` est limitée à ses
+    sites ou à ses activités (Droits._regle_partout : sans réglage par site, le droit vaut partout)."""
+    return (bool(_valeur(r, "referentiels")) and not _a_des_exceptions(r, secteurs)
+            and _a_des_exceptions(reference) and not est_administrateur(reference))
+
+
 def droits_en_plus(r, reference, secteurs=None):
     """Champs de droits où les réglages `r` (compte, profil ou dict) vont plus loin que `reference` (compte). Les
     exceptions par secteur comptent : un niveau quelque part au-dessus du plus bas niveau de `reference` suffit.
@@ -528,6 +553,8 @@ def droits_en_plus(r, reference, secteurs=None):
     if max(_niveaux_secteurs(r, secteurs)) > min(_niveaux_secteurs(reference)) \
             or animation_hors_de_portee(r, reference):
         en_plus.insert(0, "niveau_general")
+    if referentiels_plus_larges(r, reference, secteurs) and "referentiels" not in en_plus:
+        en_plus.append("referentiels")
     if anime_des_activites(r):
         if not _valeur(reference, "peut_pointer") and "peut_pointer" not in en_plus:
             en_plus.append("peut_pointer")
@@ -542,12 +569,13 @@ def _gere_les_comptes(acteur):
 
 def peut_donner_droits(acteur, r, secteurs=None):
     """Donner ces réglages (profil, ou droits ajustés d'un compte) : l'administrateur, tous ; une autre personne qui
-    gère les comptes, seulement des droits qu'elle a elle-même, jamais les données personnelles (DPO)."""
+    gère les comptes, seulement des droits qu'elle a elle-même, jamais un réglage réservé à l'administrateur (DPO,
+    paramètres, responsable)."""
     if not _gere_les_comptes(acteur):
         return False
     if est_administrateur(acteur):
         return True
-    if any(_valeur(r, champ) for champ in DROITS_RESERVES_A_L_ADMINISTRATEUR):
+    if reserve_a_l_administrateur(r):
         return False
     return not droits_en_plus(r, acteur, secteurs)
 
@@ -565,10 +593,18 @@ def peut_gerer_compte(acteur, compte):
     return peut_donner_droits(acteur, compte)
 
 
+def peut_regler_profils(acteur):
+    """Créer, modifier ou supprimer des profils préréglés, communs à tout le service : l'administrateur ou un
+    responsable. Un agent gère les comptes de ses collègues avec les profils existants."""
+    return _gere_les_comptes(acteur) and (est_administrateur(acteur) or est_responsable(acteur))
+
+
 def peut_modifier_profil(acteur, modele):
-    """Modifier ou supprimer un profil préréglé : mêmes règles que pour le donner (un profil administrateur ou DPO
-    reste à l'administrateur)."""
-    if est_administrateur(acteur) and _gere_les_comptes(acteur):
+    """Modifier ou supprimer un profil préréglé : régler les profils, et mêmes règles que pour le donner (un profil
+    administrateur, DPO ou responsable reste à l'administrateur)."""
+    if not peut_regler_profils(acteur):
+        return False
+    if est_administrateur(acteur):
         return True
     return not est_administrateur(modele) and peut_donner_droits(acteur, modele)
 
@@ -583,8 +619,8 @@ def refus_gestion(acteur, cible):
         return "Seul l’administrateur règle un compte administrateur."
     if cible.donnees_personnelles:
         return "Seul l’administrateur règle un compte qui a les données personnelles (DPO)."
-    if cible.comptes:
-        return "Seul l’administrateur règle un compte qui gère les comptes (Responsable)."
+    if est_responsable(cible):
+        return "Seul l’administrateur règle un compte qui a les comptes et le journal (Responsable)."
     if cible.parametres:
         return "Seul l’administrateur règle un compte qui a les paramètres et les textes des e-mails."
     return "Ce compte a des droits que vous n’avez pas : seul l’administrateur peut le régler."

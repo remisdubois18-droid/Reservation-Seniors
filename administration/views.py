@@ -62,6 +62,7 @@ from core.permissions import (
     peut_donner_droits,
     peut_gerer_compte,
     peut_modifier_profil,
+    peut_regler_profils,
     refus_gestion,
     reglages_differents,
     resume_reglages,
@@ -99,7 +100,8 @@ def accueil(request):
              "Une personne qui se connecte à l’application (agent, animateur du service)"),
             ("shield", "Changer les droits d’une personne", reverse("administration:comptes"),
              "Rôle, droits, désactiver un compte"),
-            ("eye", "Créer, modifier ou supprimer un profil (rôle)", reverse("administration:modeles"),
+            ("eye", "Créer, modifier ou supprimer un profil (rôle)" if peut_regler_profils(request.user)
+             else "Voir qui peut faire quoi", reverse("administration:modeles"),
              "Qui peut faire quoi : droits de départ de chaque rôle"),
         ]
     if d.peut_gerer_referentiels():
@@ -223,7 +225,7 @@ def _rappel_annuaire_en_clair(d):
     (AUT-07) : (« jusqu'au » ou « coupée », date) ; None sinon."""
     from accounts import directory
 
-    if not (d.peut_gerer_comptes() or d.peut_gerer_parametres()) or not directory.est_en_clair():
+    if not (peut_regler_profils(d.user) or d.peut_gerer_parametres()) or not directory.est_en_clair():
         return None
     return {"coupee": not directory.est_active(), "fin": directory.fin_en_clair()}
 
@@ -292,6 +294,8 @@ def compte(request, uuid):
     _section(request)
     agent = _agent(uuid)
     secteurs = agent.droits_secteurs.select_related("ensemble", "activite")
+    voit_sessions = (agent.pk == request.user.pk or peut_gerer_compte(request.user, agent)
+                     or peut_regler_profils(request.user))
     return render(request, "administration/compte.html", {
         "agent": agent,
         "secteurs": secteurs,
@@ -301,7 +305,9 @@ def compte(request, uuid):
         "double_exigee": double_authentification_exigee(agent),
         "voir_comme_refus": _refus_voir_comme(request.user, agent),
         "refus_gestion": refus_gestion(request.user, agent),
-        "sessions_ouvertes": sessions.sessions_ouvertes(agent),
+        # Appareils et adresses IP : pour qui peut régler ce compte, l'administrateur, un responsable, ou soi-même.
+        "voit_sessions": voit_sessions,
+        "sessions_ouvertes": sessions.sessions_ouvertes(agent) if voit_sessions else [],
         "suspendu": fin_suspension(agent),
         "suspendu_annuaire": annuaire_bloque(agent),
         "activation_limite": activation.limite(agent) if activation.ouverte(agent) else None,
@@ -444,7 +450,10 @@ def modeles(request):
             if m.double_authentification else
             {"court": "Double authentification", "profil": m.nom, "reponse": "Pas demandée", "etat": "non"}
             for m in modeles]})
-    return render(request, "administration/modeles.html", {"modeles": modeles, "lignes": lignes})
+    return render(request, "administration/modeles.html", {
+        "modeles": modeles, "lignes": lignes, "peut_regler_profils": peut_regler_profils(request.user),
+        "apercus": [m for m in modeles if not apercu.voit_toute_l_administration(m)],
+    })
 
 
 @exige(lambda d: d.peut_gerer_comptes())
@@ -452,7 +461,7 @@ def modele(request, code):
     _section(request)
     instance = get_object_or_404(ModeleDroits, code=code)
     if not peut_modifier_profil(request.user, instance):
-        messages.error(request, comptes.REFUS_PROFIL)
+        messages.error(request, _refus_profil(request.user))
         return redirect("administration:modeles")
     identite = ProfilForm(request.POST or None, instance=instance,
                           initial={"nom": instance.nom, "description": instance.description,
@@ -479,6 +488,10 @@ def modele(request, code):
     })
 
 
+def _refus_profil(acteur):
+    return comptes.REFUS_PROFIL if peut_regler_profils(acteur) else comptes.REFUS_REGLER_PROFILS
+
+
 def _droits_permis(acteur, form):
     """Vrai si la personne peut donner ces droits ; sinon une erreur s'affiche dans le formulaire."""
     if peut_donner_droits(acteur, form.champs_droits()):
@@ -491,6 +504,9 @@ def _droits_permis(acteur, form):
 def modele_creer(request):
     """Nouveau profil préréglé, à partir des droits d'un profil existant (« ?depuis=code ») ou de rien."""
     _section(request)
+    if not peut_regler_profils(request.user):
+        messages.error(request, comptes.REFUS_REGLER_PROFILS)
+        return redirect("administration:modeles")
     depuis = ModeleDroits.objects.filter(code=saisie.code(request.GET.get("depuis"), 50)).first()
     initial = depuis.droits_dict() if depuis else {
         "niveau_general": Niveau.LECTURE, "acces_coordonnees": "aucune", "participants": Niveau.AUCUN,
@@ -517,7 +533,7 @@ def modele_creer(request):
 def modele_supprimer(request, code):
     modele = get_object_or_404(ModeleDroits, code=code)
     if not peut_modifier_profil(request.user, modele):
-        messages.error(request, comptes.REFUS_PROFIL)
+        messages.error(request, _refus_profil(request.user))
         return redirect("administration:modeles")
     if not comptes.peut_supprimer_modele(modele):
         messages.error(request, "Ce profil ne peut pas être supprimé : le premier compte de l’application l’utilise.")

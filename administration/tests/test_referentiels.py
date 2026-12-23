@@ -131,10 +131,14 @@ class ReferentielsParSite(TestCase):
         Activite.objects.filter(pk=self.gym.pk).update(intervenant_defaut=ici)
         ailleurs.activites_pointees.set([self.num])
         self.assertEqual(self._codes(f"/administration/intervenants/{ici.uuid}/",
-                                     f"/administration/intervenants/{ailleurs.uuid}/"), [200, 403])
+                                     f"/administration/intervenants/{ailleurs.uuid}/"), [200, 200])
+        # Avec les comptes, la page s'ouvre seulement pour rendre un lien inutilisable : nom et statut non modifiables.
+        self.assertNotContains(self.client.get(f"/administration/intervenants/{ailleurs.uuid}/"), 'name="nom"')
         self.client.post(f"/administration/intervenants/{ailleurs.uuid}/", {"nom": "Autre"})
         ailleurs.refresh_from_db()
         self.assertEqual((ailleurs.nom, ailleurs.actif), ("Ailleurs", True))
+        type(self.agent).objects.filter(pk=self.agent.pk).update(comptes=False)
+        self.assertEqual(self._codes(f"/administration/intervenants/{ailleurs.uuid}/"), [403])
 
     def test_administrateur_regle_tout(self):
         administrateur = creer_agent("administrateur")

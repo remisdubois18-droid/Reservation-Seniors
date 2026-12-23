@@ -6,7 +6,8 @@ ou sur l'ordinateur. Vous le retrouvez dans l'application : menu **Aide**.
 ## 1. Se connecter
 
 1. Ouvrez l'application (l'icône « Seniors » sur la tablette, ou l'adresse donnée par le service) : la première page
-   est la connexion. Il n'est pas possible de créer un compte soi-même : demandez-le à un administrateur.
+   est la connexion. Il n'est pas possible de créer un compte soi-même : demandez-le à un
+   collègue agent ou à un administrateur.
 2. Tapez votre **adresse e-mail** et votre **mot de passe**, puis touchez « Se connecter ».
 3. Ouvrez l'application d'authentification de votre téléphone et tapez le **code à 6 chiffres** affiché pour
    « Activités Seniors ».
@@ -192,11 +193,27 @@ puis **« Valider le pointage »** et **« Oui, valider »**. Pour une erreur ap
 un agent corrige le pointage. Le lien ne marche pas sans réseau.
 Une fiche d'une page, à lui remettre, l'explique : [fiche de l'intervenant extérieur](fiche-intervenant.md).
 
-## 10. En cas de souci
+## 10. Créer le compte d'un collègue
 
-- **Téléphone perdu** : utilisez un code de secours, puis demandez à l'administrateur de réinitialiser votre double
-  authentification.
-- **« Trop d'essais »** : le blocage peut durer jusqu'à une heure ; en cas de doute, appelez l'administrateur, qui peut « Débloquer » votre compte. Sur
+Un agent crée lui-même les comptes de ses collègues, sans passer par la DSI.
+
+1. « Je veux… » → **« Ajouter un collègue »** : prénom et nom, adresse e-mail professionnelle, puis le rôle (**Agent**,
+   **Gestionnaire** ou **Animateur** ; « Comparer les rôles dans un tableau » les explique).
+2. Touchez « Vérifier », relisez, puis **« Oui, créer le compte »**.
+3. Votre collègue reçoit un e-mail et a **3 jours** pour activer son compte. Passé ce délai : « Changer les droits d'une
+   personne », touchez son nom, puis « Renvoyer » (lien d'accès).
+
+Au même endroit, vous pouvez changer ses droits, réinitialiser sa double authentification (téléphone perdu) ou
+**désactiver** son compte quand il quitte le service. Chaque action est notée au journal à votre nom.
+
+L'administrateur reste le seul à créer ou régler les comptes administrateurs, DPO et responsables, à changer une adresse
+e-mail et à régler **votre** compte. Vous ne pouvez pas donner un droit que vous n'avez pas.
+
+## 11. En cas de souci
+
+- **Téléphone perdu** : utilisez un code de secours, puis demandez à un collègue agent ou à l'administrateur de réinitialiser
+  votre double authentification.
+- **« Trop d'essais »** : le blocage peut durer jusqu'à une heure ; en cas de doute, appelez un collègue agent ou l'administrateur, qui peut « Débloquer » votre compte. Sur
   votre appareil habituel (celui où vous vous êtes déjà connecté avec votre code), les essais faux de quelqu'un
   d'autre ne vous bloquent pas.
 - **« Beaucoup d'essais de connexion en ce moment »** : l'application ralentit les essais d'un appareil qu'elle ne
