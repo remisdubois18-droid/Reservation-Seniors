@@ -40,17 +40,22 @@ fi
 [[ -d "$VERSION_CIBLE" ]] || echec "Version introuvable : $VERSION_CIBLE"
 
 REPERE_BASE="$SENIORS_RACINE/.base-modifiee-par-maj"
-if [[ "$RESTAURER" == "1" ]] && ! sait_reappliquer_effacements "$VERSION_CIBLE" && effacements_notes; then
+# Chemin réel, relevé avant que /opt/seniors/current change : l'ancienne version ne connaît pas toujours --nettoyer.
+SCRIPT_RESTAURATION="$(readlink -f "$DEPLOY_DIR/..")/scripts/restore.sh"
+REFUS_EFFACEMENTS="Retour avec la base impossible vers $(version_de "$VERSION_CIBLE") : des fiches ont été anonymisées \
+depuis la mise à jour ($SENIORS_EFFACEMENTS), ou la base ne répond pas pour le vérifier, et cette version ne sait pas \
+refaire ces effacements. Rien n'a été changé. Faites le retour arrière sans --restaurer-base, ou demandez à l'auteur."
+if [[ "$RESTAURER" == "1" ]] && ! sait_reappliquer_effacements "$VERSION_CIBLE" && effacements_depuis_la_maj; then
     # La base d'avant la mise à jour ferait revenir des personnes anonymisées depuis, et cette version ne sait pas
-    # refaire leur effacement : rien n'est changé.
-    echec "Retour avec la base impossible vers $(version_de "$VERSION_CIBLE") : des fiches ont été anonymisées à la \
-demande des personnes ($SENIORS_EFFACEMENTS) et cette version ne sait pas refaire ces effacements. Rien n'a été \
-changé. Faites le retour arrière sans --restaurer-base, ou demandez à l'auteur."
+    # refaire leur effacement : rien n'est changé. Les fiches déjà anonymisées avant la mise à jour le sont aussi dans la
+    # copie : elles n'empêchent pas ce retour.
+    echec "$REFUS_EFFACEMENTS"
 fi
 info "Retour à $(version_de "$VERSION_CIBLE") ($VERSION_CIBLE)"
 if [[ "$RESTAURER" == "0" && -e "$REPERE_BASE" ]]; then
     attention "La mise à jour vers la $(tr -d '[:space:]' <"$REPERE_BASE") a modifié la base de données : revenir au" \
-        "code seul laisse l'ancienne version sur une base qu'elle ne connaît pas (erreurs, e-mails en échec)."
+        "code seul laisse l'ancienne version sur une base qu'elle ne connaît pas (erreurs, e-mails en échec, liens" \
+        "personnels déjà envoyés refusés)."
     attention "Pour revenir à l'état d'avant la mise à jour : $DEPLOY_DIR/rollback.sh --restaurer-base"
     confirmer "Revenir quand même au code seul, sans restaurer la base ?" || exit 0
 fi
@@ -68,7 +73,22 @@ if [[ "$RESTAURER" == "1" ]]; then
         attention "Copie d'avant la mise à jour sans empreinte (version d'avant la 1.18.1) : restaurée sans vérification."
         OPTIONS_RESTAURATION+=(--sans-empreinte)
     fi
-    systemctl stop seniors.service
+    # Plus rien ne peut anonymiser une fiche à partir d'ici : contrôle refait (le site restait ouvert pendant les
+    # questions), et liste des effacements complétée pour la version qui sait les refaire.
+    systemctl stop seniors.service seniors-emails.timer seniors-quotidien.timer seniors-emails.service \
+        seniors-quotidien.service
+    REFUS=""
+    if sait_reappliquer_effacements "$VERSION_CIBLE"; then
+        completer_liste_effacements || REFUS="Liste des effacements impossible à compléter ($SENIORS_EFFACEMENTS) : des \
+personnes effacées pourraient revenir avec la copie. Rien n'a été changé."
+    elif effacements_depuis_la_maj; then
+        REFUS="$REFUS_EFFACEMENTS"
+    fi
+    if [[ -n "$REFUS" ]]; then
+        systemctl start seniors.service
+        relancer_taches_de_fond
+        echec "$REFUS"
+    fi
     if ! OUI=1 "$DEPLOY_DIR/../scripts/restore.sh" "$SAUVEGARDE" "${OPTIONS_RESTAURATION[@]}"; then
         # restore.sh ne touche la base en service que si tout a réussi : la version actuelle repart, sur sa base.
         systemctl start seniors.service
@@ -89,7 +109,8 @@ activer_version "$VERSION_CIBLE"
 installer_unites_et_commandes "$VERSION_CIBLE"
 if [[ "$RESTAURER" == "1" ]]; then
     # Base remise à l'état d'avant la mise à jour : les anonymisations faites depuis sont refaites.
-    reappliquer_effacements
+    # Version qui ne sait pas les refaire : contrôlé plus haut, aucune n'est à refaire.
+    if sait_reappliquer_effacements "$VERSION_CIBLE"; then reappliquer_effacements; fi
     if [[ -f "$VERSION_CIBLE/core/management/commands/verifier_cle.py" ]]; then
         gerer verifier_cle || attention "Clé du serveur différente de celle de la base restaurée (message plus haut)."
     fi
@@ -98,6 +119,10 @@ systemctl restart seniors.service
 relancer_taches_de_fond
 if controle_sante; then
     ok "Retour arrière terminé."
+    if [[ "$RESTAURER" == "1" ]]; then
+        attention "La base d'avant ce retour est gardée à part, avec des données personnelles. Une fois tout vérifié," \
+            "la supprimer (en root) : $SCRIPT_RESTAURATION --nettoyer"
+    fi
 else
     echec "L'application ne répond pas : journalctl -u seniors -n 50"
 fi

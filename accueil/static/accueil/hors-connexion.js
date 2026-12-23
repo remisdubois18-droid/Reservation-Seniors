@@ -30,7 +30,10 @@
      droits, date limite dépassée…) et deux boutons : « Réessayer » et « Abandonner ». Il n'est plus renvoyé de
      lui-même. Le serveur garde aussi les refus qu'il a reçus dans « Écarts hors connexion ».
    - DES-01 : après un envoi enregistré, l'accueil est rechargé (pastille « Pointage fait », « Voir le pointage ») ;
-     le message de réussite est montré sur la page rechargée. */
+     le message de réussite est montré sur la page rechargée.
+
+   Deux onglets sur la même tablette : quand un autre agent se connecte, l'onglet resté ouvert de l'agent précédent
+   masque sa page et ne touche plus à ce qui est gardé sur la tablette (voir sessionRemplacee). */
 'use strict';
 
 (function () {
@@ -40,6 +43,7 @@
   var CLE_JETON = 'seniors.hc.jeton';            // date limite signée des données du jour (sans nom de personne)
   var CLE_DEPART = 'seniors.hc.depart';          // « Quitter » touché sans réseau : déconnexion à renvoyer
   var CLE_APPAREIL = 'seniors.hc.appareil';      // identifiant de la tablette, tiré au hasard (gardé)
+  var CLE_SESSION = 'seniors.hc.session';        // agent de la dernière page ouverte avec le réseau (identifiant)
   var CLE_ANNONCES = 'seniors.hc.annonces';      // messages à montrer sur la page suivante (onglet seulement)
   var CLE_ORDRE = 'seniors.pointage.ordre';        // préférences de l'écran de pointage (pointage.js)
   var CLE_AFFICHAGE = 'seniors.pointage.affichage';
@@ -52,6 +56,7 @@
   var URL_DECONNEXION = '/connexion/deconnexion/';
   var URL_CONNEXION = '/connexion/';
   var DELAI_DECONNEXION = 10000;                 // millisecondes
+  var DELAI_REQUETE = 15000;                     // une requête d'envoi sans réponse est abandonnée (millisecondes)
   var agent = document.body && document.body.dataset.agent;
   if (!agent) return;
   var agentNom = document.body.dataset.agentNom || '';
@@ -84,6 +89,58 @@
     try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch (e) { /* plein */ }
   }
   function effacer(cle) { try { localStorage.removeItem(cle); } catch (e) { /* rien */ } }
+
+  // --- Un seul agent à la fois sur la tablette ------------------------------------------------------------
+  // Les onglets partagent la session et ce qui est gardé sur la tablette. La page hors connexion peut sortir de la
+  // réserve du navigateur, gardée pour l'agent précédent : elle ne dit pas qui est connecté et ne note donc rien ici.
+  var remplacee = false;
+  var pageHorsConnexion = document.getElementById('hors-connexion');
+  function noterSession() { try { localStorage.setItem(CLE_SESSION, JSON.stringify(agent)); } catch (e) { /* plein */ } }
+  // Séances du jour gardées pour un autre agent (session expirée sans « Quitter ») : effacées tout de suite.
+  function effacerDonneesDesAutres() {
+    [CLE_DONNEES, CLE_JETON].forEach(function (cle) {
+      var v = lire(cle, null);
+      if (v && v.agent !== agent) { effacer(cle); effacer(CLE_RAFRAICHI); }
+    });
+  }
+  if (!pageHorsConnexion) { noterSession(); effacerDonneesDesAutres(); }
+  function masquerOnglet() {
+    remplacee = true;
+    if (window.SeniorsSession && !document.getElementById('session-terminee')) {
+      window.SeniorsSession.terminer('Une autre personne s’est connectée sur cet appareil : cette page est masquée. ' +
+        'Les pointages pas encore envoyés restent gardés sur l’appareil.');
+    }
+  }
+  // Vrai si un autre agent s'est connecté depuis l'ouverture de cette page (noté par un autre onglet), ou si la page
+  // hors connexion a été gardée pour un autre que l'agent connecté.
+  var verification = '';
+  function sessionRemplacee() {
+    var actuel = lire(CLE_SESSION, null);
+    if (remplacee) { masquerOnglet(); return true; }
+    if (!actuel || actuel === agent) return false;
+    if (pageHorsConnexion && navigator.onLine && !pageHorsConnexion.dataset.avecNoms && verification !== 'faite') {
+      verifierAgent();
+    } else {
+      masquerOnglet();
+    }
+    return true;
+  }
+  // Page hors connexion ouverte avec le réseau, juste après une connexion : le serveur dit pour qui. Aucun nom n'est
+  // montré avant sa réponse.
+  function verifierAgent() {
+    if (verification) return;
+    verification = 'en cours';
+    avecDelai(fetch(URL_JETON, { credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
+      .then(function (r) { return r.ok ? r.json() : null; }), DELAI_DECONNEXION)
+      .catch(function () { return null; })
+      .then(function (j) {
+        verification = 'faite';
+        if (!j || j.agent !== agent) { masquerOnglet(); return; }
+        noterSession(); effacerDonneesDesAutres(); majBandeau(); rendrePage(); rafraichir(true);
+      });
+  }
+
   function pluriel(n, s, p) { return n <= 1 ? s : p; }
   function nPointages(n) { return n + ' ' + pluriel(n, 'pointage', 'pointages'); }
   function aujourdHui() {
@@ -323,6 +380,18 @@
     ecrire(CLE_DONNEES, donnees);
   }
 
+  // fetch abandonné s'il ne répond pas à temps, lecture de la réponse comprise ; « lire » lit la réponse.
+  var requeteEnvoi = null;  // requête d'envoi en cours, que « Quitter » peut arrêter
+  function demander(url, options, lireReponse) {
+    var controle = window.AbortController ? new AbortController() : null;
+    if (controle) options.signal = controle.signal;
+    requeteEnvoi = controle;
+    var minuterie = setTimeout(function () { if (controle) controle.abort(); }, DELAI_REQUETE);
+    function fin() { clearTimeout(minuterie); if (requeteEnvoi === controle) requeteEnvoi = null; }
+    return fetch(url, options).then(lireReponse).then(function (v) { fin(); return v; },
+      function (e) { fin(); throw e; });
+  }
+
   var envoiEnCours = false;
   // Issues après lesquelles le pointage quitte la tablette (MET-02) : enregistré, identique, en écart, ou déjà réglé
   // sur le serveur.
@@ -330,6 +399,7 @@
   // Envoie les pointages de cet agent (ou la liste donnée : pointages d'un collègue, envoyés à son nom).
   function envoyer(choisis) {
     var liste = choisis || mesEnvois();
+    if (sessionRemplacee()) return Promise.resolve();
     if (depart || envoiEnCours || !navigator.onLine || !liste.length) { majBandeau(); return Promise.resolve(); }
     envoiEnCours = true;
     majBandeau();
@@ -337,8 +407,9 @@
     var enregistre = false;
     var aDire = [];
     function dire(texte, genre) { aDire.push({ texte: texte, genre: genre }); }
-    return fetch(URL_JETON, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } })
-      .then(function (r) {
+    return demander(URL_JETON,
+      { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Seniors-Automatique': '1' } },
+      function (r) {
         if (r.status === 401) throw new Error('session');
         if (!r.ok) throw new Error('reseau');
         return r.json();
@@ -348,12 +419,13 @@
         if (!serveurJoint) { serveurJoint = true; rendrePage(); }
         return liste.reduce(function (suite, envoi) {
           return suite.then(function () {
-            return fetch(URL_ENVOI, {
+            if (arretEnvoi) throw new Error('arret');
+            return demander(URL_ENVOI, {
               method: 'POST', credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': j.jeton,
                          'X-Seniors-Automatique': '1' },
               body: JSON.stringify(corpsEnvoi(envoi))
-            }).then(function (r) {
+            }, function (r) {
               if (r.status === 401 || r.status === 403) throw new Error('session');
               return r.json().then(function (rep) {
                 if (!r.ok && rep.motif === 'identifiant') {
@@ -430,7 +502,7 @@
 
   // --- Données du jour -----------------------------------------------------------------------------------
   function rafraichir(force) {
-    if (depart || departEnAttente() || !navigator.onLine) return;
+    if (depart || sessionRemplacee() || departEnAttente() || !navigator.onLine) return;
     var derniere = lire(CLE_RAFRAICHI, 0);
     if (!force && Date.now() - derniere < 5 * 60 * 1000) return;
     var regleesAuDepart = seancesReglees.length;
@@ -440,13 +512,15 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || depart || departEnAttente()) return;
+        // Séances d'un autre agent, connecté depuis : elles ne sont pas gardées au nom de celui de cette page.
+        if (d.agent !== agent) { masquerOnglet(); return; }
+        if (sessionRemplacee()) return;
         serveurJoint = true;
         // Au retour du réseau, un pointage de la file a été réglé pendant cette demande : ces données, calculées avant
         // lui, proposeraient de refaire un pointage déjà enregistré. La séance en est retirée (comme oublierSeance), et
         // les données sont demandées de nouveau.
         var recentes = seancesReglees.slice(regleesAuDepart);
         d.seances = d.seances.filter(function (s) { return recentes.indexOf(s.uuid) === -1; });
-        d.agent = agent;
         ecrire(CLE_JETON, { agent: agent, jour: d.jour, limite: d.limite, jeton: d.jeton_limite });
         // Date limite déjà passée (séances du jour finies depuis plus que la marge) : les noms ne sont pas gardés.
         if (depassee(d.limite)) { effacer(CLE_DONNEES); } else { ecrire(CLE_DONNEES, d); }
@@ -461,7 +535,7 @@
   // Demande au service worker de recharger et ranger la page hors connexion, pour l'agent connecté. Sans cela,
   // après « Quitter » (qui vide le cache), la page manquerait le jour où le réseau ne passe pas.
   function garderPage() {
-    if (depart || departEnAttente() || !('serviceWorker' in navigator) || !document.body.dataset.sw) return;
+    if (depart || sessionRemplacee() || departEnAttente() || !('serviceWorker' in navigator) || !document.body.dataset.sw) return;
     navigator.serviceWorker.ready.then(function (inscription) {
       if (!depart && inscription.active) inscription.active.postMessage({ type: 'garder-page' });
     }).catch(function () { /* rien */ });
@@ -485,6 +559,7 @@
   // Données du jour utilisables : du bon agent, du jour, avant la date limite donnée par le serveur et sans
   // « Quitter » en attente. Sinon, les noms sont effacés de la tablette.
   function donneesDuJour() {
+    if (sessionRemplacee()) return null;
     var d = lire(CLE_DONNEES, null);
     if (!d || d.agent !== agent || d.jour !== aujourdHui()) return null;
     if (departEnAttente() || depassee(d.limite)) {
@@ -496,6 +571,7 @@
 
   // --- Mise en file d'un pointage (utilisé aussi par pointage.js) ---------------------------------------
   function enregistrer(seance, activite, presences) {
+    if (sessionRemplacee()) return;
     var f = file();
     var jeton = jetonDuJour();
     f.push({ id_client: identifiant(), seance: seance, activite: activite, valide_le: new Date().toISOString(),
@@ -717,6 +793,22 @@
     });
     if (!s.inscrits.length) liste.appendChild(el('div', 'card pad lead', 'Personne n’est inscrit à cette séance.'));
     racine.appendChild(liste);
+    // Choix en cours gardés dans l'onglet, au même endroit que l'écran de pointage habituel (pointage.js) : ils sont
+    // repris si la page se recharge, et effacés après la réponse du serveur ou à « Quitter ».
+    var cleChoix = PREFIXE_CHOIX + s.uuid;
+    try {
+      var sauve = JSON.parse(sessionStorage.getItem(cleChoix) || 'null') || {};
+      Array.prototype.forEach.call(liste.querySelectorAll('input[type="radio"]'), function (r) {
+        if (Object.prototype.hasOwnProperty.call(sauve, r.name)) r.checked = sauve[r.name] === r.value;
+      });
+    } catch (e) { /* rien */ }
+    liste.addEventListener('change', function () {
+      var choix = {};
+      Array.prototype.forEach.call(liste.querySelectorAll('input[type="radio"]:checked'), function (r) {
+        choix[r.name] = r.value;
+      });
+      try { sessionStorage.setItem(cleChoix, JSON.stringify(choix)); } catch (e) { /* rien */ }
+    });
     var barre = el('div', 'pt-bar');
     var interieur = el('div', 'pt-bar-in');
     var resume = el('div', 'pt-sum');
@@ -763,7 +855,15 @@
   // connexion). Restent : la file d'envoi (les pointages de chacun partent quand leur auteur se reconnecte, MET-01),
   // l'identifiant de la tablette et les préférences d'affichage du pointage (ordre, « Prénom Nom »).
   function nettoyer() {
-    effacer(CLE_DONNEES); effacer(CLE_RAFRAICHI); effacer(CLE_JETON); effacer('seniors.hc.ecart'); effacer(CLE_DEPART);
+    // Ce qui est gardé pour un autre agent, connecté depuis dans un autre onglet, n'est pas touché.
+    [CLE_DONNEES, CLE_JETON, CLE_DEPART].forEach(function (cle) {
+      var v = lire(cle, null);
+      if (!v || v.agent !== agent) return;
+      effacer(cle);
+      if (cle === CLE_DONNEES) effacer(CLE_RAFRAICHI);
+    });
+    effacer('seniors.hc.ecart');
+    if (lire(CLE_SESSION, null) === agent) effacer(CLE_SESSION);
     try { sessionStorage.clear(); } catch (err) { /* rien */ }
   }
 
@@ -809,7 +909,7 @@
                      'Content-Type': 'application/x-www-form-urlencoded' },
           body: 'csrfmiddlewaretoken=' + encodeURIComponent(csrf)
         }).then(function (r) { if (!r.ok) throw new Error('reseau'); });
-      }), DELAI_DECONNEXION);
+      }), delaiDepart);
   }
 
   // Sans réseau : les noms disparaissent tout de suite, la demande de déconnexion est gardée et renvoyée d'office.
@@ -827,12 +927,28 @@
     window.location.href = URL_PAGE;
   }
 
+  // Envoi avant une déconnexion : arrêté au bout de DELAI_DECONNEXION si le réseau ne répond pas. Ce qui n'est pas
+  // parti reste dans la file (le serveur reconnaît un pointage reçu deux fois).
+  var arretEnvoi = false;
+  var delaiDepart = DELAI_DECONNEXION;  // raccourci quand le réseau n'a déjà pas répondu à l'envoi
+  function envoyerAvantDepart() {
+    delaiDepart = DELAI_DECONNEXION;
+    var minuterie = setTimeout(function () {
+      arretEnvoi = true; delaiDepart = DELAI_DECONNEXION / 2;
+      if (requeteEnvoi) requeteEnvoi.abort();
+    }, DELAI_DECONNEXION);
+    function fin() { clearTimeout(minuterie); arretEnvoi = false; }
+    return envoyer().then(fin, function (e) { fin(); throw e; });
+  }
+
   var departEnCours = false;
   function quitter() {
     if (departEnCours) return;
+    if (sessionRemplacee()) return;
     departEnCours = true;
+    if (navigator.onLine) message('Déconnexion en cours…', 'info');
     // Les pointages de l'agent partent d'abord s'il y a du réseau ; ceux qui restent restent dans la file.
-    envoyer().then(deconnecterServeur).then(partirLocalement, function () {
+    envoyerAvantDepart().then(deconnecterServeur).then(partirLocalement, function () {
       departEnCours = false;
       departSansReseau();
     });
@@ -842,10 +958,15 @@
   function reprendreDepart() {
     var d = lire(CLE_DEPART, null);
     if (!d) return;
-    if (d.agent !== agent) { effacer(CLE_DEPART); return; }  // une autre session a pris la place : rien à fermer
+    if (d.agent !== agent) {
+      // Demande d'un agent dont la session a été remplacée par celle de cette page : plus rien à fermer. Un ancien
+      // onglet, lui, ne touche pas à la demande de l'agent connecté.
+      if (!sessionRemplacee() && lire(CLE_SESSION, null) === agent) effacer(CLE_DEPART);
+      return;
+    }
     if (departEnCours || !navigator.onLine) return;
     departEnCours = true;
-    envoyer().then(deconnecterServeur).then(function () {
+    envoyerAvantDepart().then(deconnecterServeur).then(function () {
       annoncer('La déconnexion demandée sans réseau est faite.', 'success');
       return partirLocalement();
     }, function () { departEnCours = false; });
@@ -886,6 +1007,8 @@
   window.addEventListener('online', function () {
     majHorsLigneSeulement(); majBandeau(); rendrePage(); reprendreDepart(); envoyer(); rafraichir(true);
   });
+  window.addEventListener('storage', function (e) { if (e.key === CLE_SESSION) sessionRemplacee(); });
+  window.addEventListener('pageshow', sessionRemplacee);
   window.addEventListener('offline', function () { majHorsLigneSeulement(); majBandeau(); rendrePage(); });
   setInterval(function () {
     verifierLimite();

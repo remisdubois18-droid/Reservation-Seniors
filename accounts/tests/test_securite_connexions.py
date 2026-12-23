@@ -8,6 +8,7 @@ serveur réel)."""
 import datetime as dt
 import itertools
 import re
+from io import StringIO
 from unittest import mock
 
 from django.core.management import call_command
@@ -597,6 +598,25 @@ class CorrectionsApresRelecture(TestCase):
         portable.post("/mon-compte/mot-de-passe/", {"actuel": MDP, "mot_de_passe": "Trois-Pommes-Vertes!",
                                                     "confirmation": "Trois-Pommes-Vertes!"})
         self.assertNotIn(appareils.NOM_COOKIE, portable.cookies)
+
+    def test_rappel_du_reseau_a_indiquer(self):
+        # Comptes sans code et réseau de la collectivité vide : dit à l'administrateur et à la fin de la mise à jour.
+        def dit():
+            sortie = StringIO()
+            call_command("verifier_comptes_sans_code", stdout=sortie)
+            return sortie.getvalue()
+
+        administrateur = Client()
+        connecter(administrateur, creer_agent("administrateur", email="chef@exemple.fr"))
+        creer_agent("animateur", email="lea@exemple.fr")
+        self.assertEqual(dit(), "")
+        self.assertNotContains(administrateur.get("/administration/"), "sans code de sécurité")
+        ModeleDroits.objects.filter(code="animateur").update(double_authentification=False)
+        self.assertIn("1 compte(s) dispensé(s)", dit())
+        self.assertContains(administrateur.get("/administration/"), "1 collègue se connecte sans code de sécurité")
+        Parametres.objects.update_or_create(pk=1, defaults={"reseau_collectivite": "192.0.2.0/24"})
+        self.assertEqual(dit(), "")
+        self.assertNotContains(administrateur.get("/administration/"), "sans code de sécurité")
 
     @override_settings(SENIORS_OIDC_TRUST_MFA=False)
     def test_pointeur_protege_sur_la_tablette(self):

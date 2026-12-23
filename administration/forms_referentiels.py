@@ -51,7 +51,12 @@ class ActiviteForm(forms.ModelForm):
         # Personne connectée (audit du 21 décembre 2026, DRO-01) : elle ne choisit comme animateurs que des comptes
         # qu'elle peut régler, et seulement sur des activités qu'elle peut modifier.
         self.acteur = acteur
-        self.fields["ensemble"].queryset = Ensemble.objects.filter(actif=True)
+        sites = Ensemble.objects.filter(actif=True)
+        if acteur is not None:  # droits limités à certains sites : seulement ceux-là (et celui de l'activité)
+            droits = Droits(acteur)
+            sites = sites.filter(pk__in=[s.pk for s in sites if droits.peut_regler_site(s)
+                                         or s.pk == self.instance.ensemble_id])
+        self.fields["ensemble"].queryset = sites
         self.fields["ensemble"].empty_label = None
         self.fields["ensemble"].label = "Site"
         lieux = Lieu.objects.filter(actif=True).prefetch_related("sites")
@@ -172,9 +177,12 @@ class LieuForm(forms.ModelForm):
                      "peuvent aussi avoir chacun un lieu du même nom : ce sont alors deux lieux distincts.",
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, droits=None, **kwargs):
+        """`droits` : ceux de la personne connectée, qui ne coche que les sites qu'elle peut régler."""
         super().__init__(*args, **kwargs)
         actifs = Ensemble.objects.filter(actif=True)
+        if droits is not None:
+            actifs = actifs.filter(pk__in=[site.pk for site in actifs if droits.peut_regler_site(site)])
         if self.instance.pk:  # un site désactivé déjà coché reste visible
             actifs = actifs | Ensemble.objects.filter(pk__in=self.instance.sites.values("pk"))
         self.fields["sites"].queryset = actifs.distinct()

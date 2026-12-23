@@ -40,6 +40,9 @@ PIEGES = [
     "a" * 30 + "https://evil.com",
     "...www.evil.com", ".www.evil.com", "Voir...evil.com", "Site:evil.com",
     "://evil.com/x",
+    "piege.nl", "Voir evil.travel pour payer", "evil.agency.", "EVIL.PL", "t.me", "evil．com", "3.2.1.4/page", "piege.de", "mairie-paiement.me",
+    "evil.рф", "evil.xn--p1ai", "192.0.2.10", "Allez sur 192.0.2.10/connexion", "192.0.2.10:8080", "http://192.0.2.10",
+    "http://3221225994/",
 ]
 ACCEPTES = [
     "Vous pouvez saisir la CNIL (www.cnil.fr).",
@@ -51,6 +54,10 @@ ACCEPTES = [
     "https://seniors.mairie.example.fr/confidentialite/",
     "Rendez-vous Av.de la Gare, etc.La séance commence à 10 h.",
     "jean.dupont@mairie.example.fr ou M.Dupont@exemple.fr",
+    "Tél.04.70.02.55.00 ou 04.70.02.55.00, le 12.11.2026 à 10.30",
+    "La séance est terminée.La suite est affichée.Contact à l’accueil.Il est ouvert.Photo offerte.",
+    "La séance est terminée.la suite, SÉANCE TERMINÉE.LA SUITE EST AFFICHÉE, voir l’article 3.2.1.4",
+    "M.de Villars, Bd.de Courtais, Mme.La directrice, p.ex. un goûter, S.V.P., R.D.V., c.-à-d. demain",
     "contact@evil.example.com",  # une adresse e-mail n'est pas un site
 ]
 

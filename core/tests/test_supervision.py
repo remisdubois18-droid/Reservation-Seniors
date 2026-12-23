@@ -205,7 +205,7 @@ class Branchements(SimpleTestCase):
         quotidien = section((SYSTEMD / "seniors-quotidien.service").read_text(encoding="utf-8"), "Service")
         self.assertIn("ExecStopPost=-+/opt/seniors/current/scripts/etat-supervision.sh --alerter", quotidien)
         sauvegarde = section((SYSTEMD / "seniors-sauvegarde.service").read_text(encoding="utf-8"), "Service")
-        self.assertIn("ExecStopPost=-/opt/seniors/current/scripts/etat-supervision.sh\n", sauvegarde)
+        self.assertIn("ExecStopPost=-+/opt/seniors/current/scripts/etat-supervision.sh\n", sauvegarde)
 
     def test_exp01_requetes_du_script_conformes_aux_modeles(self):
         texte = ETAT.read_text(encoding="utf-8")

@@ -5,16 +5,16 @@
 <a class="back" href="{% url 'administration:accueil' %}">{% ic 'arrowL' %}Je veux…</a>
 <div class="page-head"><div><h1>Sites et lieux</h1>
   <div class="sub">Un <b>site</b> regroupe des activités : Maison des Aînés, Université du Temps de Vivre, ou un site extérieur, avec son adresse. Un <b>lieu</b> est l’endroit précis d’une séance (salle, parc, gymnase…), propre à son site : deux sites peuvent avoir chacun leur « Salle 1 ». Un lieu <b>partagé</b> est une même salle qui sert à plusieurs sites. Pour une activité, on ne choisit que parmi les lieux de son site.</div></div>
-  <a class="btn btn-primary" href="{% url 'administration:referentiel_creer' 'sites' %}">{% ic 'plus' %}Ajouter un site</a></div>
+  {% if peut_ajouter %}<a class="btn btn-primary" href="{% url 'administration:referentiel_creer' 'sites' %}">{% ic 'plus' %}Ajouter un site</a>{% endif %}</div>
 {% for site in sites %}
 <div class="card pad-lg mb16">
   <div class="row"><span class="aico sm c-prune">{% ic 'building' %}</span>
     <div class="grow"><h2 class="h2">{{ site.nom }}{% if not site.actif %} <span class="pill pill-grey">Désactivé</span>{% endif %}</h2>
       <div class="muted">{% if site.adresse %}{% ic 'pin' %} {{ site.adresse }}{% else %}Pas d’adresse indiquée{% endif %}</div></div>
-    <a class="btn btn-quiet btn-sm" href="{% url 'administration:referentiel_objet' 'sites' site.uuid %}">{% ic 'edit' %}Modifier le site</a></div>
+    {% if site.reglable %}<a class="btn btn-quiet btn-sm" href="{% url 'administration:referentiel_objet' 'sites' site.uuid %}">{% ic 'edit' %}Modifier le site</a>{% endif %}</div>
   <div class="mt12"><span class="muted small">Lieux de ce site :</span>
-    <div class="choix mt8">{% for lieu in site.lieux.all %}<a class="pill {% if lieu.actif %}pill-plum{% else %}pill-grey{% endif %} pill-lg" href="{% url 'administration:referentiel_objet' 'lieux' lieu.uuid %}">{{ lieu.nom }}{% if not lieu.actif %} (désactivé){% endif %}{% if lieu.sites.count > 1 %} · partagé{% endif %}</a>{% empty %}<span class="muted">Aucun lieu pour l’instant.</span>{% endfor %}</div>
-    <a class="btn btn-secondary btn-sm mt12" href="{% url 'administration:referentiel_creer' 'lieux' %}?site={{ site.uuid }}">{% ic 'plus' %}Ajouter un lieu à ce site</a></div>
+    <div class="choix mt8">{% for lieu, reglable in site.lieux_affiches %}<{% if reglable %}a href="{% url 'administration:referentiel_objet' 'lieux' lieu.uuid %}"{% else %}span{% endif %} class="pill {% if lieu.actif %}pill-plum{% else %}pill-grey{% endif %} pill-lg">{{ lieu.nom }}{% if not lieu.actif %} (désactivé){% endif %}{% if lieu.sites.all|length > 1 %} · partagé{% endif %}</{% if reglable %}a{% else %}span{% endif %}>{% empty %}<span class="muted">Aucun lieu pour l’instant.</span>{% endfor %}</div>
+    {% if site.reglable %}<a class="btn btn-secondary btn-sm mt12" href="{% url 'administration:referentiel_creer' 'lieux' %}?site={{ site.uuid }}">{% ic 'plus' %}Ajouter un lieu à ce site</a>{% endif %}</div>
 </div>
 {% endfor %}
 {% if sans_site %}<div class="card pad-lg mb16"><h2 class="h2">Lieux sans site</h2><p class="muted mb12">À rattacher à un site pour pouvoir les choisir.</p>

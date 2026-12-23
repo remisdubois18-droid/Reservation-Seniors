@@ -59,7 +59,8 @@ TROP_D_ESSAIS_IP = "Trop d’essais depuis cet appareil. Réessayez dans un quar
 FREIN = ("Beaucoup d’essais de connexion en ce moment sur l’application : patientez quelques secondes, puis "
          "réessayez.")
 CODE_DEMANDE_ICI = ("Depuis cet appareil, le code de double authentification vous est demandé : la connexion sans code "
-                    "n’est permise que depuis le réseau de la collectivité ou une tablette reconnue.")
+                    "n’est permise que depuis le réseau de la collectivité ou une tablette reconnue. Sur une tablette "
+                    "du service, demandez à un collègue de s’y connecter une fois avec son code : elle sera reconnue.")
 
 
 def _apres_mot_de_passe(request, agent, suite=None, mfa_externe=False):
@@ -249,7 +250,7 @@ def mot_de_passe_oublie(request):
     form = EmailForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         ip = reseau_de(request.client_ip)
-        bloquee = ip_bloquee(request.client_ip) or ip_bloquee(ip, MOT_DE_PASSE, DEMANDES_MOT_DE_PASSE_PAR_IP)
+        bloquee = ip_bloquee(ip) or ip_bloquee(ip, MOT_DE_PASSE, DEMANDES_MOT_DE_PASSE_PAR_IP)
         noter_echec_ip(ip, MOT_DE_PASSE)
         if not bloquee:
             enregistrer_demande(form.cleaned_data["email"])

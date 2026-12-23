@@ -9,6 +9,7 @@ import uuid as uuid_module
 from dataclasses import dataclass
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -22,6 +23,13 @@ from core.journal import C
 from core.models import Activite, Ensemble, FeuillePointage, Formule, Inscription, Lieu
 from core.services.seances import seances_a_venir
 
+HORS_SECTEUR = "Vos droits sont limités à certains sites ou activités : vous ne pouvez pas modifier cet élément."
+
+
+def _exiger(permis):
+    if not permis:
+        raise PermissionDenied(HORS_SECTEUR)
+
 
 def _section(request):
     request.section = "administration"
@@ -34,12 +42,11 @@ def _changements(form):
 @exige(lambda d: d.peut_gerer_referentiels())
 def activites(request):
     _section(request)
+    toutes = Activite.objects.select_related("ensemble").prefetch_related("formules").order_by("-actif", "nom")
     return render(
         request,
         "administration/activites.html",
-        {"activites": Activite.objects.select_related("ensemble").prefetch_related("formules").order_by(
-            "-actif", "nom"
-        ), "retour": _retour(request, "")},
+        {"activites": [a for a in toutes if request.droits.peut_regler_activite(a)], "retour": _retour(request, "")},
     )
 
 
@@ -71,6 +78,7 @@ def bilan_activite(activite):
 def activite(request, uuid=None):
     _section(request)
     instance = get_object_or_404(Activite, uuid=uuid) if uuid else None
+    _exiger(instance is None or request.droits.peut_regler_activite(instance))
     retour = _retour(request, "")
     form = ActiviteForm(request.POST or None, instance=instance, acteur=request.user)
     if request.method == "POST" and form.is_valid():
@@ -91,6 +99,7 @@ def activite(request, uuid=None):
 def activite_supprimer(request, uuid):
     """Supprime une activité sans aucune inscription ni pointage (avec ses séances vides), ou l'archive."""
     activite = get_object_or_404(Activite, uuid=uuid)
+    _exiger(request.droits.peut_regler_activite(activite))
     with transaction.atomic():
         activite = Activite.objects.select_for_update().get(pk=activite.pk)
         bilan = bilan_activite(activite)
@@ -160,6 +169,7 @@ def referentiel_liste(request, code):
     ref = _referentiel(code)
     if ref.retour != "administration:referentiel":
         return redirect(ref.retour)
+    _exiger(request.droits.peut_regler_listes())
     return render(
         request,
         "administration/referentiel_liste.html",
@@ -172,11 +182,18 @@ def referentiel_objet(request, code, uuid=None):
     _section(request)
     ref = _referentiel(code)
     instance = get_object_or_404(ref.modele, uuid=uuid) if uuid else None
+    if code == "lieux":
+        _exiger(instance is None or request.droits.peut_regler_lieu(instance))
+    elif code == "sites" and instance is not None:
+        _exiger(request.droits.peut_regler_site(instance))
+    else:
+        _exiger(request.droits.peut_regler_listes())
     initial = {}
     site = Ensemble.objects.filter(uuid=request.GET.get("site")).first() if _uuid(request.GET.get("site")) else None
     if code == "lieux" and instance is None and site is not None:
         initial["sites"] = [site]  # « Ajouter un lieu à ce site »
-    form = ref.formulaire(request.POST or None, instance=instance, initial=initial)
+    options = {"droits": request.droits} if code == "lieux" else {}
+    form = ref.formulaire(request.POST or None, instance=instance, initial=initial, **options)
     if request.method == "POST" and form.is_valid():
         objet = form.save()
         journal.noter(request, C.PARAMETRES, f"{ref.singulier}_{'modifie' if instance else 'cree'}",
@@ -215,6 +232,12 @@ def _uuid(valeur):
 def sites(request):
     """Sites (niveau 1, avec adresse) et leurs lieux (niveau 2, rattachés à un ou plusieurs sites)."""
     _section(request)
-    tous = list(Ensemble.objects.prefetch_related("lieux").order_by("-actif", "ordre", "nom"))
+    d = request.droits
+    tous = list(Ensemble.objects.prefetch_related("lieux__sites").order_by("-actif", "ordre", "nom"))
+    for site in tous:
+        site.reglable = d.peut_regler_site(site)
+        site.lieux_affiches = [(lieu, d.peut_regler_lieu(lieu)) for lieu in site.lieux.all()]
     sans_site = Lieu.objects.filter(sites__isnull=True).order_by("nom")
-    return render(request, "administration/sites.html", {"sites": tous, "sans_site": sans_site})
+    return render(request, "administration/sites.html", {
+        "sites": tous, "sans_site": sans_site if d.peut_regler_listes() else [], "peut_ajouter": d.peut_regler_listes(),
+    })

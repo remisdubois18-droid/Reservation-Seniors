@@ -41,7 +41,7 @@
 #                                                        (PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md,
 #                                                        GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
 #                                                        GUIDE-ADMINISTRATEUR.md), le dossier de projet en Word
-#                                                        (docs/projet/PRJ-RESSE_*_v1.0.docx : conception fonctionnelle,
+#                                                        (docs/projet/PRJ-RESSE_*.docx : conception fonctionnelle,
 #                                                        DAT, guide développeur, guide utilisateur, RGPD, sauvegarde et
 #                                                        restauration), inventaire-logiciel-CycloneDX.json
 #                                                        (l'inventaire des bibliothèques de l'archive d'installation,
@@ -62,12 +62,12 @@ PROCEDURE_WORD="docs/exploitation/PRJ-RESSE-Procedure-Exploitation-v1.0.docx"
 # Dossier de projet (Word, charte DSI) : docs/projet/, remis tel quel dans documentation/ du kit, dans cet ordre. Il
 # reste hors de l'archive d'installation (inutile sur le serveur) et figure dans le code source complet.
 DOSSIER_PROJET=(
-    docs/projet/PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.0.docx
-    docs/projet/PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.0.docx
-    docs/projet/PRJ-RESSE_Guide_Developpeur_v1.0.docx
-    docs/projet/PRJ-RESSE_Guide_Utilisateur_v1.0.docx
-    docs/projet/PRJ-RESSE_Dossier_RGPD_DPD_v1.0.docx
-    docs/projet/PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx
+    docs/projet/PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.2.docx
+    docs/projet/PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.2.docx
+    docs/projet/PRJ-RESSE_Guide_Developpeur_v1.2.docx
+    docs/projet/PRJ-RESSE_Guide_Utilisateur_v1.2.docx
+    docs/projet/PRJ-RESSE_Dossier_RGPD_DPD_v1.2.docx
+    docs/projet/PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.3.docx
 )
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
@@ -270,17 +270,17 @@ Le kit est rangé en deux parties :
     GUIDE-ADMINISTRATEUR.md
                     l'utilisation de l'administration (collègues et droits, réglages), à remettre à la personne qui
                     administre le site
-    PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.0.docx
+    PRJ-RESSE_Dossier_Conception_Fonctionnelle_v1.2.docx
                     le dossier de conception fonctionnelle : règles, parcours, schémas
-    PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.0.docx
+    PRJ-RESSE_Dossier_Architecture_Technique_DAT_v1.2.docx
                     le dossier d'architecture technique (DAT) : serveur, flux, sécurité, schémas
-    PRJ-RESSE_Guide_Developpeur_v1.0.docx
+    PRJ-RESSE_Guide_Developpeur_v1.2.docx
                     le guide développeur : où trouver et modifier une information dans le code
-    PRJ-RESSE_Guide_Utilisateur_v1.0.docx
+    PRJ-RESSE_Guide_Utilisateur_v1.2.docx
                     le guide utilisateur : l'utilisation au quotidien, et les demandes RGPD pour le DPO
-    PRJ-RESSE_Dossier_RGPD_DPD_v1.0.docx
+    PRJ-RESSE_Dossier_RGPD_DPD_v1.2.docx
                     la fiche du registre RGPD et les éléments pour le DPO
-    PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.0.docx
+    PRJ-RESSE_Fiche_Sauvegarde_Restauration_v1.3.docx
                     la sauvegarde, la restauration et la reprise après incident
     inventaire-logiciel-CycloneDX.json
                     l'inventaire des bibliothèques de l'application (format CycloneDX, lisible par machine), avec
