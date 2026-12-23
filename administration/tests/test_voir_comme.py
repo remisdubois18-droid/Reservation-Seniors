@@ -49,8 +49,10 @@ class Demarrage(VoirCommeBase):
         self.assertContains(page, f'name="compte" value="{self.julie.uuid}"')
         page = self.client.get("/administration/profils/")
         self.assertContains(page, 'name="profil" value="animateur"')
-        # Les profils qui gèrent les comptes ne sont pas proposés.
+        self.assertContains(page, 'name="profil" value="agent"')
+        # Les profils qui voient toute l'administration ne sont pas proposés.
         self.assertNotContains(page, 'name="profil" value="administrateur"')
+        self.assertNotContains(page, 'name="profil" value="responsable"')
 
     def test_refuse_sans_le_droit_comptes(self):
         client = Client()
@@ -74,8 +76,9 @@ class Demarrage(VoirCommeBase):
         self.assertNotContains(page, f'name="compte" value="{autre_admin.uuid}"')
 
     def test_profil_qui_gere_les_comptes_refuse(self):
-        self.voir_profil("administrateur")
-        self.assertFalse(self.en_apercu())
+        for code in ("administrateur", "responsable"):
+            self.voir_profil(code)
+            self.assertFalse(self.en_apercu(), code)
 
     def test_soi_meme_desactive_ou_inconnu_refuses(self):
         self.voir_compte(self.admin)
@@ -224,7 +227,7 @@ class LectureSeule(VoirCommeBase):
 
 
 class PagesDesProfils(VoirCommeBase):
-    def test_chaque_profil_sans_le_droit_comptes(self):
+    def test_chaque_profil_propose(self):
         """Agent transitoire : chaque page s'affiche ou est refusée proprement, sans erreur ni écriture."""
         seance = creer_seance(date=dt.date(2026, 11, 10), debut=(9, 0), fin=(10, 0))
         p = creer_participant()
@@ -232,10 +235,14 @@ class PagesDesProfils(VoirCommeBase):
         adresses = ["/accueil/", f"/accueil/pointage/{seance.uuid}/", "/accueil/ecarts-hors-connexion/", "/activites/",
                     f"/activites/seance/{seance.uuid}/", "/participants/", f"/participants/fiche/{p.uuid}/",
                     "/participants/absences-repetees/", "/participants/a-contacter/", "/statistiques/",
-                    "/administration/", "/administration/parametres/", "/administration/journal/"]
+                    "/administration/", "/administration/parametres/", "/administration/journal/",
+                    "/administration/collegues/", f"/administration/collegues/{self.julie.uuid}/",
+                    f"/administration/collegues/{self.admin.uuid}/", "/administration/collegues/ajouter/",
+                    f"/administration/collegues/{self.julie.uuid}/droits/", "/administration/profils/",
+                    "/administration/profils/creer/", "/administration/intervenants/"]
         nb_agents, nb_evenements = Agent.objects.count(), Evenement.objects.count()
-        profils = ModeleDroits.objects.filter(comptes=False)
-        self.assertTrue(profils.exists())
+        profils = ModeleDroits.objects.exclude(code__in=("administrateur", "responsable"))
+        self.assertTrue(profils.filter(code="agent", comptes=True).exists())
         for profil in profils:
             ModeleDroits.objects.filter(pk=profil.pk).update(donnees_personnelles=True)
             self.voir_profil(profil.code)
@@ -325,8 +332,11 @@ class Fin(VoirCommeBase):
         self.assertFalse(self.en_apercu())
         self.assertEqual(self.fin().details["raison"], "cible")
 
-    def test_cible_qui_obtient_le_droit_comptes(self):
+    def test_cible_qui_devient_responsable(self):
         Agent.objects.filter(pk=self.julie.pk).update(comptes=True)
+        self.client.get("/accueil/")
+        self.assertTrue(self.en_apercu())  # comme un agent
+        Agent.objects.filter(pk=self.julie.pk).update(journal=True)
         self.client.get("/accueil/")
         self.assertFalse(self.en_apercu())
 

@@ -127,10 +127,13 @@ def est_pour_agent(code):
 
 def codes_visibles(droits):
     """Codes des e-mails aux collègues que ce compte voit dans le suivi : invitations, accès et mots de passe pour qui
-    règle les comptes ; avis des demandes sur les données pour qui a « Données personnelles »."""
+    règle les comptes ; alertes de sécurité s'il a aussi le journal ou les paramètres ; avis
+    des demandes sur les données pour qui a « Données personnelles »."""
     codes = set()
     if droits.peut_gerer_comptes():
-        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, AVIS_COMPTE, ACTIVATION, ALERTE_SECURITE}
+        codes |= {MOT_DE_PASSE, INVITATION, BIENVENUE, AVIS_COMPTE, ACTIVATION}
+        if droits.peut_voir_journal() or droits.peut_gerer_parametres():
+            codes.add(ALERTE_SECURITE)
     if droits.peut_gerer_donnees_personnelles():
         codes.add(DEMANDE_DONNEES)
     if droits.peut_gerer_parametres() or droits.peut_gerer_donnees_personnelles():

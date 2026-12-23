@@ -94,7 +94,7 @@ class ActiviteForm(forms.ModelForm):
         if acteur is not None and not Droits(acteur).peut_gerer_comptes():
             self.fields["animateurs"].help_text = (
                 "Les animateurs s’affichent sur chaque séance, en voient les inscrits et font le pointage. Ils sont "
-                "choisis par l’administrateur ou par un responsable (« Comptes et droits »)."
+                "choisis par une personne qui gère les comptes (« Comptes et droits »)."
             )
         if acteur is not None and self.instance.pk and not self._peut_modifier(self.instance):
             self.fields["animateurs"].disabled = True

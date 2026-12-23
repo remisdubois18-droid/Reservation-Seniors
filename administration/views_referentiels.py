@@ -1,8 +1,8 @@
 """Administration des référentiels : activités, formules, sites et lieux, intervenants (7.7).
 
 Un élément qui ne sert plus est désactivé (archivé) : les séances passées et les statistiques le gardent. Seule une
-activité sans aucune inscription peut être supprimée pour de bon. Chaque création, modification ou suppression est
-journalisée.
+activité sans aucune inscription ni réglage de droits peut être supprimée pour de bon. Chaque création, modification ou
+suppression est journalisée.
 """
 
 import uuid as uuid_module
@@ -20,7 +20,7 @@ from administration.forms_referentiels import ActiviteForm, EnsembleForm, Formul
 from core import journal
 from core.decorators import exige
 from core.journal import C
-from core.models import Activite, Ensemble, FeuillePointage, Formule, Inscription, Lieu
+from core.models import Activite, DroitSecteur, Ensemble, FeuillePointage, Formule, Inscription, Lieu
 from core.services.seances import seances_a_venir
 
 HORS_SECTEUR = "Vos droits sont limités à certains sites ou activités : vous ne pouvez pas modifier cet élément."
@@ -63,13 +63,16 @@ def bilan_activite(activite):
     seances = activite.seances.all()
     inscriptions = Inscription.objects.filter(seance__activite=activite).count()
     pointages = FeuillePointage.objects.filter(seance__activite=activite).count()
+    reglages = DroitSecteur.objects.filter(activite=activite).count()
     a_venir = seances_a_venir(activite)
     return {
         "nb_seances": seances.count(),
         "nb_inscriptions": inscriptions,
         "a_venir": a_venir,
-        # Supprimable seulement sans aucune trace de participant (inscription ou pointage) : rien à perdre.
-        "supprimable": inscriptions == 0 and pointages == 0,
+        "nb_reglages": reglages,
+        # Supprimable seulement sans aucune trace de participant (inscription ou pointage) : rien à perdre. Un
+        # réglage de droits sur cette activité (DroitSecteur) est gardé avec elle.
+        "supprimable": inscriptions == 0 and pointages == 0 and reglages == 0,
         "archivable": activite.actif and not a_venir,
     }
 
@@ -105,8 +108,9 @@ def activite_supprimer(request, uuid):
         bilan = bilan_activite(activite)
         if request.POST.get("action") == "supprimer":
             if not bilan["supprimable"]:
-                messages.error(request, "Cette activité a des inscriptions : elle ne peut pas être supprimée. "
-                                        "Archivez-la.")
+                raison = ("des collègues ont un réglage de droits sur elle" if bilan["nb_reglages"]
+                          else "elle a des inscriptions")
+                messages.error(request, f"Cette activité ne peut pas être supprimée : {raison}. Archivez-la.")
                 return redirect("administration:activite", uuid=activite.uuid)
             nom = activite.nom
             activite.seances.all().delete()

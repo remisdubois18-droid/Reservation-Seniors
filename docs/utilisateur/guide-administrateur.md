@@ -14,8 +14,8 @@ que les tâches permises par vos droits. Ce guide est aussi dans l'application :
    du collègue l'indique : touchez « Renvoyer » (lien d'accès). Elle reçoit un e-mail d'avertissement à l'activation.
 
 Rôles proposés (profils préréglés), chacun décrit à l'écran : **Administrateur** ; **Agent** (séances, inscriptions,
-fiches, statistiques, activités et listes ; ne règle ni les comptes, ni les paramètres et textes des e-mails, ni le
-journal, ni les données personnelles) ; **Responsable** (comme un agent, plus les comptes des collègues et le
+fiches, statistiques, activités et listes, et comptes des collègues ; ne règle ni les paramètres et textes des e-mails,
+ni le journal, ni les données personnelles) ; **Responsable** (comme un agent, plus les profils et le
 journal : seul l'administrateur le donne, à la personne qu'il choisit pour l'épauler) ; **Gestionnaire** (organise
 les activités au quotidien) ; **Animateur** (pointage et lecture des inscrits, sans coordonnées ni statistiques) ;
 **DPO** (délégué à la protection des données : seulement les données personnelles, voir plus bas). Le récapitulatif
@@ -25,6 +25,9 @@ montre ce que le rôle choisi permet.
 
 « Je veux… » → **Créer, modifier ou supprimer un profil (rôle)** (ou le bouton « Qui peut faire quoi ? » de « Collègues
 et droits ») : un tableau, une ligne par droit, une colonne par profil.
+
+Les profils sont communs à tout le service : seuls l'administrateur et les responsables les créent, les modifient ou les
+suppriment. Un agent voit le tableau et choisit parmi les profils existants.
 
 - **Créer un profil** : un nom (« Accueil mairie annexe »…), une phrase « pour qui », puis les droits ; on peut partir
   des droits d'un profil existant et les ajuster. Le profil est ensuite proposé à « Ajouter un collègue ».
@@ -62,12 +65,19 @@ voir « Intervenants extérieurs : le lien de pointage ») :
 | Activités, formules, sites, lieux et intervenants | Oui | Oui | Oui | Oui | Non |
 | Paramètres et e-mails aux participants | Oui | Non | Non | Non | Non |
 | Journal : qui a modifié quoi | Oui | Oui | Non | Non | Non |
-| Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Non | Non | Non |
+| Comptes et droits des collègues | Oui | Oui (sauf administrateurs, DPO et responsables) | Oui (sauf administrateurs, DPO et responsables) | Non | Non |
+| Créer, modifier ou supprimer un profil | Oui | Oui (sauf administrateur, DPO et responsable) | Non | Non | Non |
 | Données personnelles : copie, limitation, anonymisation, conservation et consultations des fiches | Oui | Non | Non | Non | Non |
 | Double authentification à la connexion | Obligatoire | Obligatoire | Obligatoire | Obligatoire | Obligatoire (peut être rendue facultative) |
 
-Le profil « Agent » livré est volontairement restreint (audit du 21 décembre 2026) : un administrateur peut toujours
-rendre un droit à un compte ou au profil, s'il le décide.
+Un **agent** crée et règle lui-même les comptes de ses collègues, sans passer par la DSI. Le reste de l'administration
+(paramètres, textes des e-mails, journal) n'est pas dans son profil : un administrateur peut toujours donner un droit à un
+compte ou au profil, s'il le décide. Un compte qui a **à la fois** les comptes et le journal est traité comme un
+responsable : seul l'administrateur le crée et le règle.
+
+Les agents se règlent entre eux : si vous retirez un droit à un agent ou désactivez son compte, un autre agent peut revenir
+sur ce choix (c'est noté au journal). Un agent limité à certains sites ne peut donner aucun rôle qui dépasse ses droits :
+l'administrateur crée alors le compte.
 
 Dans « Collègues et droits », chaque personne a le résumé de ses droits réels ; « (ajusté) » signale des droits qui ne
 sont plus exactement ceux de son profil. La fiche d'un collègue détaille chaque droit.
@@ -90,19 +100,19 @@ Depuis la fiche du compte : renvoyer l'e-mail d'accès, **réinitialiser la doub
 **désactiver** le compte (départ). Il reste toujours au moins une personne qui peut gérer les comptes.
 
 **Adresse e-mail, mode de connexion et compte de l'annuaire ou de Microsoft rattaché** : seul l'administrateur les
-change (un responsable change seulement le nom). Quand l'adresse, le mode de connexion ou la double
+change (un agent ou un responsable change seulement le nom). Quand l'adresse, le mode de connexion ou la double
 authentification d'un compte changent, un **avis de sécurité** part à l'adresse du compte (à l'ancienne adresse si
 elle vient de changer), par la file d'envoi, sans lien : la personne qui n'était pas au courant prévient
 l'administrateur. Ces avis sont visibles dans « Suivre les e-mails envoyés ».
 
 **Qui règle qui.** L'**administrateur** (tous les droits : profil « Administrateur ») règle tous les comptes et tous
-les profils. Lui seul donne trois droits : **« Comptes et droits des collègues »**, **« Paramètres et textes des
-e-mails »** et **« Données personnelles »** (audit du 21 décembre 2026). Une personne qui gère les comptes sans être
-administrateur (un **Responsable**) est autonome pour les comptes de ses collègues : elle voit tous les comptes, mais
+les profils. Lui seul donne les droits **« Paramètres et textes des e-mails »** et **« Données personnelles »**, et les
+comptes **avec** le journal (profil « Responsable »). Une personne qui gère les comptes sans être
+administrateur (un **Agent** ou un **Responsable**) est autonome pour les comptes de ses collègues : elle voit tous les comptes, mais
 ne règle que ceux qui n'ont aucun droit de plus que les siens : jamais son propre compte, ni un compte
 administrateur, DPO ou responsable, ni un compte qui a un droit que seul l'administrateur donne. **Être animateur
-d'une activité compte comme un droit** (voir ses séances, les pointer, lire la fiche de ses inscrits) : un
-responsable limité à un site ne règle pas le compte d'un animateur d'un autre site, et ne le « voit » pas comme lui.
+d'une activité compte comme un droit** (voir ses séances, les pointer, lire la fiche de ses inscrits) : un agent
+ou un responsable limité à un site ne règle pas le compte d'un animateur d'un autre site, et ne le « voit » pas comme lui.
 Elle ne donne jamais un droit qu'elle n'a pas, ni un droit réservé à l'administrateur : **seul l'administrateur crée
 les comptes DPO et responsables**. Les profils « Administrateur », « Responsable » et « DPO » ne se modifient que par
 l'administrateur. Un compte réservé à l'administrateur porte la mention « Administrateur seulement » dans la liste des
@@ -120,7 +130,7 @@ Pour vérifier qu'un collègue voit bien ce qu'il lui faut (ni plus, ni moins), 
 2. L'application s'affiche comme pour cette personne : même menu, mêmes écrans, mêmes refus. Un bandeau foncé, en haut
    de chaque page, le rappelle : « Aperçu : vous voyez l'outil comme … ».
 3. Pour finir : bouton **« Revenir à mon compte »** dans le bandeau. L'aperçu s'arrête aussi tout seul au bout de
-   **30 minutes**, quand vous vous déconnectez, si le compte est désactivé ou reçoit le droit de gérer les comptes, ou
+   **30 minutes**, quand vous vous déconnectez, si le compte est désactivé ou devient administrateur ou responsable, ou
    si le profil est supprimé. Si vous changez les droits de la personne entre-temps, l'aperçu suit ses nouveaux droits.
 
 Bon à savoir :
@@ -130,8 +140,8 @@ Bon à savoir :
   le pointage hors connexion et « Mon compte » ne sont pas disponibles.
 - **Téléphone et e-mail des participants** : affichés seulement si la personne regardée **et vous** avez le droit de
   les voir. L'aperçu ne vous montre jamais plus que ce que vous voyez déjà.
-- **Pas pour les administrateurs** : un compte ou un profil qui gère lui-même les comptes voit déjà toute
-  l'administration ; « Voir comme » ne lui est pas proposé. Pas non plus pour vous-même.
+- **Pas pour les administrateurs ni les responsables** : ils voient déjà toute l'administration ; « Voir comme »
+  n'est pas proposé pour eux. Pas non plus pour vous-même.
 - **Pas plus de droits que vous** : si la personne ou le profil a un droit que vous n'avez pas (par exemple les
   statistiques ou le journal), « Voir comme » est refusé et le message dit lequel.
 - **Journal** : le début et la fin de chaque aperçu sont notés à votre nom (« Voir qui a modifié quoi », catégorie

@@ -4,8 +4,8 @@ DRO-01 : une personne limitée à un site ne doit pas obtenir les noms, les fich
 rôle d'animateur, par le lien de pointage d'un intervenant extérieur, ni par « Voir comme » ou le réglage du compte
 d'un animateur d'un autre site.
 
-DRO-02 : le profil « Agent » livré ne gère plus les comptes ; la gestion des comptes est réservée à l'administrateur
-et au profil « Responsable », choisi nommément par l'administrateur ; seul l'administrateur change l'adresse e-mail
+DRO-02 : le profil « Agent » gère les comptes de ses collègues (version 1.27.1), jamais ceux réservés à l’administrateur
+(administrateurs, DPO, responsables) ; seul l'administrateur change l'adresse e-mail
 d'un compte ; l'ancienne adresse est prévenue (par la file d'envoi) d'un changement d'adresse, de mode de connexion ou
 d'une réinitialisation de la double authentification.
 """
@@ -204,19 +204,21 @@ class Dro01CompteDUnAnimateur(TestAvecHeure):
 
 
 class Dro02ProfilAgent(TestAvecHeure):
-    def test_dro02_profil_agent_livre_sans_comptes_parametres_journal(self):
+    def test_dro02_profil_agent_livre_avec_les_comptes_sans_parametres_ni_journal(self):
         agent = ModeleDroits.objects.get(code="agent")
-        for champ in ("comptes", "parametres", "journal", "donnees_personnelles"):
+        self.assertTrue(agent.comptes)  # choix du propriétaire, version 1.27.1
+        for champ in ("parametres", "journal", "donnees_personnelles"):
             self.assertFalse(getattr(agent, champ), champ)
         compte = creer_agent("agent")
         d = Droits(compte)
-        self.assertFalse(d.peut_gerer_comptes())
+        self.assertTrue(d.peut_gerer_comptes())
         self.assertFalse(d.peut_gerer_parametres())
         self.assertFalse(d.peut_voir_journal())
         client = Client()
         connecter(client, compte)
-        for adresse in ("/administration/collegues/", "/administration/collegues/ajouter/",
-                        "/administration/parametres/", "/administration/journal/", "/administration/e-mails/"):
+        for adresse in ("/administration/collegues/", "/administration/collegues/ajouter/"):
+            self.assertEqual(client.get(adresse).status_code, 200, adresse)
+        for adresse in ("/administration/parametres/", "/administration/journal/", "/administration/e-mails/"):
             self.assertEqual(client.get(adresse).status_code, 403, adresse)
 
     def test_dro02_profil_responsable_choisi_par_l_administrateur(self):
@@ -228,7 +230,7 @@ class Dro02ProfilAgent(TestAvecHeure):
         admin = creer_agent("administrateur")
         chef = creer_agent("responsable")
         self.assertTrue(peut_donner_droits(admin, responsable))
-        # Un responsable ne donne pas la gestion des comptes, et ne règle pas un autre responsable.
+        # Un responsable ne donne pas le profil Responsable, et ne règle pas un autre responsable.
         self.assertFalse(peut_donner_droits(chef, responsable))
         self.assertFalse(peut_gerer_compte(chef, creer_agent("responsable")))
         self.assertTrue(peut_gerer_compte(chef, creer_agent("agent")))

@@ -86,16 +86,17 @@ class QuiRegleQui(TestAvecHeure):
     def test_regles(self):
         dpo = ModeleDroits.objects.get(code="dpo")
         self.assertTrue(est_administrateur(self.admin))
-        # Audit du 21/12/2026 (DRO-02) : le profil Agent ne gère plus les comptes ; le profil Responsable, donné par
-        # l'administrateur, les gère en autonomie, sauf les comptes administrateurs, DPO et responsables.
+        # Version 1.27.1 : le profil Agent gère les comptes des collègues ; comme le profil Responsable, donné par
+        # l'administrateur, il ne règle ni les administrateurs, ni les DPO, ni les responsables.
         agent = creer_agent("agent")
-        self.assertFalse(peut_gerer_compte(agent, creer_agent("agent")))
+        self.assertTrue(peut_gerer_compte(agent, creer_agent("agent")))
         chef = creer_agent("responsable")
         self.assertFalse(est_administrateur(chef))
         self.assertTrue(peut_gerer_compte(chef, agent))
         self.assertTrue(peut_gerer_compte(chef, creer_agent("animateur")))
         self.assertTrue(peut_donner_droits(chef, ModeleDroits.objects.get(code="agent")))
-        for compte in (self.admin, self.dpo, chef, creer_agent("responsable"), self.gestion):
+        self.assertTrue(peut_gerer_compte(chef, self.gestion))
+        for compte in (self.admin, self.dpo, chef, creer_agent("responsable")):
             self.assertFalse(peut_gerer_compte(chef, compte), compte)
         for code in ("dpo", "administrateur", "responsable"):
             self.assertFalse(peut_donner_droits(chef, ModeleDroits.objects.get(code=code)), code)
@@ -117,7 +118,7 @@ class QuiRegleQui(TestAvecHeure):
         codes = {m.code for m in page.context["form"].fields["profil"].queryset}
         self.assertNotIn("dpo", codes)
         self.assertNotIn("administrateur", codes)
-        self.assertNotIn("responsable", codes)  # la gestion des comptes est donnée par l'administrateur seulement
+        self.assertNotIn("responsable", codes)  # donné par l'administrateur seulement
         reponse = self.client.post("/administration/collegues/ajouter/", {
             "nom_complet": "Paul Pirate", "email": "paul@exemple.fr", "mode_connexion": "local",
             "profil": ModeleDroits.objects.get(code="dpo").pk, "confirme": "1",
@@ -171,6 +172,7 @@ class QuiRegleQui(TestAvecHeure):
             self.assertRedirects(reponse, "/administration/profils/", fetch_redirect_response=False)
             self.client.post(f"/administration/profils/{code}/supprimer/")
             self.assertTrue(ModeleDroits.objects.filter(code=code).exists())
+        connecter(self.client, creer_agent("responsable"))  # un agent ne crée aucun profil
         page = self.client.post("/administration/profils/creer/", {
             "nom": "DPO bis", **droits_post(ModeleDroits.objects.get(code="dpo")), "double_authentification": "on"})
         self.assertContains(page, "seul l’administrateur donne")
@@ -380,6 +382,7 @@ class MigrationAgentSansDonneesPersonnelles(TestCase):
 
         self.module = importlib.import_module("core.migrations.0028_agent_sans_donnees_personnelles")
         self.apps = apps
+        importlib.import_module("core.migrations.0048_agent_gere_les_comptes").retirer(apps, None)
         importlib.import_module("core.migrations.0036_droits_resserres").rendre(apps, None)  # état d’avant la 1.8.0
         self.module.rendre(apps, None)  # état d'avant la 1.4.3
         self.agent = creer_agent("agent")
