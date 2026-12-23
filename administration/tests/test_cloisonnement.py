@@ -4,7 +4,7 @@ DRO-01 : une personne limitée à un site ne doit pas obtenir les noms, les fich
 rôle d'animateur, par le lien de pointage d'un intervenant extérieur, ni par « Voir comme » ou le réglage du compte
 d'un animateur d'un autre site.
 
-DRO-02 : le profil « Agent » gère les comptes de ses collègues (version 1.27.0), jamais ceux réservés à l’administrateur
+DRO-02 : le profil « Agent » gère les comptes de ses collègues (version 1.27.1), jamais ceux réservés à l’administrateur
 (administrateurs, DPO, responsables) ; seul l'administrateur change l'adresse e-mail
 d'un compte ; l'ancienne adresse est prévenue (par la file d'envoi) d'un changement d'adresse, de mode de connexion ou
 d'une réinitialisation de la double authentification.
@@ -206,7 +206,7 @@ class Dro01CompteDUnAnimateur(TestAvecHeure):
 class Dro02ProfilAgent(TestAvecHeure):
     def test_dro02_profil_agent_livre_avec_les_comptes_sans_parametres_ni_journal(self):
         agent = ModeleDroits.objects.get(code="agent")
-        self.assertTrue(agent.comptes)  # choix du propriétaire, version 1.27.0
+        self.assertTrue(agent.comptes)  # choix du propriétaire, version 1.27.1
         for champ in ("parametres", "journal", "donnees_personnelles"):
             self.assertFalse(getattr(agent, champ), champ)
         compte = creer_agent("agent")

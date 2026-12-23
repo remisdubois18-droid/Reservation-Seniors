@@ -22,7 +22,7 @@ class ProfilsPreregles(TestCase):
 
     def test_droit_01_agent_par_defaut_avec_les_comptes_sans_parametres_ni_journal(self):
         """Le profil Agent livré fait le travail du service (séances, fiches, statistiques, activités et listes) et
-        gère les comptes des collègues (version 1.27.0), mais ne règle ni les paramètres et textes des e-mails, ni le
+        gère les comptes des collègues (version 1.27.1), mais ne règle ni les paramètres et textes des e-mails, ni le
         journal (audit du 21/12/2026, DRO-03)."""
         d = Droits(creer_agent("agent"))
         self.assertTrue(d.peut_gerer_seance(self.seance))

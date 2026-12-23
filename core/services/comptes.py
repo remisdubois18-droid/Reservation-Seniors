@@ -154,10 +154,8 @@ def perd_des_droits(avant, apres):
 
 
 @transaction.atomic
-def regler_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=False):
-    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None} ;
-    `secteurs_retires` : des exceptions par secteur plus hautes que le nouveau niveau ont été effacées juste avant
-    (appliquer_modele) : c'est une perte de droits."""
+def regler_droits(par, agent, droits, secteurs):
+    """`droits` : valeurs des CHAMPS_DROITS ; `secteurs` : {("ensemble"|"activite", id): niveau ou None}."""
     agent = Agent.objects.select_for_update().get(pk=agent.pk)
     _verifier_compte(par, agent)
     if _acteur(par) is not None:
@@ -167,6 +165,13 @@ def regler_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=Fa
                       for d in agent.droits_secteurs.all()}
         exceptions.update(secteurs)
         _verifier_droits(par, voulus, exceptions)
+    return _enregistrer_droits(par, agent, droits, secteurs)
+
+
+def _enregistrer_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=False):
+    """Suite de regler_droits et d'appliquer_modele : `agent` est verrouillé, et `par` a le droit de le faire (vérifié
+    avant). `secteurs_retires` : des exceptions par secteur plus hautes que le nouveau niveau ont été effacées juste
+    avant (appliquer_modele) : c'est une perte de droits."""
     avant = agent.droits_dict()
     for champ in CHAMPS_DROITS:
         if champ in droits:
@@ -209,6 +214,8 @@ def regler_droits(par, agent, droits, secteurs, modele=None, secteurs_retires=Fa
 @transaction.atomic
 def appliquer_modele(par, agent, modele):
     """Applique un profil préréglé : remplace tous les réglages ET efface les exceptions par secteur."""
+    agent = Agent.objects.select_for_update().get(pk=agent.pk)
+    # Vérifié avant d'effacer les exceptions : sans elles, le compte paraîtrait avoir plus de droits qu'il n'en a.
     _verifier_compte(par, agent)
     _verifier_droits(par, modele)
     droits = modele.droits_dict()
@@ -216,7 +223,7 @@ def appliquer_modele(par, agent, modele):
     retires = any(_rang("niveau_general", niveau) > nouveau
                   for niveau in agent.droits_secteurs.values_list("niveau", flat=True))
     agent.droits_secteurs.all().delete()
-    return regler_droits(par, agent, droits, {}, modele=modele, secteurs_retires=retires)
+    return _enregistrer_droits(par, agent, droits, {}, modele=modele, secteurs_retires=retires)
 
 
 @transaction.atomic

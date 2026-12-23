@@ -1,4 +1,4 @@
-"""Version 1.27.0 : le profil « Agent » crée et règle les comptes de ses collègues sans passer par la DSI, sans jamais
+"""Version 1.27.1 : le profil « Agent » crée et règle les comptes de ses collègues sans passer par la DSI, sans jamais
 donner plus de droits qu'il n'en a, ni toucher aux comptes administrateurs, DPO et responsables."""
 
 import datetime as dt
@@ -9,7 +9,16 @@ from django.apps import apps as apps_reelles
 from django.test import Client
 from django.utils import timezone
 
-from core.models import CHAMPS_DROITS, Agent, DroitSecteur, EmailEnFile, Evenement, ModeConnexion, ModeleDroits
+from core.models import (
+    CHAMPS_DROITS,
+    Activite,
+    Agent,
+    DroitSecteur,
+    EmailEnFile,
+    Evenement,
+    ModeConnexion,
+    ModeleDroits,
+)
 from core.permissions import Droits, peut_donner_droits, peut_gerer_compte, peut_modifier_profil, peut_regler_profils
 from core.services import comptes, emails_agents
 from core.tests.fabriques import TestAvecHeure, connecter, creer_activite, creer_agent, ensemble
@@ -107,6 +116,55 @@ class AgentGereLesComptes(TestAvecHeure):
         with self.assertRaises(comptes.ErreurCompte):
             comptes.regler_droits(self.moi, second, {}, {("ensemble", ensemble().pk): None})
 
+    def limiter_a_un_site(self):
+        Agent.objects.filter(pk=self.moi.pk).update(niveau_general="lecture")
+        DroitSecteur.objects.create(agent=self.moi, ensemble=ensemble(), niveau="modification")
+        self.moi.refresh_from_db()
+
+    def test_activite_avec_un_reglage_de_droits_archivee_et_non_supprimee(self):
+        """Le réglage de droits d'un collègue est gardé avec son activité."""
+        self.limiter_a_un_site()
+        ailleurs = creer_activite(ens=ensemble("Université du Temps de Vivre"))
+        jetable = creer_activite(nom="Jetable")
+        second = comptes.creer(self.moi, "second@exemple.fr", "Second", profil("animateur"))
+        comptes.regler_droits(self.moi, second, {"referentiels": True}, {("activite", jetable.pk): "lecture"})
+        adresse = f"/administration/activites/{jetable.uuid}/"
+        self.assertNotContains(self.client.get(adresse), "Supprimer l’activité</button>")
+        self.assertContains(self.client.get(adresse), "réglage de droits sur cette activité")
+        reponse = self.client.post(f"{adresse}supprimer/", {"action": "supprimer"}, follow=True)
+        self.assertContains(reponse, "ne peut pas être supprimée")
+        self.assertTrue(Activite.objects.filter(pk=jetable.pk).exists())
+        self.client.post(f"{adresse}supprimer/", {"action": "archiver"})
+        self.assertFalse(Activite.objects.get(pk=jetable.pk).actif)
+        second.refresh_from_db()
+        self.assertFalse(Droits(second).peut_regler_activite(ailleurs) or Droits(second).peut_regler_listes())
+
+    def test_agent_limite_applique_un_profil_a_un_compte_qu_il_regle(self):
+        self.limiter_a_un_site()
+        second = comptes.creer(self.moi, "second@exemple.fr", "Second", profil("animateur"))
+        comptes.regler_droits(self.moi, second, {"referentiels": True}, {("ensemble", ensemble().pk): "lecture"})
+        comptes.appliquer_modele(self.moi, second, profil("animateur"))
+        second.refresh_from_db()
+        self.assertEqual(second.droits_dict(), profil("animateur").droits_dict())
+        self.assertFalse(second.droits_secteurs.exists())
+        for code in ("agent", *RESERVES):  # plus de droits que lui : toujours refusé, rien n'est changé
+            with self.assertRaises(comptes.ErreurCompte):
+                comptes.appliquer_modele(self.moi, second, profil(code))
+        with self.assertRaises(comptes.ErreurCompte):
+            comptes.appliquer_modele(self.moi, self.admin, profil("animateur"))
+
+    def test_apercu_ne_montre_pas_des_sessions_refusees(self):
+        """« Voir comme » : sessions et adresses IP d'un compte seulement si l'agent réel peut le régler."""
+        autre = Client()
+        connecter(autre, self.collegue)
+        Agent.objects.filter(pk=self.moi.pk).update(acces_coordonnees="aucune")
+        fiche = f"/administration/collegues/{self.collegue.uuid}/"
+        self.assertNotContains(self.client.get(fiche), "Sessions ouvertes")
+        self.client.post("/administration/voir-comme/", {"compte": str(self.collegue.uuid)})
+        page = self.client.get(fiche)
+        self.assertEqual(page.wsgi_request.user.pk, self.collegue.pk)  # l'aperçu est bien ouvert
+        self.assertNotContains(page, "Sessions ouvertes")
+
     def test_compte_de_l_annuaire_ou_de_microsoft_rattache_une_seule_fois(self):
         Agent.objects.filter(pk=self.admin.pk).update(mode_connexion=ModeConnexion.OIDC, identifiant_externe="id-a")
         with self.assertRaisesMessage(comptes.ErreurCompte, "déjà rattaché"):
@@ -170,7 +228,7 @@ class MiseAJour(TestAvecHeure):
         comptes.regler_droits(self.admin, sans, {"comptes": False}, {})  # retiré par l'administrateur
         self.m36.resserrer(apps_reelles, None)
         self.assertFalse(self.comptes_de(simple) or self.comptes_de(ajuste))
-        with mock.patch.object(self.m48, "_date_0036", return_value=timezone.now() + dt.timedelta(days=1)):
+        with mock.patch.object(self.m48, "_date_migration", return_value=timezone.now() + dt.timedelta(days=1)):
             self.m48.ajouter(apps_reelles, None)
         sans.refresh_from_db()
         self.assertFalse(sans.comptes)
@@ -201,11 +259,36 @@ class MiseAJour(TestAvecHeure):
                                  action="droits_modifies", resume=self.m48.RESUME_0036, cible_agent=regle,
                                  details={"comptes": {"avant": True, "apres": False}})
         comptes.regler_droits(self.admin, regle, {"statistiques": False}, {})
-        with mock.patch.object(self.m48, "_date_0036", return_value=timezone.now() - dt.timedelta(days=1)):
+        with mock.patch.object(self.m48, "_date_migration", return_value=timezone.now() - dt.timedelta(days=1)):
             self.m48.ajouter(apps_reelles, None)
         self.assertTrue(profil("agent").comptes and self.comptes_de(simple) and self.comptes_de(ancien_responsable))
         for agent in (regle, journal, gestionnaire):
             self.assertFalse(self.comptes_de(agent))
+
+    def test_droit_donne_puis_retire_par_l_administrateur_en_1_26(self):
+        ModeleDroits.objects.filter(code="agent").update(comptes=False)
+        agent = creer_agent("agent")
+        comptes.regler_droits(self.admin, agent, {"comptes": True}, {})
+        comptes.regler_droits(self.admin, agent, {"comptes": False}, {})
+        with mock.patch.object(self.m48, "_date_migration", return_value=timezone.now() - dt.timedelta(days=1)):
+            self.m48.ajouter(apps_reelles, None)
+        self.assertFalse(self.comptes_de(agent))
+
+    def test_retour_puis_nouvel_aller(self):
+        ModeleDroits.objects.filter(code="agent").update(comptes=False)
+        donne, simple = creer_agent("agent"), creer_agent("agent")
+        comptes.regler_droits(self.admin, donne, {"comptes": True}, {})  # donné avant la mise à jour
+        self.m48.ajouter(apps_reelles, None)
+        date_0048 = timezone.now()
+        retire, nouveau = creer_agent("agent"), creer_agent("agent")
+        comptes.regler_droits(self.admin, retire, {"comptes": False}, {})  # retiré en 1.27
+        with mock.patch.object(self.m48, "_date_migration", return_value=date_0048):
+            self.m48.retirer(apps_reelles, None)
+        self.assertTrue(self.comptes_de(donne))
+        self.assertFalse(self.comptes_de(simple) or self.comptes_de(nouveau) or self.comptes_de(retire))
+        self.m48.ajouter(apps_reelles, None)
+        self.assertTrue(self.comptes_de(donne) and self.comptes_de(simple) and self.comptes_de(nouveau))
+        self.assertFalse(self.comptes_de(retire))
 
     def test_profil_agent_avec_le_journal_inchange(self):
         ModeleDroits.objects.filter(code="agent").update(comptes=False, journal=True)

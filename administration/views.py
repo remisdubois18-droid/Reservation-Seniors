@@ -294,8 +294,9 @@ def compte(request, uuid):
     _section(request)
     agent = _agent(uuid)
     secteurs = agent.droits_secteurs.select_related("ensemble", "activite")
-    voit_sessions = (agent.pk == request.user.pk or peut_gerer_compte(request.user, agent)
-                     or peut_regler_profils(request.user))
+    # Pendant un aperçu « Voir comme », l'agent réel doit y avoir droit aussi.
+    voit_sessions = all(agent.pk == acteur.pk or peut_gerer_compte(acteur, agent) or peut_regler_profils(acteur)
+                        for acteur in (request.user, getattr(request, "agent_reel", request.user)))
     return render(request, "administration/compte.html", {
         "agent": agent,
         "secteurs": secteurs,

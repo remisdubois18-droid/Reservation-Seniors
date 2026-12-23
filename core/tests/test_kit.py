@@ -672,7 +672,7 @@ MIGRATIONS_PAR_VERSION = {
     "1.26.0": (),
     "1.26.1": (),
     "1.26.2": (),
-    "1.27.0": ("0048",),
+    "1.27.1": ("0048",),
 }
 DERNIERE_AVANT_1_0_0 = 26
 PROCEDURE_MAJ = RACINE / "docs" / "exploitation" / "procedure-mise-a-jour.md"

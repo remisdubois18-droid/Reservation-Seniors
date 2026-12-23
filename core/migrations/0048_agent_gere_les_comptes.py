@@ -1,17 +1,19 @@
-"""Version 1.27.0 (choix du propriétaire, 23/12/2026) : le profil « Agent » gère de nouveau les comptes de ses
+"""Version 1.27.1 (choix du propriétaire, 23/12/2026) : le profil « Agent » gère de nouveau les comptes de ses
 collègues, sans les paramètres et textes des e-mails, sans le journal ni les données personnelles.
 
 - Profil « Agent » : « Comptes et droits » ajouté, sauf si l'administrateur lui a donné le journal (comptes et journal
   ensemble : ce serait un profil « Responsable », que seul l'administrateur donne) ; description mise à jour si elle
   n'a pas été changée dans l'administration.
 - Comptes qui ont exactement les droits du profil « Agent » : « Comptes et droits » ajouté, sauf si l'administrateur le
-  leur avait retiré quand le profil l'avait encore (avant 0036).
+  leur avait retiré. Un ancien « Responsable » (ou administrateur) repassé « Agent » le reçoit : le journal montre que
+  « Journal » lui a été retiré en même temps.
 - Comptes « Agent » aux droits ajustés : « Comptes et droits » rendu seulement si c'est la mise à jour précédente
   (0036) qui l'avait retiré et que personne n'a changé leurs droits depuis (le journal le dit).
 - Chaque ajout est noté au journal.
 
-Réversible : le retour retire ce droit au profil et aux comptes qui l'ont reçu ici, s'ils n'ont pas changé depuis (noté
-au journal).
+Réversible : le retour retire ce droit au profil et aux comptes qui l'ont reçu ici ou avec ce profil depuis (noté au
+journal). Le gardent : un compte à qui l'administrateur l'avait donné avant cette mise à jour, et un compte dont les
+droits ont été changés depuis et ne sont plus ceux du profil.
 """
 
 from django.db import connection, migrations
@@ -43,19 +45,29 @@ def _retire_par_une_mise_a_jour(Evenement, agent):
     return dernier is not None and dernier.resume in RETRAITS_AUTOMATIQUES and "comptes" in (dernier.details or {})
 
 
-def _date_0036():
+def _dernier_changement_de_comptes(Evenement, agent):
+    return Evenement.objects.filter(action="droits_modifies", cible_agent_id=agent.pk,
+                                    details__has_key="comptes").order_by("-pk").first()
+
+
+def _date_migration(nom):
     return MigrationRecorder(connection).migration_qs.filter(
-        app="core", name="0036_droits_resserres").values_list("applied", flat=True).first()
+        app="core", name=nom).values_list("applied", flat=True).first()
 
 
 def _retire_par_l_administrateur(Evenement, agent, date_0036):
-    """Droit retiré à la main quand le profil « Agent » l'avait encore : choix de l'administrateur, gardé. Après 0036,
-    un compte sans ce droit a simplement reçu le profil « Agent » tel qu'il était."""
-    dernier = Evenement.objects.filter(action="droits_modifies", cible_agent_id=agent.pk,
-                                       details__has_key="comptes").order_by("-pk").first()
-    return (dernier is not None and dernier.resume not in RETRAITS_AUTOMATIQUES
-            and not dernier.details["comptes"].get("apres")
-            and date_0036 is not None and dernier.le < date_0036)
+    """Droit retiré à la main : choix de l'administrateur, gardé. Après 0036, « Comptes » et « Journal » retirés
+    ensemble sont un ancien responsable qui a simplement reçu le profil « Agent » tel qu'il était."""
+    dernier = _dernier_changement_de_comptes(Evenement, agent)
+    if dernier is None or dernier.resume in RETRAITS_AUTOMATIQUES or dernier.details["comptes"].get("apres"):
+        return False
+    return "journal" not in dernier.details or (date_0036 is not None and dernier.le < date_0036)
+
+
+def _donne_avant_cette_mise_a_jour(Evenement, agent, date_0048):
+    dernier = _dernier_changement_de_comptes(Evenement, agent)
+    return (dernier is not None and dernier.resume != RESUME and bool(dernier.details["comptes"].get("apres"))
+            and date_0048 is not None and dernier.le < date_0048)
 
 
 def _noter(Evenement, agent, resume, avant, apres):
@@ -76,7 +88,7 @@ def ajouter(apps, schema_editor):
     avant = _droits(profil)
     ModeleDroits.objects.filter(pk=profil.pk).update(comptes=True)
     apres = {**avant, "comptes": True}
-    date_0036 = _date_0036()
+    date_0036 = _date_migration("0036_droits_resserres")
     for agent in Agent.objects.filter(profil=profil):
         droits = _droits(agent)
         if not agent.comptes and not agent.journal and (
@@ -98,10 +110,12 @@ def retirer(apps, schema_editor):
     avant = _droits(profil)
     ModeleDroits.objects.filter(pk=profil.pk).update(comptes=False)
     apres = {**avant, "comptes": False}
+    date_0048 = _date_migration("0048_agent_gere_les_comptes")
     for agent in Agent.objects.filter(profil=profil):
         droits = _droits(agent)
         dernier = _derniers_droits_modifies(Evenement, agent)
-        if agent.comptes and (droits == avant or (dernier is not None and dernier.resume == RESUME)):
+        if agent.comptes and not _donne_avant_cette_mise_a_jour(Evenement, agent, date_0048) and (
+                droits == avant or (dernier is not None and dernier.resume == RESUME)):
             droits["comptes"] = False
             _noter(Evenement, agent, RESUME_RETOUR, True, False)
         Agent.objects.filter(pk=agent.pk).update(comptes=droits["comptes"], profil_ajuste=droits != apres)

@@ -86,7 +86,7 @@ class QuiRegleQui(TestAvecHeure):
     def test_regles(self):
         dpo = ModeleDroits.objects.get(code="dpo")
         self.assertTrue(est_administrateur(self.admin))
-        # Version 1.27.0 : le profil Agent gère les comptes des collègues ; comme le profil Responsable, donné par
+        # Version 1.27.1 : le profil Agent gère les comptes des collègues ; comme le profil Responsable, donné par
         # l'administrateur, il ne règle ni les administrateurs, ni les DPO, ni les responsables.
         agent = creer_agent("agent")
         self.assertTrue(peut_gerer_compte(agent, creer_agent("agent")))

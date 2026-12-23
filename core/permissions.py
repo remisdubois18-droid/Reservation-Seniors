@@ -437,7 +437,7 @@ def comptes_sans_code():
 
 # --- Qui règle qui : administrateur, gestion des comptes, profil DPO (version 1.4.2) ------------------------------
 # Choix du propriétaire (18/12/2026), comme dans l'outil du conservatoire : seul l'administrateur crée les comptes
-# DPO et touche aux comptes administrateurs. Choix du propriétaire (23/12/2026, version 1.27.0) : le profil « Agent »
+# DPO et touche aux comptes administrateurs. Choix du propriétaire (23/12/2026, version 1.27.1) : le profil « Agent »
 # gère les comptes de ses collègues, y compris ceux des autres agents, sans passer par la DSI. Une personne qui gère
 # les comptes sans être administrateur voit tous les comptes, mais ne règle que ceux qui n'ont aucun droit de plus que
 # les siens (activités animées comprises), jamais le sien, ni un compte administrateur, ni un compte réservé à
